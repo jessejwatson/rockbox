@@ -47,6 +47,7 @@
 #include "screens.h"
 #include "talk.h"
 #include "yesno.h"
+#include "quaver.h" /* quaver: default shortcuts */
 
 #define MAX_SHORTCUT_NAME 64
 #define SHORTCUTS_HDR "[shortcut]"
@@ -440,6 +441,9 @@ void shortcuts_init(void)
     struct shortcut *param = NULL;
     struct shortcut_handle *h;
     shortcut_count = 0;
+#ifdef QUAVER
+    quaver_default_shortcuts(SHORTCUTS_FILENAME); /* quaver: first boot */
+#endif
     fd = open_utf8(SHORTCUTS_FILENAME, O_RDONLY);
     if (fd < 0)
         return;

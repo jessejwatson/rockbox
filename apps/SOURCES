@@ -54,6 +54,9 @@ screens.c
 settings.c
 settings_list.c
 shortcuts.c
+#ifdef QUAVER
+quaver.c /* quaver: appearance setting, default shortcuts */
+#endif
 status.c
 cuesheet.c
 talk.c

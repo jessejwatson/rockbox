@@ -75,6 +75,7 @@
 #include "iap-usb.h"
 
 #include "voice_thread.h"
+#include "quaver.h" /* quaver: compiled defaults */
 
 #if defined(DX50) || defined(DX90)
 #include "governor-ibasso.h"
@@ -433,6 +434,34 @@ static const char graphic_numeric[] = "graphic,numeric";
 
 #define DEFAULT_BACKDROP    BACKDROP_DIR "/cabbiev2.bmp"
 
+/* quaver: boot straight into the Quaver Light theme without a config.cfg */
+#ifdef QUAVER
+#undef DEFAULT_WPSNAME
+#undef DEFAULT_SBSNAME
+#undef DEFAULT_FONTNAME
+#undef DEFAULT_ICONSET
+#undef DEFAULT_VIEWERS_ICONSET
+#undef DEFAULT_THEME_FOREGROUND
+#undef DEFAULT_THEME_BACKGROUND
+#undef DEFAULT_THEME_SELECTOR_START
+#undef DEFAULT_THEME_SELECTOR_END
+#undef DEFAULT_THEME_SELECTOR_TEXT
+#undef DEFAULT_THEME_SEPARATOR
+#undef DEFAULT_BACKDROP
+#define DEFAULT_WPSNAME  QUAVER_THEME_LIGHT
+#define DEFAULT_SBSNAME  QUAVER_THEME_LIGHT
+#define DEFAULT_FONTNAME "19-Inter"
+#define DEFAULT_ICONSET "quaver_icons_light.16x16"
+#define DEFAULT_VIEWERS_ICONSET "quaver_icons_viewers_light.16x16"
+#define DEFAULT_THEME_FOREGROUND QUAVER_LIGHT_FG
+#define DEFAULT_THEME_BACKGROUND QUAVER_LIGHT_BG
+#define DEFAULT_THEME_SELECTOR_START QUAVER_LIGHT_SEL
+#define DEFAULT_THEME_SELECTOR_END QUAVER_LIGHT_SEL
+#define DEFAULT_THEME_SELECTOR_TEXT QUAVER_LIGHT_FG
+#define DEFAULT_THEME_SEPARATOR  QUAVER_LIGHT_SEP
+#define DEFAULT_BACKDROP "-"
+#endif
+
 #ifdef HAVE_RECORDING
 /* these should be in the config.h files */
 # ifdef HAVE_UDA1380
@@ -461,6 +490,8 @@ static const char graphic_numeric[] = "graphic,numeric";
 
 #if (CONFIG_PLATFORM & PLATFORM_ANDROID)
 #define DEFAULT_TAGCACHE_SCAN_PATHS "/sdcard"
+#elif defined(QUAVER) /* quaver: only scan the companion's folders */
+#define DEFAULT_TAGCACHE_SCAN_PATHS QUAVER_SCAN_PATHS
 #else
 #define DEFAULT_TAGCACHE_SCAN_PATHS "/"
 #endif
@@ -1340,7 +1371,7 @@ const struct settings_list settings[] = {
     /* display */
      CHOICE_SETTING(F_TEMPVAR|F_THEMESETTING, cursor_style, LANG_INVERT_CURSOR,
  #ifdef HAVE_LCD_COLOR
-                    3, "selector type",
+                    QV(3, 2) /* quaver: solid colour bar */, "selector type",
                     "pointer,bar (inverse),bar (color),bar (gradient)", NULL, 4,
                     ID2P(LANG_INVERT_CURSOR_POINTER),
                     ID2P(LANG_INVERT_CURSOR_BAR),
@@ -1917,7 +1948,8 @@ const struct settings_list settings[] = {
     TEXT_SETTING(0, autoresume_paths, "autoresume next track paths",
                  "/podcast:/podcasts", NULL, NULL),
 
-    OFFON_SETTING(0, runtimedb, LANG_RUNTIMEDB_ACTIVE, false,
+    OFFON_SETTING(0, runtimedb, LANG_RUNTIMEDB_ACTIVE,
+                  QV(false, true) /* quaver: play counts for Most/Recently Played */,
                   "gather runtime data", NULL),
     TEXT_SETTING(0, tagcache_scan_paths, "database scan paths",
                  DEFAULT_TAGCACHE_SCAN_PATHS, NULL, NULL),
@@ -2131,7 +2163,8 @@ const struct settings_list settings[] = {
                    NULL, 3,
                    ID2P(LANG_OFF), ID2P(LANG_ON), ID2P(LANG_QUICK_IGNORE_DIRACHE)),
 #endif
-    OFFON_SETTING(F_BANFROMQS, tagcache_autoupdate, LANG_TAGCACHE_AUTOUPDATE, false,
+    OFFON_SETTING(F_BANFROMQS, tagcache_autoupdate, LANG_TAGCACHE_AUTOUPDATE,
+                  QV(false, true) /* quaver: update the database on boot */,
                   "tagcache_autoupdate", NULL),
 #endif
     CHOICE_SETTING(F_TEMPVAR, default_codepage, LANG_DEFAULT_CODEPAGE, 14,
@@ -2609,7 +2642,9 @@ const struct settings_list settings[] = {
     "auto,headphone,lineout", hp_lo_select_apply, 3,
     ID2P(LANG_AUTO), ID2P(LANG_HEADPHONE), ID2P(LANG_LINEOUT)),
 #endif
-    OFFON_SETTING(0, playback_log, LANG_LOGGING, false, "play log", NULL),
+    OFFON_SETTING(0, playback_log, LANG_LOGGING,
+                  QV(false, true) /* quaver: scrobbles, read by the companion */,
+                  "play log", NULL),
 #if defined(HAVE_GENERAL_PURPOSE_LED)
     OFFON_SETTING(0, use_led_indicators, LANG_USE_LED_INDICATORS, false, "LED indicators", NULL),
 #endif

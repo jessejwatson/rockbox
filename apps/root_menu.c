@@ -73,6 +73,7 @@
 #include "language.h"
 #include "plugin.h"
 #include "disk.h"
+#include "quaver.h" /* quaver: root menu defaults */
 
 struct root_items {
     int (*function)(void* param);
@@ -412,6 +413,13 @@ static int miscscrn(void * param)
     int result = do_menu(menu, NULL, NULL, false);
     switch (result)
     {
+#ifdef QUAVER
+        /* quaver: Settings > Advanced opens these root screens */
+        case GO_TO_FILEBROWSER:
+        case GO_TO_BROWSEPLUGINS:
+        case GO_TO_SYSTEM_SCREEN:
+        case GO_TO_RECENTBMARKS:
+#endif
         case GO_TO_PLUGIN:
         case GO_TO_PLAYLIST_VIEWER:
         case GO_TO_WPS:
@@ -563,7 +571,13 @@ MENUITEM_FUNCTION(reboot_item, 0, "Reboot",
 
 struct menu_item_ex root_menu_;
 static struct menu_callback_with_desc root_menu_desc = {
-        item_callback, ID2P(LANG_ROCKBOX_TITLE), Icon_Rockbox };
+        item_callback,
+#ifdef QUAVER
+        QUAVER_NAME, /* quaver: branding */
+#else
+        ID2P(LANG_ROCKBOX_TITLE),
+#endif
+        Icon_Rockbox };
 
 static struct menu_table menu_table[] = {
     /* Order here represents the default ordering */
@@ -667,6 +681,16 @@ void root_menu_set_default(void* setting, void* defaultval)
     unsigned i;
     (void)defaultval;
 
+#ifdef QUAVER
+    /* quaver: shorter default root menu, see QUAVER_ROOT_MENU */
+    {
+        char order[] = QUAVER_ROOT_MENU;
+        (void)i;
+        root_menu_load_from_cfg(setting, order);
+        *(bool*)setting = false;
+        return;
+    }
+#endif
     root_menu_.flags = MENU_HAS_DESC | MT_MENU;
     root_menu_.submenus = (const struct menu_item_ex **)&root_menu__;
     root_menu_.callback_and_desc = &root_menu_desc;

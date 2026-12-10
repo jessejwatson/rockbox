@@ -8,6 +8,10 @@
 #define BOOTFILE_EXT "erosq"
 #define BOOTFILE     "rockbox." BOOTFILE_EXT
 
+/* quaver: build with Quaver's compiled defaults (theme, menus, library),
+ * see apps/quaver.h and docs/quaver/UPSTREAM-CHANGES.md */
+#define QUAVER
+
 /* CPU defines */
 #define CONFIG_CPU      X1000
 #define X1000_EXCLK_FREQ   24000000
