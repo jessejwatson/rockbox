@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"quaver/internal/config"
@@ -150,12 +151,18 @@ func Lock(mount string) (unlock func(), err error) {
 				li.Time = fi.ModTime()
 			}
 		}
-		if time.Since(li.Time) < StaleAfter {
+		dead := li.Host == host && li.PID > 0 && li.PID != os.Getpid() && !processAlive(li.PID)
+		if !dead && time.Since(li.Time) < StaleAfter {
 			return nil, fmt.Errorf("%w (pid %d on %s since %s)", ErrLocked, li.PID, li.Host, li.Time.Local().Format(time.Kitchen))
 		}
 		os.Remove(p)
 	}
 	return nil, ErrLocked
+}
+
+func processAlive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
 // ---- state ----

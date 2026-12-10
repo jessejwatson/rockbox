@@ -56,7 +56,14 @@ func TestLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = un2
+	// held by a dead process on this host
+	host, _ := os.Hostname()
+	un2()
+	os.WriteFile(LockPath(m), []byte(`{"pid":999999999,"host":"`+host+`","time":"`+time.Now().UTC().Format(time.RFC3339)+`"}`), 0o644)
+	if _, err := Lock(m); err != nil {
+		t.Fatal("dead-pid lock not replaced", err)
+	}
+	os.Remove(LockPath(m))
 	// stale
 	old := time.Now().Add(-2 * time.Hour)
 	os.WriteFile(LockPath(m), []byte(`{"pid":1,"host":"x","time":"`+old.UTC().Format(time.RFC3339)+`"}`), 0o644)

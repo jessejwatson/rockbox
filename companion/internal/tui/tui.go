@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// Package tui is the full-screen Bubble Tea terminal UI.
+package tui
+
+import (
+	"net/http"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"quaver/internal/agent"
+	"quaver/internal/config"
+	"quaver/internal/device"
+	"quaver/internal/keychain"
+	"quaver/internal/subsonic"
+	qsync "quaver/internal/sync"
+)
+
+// Env holds dependencies (injectable for tests).
+type Env struct {
+	Cfg          *config.Config
+	SaveCfg      func() error
+	Keys         keychain.Store
+	Roots        func() []string
+	AgentRunning func() bool
+	HTTP         *http.Client
+	Version      string
+	Deps         qsync.Deps
+	// ClientFor builds a client for a device (defaults to sync.ClientFor).
+	ClientFor func(dev *config.Device) (*subsonic.Client, error)
+}
+
+func (e *Env) defaults() {
+	if e.SaveCfg == nil {
+		e.SaveCfg = e.Cfg.Save
+	}
+	if e.Keys == nil {
+		e.Keys = keychain.OS{}
+	}
+	if e.Roots == nil {
+		e.Roots = func() []string { return device.Roots(e.Cfg.Agent.WatchPaths) }
+	}
+	if e.AgentRunning == nil {
+		e.AgentRunning = agent.Running
+	}
+	if e.HTTP == nil {
+		e.HTTP = http.DefaultClient
+	}
+	if e.ClientFor == nil {
+		e.ClientFor = func(d *config.Device) (*subsonic.Client, error) { return qsync.ClientFor(e.Cfg, e.Keys, d) }
+	}
+}
+
+// Palette (plan §3.2), adapting to the terminal background.
+var (
+	cFg     = lipgloss.AdaptiveColor{Light: "#1C1C1E", Dark: "#F2F2F4"}
+	cSecond = lipgloss.AdaptiveColor{Light: "#6E6E73", Dark: "#9A9AA0"}
+	cAccent = lipgloss.AdaptiveColor{Light: "#2F6FEB", Dark: "#5B8CFF"}
+	cSelect = lipgloss.AdaptiveColor{Light: "#DCE6FA", Dark: "#1E2A45"}
+	cError  = lipgloss.AdaptiveColor{Light: "#C62828", Dark: "#FF6B6B"}
+
+	sTitle   = lipgloss.NewStyle().Foreground(cAccent).Bold(true)
+	sText    = lipgloss.NewStyle().Foreground(cFg)
+	sDim     = lipgloss.NewStyle().Foreground(cSecond)
+	sSel     = lipgloss.NewStyle().Foreground(cFg).Background(cSelect).Bold(true)
+	sErr     = lipgloss.NewStyle().Foreground(cError)
+	sAccent  = lipgloss.NewStyle().Foreground(cAccent)
+	sFrame   = lipgloss.NewStyle().Padding(1, 2)
+	sSection = lipgloss.NewStyle().Foreground(cSecond).Bold(true).MarginTop(1)
+)
+
+// screen is one page of the UI.
+type screen interface {
+	title() string
+	update(m *Model, msg tea.Msg) tea.Cmd
+	view(m *Model) string
+	keys() string // help line
+}
+
+// capturer is implemented by screens with text input (they get raw keys like q and esc).
+type capturer interface{ capturing() bool }
+
+// Model is the root model.
+type Model struct {
+	env    *Env
+	stack  []screen
+	width  int
+	height int
+	help   bool
+	status string
+	err    string
+}
+
+// New returns the root model on the Home screen.
+func New(env *Env) *Model {
+	env.defaults()
+	m := &Model{env: env}
+	m.stack = []screen{newHome(m)}
+	return m
+}
+
+func (m *Model) top() screen { return m.stack[len(m.stack)-1] }
+
+func (m *Model) push(s screen) tea.Cmd {
+	m.stack = append(m.stack, s)
+	m.err, m.status = "", ""
+	if i, ok := s.(interface{ init(*Model) tea.Cmd }); ok {
+		return i.init(m)
+	}
+	return nil
+}
+
+func (m *Model) pop() tea.Cmd {
+	if len(m.stack) > 1 {
+		m.stack = m.stack[:len(m.stack)-1]
+	}
+	m.err, m.status = "", ""
+	if r, ok := m.top().(interface{ refresh(*Model) tea.Cmd }); ok {
+		return r.refresh(m)
+	}
+	return nil
+}
+
+func (m *Model) fail(err error) {
+	if err != nil {
+		m.err = err.Error()
+	}
+}
+
+// Init implements tea.Model.
+func (m *Model) Init() tea.Cmd {
+	if i, ok := m.top().(interface{ init(*Model) tea.Cmd }); ok {
+		return i.init(m)
+	}
+	return nil
+}
+
+// Update implements tea.Model.
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	case tea.MouseMsg:
+		if msg.Action == tea.MouseActionPress {
+			switch msg.Button {
+			case tea.MouseButtonWheelUp:
+				return m, m.top().update(m, tea.KeyMsg{Type: tea.KeyUp})
+			case tea.MouseButtonWheelDown:
+				return m, m.top().update(m, tea.KeyMsg{Type: tea.KeyDown})
+			}
+		}
+		return m, nil
+	case tea.KeyMsg:
+		capt := false
+		if c, ok := m.top().(capturer); ok {
+			capt = c.capturing()
+		}
+		switch msg.String() {
+		case "ctrl+c":
+			return m, tea.Quit
+		case "q":
+			if !capt {
+				if len(m.stack) == 1 {
+					return m, tea.Quit
+				}
+				return m, m.pop()
+			}
+		case "?":
+			if !capt {
+				m.help = !m.help
+				return m, nil
+			}
+		case "esc":
+			if !capt && len(m.stack) > 1 {
+				return m, m.pop()
+			}
+		}
+	}
+	return m, m.top().update(m, msg)
+}
+
+// View implements tea.Model.
+func (m *Model) View() string {
+	var b strings.Builder
+	crumbs := make([]string, len(m.stack))
+	for i, s := range m.stack {
+		crumbs[i] = s.title()
+	}
+	b.WriteString(sTitle.Render("♪ Quaver") + sDim.Render("  "+strings.Join(crumbs, " › ")) + "\n\n")
+	b.WriteString(m.top().view(m))
+	b.WriteString("\n")
+	if m.status != "" {
+		b.WriteString("\n" + sAccent.Render(m.status))
+	}
+	if m.err != "" {
+		b.WriteString("\n" + sErr.Render("✗ "+m.err))
+	}
+	help := "? help · q quit"
+	if m.help {
+		help = m.top().keys() + " · esc back · ? hide help · q quit"
+	}
+	b.WriteString("\n\n" + sDim.Render(help))
+	return sFrame.Render(b.String())
+}
+
+// list is a simple cursor helper.
+type list struct{ cursor, n int }
+
+func (l *list) move(msg tea.KeyMsg) bool {
+	switch msg.String() {
+	case "up", "k":
+		if l.cursor > 0 {
+			l.cursor--
+		}
+		return true
+	case "down", "j":
+		if l.cursor < l.n-1 {
+			l.cursor++
+		}
+		return true
+	case "home", "g":
+		l.cursor = 0
+		return true
+	case "end", "G":
+		l.cursor = max(l.n-1, 0)
+		return true
+	}
+	return false
+}
+
+func row(sel bool, s string) string {
+	if sel {
+		return sSel.Render("› "+s) + "\n"
+	}
+	return sText.Render("  "+s) + "\n"
+}
+
+func check(b bool) string {
+	if b {
+		return "[x]"
+	}
+	return "[ ]"
+}
+
+// Run starts the full-screen UI.
+func Run(env *Env) error {
+	_, err := tea.NewProgram(New(env), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	return err
+}
