@@ -1,0 +1,690 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// Package sync plans and runs a library sync onto a mounted card.
+package sync
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	gosync "sync"
+	"time"
+
+	"quaver/internal/art"
+	"quaver/internal/config"
+	"quaver/internal/device"
+	"quaver/internal/keychain"
+	"quaver/internal/lyrics"
+	"quaver/internal/playlist"
+	"quaver/internal/scrobble"
+	"quaver/internal/subsonic"
+	"quaver/internal/tags"
+)
+
+// Workers is the number of parallel downloads.
+const Workers = 4
+
+// Event reports progress.
+type Event struct {
+	Phase      string // upload | plan | remove | download | art | lyrics | playlists | done
+	File       string
+	Done       int
+	Total      int
+	Bytes      int64
+	TotalBytes int64
+}
+
+// Deps are injectable dependencies.
+type Deps struct {
+	Log       *slog.Logger
+	Now       func() time.Time
+	FreeSpace func(string) (uint64, error)
+	Progress  func(Event)
+	Notify    func(title, msg string)
+	Eject     func(mount string) error
+}
+
+func (d *Deps) defaults() {
+	if d.Log == nil {
+		d.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.FreeSpace == nil {
+		d.FreeSpace = device.FreeSpace
+	}
+	if d.Progress == nil {
+		d.Progress = func(Event) {}
+	}
+	if d.Notify == nil {
+		d.Notify = device.Notify
+	}
+	if d.Eject == nil {
+		d.Eject = device.Eject
+	}
+}
+
+// Result summarises a sync.
+type Result struct {
+	Added, Replaced, Removed, Failed int
+	Bytes                            int64
+	Scrobbles                        scrobble.Result
+	Starred, Unstarred               int
+	Took                             time.Duration
+}
+
+func (r *Result) String() string {
+	s := fmt.Sprintf("added %d, replaced %d, removed %d, downloaded %s, scrobbled %d, starred %d, unstarred %d in %s",
+		r.Added, r.Replaced, r.Removed, HumanBytes(r.Bytes), r.Scrobbles.Submitted, r.Starred, r.Unstarred, r.Took.Round(time.Second))
+	if r.Failed > 0 {
+		s += fmt.Sprintf(" (%d failed, see the log)", r.Failed)
+	}
+	return s
+}
+
+// Session is one sync run on one card.
+type Session struct {
+	Mount  string
+	Dev    *config.Device
+	State  *device.State
+	Client *subsonic.Client
+	DryRun bool
+	Deps
+	Plan   *Plan
+	Result Result
+
+	unlock   func()
+	favSongs []subsonic.Song
+	started  time.Time
+	mu       gosync.Mutex
+	saved    time.Time
+}
+
+// ClientFor builds a client for a device from the computer config and keychain.
+func ClientFor(cfg *config.Config, ks keychain.Store, dev *config.Device) (*subsonic.Client, error) {
+	srv := cfg.FindServer(dev.Server, dev.Username)
+	if srv == nil {
+		return nil, fmt.Errorf("no server profile for %s (%s): add it with the terminal UI", dev.Server, dev.Username)
+	}
+	sec, err := ks.Get(keychain.Account(srv.Username, srv.URL))
+	if err != nil {
+		return nil, fmt.Errorf("no saved credential for %s@%s: sign in from the terminal UI (%w)", srv.Username, srv.URL, err)
+	}
+	c := subsonic.New(srv.URL, srv.Username)
+	if sec.Kind == keychain.KindAPIKey {
+		c.APIKey = sec.Value
+	} else {
+		c.Password = sec.Value
+	}
+	return c, nil
+}
+
+// Open locks the card (unless dry run), loads device.yaml and state.json and checks the server.
+func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryRun bool) (*Session, error) {
+	deps.defaults()
+	s := &Session{Mount: mount, Client: c, DryRun: dryRun, Deps: deps, unlock: func() {}, started: deps.Now()}
+	dev, err := config.LoadDevice(mount)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", mount, err)
+	}
+	s.Dev = dev
+	if !dryRun {
+		un, err := device.Lock(mount)
+		if err != nil {
+			return nil, err
+		}
+		s.unlock = un
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			s.unlock()
+		}
+	}()
+	if s.State, err = device.LoadState(mount); err != nil {
+		return nil, err
+	}
+	if s.State.DeviceID != "" && s.State.DeviceID != dev.ID {
+		s.Log.Warn("state.json belongs to a different device id; continuing", "state", s.State.DeviceID, "device", dev.ID)
+	}
+	if err := c.Ping(ctx); err != nil {
+		return nil, fmt.Errorf("server %s: %w", dev.Server, err)
+	}
+	if _, err := c.Extensions(ctx); err != nil {
+		return nil, err
+	}
+	ok = true
+	return s, nil
+}
+
+// Close releases the lock.
+func (s *Session) Close() { s.unlock() }
+
+// Prepare uploads scrobbles and favourites, then builds the plan and checks space.
+func (s *Session) Prepare(ctx context.Context) error {
+	s.Progress(Event{Phase: "upload"})
+	res, err := scrobble.Process(ctx, s.Mount, s.State, s.Client, s.Log, s.Now(), s.DryRun)
+	s.Result.Scrobbles = res
+	if err != nil {
+		return err
+	}
+	if s.Dev.Favourites {
+		if err := s.mergeFavourites(ctx); err != nil {
+			return err
+		}
+	}
+	s.Progress(Event{Phase: "plan"})
+	wanted, pls, err := s.buildWanted(ctx)
+	if err != nil {
+		return err
+	}
+	p := &Plan{Wanted: wanted, Playlists: pls, Reserve: uint64(s.Dev.ReserveMB) << 20}
+	for _, f := range s.favSongs {
+		p.Favourites = append(p.Favourites, f.ID)
+	}
+	if p.Free, err = s.FreeSpace(s.Mount); err != nil {
+		return err
+	}
+	s.assignPaths(wanted)
+	s.diff(p)
+	if err := s.fill(ctx, p); err != nil {
+		return err
+	}
+	s.assignPaths(p.Wanted)
+	s.diff(p)
+	if !p.Fits() {
+		s.dropFill(p)
+	}
+	s.Plan = p
+	if !p.Fits() {
+		return fmt.Errorf("%w: need %s more but only %s is free after the %d MB reserve. Deselect some music or lower reserve_mb",
+			ErrNoSpace, HumanBytes(p.Need()), HumanBytes(int64(p.Free)-int64(p.Reserve)), s.Dev.ReserveMB)
+	}
+	return nil
+}
+
+func (s *Session) pathIndex() map[string]string {
+	m := make(map[string]string, len(s.State.Songs))
+	for id, st := range s.State.Songs {
+		m[strings.ToLower(st.Path)] = id
+	}
+	return m
+}
+
+func (s *Session) mergeFavourites(ctx context.Context) error {
+	var devIDs []string
+	paths, err := playlist.Read(filepath.Join(s.Mount, playlist.Dir, playlist.FavouritesFile))
+	if err == nil {
+		ix := s.pathIndex()
+		devIDs = []string{}
+		for _, p := range paths {
+			if id, ok := ix[strings.ToLower(p)]; ok {
+				devIDs = append(devIDs, id)
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	starred, err := s.Client.Starred(ctx)
+	if err != nil {
+		return err
+	}
+	var srvIDs []string
+	byID := map[string]subsonic.Song{}
+	for _, x := range starred {
+		srvIDs = append(srvIDs, x.ID)
+		byID[x.ID] = x
+	}
+	final, star, unstar := playlist.Merge(s.State.FavouritesBase, devIDs, srvIDs)
+	if !s.DryRun {
+		for _, id := range star {
+			if err := s.Client.Star(ctx, id); err != nil {
+				return fmt.Errorf("star %s: %w", id, err)
+			}
+		}
+		for _, id := range unstar {
+			if err := s.Client.Unstar(ctx, id); err != nil {
+				return fmt.Errorf("unstar %s: %w", id, err)
+			}
+		}
+		if len(star) > 0 {
+			if starred, err = s.Client.Starred(ctx); err != nil {
+				return err
+			}
+			for _, x := range starred {
+				byID[x.ID] = x
+			}
+		}
+	}
+	s.Result.Starred, s.Result.Unstarred = len(star), len(unstar)
+	s.favSongs = nil
+	for _, id := range final {
+		if x, ok := byID[id]; ok {
+			s.favSongs = append(s.favSongs, x)
+		}
+	}
+	return nil
+}
+
+// saveState writes state.json, throttled unless force.
+func (s *Session) saveState(force bool) {
+	if !force && time.Since(s.saved) < 3*time.Second {
+		return
+	}
+	if err := s.State.Save(s.Mount); err != nil {
+		s.Log.Error("save state", "err", err)
+	}
+	s.saved = time.Now()
+}
+
+func (s *Session) abs(p string) string { return filepath.Join(s.Mount, filepath.FromSlash(p)) }
+
+// removeManaged deletes a managed file (and its lyrics), pruning empty folders.
+func (s *Session) removeManaged(st device.SongState) {
+	for _, p := range []string{st.Path, st.Lyrics} {
+		if p == "" || p == "-" {
+			continue
+		}
+		if err := os.Remove(s.abs(p)); err != nil && !os.IsNotExist(err) {
+			s.Log.Warn("remove", "path", p, "err", err)
+		}
+	}
+}
+
+func (s *Session) pruneDirs(rel string) {
+	for d := path.Dir(rel); d != "." && d != "Music" && strings.HasPrefix(d, "Music/"); d = path.Dir(d) {
+		if os.Remove(s.abs(d)) != nil {
+			return
+		}
+	}
+}
+
+// Execute applies the plan.
+func (s *Session) Execute(ctx context.Context) (*Result, error) {
+	if s.DryRun {
+		return nil, errors.New("dry run: nothing executed")
+	}
+	p := s.Plan
+	r := &s.Result
+	os.RemoveAll(filepath.Join(s.Mount, ".quaver", "tmp"))
+	if err := os.MkdirAll(filepath.Join(s.Mount, ".quaver", "tmp"), 0o755); err != nil {
+		return nil, err
+	}
+	s.State.DeviceID, s.State.Server, s.State.Version = s.Dev.ID, s.Dev.Server, 1
+
+	// 6. remove
+	var removed []string
+	for i, id := range p.Remove {
+		st := s.State.Songs[id]
+		s.Progress(Event{Phase: "remove", File: st.Path, Done: i, Total: len(p.Remove)})
+		s.removeManaged(st)
+		delete(s.State.Songs, id)
+		removed = append(removed, st.Path)
+		r.Removed++
+	}
+	s.cleanupArt()
+	for _, rel := range removed {
+		s.pruneDirs(rel)
+	}
+	s.saveState(true)
+
+	// 7. download
+	jobs := append(append([]*Item{}, p.Add...), p.Replace...)
+	if err := s.download(ctx, jobs); err != nil {
+		s.saveState(true)
+		return r, err
+	}
+	s.saveState(true)
+
+	// 8. art
+	if err := s.art(ctx); err != nil {
+		s.saveState(true)
+		return r, err
+	}
+	// 9. lyrics
+	if err := s.lyrics(ctx); err != nil {
+		s.saveState(true)
+		return r, err
+	}
+	// 10. playlists
+	if err := s.playlists(); err != nil {
+		return r, err
+	}
+	// 11. commit
+	s.State.LastSync = s.Now().UTC()
+	s.State.TranscodeProfile = ProfileName(s.Dev)
+	if err := s.State.Save(s.Mount); err != nil {
+		return r, err
+	}
+	os.RemoveAll(filepath.Join(s.Mount, ".quaver", "tmp"))
+	r.Took = s.Now().Sub(s.started)
+	s.Progress(Event{Phase: "done"})
+	s.Log.Info("sync done", "result", r.String())
+	return r, nil
+}
+
+// cleanupArt removes cover.jpg for albums with no managed songs left.
+func (s *Session) cleanupArt() {
+	live := map[string]bool{}
+	for _, st := range s.State.Songs {
+		live[st.AlbumID] = true
+	}
+	for id, p := range s.State.AlbumsArt {
+		if !live[id] {
+			os.Remove(s.abs(p))
+			delete(s.State.AlbumsArt, id)
+			s.pruneDirs(p)
+		}
+	}
+}
+
+func (s *Session) download(ctx context.Context, jobs []*Item) error {
+	total := int64(0)
+	for _, j := range jobs {
+		total += j.EstSize
+	}
+	ch := make(chan *Item)
+	var wg gosync.WaitGroup
+	var done int
+	var bytes int64
+	for w := 0; w < Workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for it := range ch {
+				n, err := s.fetch(ctx, it)
+				s.mu.Lock()
+				done++
+				if err != nil {
+					if ctx.Err() == nil {
+						s.Result.Failed++
+						s.Log.Error("download failed", "id", it.Song.ID, "path", it.Path, "err", err)
+					}
+				} else {
+					bytes += n
+					s.Result.Bytes += n
+					s.saveState(false)
+				}
+				s.Progress(Event{Phase: "download", File: it.Path, Done: done, Total: len(jobs), Bytes: bytes, TotalBytes: total})
+				s.mu.Unlock()
+			}
+		}()
+	}
+	for _, it := range jobs {
+		select {
+		case ch <- it:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	close(ch)
+	wg.Wait()
+	return ctx.Err()
+}
+
+// fetch downloads one item to tmp, then renames it into place and records it.
+func (s *Session) fetch(ctx context.Context, it *Item) (int64, error) {
+	final := s.abs(it.Path)
+	s.mu.Lock()
+	old, had := s.State.Songs[it.Song.ID]
+	s.mu.Unlock()
+	// resume: a previous run renamed the file but didn't record it
+	if !had && it.Format == "" {
+		if fi, err := os.Stat(final); err == nil && fi.Size() == it.Song.Size {
+			s.record(it, fi.Size(), had, old)
+			return 0, nil
+		}
+	}
+	var rc io.ReadCloser
+	var err error
+	if it.Format == "" {
+		rc, err = s.Client.Download(ctx, it.Song.ID)
+	} else {
+		rc, err = s.Client.Stream(ctx, it.Song.ID, it.Format, s.Dev.Transcode.Bitrate)
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer rc.Close()
+	tmp := filepath.Join(s.Mount, ".quaver", "tmp", CleanPart(it.Song.ID)+".part")
+	f, err := os.Create(tmp)
+	if err != nil {
+		return 0, err
+	}
+	n, err := io.Copy(f, rc)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return 0, err
+	}
+	if it.Format != "" && tags.Supported(it.Format) {
+		if ok, terr := tags.HasBasic(tmp, it.Format); terr == nil && !ok {
+			s.Log.Info("transcode dropped tags; writing them", "id", it.Song.ID)
+			so := it.Song
+			if werr := tags.Write(tmp, it.Format, tags.Meta{Artist: so.Artist, AlbumArtist: so.AlbumArtist, Album: so.Album,
+				Title: so.Title, Track: so.Track, Disc: so.DiscNumber, Year: so.Year}); werr != nil {
+				s.Log.Warn("tag write failed", "id", so.ID, "err", werr)
+			}
+		}
+		if fi, err := os.Stat(tmp); err == nil {
+			n = fi.Size()
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(final), 0o755); err != nil {
+		return 0, err
+	}
+	if err := os.Rename(tmp, final); err != nil {
+		os.Remove(tmp)
+		return 0, err
+	}
+	if !it.Song.Created.IsZero() {
+		_ = os.Chtimes(final, it.Song.Created, it.Song.Created)
+	}
+	s.record(it, n, had, old)
+	return n, nil
+}
+
+func (s *Session) record(it *Item, size int64, had bool, old device.SongState) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if had {
+		if old.Path != it.Path {
+			s.removeManaged(old)
+			s.pruneDirs(old.Path)
+		} else if old.Lyrics != "" && old.Lyrics != "-" {
+			os.Remove(s.abs(old.Lyrics))
+		}
+		s.Result.Replaced++
+	} else {
+		s.Result.Added++
+	}
+	so := it.Song
+	s.State.Songs[so.ID] = device.SongState{Path: it.Path, Size: size, Suffix: it.Ext, SrcSize: so.Size, SrcSuffix: so.Suffix,
+		Profile: it.Profile, Artist: so.Artist, Album: so.Album, Title: so.Title, AlbumID: so.AlbumID, Source: it.Source}
+}
+
+func (s *Session) art(ctx context.Context) error {
+	if s.Dev.ArtSize <= 0 {
+		return nil
+	}
+	albums := map[string]*Item{}
+	for id, st := range s.State.Songs {
+		if it, ok := s.Plan.Wanted[id]; ok && albums[st.AlbumID] == nil && st.AlbumID != "" {
+			albums[st.AlbumID] = it
+		}
+	}
+	ids := make([]string, 0, len(albums))
+	for id := range albums {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for i, id := range ids {
+		it := albums[id]
+		dest := path.Join(path.Dir(s.State.Songs[it.Song.ID].Path), "cover.jpg")
+		if old, ok := s.State.AlbumsArt[id]; ok && old == dest && exists(s.abs(dest)) {
+			continue
+		}
+		s.Progress(Event{Phase: "art", File: dest, Done: i, Total: len(ids)})
+		cover := it.Song.CoverArt
+		if cover == "" {
+			cover = id
+		}
+		if err := art.Fetch(ctx, s.Client, cover, s.Dev.ArtSize, s.abs(dest)); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			s.Log.Warn("cover art", "album", id, "err", err)
+			continue
+		}
+		if old, ok := s.State.AlbumsArt[id]; ok && old != dest {
+			os.Remove(s.abs(old))
+			s.pruneDirs(old)
+		}
+		s.State.AlbumsArt[id] = dest
+	}
+	return nil
+}
+
+func (s *Session) lyrics(ctx context.Context) error {
+	if !s.Dev.Lyrics || !s.Client.HasExtension("songLyrics") {
+		return nil
+	}
+	var ids []string
+	for id, st := range s.State.Songs {
+		if st.Lyrics == "" {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	for i, id := range ids {
+		st := s.State.Songs[id]
+		s.Progress(Event{Phase: "lyrics", File: st.Path, Done: i, Total: len(ids)})
+		ls, err := s.Client.Lyrics(ctx, id)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			s.Log.Warn("lyrics", "id", id, "err", err)
+			continue
+		}
+		st.Lyrics = "-"
+		if l := lyrics.Pick(ls); l != nil {
+			lrc := strings.TrimSuffix(st.Path, path.Ext(st.Path)) + ".lrc"
+			if err := config.WriteAtomic(s.abs(lrc), []byte(lyrics.LRC(l)), 0o644); err != nil {
+				return err
+			}
+			st.Lyrics = lrc
+		}
+		s.State.Songs[id] = st
+		s.saveState(false)
+	}
+	return nil
+}
+
+func playlistFile(name string) string { return playlist.SafeName(name) }
+
+func (s *Session) entries(ids []string) []playlist.Entry {
+	var out []playlist.Entry
+	for _, id := range ids {
+		st, ok := s.State.Songs[id]
+		if !ok {
+			continue
+		}
+		e := playlist.Entry{Path: st.Path, Artist: st.Artist, Title: st.Title}
+		if it, ok := s.Plan.Wanted[id]; ok {
+			e.Duration = it.Song.Duration
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func (s *Session) playlists() error {
+	s.Progress(Event{Phase: "playlists"})
+	keep := map[string]bool{}
+	for file, ids := range s.Plan.Playlists {
+		rel := path.Join(playlist.Dir, file)
+		if err := playlist.Write(s.abs(rel), s.entries(ids)); err != nil {
+			return err
+		}
+		s.State.Playlists[file] = rel
+		keep[file] = true
+	}
+	for file, rel := range s.State.Playlists {
+		if !keep[file] {
+			os.Remove(s.abs(rel))
+			delete(s.State.Playlists, file)
+		}
+	}
+	if s.Dev.Favourites {
+		ents := s.entries(s.Plan.Favourites)
+		if err := playlist.Write(s.abs(path.Join(playlist.Dir, playlist.FavouritesFile)), ents); err != nil {
+			return err
+		}
+		base := []string{}
+		for _, id := range s.Plan.Favourites {
+			if _, ok := s.State.Songs[id]; ok {
+				base = append(base, id)
+			}
+		}
+		s.State.FavouritesBase = base
+	}
+	return nil
+}
+
+// Finish notifies and ejects if configured.
+func (s *Session) Finish(notify bool, res *Result, err error) {
+	name := s.Dev.Name
+	if name == "" {
+		name = filepath.Base(s.Mount)
+	}
+	if notify {
+		if err != nil {
+			s.Notify("Quaver sync failed", name+": "+err.Error())
+		} else {
+			s.Notify("Quaver sync done", name+": "+res.String())
+		}
+	}
+	if err == nil && s.Dev.EjectWhenDone {
+		s.unlock()
+		s.unlock = func() {}
+		if e := s.Eject(s.Mount); e != nil {
+			s.Log.Warn("eject failed", "err", e)
+		}
+	}
+}
+
+// NewLogger opens the log file (append) and returns a logger that also writes to extra.
+func NewLogger(extra io.Writer) (*slog.Logger, func(), error) {
+	dir := config.LogDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "quaver.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, nil, err
+	}
+	var w io.Writer = f
+	if extra != nil {
+		w = io.MultiWriter(f, extra)
+	}
+	return slog.New(slog.NewTextHandler(w, nil)), func() { f.Close() }, nil
+}
+
+// LogPath is the main log file.
+func LogPath() string { return filepath.Join(config.LogDir(), "quaver.log") }
