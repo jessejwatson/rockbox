@@ -340,3 +340,7 @@ __pycache__
 # /utils/jztool/
 /utils/jztool/build*
 /utils/jztool/jztool.*
+
+# dev
+.claude
+.jsm-hq
