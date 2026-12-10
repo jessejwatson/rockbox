@@ -80,6 +80,9 @@ type serverForm struct {
 	focus   int
 	useKey  bool
 	testing bool
+	// stored is the server's saved credential when editing; a blank
+	// Password/API key field means "keep it".
+	stored *keychain.Secret
 }
 
 var formLabels = []string{"Name", "URL", "Username", "Password"}
@@ -104,6 +107,8 @@ func newServerForm(m *Model, idx int) *serverForm {
 		f.inputs[2].SetValue(srv.Username)
 		if sec, err := m.env.Keys.Get(keychain.Account(srv.Username, srv.URL)); err == nil {
 			f.useKey = sec.Kind == keychain.KindAPIKey
+			f.stored = &sec
+			f.inputs[3].Placeholder = "leave blank to keep current"
 		}
 	}
 	f.inputs[0].Focus()
@@ -132,9 +137,27 @@ func (f *serverForm) values() (name, url, user, secret string) {
 	return v(0), config.NormURL(v(1)), v(2), f.inputs[3].Value()
 }
 
+// secret returns the credential to test and save: the typed one, or the
+// stored one when the field is blank while editing and the kind (password
+// or API key) wasn't switched with ctrl+k. ok is false if there is none.
+func (f *serverForm) secret() (keychain.Secret, bool) {
+	kind := keychain.KindPassword
+	if f.useKey {
+		kind = keychain.KindAPIKey
+	}
+	if v := f.inputs[3].Value(); v != "" {
+		return keychain.Secret{Kind: kind, Value: v}, true
+	}
+	if f.stored != nil && f.stored.Kind == kind {
+		return *f.stored, true
+	}
+	return keychain.Secret{}, false
+}
+
 func (f *serverForm) test(m *Model) tea.Cmd {
-	_, url, user, secret := f.values()
-	useKey := f.useKey
+	_, url, user, _ := f.values()
+	sec, _ := f.secret()
+	secret, useKey := sec.Value, sec.Kind == keychain.KindAPIKey
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -164,38 +187,7 @@ func (f *serverForm) update(m *Model, msg tea.Msg) tea.Cmd {
 			m.fail(msg.err)
 			return nil
 		}
-		name, url, user, secret := f.values()
-		if name == "" {
-			name = url
-		}
-		kind := keychain.KindPassword
-		if f.useKey {
-			kind = keychain.KindAPIKey
-		}
-		if err := m.env.Keys.Set(keychain.Account(user, url), keychain.Secret{Kind: kind, Value: secret}); err != nil {
-			m.fail(err)
-			return nil
-		}
-		srv := config.Server{Name: name, URL: url, Username: user}
-		if f.idx >= 0 {
-			old := m.env.Cfg.Servers[f.idx]
-			if old.URL != url || old.Username != user {
-				_ = m.env.Keys.Delete(keychain.Account(old.Username, old.URL))
-			}
-			m.env.Cfg.Servers[f.idx] = srv
-		} else {
-			m.env.Cfg.Servers = append(m.env.Cfg.Servers, srv)
-		}
-		if err := m.env.SaveCfg(); err != nil {
-			m.fail(err)
-			return nil
-		}
-		cmd := m.pop()
-		m.status = "Saved " + name + "."
-		if msg.apiKey && !f.useKey {
-			m.status += " This server supports API keys: you can switch to one with ctrl+k when editing."
-		}
-		return cmd
+		return f.save(m, true, msg.apiKey)
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "esc":
@@ -214,17 +206,66 @@ func (f *serverForm) update(m *Model, msg tea.Msg) tea.Cmd {
 				f.setFocus(f.focus + 1)
 				return nil
 			}
-			_, url, user, secret := f.values()
-			if url == "" || secret == "" || (user == "" && !f.useKey) {
+			_, url, user, _ := f.values()
+			_, ok := f.secret()
+			if url == "" || !ok || (user == "" && !f.useKey) {
 				m.err = "URL, username and password (or API key) are required."
 				return nil
 			}
-			m.err, f.testing = "", true
+			m.err = ""
+			if f.idx >= 0 && f.inputs[3].Value() == "" {
+				if old := m.env.Cfg.Servers[f.idx]; old.URL == url && old.Username == user {
+					// Only the name changed: the stored credential is untouched.
+					return f.save(m, false, false)
+				}
+			}
+			f.testing = true
 			return f.test(m)
 		}
 	}
 	var cmd tea.Cmd
 	f.inputs[f.focus], cmd = f.inputs[f.focus].Update(msg)
+	return cmd
+}
+
+// save writes the credential (when writeKey) and the server to the config.
+// When the URL or username changed, the credential is stored under the new
+// keychain account before the old one is deleted, so it is never lost.
+func (f *serverForm) save(m *Model, writeKey, apiKeyHint bool) tea.Cmd {
+	name, url, user, _ := f.values()
+	if name == "" {
+		name = url
+	}
+	if writeKey {
+		sec, _ := f.secret()
+		if err := m.env.Keys.Set(keychain.Account(user, url), sec); err != nil {
+			m.fail(err)
+			return nil
+		}
+	}
+	srv := config.Server{Name: name, URL: url, Username: user}
+	oldAcct := ""
+	if f.idx >= 0 {
+		old := m.env.Cfg.Servers[f.idx]
+		oldAcct = keychain.Account(old.Username, old.URL)
+		m.env.Cfg.Servers[f.idx] = srv
+	} else {
+		m.env.Cfg.Servers = append(m.env.Cfg.Servers, srv)
+	}
+	if err := m.env.SaveCfg(); err != nil {
+		m.fail(err)
+		return nil
+	}
+	// Delete the old account only once the new one is stored and the config
+	// points at it.
+	if writeKey && oldAcct != "" && oldAcct != keychain.Account(user, url) {
+		_ = m.env.Keys.Delete(oldAcct)
+	}
+	cmd := m.pop()
+	m.status = "Saved " + name + "."
+	if apiKeyHint && !f.useKey {
+		m.status += " This server supports API keys: you can switch to one with ctrl+k when editing."
+	}
 	return cmd
 }
 

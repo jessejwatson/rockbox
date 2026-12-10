@@ -191,3 +191,70 @@ func TestAddServer(t *testing.T) {
 		t.Fatal("credential not stored")
 	}
 }
+
+// editServer opens Edit server for the first server, applies edits to the
+// Name/URL/Username fields (nil = leave as is), leaves Password blank and
+// presses enter through to the end.
+func editServer(t *testing.T, m *Model, fields ...*string) {
+	t.Helper()
+	press(t, m, "s", "enter")
+	form, ok := m.top().(*serverForm)
+	if !ok {
+		t.Fatalf("Edit server not open: %T", m.top())
+	}
+	for i, v := range fields {
+		if v != nil {
+			form.inputs[i].SetValue(*v)
+		}
+	}
+	press(t, m, "enter", "enter", "enter", "enter")
+}
+
+func TestEditServerRenameKeepsCredential(t *testing.T) {
+	f := newFixture(t)
+	m := New(f.env)
+	drive(t, m, m.Init())
+	f.srv.Close() // a rename must not need the server or a password
+	name := "Living room"
+	editServer(t, m, &name)
+	if got := f.env.Cfg.Servers[0].Name; got != name {
+		t.Fatalf("name = %q, err %q", got, m.err)
+	}
+	sec, err := f.env.Keys.Get(keychain.Account(f.srv.User, f.srv.URL))
+	if err != nil || sec.Value != f.srv.Password || sec.Kind != keychain.KindPassword {
+		t.Fatalf("credential changed: %+v %v", sec, err)
+	}
+}
+
+func TestEditServerURLBlankPasswordMovesCredential(t *testing.T) {
+	f := newFixture(t)
+	m := New(f.env)
+	drive(t, m, m.Init())
+	newURL := strings.Replace(f.srv.URL, "127.0.0.1", "localhost", 1)
+	editServer(t, m, nil, &newURL)
+	if got := f.env.Cfg.Servers[0].URL; got != newURL {
+		t.Fatalf("url = %q, err %q", got, m.err)
+	}
+	sec, err := f.env.Keys.Get(keychain.Account(f.srv.User, newURL))
+	if err != nil || sec.Value != f.srv.Password {
+		t.Fatalf("credential not moved: %+v %v", sec, err)
+	}
+	if _, err := f.env.Keys.Get(keychain.Account(f.srv.User, f.srv.URL)); err == nil {
+		t.Fatal("old keychain entry left behind")
+	}
+}
+
+func TestEditServerBlankPasswordWithoutStoredRejected(t *testing.T) {
+	f := newFixture(t)
+	f.env.Keys.Delete(keychain.Account(f.srv.User, f.srv.URL))
+	m := New(f.env)
+	drive(t, m, m.Init())
+	name := "Living room"
+	editServer(t, m, &name)
+	if !strings.Contains(m.err, "required") {
+		t.Fatalf("blank password accepted: err %q", m.err)
+	}
+	if f.env.Cfg.Servers[0].Name != "Home" {
+		t.Fatal("server saved without a credential")
+	}
+}

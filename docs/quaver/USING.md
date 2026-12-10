@@ -106,7 +106,7 @@ quaver version
 
 1. Run `quaver`. Open **Servers**, add your server URL, username and password
    (or API key), then test and save. The password or API key goes in the OS
-   keychain (service `quaver`), never on the card.
+   keychain (service `quaver`), never on the card. When you edit a server later, leave the password blank to keep the saved one.
 2. Plug in the card. A card with `.rockbox/` but no `.quaver/` shows up as a
    new card. Choose **Set up a new card** to install or update the firmware and
    create `.quaver/device.yaml`.
