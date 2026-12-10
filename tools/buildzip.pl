@@ -580,7 +580,7 @@ sub buildzip {
 
     glob_unlink("$temp_dir/rocks/*.lua"); # Clean up unwanted *.lua files (e.g. actions.lua, buttons.lua)
 
-    if ($modelname eq "erosqnative") {
+    if ($modelname =~ /erosqnative/) { # quaver: -m arrives quoted
         # quaver: Quaver's database views replace the upstream ones
         copy("$ROOT/apps/quaver-tagnavi.config", "$temp_dir/tagnavi.config");
     } else {
@@ -690,7 +690,7 @@ sub buildzip {
 
     # quaver: version file, "<semver>+<git short hash>". QUAVER_VERSION
     # (set by tools/quaver-release.sh) overrides tools/quaver-version.txt
-    if ($modelname eq "erosqnative") {
+    if ($modelname =~ /erosqnative/) { # quaver: -m arrives quoted
         my $qv = $ENV{'QUAVER_VERSION'};
         if (!$qv && open(my $vf, "<", "$ROOT/tools/quaver-version.txt")) {
             $qv = <$vf>;

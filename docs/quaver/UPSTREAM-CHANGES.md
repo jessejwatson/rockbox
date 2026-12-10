@@ -48,6 +48,7 @@ self-contained.
 | `apps/gui/usb_screen.c` | 2 | Themed "Connected / Syncing from your computer" text instead of the USB logo |
 | `tools/buildzip.pl` | 1 | Install `quaver-tagnavi.config` as `tagnavi.config`; write `.rockbox/quaver.version` (`QUAVER_VERSION` or `tools/quaver-version.txt`, plus the git short hash) |
 | `tools/buildzip.pl` | 2 | Also install `*.version` files |
+| `tools/buildzip.pl` | 10 | Match the model name with `=~ /erosqnative/` (the `-m` value arrives quoted, so `eq` never matched) |
 | `wps/wpsbuild.pl` | 1 | Copy a theme's prebuilt `.fnt` (the anti-aliased Inter files) as is, instead of converting a `.bdf` |
 | `wps/WPSLIST` | 2 | `quaver-light` and `quaver-dark` theme entries (320×240 only) |
 

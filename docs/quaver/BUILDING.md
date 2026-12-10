@@ -8,7 +8,7 @@ Rockbox for the `erosqnative` target (HiFi Walker H2 / AIGO Eros Q / AGPTEK H3 /
 Debian/Ubuntu:
 
 ```sh
-sudo apt-get install build-essential git perl zip unzip wget texinfo bison flex \
+sudo apt-get install build-essential git perl zip unzip wget texinfo bison flex libtool-bin \
   libgmp-dev libmpfr-dev libmpc-dev libsdl2-dev libfreetype-dev fonts-inter
 ```
 

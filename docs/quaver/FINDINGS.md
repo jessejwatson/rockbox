@@ -31,7 +31,11 @@ These are the answers to the assumptions in plan.md §1, checked against this so
   in `apps/tagcache.c` `get_next()`: on a filtered search it replaced the matching track's index with the unique-tag
   entry's index, which isn't valid. It's fixed behind `QUAVER`, and the fix is an upstream candidate. A related upstream
   quirk is still there: `[All tracks]` on a formatted level shows tracks with that level's format.
-- **Toolchain in the sandbox:** the build sandbox for this PR could not reach `mirrors.kernel.org` and `gcc.gnu.org` at
-  first (access was requested). See BUILDING.md for the status of the real `erosqnative` build in this PR.
+- **Toolchain and real build:** once `mirrors.kernel.org` and `gcc.gnu.org` were reachable, `rockboxdev.sh --target=i`
+  built mipsel-elf gcc 9.5.0 (Debian also needs `libtool-bin`, not just `libtool`). `erosqnative` then builds with no
+  new warnings, and `tools/quaver-release.sh 0.1.0` produces all three assets in about 2 minutes on 10 cores.
+- **`make zip` model name:** `buildzip.pl` receives `-m "erosqnative"` with the quotes included, so the phase 1
+  `eq "erosqnative"` checks never matched, and the zip had upstream's `tagnavi.config` and no `quaver.version`. They now
+  use `=~ /erosqnative/` like upstream's own checks, and the release script checks both files.
 - **Forge:** the plan says Forgejo, but the remote is **GitHub**, so the workflow is `.github/workflows/release.yaml`
   (GitHub Actions + `gh release upload`).

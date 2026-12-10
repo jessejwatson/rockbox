@@ -1,0 +1,73 @@
+#!/bin/sh
+# Quaver: build the release assets into dist/
+#   quaver-<version>-erosq.zip         .rockbox/ only, includes .rockbox/quaver.version
+#   quaver-companion-<version>.tar.gz  companion/ only (go.mod one directory down)
+#   SHA256SUMS                         "<sha256>  <filename>" for both
+#
+# Usage: tools/quaver-release.sh <version>      e.g. 0.1.0 (a leading "v" is dropped)
+# Env:   BUILD_DIR  erosqnative build directory (default build-erosq, configured if missing)
+#        DIST_DIR   output directory (default dist)
+#        JOBS       make -j (default: number of CPUs)
+# Needs the mipsel-elf toolchain on PATH (docs/quaver/BUILDING.md), zip, unzip, git.
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -eu
+
+[ $# -eq 1 ] || { echo "usage: $0 <version>" >&2; exit 2; }
+V=${1#v}
+echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$' \
+    || { echo "version must be semver, got '$V'" >&2; exit 2; }
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+BUILD=${BUILD_DIR:-$ROOT/build-erosq}
+DIST=${DIST_DIR:-$ROOT/dist}
+JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
+FW=quaver-$V-erosq.zip
+CO=quaver-companion-$V.tar.gz
+
+command -v mipsel-elf-gcc >/dev/null \
+    || { echo "mipsel-elf-gcc not on PATH, see docs/quaver/BUILDING.md" >&2; exit 1; }
+mkdir -p "$BUILD" "$DIST"
+BUILD=$(cd "$BUILD" && pwd)
+DIST=$(cd "$DIST" && pwd)
+rm -f "$DIST/$FW" "$DIST/$CO" "$DIST/SHA256SUMS"
+
+# 1. Firmware
+cd "$BUILD"
+if [ ! -f Makefile ]; then
+    "$ROOT/tools/configure" --target=erosqnative --type=n >/dev/null
+fi
+grep -q 'erosqnative' Makefile || { echo "$BUILD is not an erosqnative build" >&2; exit 1; }
+make -j"$JOBS"
+rm -f rockbox.zip
+# 2. buildzip.pl writes .rockbox/quaver.version = "<version>+<git short hash>"
+QUAVER_VERSION=$V make zip
+
+# 3. Check and name the firmware zip: only .rockbox/ paths, with quaver.version
+names=$(unzip -Z1 rockbox.zip)
+bad=$(printf '%s\n' "$names" | grep -v '^\.rockbox/' || true)
+[ -z "$bad" ] || { echo "rockbox.zip has paths outside .rockbox/:" >&2; echo "$bad" >&2; exit 1; }
+for f in .rockbox/quaver.version .rockbox/rockbox.erosq .rockbox/themes/quaver-light.cfg \
+         .rockbox/themes/quaver-dark.cfg .rockbox/fonts/19-Inter.fnt \
+         .rockbox/icons/quaver_icons_light.16x16.bmp .rockbox/tagnavi.config; do
+    printf '%s\n' "$names" | grep -qx "$f" || { echo "rockbox.zip is missing $f" >&2; exit 1; }
+done
+unzip -p rockbox.zip .rockbox/tagnavi.config | grep -q "Quaver database views" \
+    || { echo "rockbox.zip has the upstream tagnavi.config, not Quaver's" >&2; exit 1; }
+echo "quaver.version: $(unzip -p rockbox.zip .rockbox/quaver.version)"
+cp rockbox.zip "$DIST/$FW"
+
+# 4. Companion source (committed files only)
+cd "$ROOT"
+git cat-file -e HEAD:companion/go.mod 2>/dev/null \
+    || { echo "companion/go.mod is not committed" >&2; exit 1; }
+git archive --format=tar --prefix="quaver-companion-$V/" HEAD:companion | gzip -n -9 > "$DIST/$CO"
+
+# 5. Checksums
+cd "$DIST"
+if command -v sha256sum >/dev/null; then
+    sha256sum "$FW" "$CO" > SHA256SUMS
+else
+    shasum -a 256 "$FW" "$CO" > SHA256SUMS
+fi
+cat SHA256SUMS
+echo "Release assets in $DIST"
