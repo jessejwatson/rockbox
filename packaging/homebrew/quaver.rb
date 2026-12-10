@@ -6,10 +6,10 @@
 #
 #   @VERSION@      release version without the leading "v", e.g. 1.0.0
 #   @URL_BASE@     release download base, e.g.
-#                  https://git.example.com/<owner>/<repo>/releases/download/v1.0.0
+#                  https://github.com/<owner>/<repo>/releases/download/v1.0.0
 #   @SHA256@       sha256 of quaver-companion-@VERSION@.tar.gz (from SHA256SUMS)
 #   @UPDATE_FEED@  default firmware update feed, e.g.
-#                  https://git.example.com/api/v1/repos/<owner>/<repo>/releases/latest
+#                  https://api.github.com/repos/<owner>/<repo>/releases/latest
 #
 # The tarball is the companion/ folder only (go.mod at its root), so Homebrew
 # doesn't download the whole Rockbox tree. Building from source avoids
