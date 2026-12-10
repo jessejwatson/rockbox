@@ -5,7 +5,7 @@ These are the answers to the assumptions in plan.md §1, checked against this so
 
 | # | Assumption | Result |
 |---|------------|--------|
-| A1 | Target `erosqnative`, MIPS toolchain | **Confirmed.** `tools/configure` target 247 `erosqnative` (`EROS_QN`, 32 MB RAM, output `rockbox.erosq`). It needs `mipsel-elf-gcc` **9.5.0** + binutils 2.38, built with `tools/rockboxdev.sh --target=m`. |
+| A1 | Target `erosqnative`, MIPS toolchain | **Confirmed.** `tools/configure` target 247 `erosqnative` (`EROS_QN`, 32 MB RAM, output `rockbox.erosq`). It needs `mipsel-elf-gcc` **9.5.0** + binutils 2.38, built with `tools/rockboxdev.sh --target=i` (`m` is m68k; an earlier version of this file said `m`). |
 | A2 | LCD 320×240 | **Confirmed.** `LCD_WIDTH 320`, `LCD_HEIGHT 240`, `LCD_DEPTH 16` (RGB565), landscape. |
 | A3 | RTC | **Yes.** `CONFIG_RTC RTC_X1000`. So the clock in the status bar and Appearance *Auto* are both available. |
 | A4 | FAT32 yes, exFAT no | **Confirmed.** `firmware/common/fat.c` is the only filesystem driver: FAT32, plus FAT16 (`HAVE_FAT16SUPPORT`). There is no exFAT driver (the only `exfat` string is in the hosted Hiby USB code, which this target doesn't use). Cards over 32 GB must be formatted FAT32 by hand. |
@@ -26,6 +26,11 @@ These are the answers to the assumptions in plan.md §1, checked against this so
   *Favourites* (`file: /Playlists/Favourites.m3u8`), *Playlists* (`browse: /Playlists/`) and *Music folder*
   (`browse: /Music/`). *Recently Added* and *Shuffle All* are the first two entries of the **Music** database menu
   instead.
+- **Database formats on album levels (found in phase 2):** numeric tags (`year`, `mtime`) in a tagnavi format on an
+  album or artist level read -2, so "Album (Year)" sorting and Recently Added came out in the wrong order. The cause is
+  in `apps/tagcache.c` `get_next()`: on a filtered search it replaced the matching track's index with the unique-tag
+  entry's index, which isn't valid. It's fixed behind `QUAVER`, and the fix is an upstream candidate. A related upstream
+  quirk is still there: `[All tracks]` on a formatted level shows tracks with that level's format.
 - **Toolchain in the sandbox:** the build sandbox for this PR could not reach `mirrors.kernel.org` and `gcc.gnu.org` at
   first (access was requested). See BUILDING.md for the status of the real `erosqnative` build in this PR.
 - **Forge:** the plan says Forgejo, but the remote is **GitHub**, so the workflow is `.github/workflows/release.yaml`

@@ -1,5 +1,75 @@
 # Using Quaver
 
+See [INSTALL.md](INSTALL.md) to put Quaver on a card. This page covers the player first, then the
+companion app.
+
+## On the player
+
+### Menus
+
+The main menu has **Resume Playback** (or Now Playing), **Music**, **Playlists**, **Shortcuts** and **Settings**.
+
+**Music** is the database:
+
+| View | Shows |
+|------|-------|
+| Shuffle All | Every song, shuffled |
+| Recently Added | Albums, newest first (by the date the companion gives each file, which matches the server) |
+| Artists | Album artists, then their albums oldest first as "Album (Year)", then tracks |
+| Albums | Every album A–Z as "Artist - Album" |
+| Songs | Every song as "Title - Artist" |
+| Most Played / Recently Played | The top 100, from the player's own play counts |
+| Genres | Genre, then album artist, then album |
+
+The database only scans `/Music` and `/Playlists`, and it updates itself at boot after a sync.
+
+**Playlists** opens the playlist catalogue in `/Playlists`, including `Favourites.m3u8`. **Shortcuts** starts with
+*Favourites*, *Playlists folder* and *Music folder*. Long-press an item to add your own.
+
+**Settings** starts with **Appearance**. The upstream Rockbox settings follow. **Settings → Advanced** has the file
+browser, plugins, system info, recent bookmarks and the full upstream settings list.
+
+### Appearance
+
+*Settings → Appearance → Appearance* chooses **Light**, **Dark** or **Auto**. With Auto, the player uses the light
+theme from *Light from* (default 07:00) and the dark theme from *Dark from* (default 19:00), using its clock. Set the
+clock in *Settings → Time & Date*. The switch happens within half a minute of the boundary, while you use the player.
+
+The themes are ordinary Rockbox themes (`/.rockbox/themes/quaver-light.cfg` and `quaver-dark.cfg`), so *Theme
+Settings* works as usual. Choosing an Appearance mode loads the Quaver theme again.
+
+### Favourites
+
+`Playlists/Favourites.m3u8` is your favourites list. Add the playing song with the context menu: *Add to playlist →
+Favourites*. Remove songs from it in the playlist viewer. The next sync stars or unstars them on the server.
+
+### Play history and scrobbles
+
+*Settings → Playback Settings → Logging* (`play log`) is on by default. The player writes each song you play to
+`/.rockbox/playback.log`, and the companion sends these to the server as scrobbles at the next sync.
+
+### USB
+
+When you plug the player into a computer, it shows **Connected / Syncing from your computer** and the card appears as
+a disk. Eject it on the computer before unplugging.
+
+## Device checklist
+
+Run through this after installing a new release on a real player. ✅ means it passed.
+
+| # | Check | How | Pass |
+|---|-------|-----|------|
+| 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see Quaver Light and the Quaver main menu with no setup. | |
+| 2 | Appearance switching | *Settings → Appearance*: Dark, then Light. With Auto, set *Dark from* to just after the current time and wait about a minute. | |
+| 3 | Database builds after a sync | Sync with the companion, eject, boot. *Music → Artists* lists the synced artists without *Initialize Now*. | |
+| 4 | Recently Added matches Navidrome | Compare *Music → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
+| 5 | Album art | Play a synced album. Now Playing shows its cover. An album without art shows the note tile. | |
+| 6 | Playlists play | *Playlists → a synced playlist → Play*. | |
+| 7 | Favourites reach Navidrome | Add a song to *Favourites* on the player, sync. The song is starred in Navidrome. | |
+| 8 | Scrobbles | Play a few songs to the end, sync. They appear in Navidrome's play history. | |
+| 9 | Update keeps settings | Change a setting (for example Dark), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
+| 10 | USB screen | Plug into a computer. The themed "Connected" screen appears and the card mounts. | |
+
 ## Companion
 
 The companion is the `quaver` command on your computer. It copies music from a
