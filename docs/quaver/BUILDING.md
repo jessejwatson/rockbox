@@ -71,3 +71,34 @@ kill %2 %1
   `fonts/25-Inter-SemiBold.fnt` from Inter (OFL) with `tools/convttf.c` (4-bit anti-aliased).
 - **Icons:** `tools/quaver-icons.sh` rebuilds `icons/quaver_icons_{light,dark}.16x16.bmp` and the matching viewer strips
   from the Tango 16×16 set (public domain) with ImageMagick.
+
+## 6. Checks before a release
+
+Run these from the repository root. All of them should pass.
+
+```sh
+# Firmware zip, companion tarball, SHA256SUMS. The script also checks that the zip holds
+# only .rockbox/ paths, plus quaver.version, both themes, the fonts, the icons and Quaver's tagnavi.config.
+tools/quaver-release.sh 0.1.0
+
+# Companion unit tests (Go 1.24+, no network)
+(cd companion && go test ./...)
+
+# Install the real release zip onto a temp card that already has user files
+# (config.cfg, .tcd, .bmark, playback.log, tagnavi_user.config, an old quaver.version)
+(cd companion && QUAVER_RELEASE_DIR="$PWD/../dist" go test ./internal/firmware -run RealRelease -v)
+
+# The same through the CLI, on any folder standing in for a card
+(cd companion && go build -o /tmp/quaver ./cmd/quaver)
+mkdir -p /tmp/card/.rockbox && echo "appearance: dark" > /tmp/card/.rockbox/config.cfg
+/tmp/quaver install /tmp/card --zip dist/quaver-0.1.0-erosq.zip --sums dist/SHA256SUMS
+cat /tmp/card/.rockbox/config.cfg /tmp/card/.rockbox/quaver.version   # setting kept, new version
+
+# Simulator and screenshots (light and dark)
+(cd build-sim && make -j"$(nproc)" && make install)
+tools/quaver-screenshots.sh build-sim
+```
+
+The CLI prints a FAT32 warning for a folder that isn't on a FAT32 card. That's expected here.
+
+Then run the device checklist in [USING.md](USING.md#device-checklist) on a real player.
