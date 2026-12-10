@@ -80,3 +80,40 @@ func TestProcess(t *testing.T) {
 		t.Fatal("not archived")
 	}
 }
+
+func TestPlaybackLog(t *testing.T) {
+	l := ParsePlayback(strings.NewReader("# Started Ver. x\n1700000000:190000:200000:/Music/A/B: C/01-01 x.flac\n1700000100:1000:200000:/Music/y.flac\ngarbage\n1700000200:10000:20000:/Music/short.flac\n"))
+	if len(l.Entries) != 3 || l.Bad != 1 || l.Entries[0].Path != "Music/A/B: C/01-01 x.flac" || l.Entries[0].Rating != "L" || l.Entries[1].Rating != "S" || l.Entries[2].Rating != "S" {
+		t.Fatalf("%+v", l)
+	}
+	if !Listened(240000, 600000) || Listened(239000, 600000) {
+		t.Fatal("4 minute rule")
+	}
+
+	s := fakesub.New()
+	defer s.Close()
+	m := t.TempDir()
+	os.MkdirAll(filepath.Join(m, ".rockbox"), 0o755)
+	os.WriteFile(filepath.Join(m, ".rockbox", "playback_0001.log"), []byte("1700000000:150000:200000:/Music/Alpha/First (2019)/01-01 Song s1.flac\n"), 0o644)
+	os.WriteFile(filepath.Join(m, PlaybackLog), []byte("1700000300:150000:200000:/MUSIC/Alpha/First (2019)/01-02 Song s2.flac\n1700000600:150000:200000:/Music/unknown.flac\n"), 0o644)
+	st, _ := device.LoadState(m)
+	st.Songs["s1"] = device.SongState{Path: "Music/Alpha/First (2019)/01-01 Song s1.flac"}
+	st.Songs["s2"] = device.SongState{Path: "Music/Alpha/First (2019)/01-02 Song s2.flac"}
+	res, err := Process(context.Background(), m, st, s.Client(), slog.New(slog.NewTextHandler(io.Discard, nil)), time.Unix(1800000000, 0), false)
+	if err != nil || res.Submitted != 2 || res.Unmatched != 1 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if s.Scrobbles[0].ID != "s1" || s.Scrobbles[1].ID != "s2" || s.Scrobbles[0].Time == 0 {
+		t.Fatalf("%+v", s.Scrobbles)
+	}
+	if _, err := os.Stat(filepath.Join(m, ".rockbox", "playback_0001.log")); !os.IsNotExist(err) {
+		t.Fatal("rotated log not moved")
+	}
+	if fi, _ := os.Stat(filepath.Join(m, PlaybackLog)); fi.Size() != 0 {
+		t.Fatal("live log not truncated")
+	}
+	arch, _ := os.ReadDir(filepath.Join(m, ".quaver", "scrobbles", "archive"))
+	if len(arch) != 2 {
+		t.Fatal("archive", len(arch))
+	}
+}

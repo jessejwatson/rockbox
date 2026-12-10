@@ -37,8 +37,8 @@ func TestSafeName(t *testing.T) {
 
 func TestMerge(t *testing.T) {
 	cases := []struct {
-		base, dev, srv          []string
-		final, star, unstar     []string
+		base, dev, srv      []string
+		final, star, unstar []string
 	}{
 		// device add + server add
 		{[]string{"a"}, []string{"a", "b"}, []string{"a", "c"}, []string{"a", "b", "c"}, []string{"b"}, nil},

@@ -41,7 +41,9 @@ func Render(entries []Entry) []byte {
 }
 
 // Write writes an m3u8 atomically.
-func Write(file string, entries []Entry) error { return config.WriteAtomic(file, Render(entries), 0o644) }
+func Write(file string, entries []Entry) error {
+	return config.WriteAtomic(file, Render(entries), 0o644)
+}
 
 // Read returns card-relative paths from an m3u8 in Playlists/. It accepts
 // relative ("../Music/..."), absolute ("/Music/...") and backslash paths.

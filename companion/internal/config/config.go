@@ -153,15 +153,15 @@ type Device struct {
 // NewDevice returns a device config with defaults and a fresh id.
 func NewDevice(name string) *Device {
 	return &Device{
-		ID:         NewID(),
-		Name:       name,
-		Playlists:  Playlists{Mode: "selected"},
-		Favourites: true,
-		Transcode:  Transcode{Format: "original", Bitrate: 160, LosslessOnly: true},
-		Fill:       Fill{Source: "recent", MaxGB: 20},
-		ArtSize:    240,
-		Lyrics:     true,
-		ReserveMB:  500,
+		ID:            NewID(),
+		Name:          name,
+		Playlists:     Playlists{Mode: "selected"},
+		Favourites:    true,
+		Transcode:     Transcode{Format: "original", Bitrate: 160, LosslessOnly: true},
+		Fill:          Fill{Source: "recent", MaxGB: 20},
+		ArtSize:       240,
+		Lyrics:        true,
+		ReserveMB:     500,
 		EjectWhenDone: true,
 	}
 }

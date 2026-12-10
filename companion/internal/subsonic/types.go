@@ -87,18 +87,30 @@ type apiError struct {
 }
 
 type response struct {
-	Status        string        `json:"status"`
-	OpenSubsonic  bool          `json:"openSubsonic"`
-	Error         *apiError     `json:"error"`
-	MusicFolders  *struct{ MusicFolder []MusicFolder `json:"musicFolder"` } `json:"musicFolders"`
-	SearchResult3 *struct{ Song []Song `json:"song"` } `json:"searchResult3"`
-	AlbumList2    *struct{ Album []Album `json:"album"` } `json:"albumList2"`
-	Album         *Album        `json:"album"`
-	Playlists     *struct{ Playlist []Playlist `json:"playlist"` } `json:"playlists"`
-	Playlist      *Playlist     `json:"playlist"`
-	Starred2      *struct{ Song []Song `json:"song"` } `json:"starred2"`
-	Extensions    []Extension   `json:"openSubsonicExtensions"`
-	LyricsList    *struct{ StructuredLyrics []StructuredLyrics `json:"structuredLyrics"` } `json:"lyricsList"`
+	Status       string    `json:"status"`
+	OpenSubsonic bool      `json:"openSubsonic"`
+	Error        *apiError `json:"error"`
+	MusicFolders *struct {
+		MusicFolder []MusicFolder `json:"musicFolder"`
+	} `json:"musicFolders"`
+	SearchResult3 *struct {
+		Song []Song `json:"song"`
+	} `json:"searchResult3"`
+	AlbumList2 *struct {
+		Album []Album `json:"album"`
+	} `json:"albumList2"`
+	Album     *Album `json:"album"`
+	Playlists *struct {
+		Playlist []Playlist `json:"playlist"`
+	} `json:"playlists"`
+	Playlist *Playlist `json:"playlist"`
+	Starred2 *struct {
+		Song []Song `json:"song"`
+	} `json:"starred2"`
+	Extensions []Extension `json:"openSubsonicExtensions"`
+	LyricsList *struct {
+		StructuredLyrics []StructuredLyrics `json:"structuredLyrics"`
+	} `json:"lyricsList"`
 }
 
 type envelope struct {

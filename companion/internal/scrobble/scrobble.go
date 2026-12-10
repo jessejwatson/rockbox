@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Package scrobble parses Rockbox's Audioscrobbler 1.1 .scrobbler.log and
-// submits listened entries to the server.
+// Package scrobble reads Rockbox play history and submits listened entries.
+//
+// The primary source is the core "play log" (/.rockbox/playback.log and its
+// rotated playback_NNNN.log files, lines "<ts>:<elapsed_ms>:<length_ms>:<path>").
+// An Audioscrobbler 1.1 /.scrobbler.log (lastfm_scrobbler plugin) is read too.
 package scrobble
 
 import (
@@ -13,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -21,8 +25,11 @@ import (
 	"quaver/internal/subsonic"
 )
 
-// LogName is the log file at the card root (lastfm_scrobbler, HOME_DIR "/").
+// LogName is the Audioscrobbler log at the card root (lastfm_scrobbler, HOME_DIR "/").
 const LogName = ".scrobbler.log"
+
+// PlaybackLog is the core play log.
+const PlaybackLog = ".rockbox/playback.log"
 
 // Untagged is what the plugin writes as artist when metadata is missing.
 const Untagged = "<Untagged>"
@@ -35,6 +42,7 @@ type Entry struct {
 	Rating               string // L or S
 	Timestamp            int64
 	MBID                 string
+	Path                 string // card-relative, from the play log
 }
 
 // Log is a parsed log.
@@ -81,6 +89,47 @@ func Parse(r io.Reader) Log {
 	return l
 }
 
+// Listened applies the Last.fm rule: at least half the track or 4 minutes,
+// and tracks shorter than 30 seconds are ignored.
+func Listened(elapsedMS, lengthMS int64) bool {
+	if lengthMS < 30000 {
+		return false
+	}
+	return elapsedMS >= min(lengthMS/2, 240000)
+}
+
+// ParsePlayback reads the core play log. Its timestamps are local wall-clock.
+func ParsePlayback(r io.Reader) Log {
+	var l Log
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		line := strings.TrimRight(sc.Text(), "\r")
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.SplitN(line, ":", 4)
+		if len(f) != 4 || f[3] == "" {
+			l.Bad++
+			continue
+		}
+		ts, e1 := strconv.ParseInt(f[0], 10, 64)
+		el, e2 := strconv.ParseInt(f[1], 10, 64)
+		ln, e3 := strconv.ParseInt(f[2], 10, 64)
+		if e1 != nil || e2 != nil || e3 != nil {
+			l.Bad++
+			continue
+		}
+		rating := "S"
+		if Listened(el, ln) {
+			rating = "L"
+		}
+		p := strings.TrimPrefix(strings.ReplaceAll(f[3], `\`, "/"), "/")
+		l.Entries = append(l.Entries, Entry{Title: path.Base(p), Path: p, Length: int(ln / 1000), Rating: rating, Timestamp: ts})
+	}
+	return l
+}
+
 // Time converts an entry timestamp. ok is false if the device clock looks wrong.
 func Time(ts int64, tzUTC bool, now time.Time) (time.Time, bool) {
 	t := time.Unix(ts, 0)
@@ -100,14 +149,16 @@ func norm(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 type Index struct {
 	byTags map[string]string
 	byFile map[string]string
+	byPath map[string]string
 }
 
 // NewIndex builds an index from state.
 func NewIndex(st *device.State) *Index {
-	ix := &Index{byTags: map[string]string{}, byFile: map[string]string{}}
+	ix := &Index{byTags: map[string]string{}, byFile: map[string]string{}, byPath: map[string]string{}}
 	for id, s := range st.Songs {
 		ix.byTags[norm(s.Artist)+"\x00"+norm(s.Album)+"\x00"+norm(s.Title)] = id
 		ix.byFile[norm(path.Base(s.Path))] = id
+		ix.byPath[norm(s.Path)] = id
 	}
 	return ix
 }
@@ -120,6 +171,9 @@ type API interface {
 
 // Match finds a song id for an entry.
 func (ix *Index) Match(ctx context.Context, api API, e Entry) string {
+	if e.Path != "" {
+		return ix.byPath[norm(e.Path)]
+	}
 	if e.Artist == Untagged {
 		return ix.byFile[norm(e.Title)]
 	}
@@ -141,44 +195,77 @@ func (ix *Index) Match(ctx context.Context, api API, e Entry) string {
 // Result summarises a submission.
 type Result struct{ Submitted, Skipped, Unmatched, Bad int }
 
-// Process submits the card's scrobble log, then archives and truncates it.
-// If a submission fails the log is left in place so a re-run retries it.
+type source struct {
+	rel     string // card-relative file
+	rotated bool   // a rotated play log: moved to the archive instead of truncated
+	data    []byte
+	log     Log
+}
+
+func sources(mount string) ([]source, error) {
+	var rels []source
+	rot, _ := filepath.Glob(filepath.Join(mount, ".rockbox", "playback_*.log"))
+	sort.Strings(rot)
+	for _, r := range rot {
+		rels = append(rels, source{rel: filepath.ToSlash(filepath.Join(".rockbox", filepath.Base(r))), rotated: true})
+	}
+	rels = append(rels, source{rel: PlaybackLog}, source{rel: LogName})
+	var out []source
+	for _, src := range rels {
+		b, err := os.ReadFile(filepath.Join(mount, filepath.FromSlash(src.rel)))
+		if os.IsNotExist(err) || len(b) == 0 {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		src.data = b
+		if src.rel == LogName {
+			src.log = Parse(strings.NewReader(string(b)))
+		} else {
+			src.log = ParsePlayback(strings.NewReader(string(b)))
+		}
+		out = append(out, src)
+	}
+	return out, nil
+}
+
+// Process submits the card's play logs, then archives them (rotated logs are
+// moved, live logs are copied and truncated). If a submission fails the logs
+// are left in place so a re-run retries them.
 func Process(ctx context.Context, mount string, st *device.State, api API, log *slog.Logger, now time.Time, dryRun bool) (Result, error) {
 	var res Result
-	p := filepath.Join(mount, LogName)
-	b, err := os.ReadFile(p)
-	if os.IsNotExist(err) || len(b) == 0 {
-		return res, nil
-	}
-	if err != nil {
+	srcs, err := sources(mount)
+	if err != nil || len(srcs) == 0 {
 		return res, err
 	}
-	l := Parse(strings.NewReader(string(b)))
-	res.Bad = l.Bad
 	ix := NewIndex(st)
-	for _, e := range l.Entries {
-		if e.Rating != "L" {
-			res.Skipped++
-			continue
-		}
-		id := ix.Match(ctx, api, e)
-		if id == "" {
-			res.Unmatched++
-			log.Warn("scrobble: no match", "artist", e.Artist, "album", e.Album, "title", e.Title)
-			continue
-		}
-		at, ok := Time(e.Timestamp, l.TZUTC, now)
-		if !ok {
-			log.Warn("scrobble: device clock looks wrong, submitting without timestamp", "title", e.Title, "ts", e.Timestamp)
-		}
-		if dryRun {
+	for _, src := range srcs {
+		res.Bad += src.log.Bad
+		for _, e := range src.log.Entries {
+			if e.Rating != "L" {
+				res.Skipped++
+				continue
+			}
+			id := ix.Match(ctx, api, e)
+			if id == "" {
+				res.Unmatched++
+				log.Warn("scrobble: no match", "file", src.rel, "artist", e.Artist, "title", e.Title, "path", e.Path)
+				continue
+			}
+			at, ok := Time(e.Timestamp, src.log.TZUTC, now)
+			if !ok {
+				log.Warn("scrobble: device clock looks wrong, submitting without timestamp", "title", e.Title, "ts", e.Timestamp)
+			}
+			if dryRun {
+				res.Submitted++
+				continue
+			}
+			if err := api.Scrobble(ctx, id, at); err != nil {
+				return res, fmt.Errorf("scrobble %q: %w", e.Title, err)
+			}
 			res.Submitted++
-			continue
 		}
-		if err := api.Scrobble(ctx, id, at); err != nil {
-			return res, fmt.Errorf("scrobble %q: %w", e.Title, err)
-		}
-		res.Submitted++
 	}
 	if dryRun {
 		return res, nil
@@ -187,8 +274,21 @@ func Process(ctx context.Context, mount string, st *device.State, api API, log *
 	if err := os.MkdirAll(arch, 0o755); err != nil {
 		return res, err
 	}
-	if err := os.WriteFile(filepath.Join(arch, now.UTC().Format("20060102T150405Z")+".log"), b, 0o644); err != nil {
-		return res, err
+	stamp := now.UTC().Format("20060102T150405Z")
+	for _, src := range srcs {
+		dst := filepath.Join(arch, stamp+"-"+strings.TrimPrefix(path.Base(src.rel), "."))
+		if err := os.WriteFile(dst, src.data, 0o644); err != nil {
+			return res, err
+		}
+		p := filepath.Join(mount, filepath.FromSlash(src.rel))
+		if src.rotated {
+			err = os.Remove(p)
+		} else {
+			err = os.Truncate(p, 0)
+		}
+		if err != nil {
+			return res, err
+		}
 	}
-	return res, os.Truncate(p, 0)
+	return res, nil
 }
