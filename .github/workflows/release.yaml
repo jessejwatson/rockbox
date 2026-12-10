@@ -1,0 +1,77 @@
+# Quaver release: on a v* tag, build the erosqnative firmware zip and the
+# companion tarball with tools/quaver-release.sh and attach them, with
+# SHA256SUMS, to the GitHub release for the tag.
+# (plan.md asked for .forgejo/workflows; the remote is GitHub.)
+# The companion's update feed is this repo's
+# https://api.github.com/repos/<owner>/<repo>/releases/latest
+# SPDX-License-Identifier: GPL-2.0-or-later
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (no upload), e.g. 0.1.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      RBDEV_PREFIX: ${{ github.workspace }}/../rbdev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential perl zip unzip wget texinfo bison flex \
+            libtool-bin libgmp-dev libmpfr-dev libmpc-dev
+
+      - name: Toolchain cache
+        id: tc
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.RBDEV_PREFIX }}
+          key: rbdev-mipsel-${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}
+
+      - name: Build toolchain (mipsel-elf, cache miss only, about 20 min)
+        if: steps.tc.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RBDEV_PREFIX"
+          cd tools && ./rockboxdev.sh --target=i --prefix="$RBDEV_PREFIX"
+
+      - name: Build release assets
+        run: |
+          echo "$RBDEV_PREFIX/bin" >> "$GITHUB_PATH"
+          export PATH="$RBDEV_PREFIX/bin:$PATH"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            V="${{ inputs.version }}"
+          else
+            V="${GITHUB_REF_NAME#v}"
+          fi
+          tools/quaver-release.sh "$V"
+
+      - name: Upload to the GitHub release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "Quaver ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+      - name: Keep assets (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: quaver-release
+          path: dist/*
