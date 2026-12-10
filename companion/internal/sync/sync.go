@@ -502,12 +502,14 @@ func (s *Session) fetch(ctx context.Context, it *Item) (int64, error) {
 func (s *Session) record(it *Item, size int64, had bool, old device.SongState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	lrc := ""
 	if had {
-		if old.Path != it.Path {
+		switch {
+		case old.Path != it.Path:
 			s.removeManaged(old)
 			s.pruneDirs(old.Path)
-		} else if old.Lyrics != "" && old.Lyrics != "-" {
-			os.Remove(s.abs(old.Lyrics))
+		default:
+			lrc = old.Lyrics // same path: the .lrc still matches
 		}
 		s.Result.Replaced++
 	} else {
@@ -515,7 +517,7 @@ func (s *Session) record(it *Item, size int64, had bool, old device.SongState) {
 	}
 	so := it.Song
 	s.State.Songs[so.ID] = device.SongState{Path: it.Path, Size: size, Suffix: it.Ext, SrcSize: so.Size, SrcSuffix: so.Suffix,
-		Profile: it.Profile, Artist: so.Artist, Album: so.Album, Title: so.Title, AlbumID: so.AlbumID, Source: it.Source}
+		Profile: it.Profile, Artist: so.Artist, Album: so.Album, Title: so.Title, AlbumID: so.AlbumID, Source: it.Source, Lyrics: lrc}
 }
 
 func (s *Session) art(ctx context.Context) error {
