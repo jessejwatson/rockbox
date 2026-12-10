@@ -39,3 +39,18 @@ These are the answers to the assumptions in plan.md §1, checked against this so
   use `=~ /erosqnative/` like upstream's own checks, and the release script checks both files.
 - **Forge:** the plan says Forgejo, but the remote is **GitHub**, so the workflow is `.github/workflows/release.yaml`
   (GitHub Actions + `gh release upload`).
+
+## Companion (from Jim, B1-T02)
+
+- **Scrobbles:** the core play log has no listened/skipped flag, so the companion counts a play when
+  `elapsed ≥ min(length / 2, 4 min)`, which is the Last.fm rule. After a successful submit it archives the logs to
+  `.quaver/scrobbles/archive/<UTC stamp>-<name>`, truncates `playback.log` and `.scrobbler.log`, and deletes the rotated
+  `playback_NNNN.log` files.
+- **Tags after transcoding:** if a transcoded download is missing artist, album or title, the built-in OpusTags/ID3v2
+  writer fills them in. **Unverified:** whether Navidrome actually drops tags when transcoding. This was only tested
+  against the fake Subsonic server.
+- **Not yet verified against a real Navidrome:** OpenSubsonic API-key auth and `getLyricsBySongId`.
+- **Platforms:** only tested on Linux in the sandbox. Untested on macOS: the keychain, `/Volumes` detection, `osascript`
+  notifications and `diskutil eject`. Linux eject (`udisksctl`/`gio`) and `notify-send` are untested on real
+  hardware. On Linux, `go-keyring` needs a Secret Service (gnome-keyring or KWallet over D-Bus). Without one, for
+  example on a headless machine, saving credentials fails, and there is no file fallback.
