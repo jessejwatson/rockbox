@@ -1,0 +1,58 @@
+# Changes to upstream Rockbox files
+
+Quaver is upstream Rockbox (branch `new-rockbox`) plus the changes below. Every edit to an upstream file is marked
+with a `quaver:` comment, and almost all of them sit behind `#ifdef QUAVER`. `QUAVER` is defined only in
+`firmware/export/config/erosqnative.h`, so every other target builds exactly as upstream. To find them all:
+
+```sh
+git grep -n "quaver:" -- apps firmware tools wps
+```
+
+To rebase onto a newer upstream, rebase `feature/v1` and resolve conflicts at these markers. Most hunks are small and
+self-contained.
+
+## New files (no upstream conflict possible)
+
+| File | What |
+|------|------|
+| `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic |
+| `apps/quaver-tagnavi.config` | Quaver database views, installed as `/.rockbox/tagnavi.config` |
+| `tools/quaver-version.txt` | Version written into `.rockbox/quaver.version` |
+| `tools/quaver-*.sh`, `tools/quaver-testmedia.py` | Font, icon, skin, bitmap, screenshot, test-media and release scripts |
+| `fonts/*Inter*.fnt`, `fonts/Inter-OFL.txt` | Inter fonts (SIL OFL 1.1) |
+| `icons/quaver_*.16x16.bmp` | Monochrome icon strips (from public-domain Tango) |
+| `wps/quaver-{light,dark}.320x240x16.{wps,sbs}`, `wps/quaver-{light,dark}/` | The two themes |
+| `docs/quaver/*` | These docs |
+
+## Edited upstream files
+
+| File | Phase | Change |
+|------|-------|--------|
+| `firmware/export/config/erosqnative.h` | 1 | `#define QUAVER` |
+| `apps/SOURCES` | 1 | Build `quaver.c` when `QUAVER` |
+| `apps/settings_list.c` | 1 | Default theme (Quaver Light, Inter, Quaver icons, palette, no backdrop); solid selector bar; runtime data, database auto-update and `play log` on; scan paths `/Music:/Playlists` |
+| `apps/settings_list.c` | 2 | Scrollbar off by default |
+| `apps/settings_list.c` | 3 | `appearance`, `appearance light from`, `appearance dark from` settings with an `HH:MM` formatter |
+| `apps/settings.h` | 3 | `quaver_appearance`, `quaver_light_from`, `quaver_dark_from` in `user_settings` |
+| `apps/root_menu.c` | 1 | Title "Quaver"; default root menu order `QUAVER_ROOT_MENU`; root screens reachable from Settings → Advanced |
+| `apps/root_menu.c` | 2 | Database entry titled "Music" |
+| `apps/menus/main_menu.c` | 1 | Settings → Advanced (Files, Plugins, System, Recent Bookmarks, upstream Settings list) |
+| `apps/menus/main_menu.c` | 3 | Settings → Appearance as the first Settings item |
+| `apps/shortcuts.c` | 1 | Write default shortcuts on first boot |
+| `apps/main.c` | 3 | `quaver_init()` (Auto appearance check) in both init paths |
+| `apps/lang/english.lang` | 3 | `LANG_QUAVER_APPEARANCE`, `_LIGHT`, `_DARK`, `_LIGHT_FROM`, `_DARK_FROM` (appended, `*: none` for other targets) |
+| `apps/tagtree.c` | 1 | `mtime` usable in tagnavi formats and clauses (Recently Added) |
+| `apps/tagtree.c` | 2 | **Bug fix:** `%strip` skipped the special rows' offset and crashed on levels with `[All tracks]` (their names are language ids). Upstream candidate. |
+| `apps/tagcache.c` | 2 | With database auto-update on, build a missing database at boot, so no "Initialize Now" is needed |
+| `apps/tagcache.c` | 2 | **Bug fix:** on filtered searches, `get_next()` overwrote the matching track's index with the unique-tag entry's index. That made numeric tags in formats read -2 on album and artist levels, which broke "Album (Year)" and Recently Added sorting. Upstream candidate. |
+| `apps/gui/usb_screen.c` | 2 | Themed "Connected / Syncing from your computer" text instead of the USB logo |
+| `tools/buildzip.pl` | 1 | Install `quaver-tagnavi.config` as `tagnavi.config`; write `.rockbox/quaver.version` (`QUAVER_VERSION` or `tools/quaver-version.txt`, plus the git short hash) |
+| `tools/buildzip.pl` | 2 | Also install `*.version` files |
+| `wps/wpsbuild.pl` | 1 | Copy a theme's prebuilt `.fnt` (the anti-aliased Inter files) as is, instead of converting a `.bdf` |
+| `wps/WPSLIST` | 2 | `quaver-light` and `quaver-dark` theme entries (320×240 only) |
+
+## Known upstream limitations (not changed)
+
+- In a level with a format (for example Artists → album), **`[All tracks]`** lists the tracks with that level's format,
+  so they show as "Album (Year)" rather than titles. This is upstream behaviour in `tagtree.c` `retrieve_entries()`.
+  Use the album rows instead.

@@ -17,10 +17,95 @@
  * KIND, either express or implied.
  *
  ****************************************************************************/
+#include <stdio.h>
 #include <string.h>
 #include "config.h"
 #include "file.h"
+#include "kernel.h"
+#include "settings.h"
+#include "appevents.h"
+#include "rbpaths.h"
+#include "timefuncs.h"
 #include "quaver.h"
+
+/* Theme last applied by Appearance: 0 light, 1 dark, -1 unknown */
+static int applied = -1;
+static long next_check;
+
+static int wanted_dark(void)
+{
+    switch (global_settings.quaver_appearance)
+    {
+        case QUAVER_APPEARANCE_DARK:
+            return 1;
+#if CONFIG_RTC
+        case QUAVER_APPEARANCE_AUTO:
+        {
+            struct tm *tm = get_time();
+            int m = tm->tm_hour * 60 + tm->tm_min;
+            int l = global_settings.quaver_light_from;
+            int d = global_settings.quaver_dark_from;
+            bool light = (l <= d) ? (m >= l && m < d) : (m >= l || m < d);
+            return light ? 0 : 1;
+        }
+#endif
+        default:
+            return 0;
+    }
+}
+
+void quaver_appearance_apply(bool force)
+{
+    char path[MAX_PATH];
+    int dark = wanted_dark();
+
+    if (!force && dark == applied)
+        return;
+    applied = dark;
+    snprintf(path, sizeof(path), THEME_DIR "/%s.cfg",
+             dark ? QUAVER_THEME_DARK : QUAVER_THEME_LIGHT);
+    if (file_exists(path))
+        settings_load_config(path, true);
+}
+
+void quaver_appearance_changed(int value)
+{
+    (void)value;
+    quaver_appearance_apply(true);
+}
+
+void quaver_appearance_tick(void)
+{
+#if CONFIG_RTC
+    if (TIME_BEFORE(current_tick, next_check))
+        return;
+    next_check = current_tick + 30 * HZ;
+
+    if (global_settings.quaver_appearance != QUAVER_APPEARANCE_AUTO)
+        return;
+    if (applied < 0)
+    {
+        /* first check since boot: trust the saved theme if it is ours */
+        if (!strcmp(global_settings.wps_file, QUAVER_THEME_DARK))
+            applied = 1;
+        else if (!strcmp(global_settings.wps_file, QUAVER_THEME_LIGHT))
+            applied = 0;
+    }
+    quaver_appearance_apply(false);
+#endif
+}
+
+static void quaver_action_update(unsigned short id, void *data)
+{
+    (void)id;
+    (void)data;
+    quaver_appearance_tick();
+}
+
+void quaver_init(void)
+{
+    add_event(GUI_EVENT_ACTIONUPDATE, quaver_action_update);
+}
 
 void quaver_default_shortcuts(const char *path)
 {

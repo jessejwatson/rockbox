@@ -345,6 +345,17 @@ static const int backlight_fade[] = {0,100,200,300,500,1000,2000,3000,5000,10000
 
 static const char graphic_numeric[] = "graphic,numeric";
 
+#ifdef QUAVER
+/* quaver: "HH:MM" for the Appearance times (minutes after midnight) */
+static const char* quaver_time_formatter(char *buffer, size_t buffer_size,
+                                         int val, const char *unit)
+{
+    (void)unit;
+    snprintf(buffer, buffer_size, "%02d:%02d", val / 60, val % 60);
+    return buffer;
+}
+#endif
+
 /* Default theme settings */
 #define DEFAULT_WPSNAME  "cabbiev2"
 #define DEFAULT_SBSNAME  "-"
@@ -2591,6 +2602,25 @@ const struct settings_list settings[] = {
                   NULL, "root menu order",
                   root_menu_load_from_cfg, root_menu_write_to_cfg,
                   root_menu_is_changed, root_menu_set_default),
+#ifdef QUAVER
+    /* quaver: Appearance, loads themes/quaver-{light,dark}.cfg */
+    CHOICE_SETTING(0, quaver_appearance, LANG_QUAVER_APPEARANCE,
+                   QUAVER_APPEARANCE_LIGHT, "appearance",
+#if CONFIG_RTC
+                   "light,dark,auto", quaver_appearance_changed, 3,
+                   ID2P(LANG_QUAVER_LIGHT), ID2P(LANG_QUAVER_DARK),
+                   ID2P(LANG_AUTO)),
+    INT_SETTING(0, quaver_light_from, LANG_QUAVER_LIGHT_FROM, 7 * 60,
+                "appearance light from", UNIT_INT, 0, 23 * 60 + 30, 30,
+                quaver_time_formatter, NULL, quaver_appearance_changed),
+    INT_SETTING(0, quaver_dark_from, LANG_QUAVER_DARK_FROM, 19 * 60,
+                "appearance dark from", UNIT_INT, 0, 23 * 60 + 30, 30,
+                quaver_time_formatter, NULL, quaver_appearance_changed),
+#else
+                   "light,dark", quaver_appearance_changed, 2,
+                   ID2P(LANG_QUAVER_LIGHT), ID2P(LANG_QUAVER_DARK)),
+#endif
+#endif /* QUAVER */
 
 #if defined(DX50) || defined(DX90)
     CHOICE_SETTING(0,

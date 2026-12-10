@@ -518,6 +518,19 @@ MENUITEM_RETURNVALUE(quaver_bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS)
 MAKE_MENU(quaver_advanced, "Advanced", NULL, Icon_Submenu,
           &quaver_files, &quaver_plugins, &quaver_system, &quaver_bookmarks,
           &main_menu_config_item);
+
+/* quaver: Appearance (light / dark / auto) */
+MENUITEM_SETTING(quaver_appearance_item, &global_settings.quaver_appearance, NULL);
+#if CONFIG_RTC
+MENUITEM_SETTING(quaver_light_from_item, &global_settings.quaver_light_from, NULL);
+MENUITEM_SETTING(quaver_dark_from_item, &global_settings.quaver_dark_from, NULL);
+MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL,
+          Icon_Wps, &quaver_appearance_item,
+          &quaver_light_from_item, &quaver_dark_from_item);
+#define QUAVER_APPEARANCE_MENU &quaver_appearance_menu
+#else
+#define QUAVER_APPEARANCE_MENU &quaver_appearance_item
+#endif
 #endif
 
 /***********************************/
@@ -525,6 +538,9 @@ MAKE_MENU(quaver_advanced, "Advanced", NULL, Icon_Submenu,
 
 MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
         Icon_Submenu_Entered,
+#ifdef QUAVER
+        QUAVER_APPEARANCE_MENU, /* quaver */
+#endif
         &sound_settings,
         &playback_settings,
         &settings_menu_item, &theme_menu,

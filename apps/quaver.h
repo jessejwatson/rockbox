@@ -73,10 +73,13 @@ enum quaver_appearance {
  * it if the wanted mode differs from the one last applied (used by the
  * Auto mode's periodic check). */
 void quaver_appearance_apply(bool force);
-/* Called once a minute from the UI thread to drive Auto. */
+/* Called on UI actions (checks at most every 30 s) to drive Auto. */
 void quaver_appearance_tick(void);
 /* Settings callback */
 void quaver_appearance_changed(int value);
+
+/* Register the Auto appearance check; called once from main.c */
+void quaver_init(void);
 
 /* Write QUAVER_DEFAULT_SHORTCUTS if the shortcuts file doesn't exist */
 void quaver_default_shortcuts(const char *path);

@@ -952,6 +952,12 @@ struct user_settings
     unsigned char rwrs_file[MAX_FILENAME+1];  /* last remote-wrs */
 #endif
 #endif
+#ifdef QUAVER
+    /* quaver: Appearance (light/dark/auto), times in minutes after midnight */
+    int quaver_appearance;
+    int quaver_light_from;
+    int quaver_dark_from;
+#endif
 };
 
 /* global settings */
