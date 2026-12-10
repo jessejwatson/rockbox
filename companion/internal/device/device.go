@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// Package device finds mounted cards, and manages the on-card state file and lock.
+package device
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"time"
+
+	"quaver/internal/config"
+)
+
+// Card is a candidate mount.
+type Card struct {
+	Mount      string
+	Managed    bool // has .quaver/device.yaml
+	HasRockbox bool // has .rockbox/
+	FSType     string
+	Firmware   string // .rockbox/quaver.version, if present
+}
+
+// Roots returns the mount roots to watch on this OS.
+func Roots(extra []string) []string {
+	var r []string
+	if runtime.GOOS == "darwin" {
+		r = append(r, "/Volumes")
+	} else {
+		u := os.Getenv("USER")
+		if cu, err := user.Current(); err == nil && u == "" {
+			u = cu.Username
+		}
+		r = append(r, "/run/media/"+u, "/media/"+u, "/media")
+	}
+	return append(r, extra...)
+}
+
+// Inspect describes a mount.
+func Inspect(mount string) Card {
+	c := Card{Mount: mount}
+	_, err := os.Stat(config.DevicePath(mount))
+	c.Managed = err == nil
+	if fi, err := os.Stat(filepath.Join(mount, ".rockbox")); err == nil && fi.IsDir() {
+		c.HasRockbox = true
+	}
+	c.FSType, _ = FSType(mount)
+	c.Firmware = FirmwareVersion(mount)
+	return c
+}
+
+// FirmwareVersion reads .rockbox/quaver.version.
+func FirmwareVersion(mount string) string {
+	b, err := os.ReadFile(filepath.Join(mount, ".rockbox", "quaver.version"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// Detect lists cards (managed or with .rockbox/) directly under the roots.
+func Detect(roots []string) []Card {
+	seen := map[string]bool{}
+	var out []Card
+	for _, root := range roots {
+		ents, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			m := filepath.Join(root, e.Name())
+			if seen[m] {
+				continue
+			}
+			if fi, err := os.Stat(m); err != nil || !fi.IsDir() {
+				continue
+			}
+			seen[m] = true
+			c := Inspect(m)
+			if c.Managed || c.HasRockbox {
+				out = append(out, c)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Mount < out[j].Mount })
+	return out
+}
+
+// FSWarning returns a warning and the format command if the filesystem isn't FAT32.
+func FSWarning(fstype string) string {
+	switch strings.ToLower(fstype) {
+	case "", "vfat", "msdos", "fat32", "fat":
+		return ""
+	}
+	cmd := "sudo mkfs.vfat -F 32 -n QUAVER /dev/sdX1   (find the device with lsblk)"
+	if runtime.GOOS == "darwin" {
+		cmd = "diskutil eraseDisk FAT32 QUAVER MBRFormat /dev/diskN   (find it with diskutil list)"
+	}
+	return fmt.Sprintf("This card is %s. Rockbox needs FAT32. Back up the card, then format it yourself with:\n  %s\nQuaver never formats cards automatically.", fstype, cmd)
+}
+
+// ---- lock ----
+
+// ErrLocked means another sync holds the lock.
+var ErrLocked = errors.New("another sync is running on this card")
+
+// StaleAfter is the age after which a lock is considered stale.
+var StaleAfter = time.Hour
+
+type lockInfo struct {
+	PID  int       `json:"pid"`
+	Host string    `json:"host"`
+	Time time.Time `json:"time"`
+}
+
+// LockPath is .quaver/sync.lock.
+func LockPath(mount string) string { return filepath.Join(mount, ".quaver", "sync.lock") }
+
+// Lock creates the sync lock; a lock older than StaleAfter is replaced.
+func Lock(mount string) (unlock func(), err error) {
+	p := LockPath(mount)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return nil, err
+	}
+	host, _ := os.Hostname()
+	info, _ := json.Marshal(lockInfo{os.Getpid(), host, time.Now().UTC()})
+	for attempt := 0; attempt < 2; attempt++ {
+		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			f.Write(info)
+			f.Sync()
+			f.Close()
+			return func() { os.Remove(p) }, nil
+		}
+		if !os.IsExist(err) {
+			return nil, err
+		}
+		var li lockInfo
+		b, _ := os.ReadFile(p)
+		fi, serr := os.Stat(p)
+		if json.Unmarshal(b, &li) != nil || li.Time.IsZero() {
+			if serr == nil {
+				li.Time = fi.ModTime()
+			}
+		}
+		if time.Since(li.Time) < StaleAfter {
+			return nil, fmt.Errorf("%w (pid %d on %s since %s)", ErrLocked, li.PID, li.Host, li.Time.Local().Format(time.Kitchen))
+		}
+		os.Remove(p)
+	}
+	return nil, ErrLocked
+}
+
+// ---- state ----
+
+// SongState is one managed song.
+type SongState struct {
+	Path      string `json:"path"`
+	Size      int64  `json:"size"`
+	Suffix    string `json:"suffix"`
+	SrcSize   int64  `json:"src_size"`
+	SrcSuffix string `json:"src_suffix"`
+	Profile   string `json:"profile"`
+	Artist    string `json:"artist"`
+	Album     string `json:"album"`
+	Title     string `json:"title"`
+	AlbumID   string `json:"album_id"`
+	Source    string `json:"source"` // library | playlist | favourite | fill
+	Lyrics    string `json:"lyrics,omitempty"`
+}
+
+// State is .quaver/state.json.
+type State struct {
+	Version          int                  `json:"version"`
+	DeviceID         string               `json:"device_id"`
+	Server           string               `json:"server"`
+	LastSync         time.Time            `json:"last_sync"`
+	TranscodeProfile string               `json:"transcode_profile"`
+	Songs            map[string]SongState `json:"songs"`
+	AlbumsArt        map[string]string    `json:"albums_art"`
+	Playlists        map[string]string    `json:"playlists"`
+	FavouritesBase   []string             `json:"favourites_base"`
+}
+
+// StatePath is .quaver/state.json.
+func StatePath(mount string) string { return filepath.Join(mount, ".quaver", "state.json") }
+
+// LoadState reads state.json; a missing file yields an empty state.
+func LoadState(mount string) (*State, error) {
+	s := &State{Version: 1}
+	b, err := os.ReadFile(StatePath(mount))
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if err == nil {
+		if err := json.Unmarshal(b, s); err != nil {
+			return nil, fmt.Errorf("state.json: %w", err)
+		}
+	}
+	if s.Songs == nil {
+		s.Songs = map[string]SongState{}
+	}
+	if s.AlbumsArt == nil {
+		s.AlbumsArt = map[string]string{}
+	}
+	if s.Playlists == nil {
+		s.Playlists = map[string]string{}
+	}
+	return s, nil
+}
+
+// Save writes state.json atomically.
+func (s *State) Save(mount string) error {
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	return config.WriteAtomic(StatePath(mount), b, 0o644)
+}
+
+// ---- notify / eject ----
+
+// Notify shows a desktop notification, if possible.
+func Notify(title, msg string) {
+	switch runtime.GOOS {
+	case "darwin":
+		script := fmt.Sprintf("display notification %q with title %q", msg, title)
+		_ = exec.Command("osascript", "-e", script).Run()
+	default:
+		if p, err := exec.LookPath("notify-send"); err == nil {
+			_ = exec.Command(p, title, msg).Run()
+		}
+	}
+}
+
+// EjectCommands returns the commands that eject a mount on this OS, in order of preference.
+func EjectCommands(goos, mount string) [][]string {
+	if goos == "darwin" {
+		return [][]string{{"diskutil", "eject", mount}}
+	}
+	return [][]string{{"udisksctl-unmount-poweroff", mount}, {"gio", "mount", "-u", mount}}
+}
+
+// Eject unmounts (and powers off when possible) a card.
+func Eject(mount string) error {
+	var last error
+	for _, c := range EjectCommands(runtime.GOOS, mount) {
+		if c[0] == "udisksctl-unmount-poweroff" {
+			if last = udisksEject(mount); last == nil {
+				return nil
+			}
+			continue
+		}
+		if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
+			last = fmt.Errorf("%s: %v: %s", c[0], err, strings.TrimSpace(string(out)))
+			continue
+		}
+		return nil
+	}
+	return last
+}
+
+func udisksEject(mount string) error {
+	dev, err := mountDevice(mount)
+	if err != nil {
+		return err
+	}
+	if out, err := exec.Command("udisksctl", "unmount", "-b", dev).CombinedOutput(); err != nil {
+		return fmt.Errorf("udisksctl unmount: %v: %s", err, out)
+	}
+	// power off the whole drive (strip partition number)
+	disk := strings.TrimRight(dev, "0123456789")
+	if strings.HasSuffix(disk, "p") && strings.Contains(disk, "mmcblk") {
+		disk = strings.TrimSuffix(disk, "p")
+	}
+	_ = exec.Command("udisksctl", "power-off", "-b", disk).Run()
+	return nil
+}
