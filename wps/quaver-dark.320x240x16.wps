@@ -1,0 +1,37 @@
+# Quaver Dark - Now Playing (320x240)
+# Part of Quaver, GPL-2.0-or-later. Colours: docs/quaver/DESIGN.md
+# wps/quaver-dark.* is generated from this file by tools/quaver-skins.sh
+#
+# Keep the status bar (drawn by the .sbs)
+%we
+%Fl(2,15-Inter.fnt)
+%Fl(3,25-Inter-SemiBold.fnt)
+%xl(N,noart.bmp,0,0)
+%Cl(0,0,144,144,c,c)
+#
+# Album art (about 60% of the height) or the fallback tile
+%?C<%Vd(a)|%Vd(n)>
+%Vl(a,12,32,144,144,-)%Vb(111113)
+%Cd
+%Vl(n,12,32,144,144,-)%Vb(111113)
+%xd(N)
+#
+# Title, artist, album
+%V(168,34,144,30,3)%Vb(111113)%Vf(F2F2F4)
+%s%?it<%it|%fn>
+%V(168,68,144,18,2)%Vb(111113)%Vf(9A9AA0)
+%s%?ia<%ia|%?iA<%iA|>>
+%V(168,88,144,18,2)%Vb(111113)%Vf(9A9AA0)
+%s%?id<%id|>
+#
+# Next track
+%V(168,150,144,18,2)%Vb(111113)%Vf(9A9AA0)
+%s%?It<Next: %It|>
+#
+# Progress: track, then the elapsed part in the accent colour
+%V(12,194,296,4,-)%Vb(2A2A2E)%Vf(5B8CFF)
+%pb(0,0,296,4,-,noborder)
+#
+# Elapsed and remaining time
+%V(12,204,296,18,2)%Vb(111113)%Vf(9A9AA0)
+%al%pc%ar-%pr

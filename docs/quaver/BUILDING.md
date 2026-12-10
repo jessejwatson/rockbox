@@ -21,7 +21,7 @@ fonts (`tools/quaver-fonts.sh`).
 
 ```sh
 cd tools
-sudo ./rockboxdev.sh --target=m --prefix=/usr/local   # mipsel-elf gcc 9.5.0 + binutils 2.38
+sudo ./rockboxdev.sh --target=i --prefix=/usr/local   # mipsel-elf gcc 9.5.0 + binutils 2.38
 ```
 
 This downloads the GCC sources from `mirrors.kernel.org` and `gcc.gnu.org` and takes 10–30 minutes. Afterwards

@@ -235,7 +235,8 @@ sub make_install {
     @files = readdir(DIR);
     closedir(DIR);
 
-    foreach my $file (grep (/[a-zA-Z]+\.(txt|config|ignore|sh)/,@files)) {
+    # quaver: also install quaver.version
+    foreach my $file (grep (/[a-zA-Z]+\.(txt|config|ignore|sh|version)/,@files)) {
         glob_install("$src/$file", "$userdir/");
     }
     return 1;

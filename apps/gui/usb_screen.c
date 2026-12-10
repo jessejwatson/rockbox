@@ -214,6 +214,25 @@ static void usb_screens_draw(struct usb_screen_vps_t *usb_screen_vps_ar)
         last_vp = screen->set_viewport(parent);
         screen->clear_viewport();
         screen->backlight_on();
+#ifdef QUAVER
+        /* quaver: themed text instead of the USB logo on the main screen */
+        if (i == SCREEN_MAIN)
+        {
+            static const char * const lines[] = {
+                "Connected", "Syncing from your computer" };
+            int h = font_get(parent->font)->height;
+            int y = (parent->height - 2 * h - 6) / 2;
+            for (int n = 0; n < 2; n++)
+            {
+                int w;
+                screen->getstringsize(lines[n], &w, NULL);
+                screen->putsxy((parent->width - w) / 2, y + n * (h + 6),
+                               lines[n]);
+            }
+            screen->set_viewport(last_vp);
+            continue;
+        }
+#endif
         screen->set_viewport(logo);
         screen->bmp(logos[i], 0, 0);
         screen->set_viewport(last_vp);

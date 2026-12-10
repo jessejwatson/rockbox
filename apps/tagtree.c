@@ -2014,7 +2014,9 @@ entry_skip_formatter:
 
     if (strip)
     {
-        dptr = get_entries(c);
+        /* quaver: skip the special rows ([All tracks]...), whose names are
+         * language ids, not strings: %strip on an album level crashed */
+        dptr = get_entries(c) + c->special_entry_count;
         for (i = c->special_entry_count; i < current_entry_count; i++, dptr++)
         {
             int len = strlen(dptr->name);
