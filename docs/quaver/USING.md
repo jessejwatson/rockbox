@@ -64,7 +64,8 @@ it. Sleep Timer starts or stops the timer at once and shows Off again after a re
 hold MENU on it in the Settings menus and choose a Quickscreen position.
 
 Hold BACK doesn't work inside a setting's value list (for example *Volume*): press BACK once to leave the setting,
-then hold it. The jump letter only shows in lists of 30 items or more. Turn it off in *Settings → Appearance →
+then hold it. The jump letter only shows in lists of 30 items or more, on the theme's highlight colour (in Tiles, the Albums blue
+on every tile). Turn it off in *Settings → Appearance →
 Jump Letter*.
 
 Earlier versions (and upstream Rockbox) opened the playlist when you turned the wheel on Now Playing (*View
