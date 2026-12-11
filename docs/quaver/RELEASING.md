@@ -25,9 +25,11 @@ The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
 1. Works out the version from `QUAVER_VERSION` (base `X.Y.Z`). A beta is `X.Y.Z-beta.<github.run_number>`. The run
    number grows with every run of the workflow on any branch, so beta numbers are unique and increasing. A tag must
    equal `vX.Y.Z` with the same `X.Y.Z` as `QUAVER_VERSION`, or the run fails.
-2. Restores the mipsel-elf toolchain from the Actions cache. On a miss, it builds the toolchain with
-   `tools/rockboxdev.sh --target=i` (about 20 minutes) and saves it straight away. The cache key is the hash of
-   `tools/rockboxdev.sh` and `tools/toolchain-patches/`.
+2. Restores the mipsel-elf toolchain from the Actions cache and checks that `mipsel-elf-gcc` runs. On a miss, or a
+   broken cache, it builds the toolchain with `tools/rockboxdev.sh --target=i` (about 20 minutes, up to 3 attempts,
+   because mirror downloads sometimes fail) and saves it straight away. Only a working compiler is ever cached. The
+   cache key is `rbdev-mipsel-v2-…` plus the hash of `tools/rockboxdev.sh` and `tools/toolchain-patches/`. Change `v2`
+   in the workflow to throw every cached toolchain away.
 3. Runs `go vet ./...` and `go test ./...` in `companion/`.
 4. Runs `tools/quaver-release.sh <version>`, which builds `erosqnative`, checks the zip contents and writes `dist/`,
    then checks `SHA256SUMS`.
@@ -42,6 +44,7 @@ The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
    and the release is still published.
 7. Prunes betas: it keeps the **10 newest** beta prereleases and deletes older ones together with their tags. Stable
    releases, drafts and other prereleases are never touched.
+8. Stable releases only: bumps `QUAVER_VERSION` on `quaver` to the next patch (see [Versions](#versions)).
 
 Runs on the same branch or tag cancel each other (`concurrency`), so only the newest push on a branch is built.
 Tags that the workflow creates for betas don't start new runs (GitHub doesn't trigger workflows from its own token).
@@ -68,10 +71,45 @@ old betas.
   which firmware updates the companion offers, set `channel: stable` or `channel: beta` in
   `~/.config/quaver/config.yaml`.
 
+## Versions
+
+Quaver uses semantic versions `MAJOR.MINOR.PATCH`, starting at **0.2.0**. `QUAVER_VERSION` on `quaver` always holds
+the **next** stable version. Betas are built as `<QUAVER_VERSION>-beta.<n>`.
+
+| Bump | When | How |
+|------|------|-----|
+| **PATCH** (0.2.0 → 0.2.1) | The normal case: every stable release | **Automatic.** After `vX.Y.Z` is published, the workflow commits `QUAVER_VERSION` = `X.Y.(Z+1)` to `quaver`. |
+| **MINOR** (0.2.3 → 0.3.0) | Big or breaking changes only, for example a card layout (`.quaver/`, `.rockbox/`) or `config.yaml` change that needs the card or the companion set up again | By hand: a pull request into `quaver` that sets `QUAVER_VERSION` to `X.(Y+1).0`. |
+| **MAJOR** (0.x → 1.0.0) | When Quaver becomes a public product | By hand, the same way: `QUAVER_VERSION` = `1.0.0`. |
+
+Nobody edits the version for a normal release. You only edit `QUAVER_VERSION` for a minor or major bump, and only in a
+pull request:
+
+```sh
+git checkout -b version-0.3.0 origin/quaver
+echo 0.3.0 > QUAVER_VERSION
+git commit -am "quaver: QUAVER_VERSION 0.3.0 (new card layout)"
+git push -u origin version-0.3.0      # this push also builds a 0.3.0-beta.N
+gh pr create --base quaver --fill
+```
+
+After it's merged, betas are `0.3.0-beta.N` and the next stable tag is `v0.3.0`.
+
+The automatic patch bump is careful:
+- It only changes `QUAVER_VERSION` if `quaver` still says the version that was just released. A minor or major bump
+  merged in the meantime is never overwritten.
+- It only runs if the tag's commit is on `quaver`. Otherwise it warns, and you bump by hand.
+- The commit (`quaver: QUAVER_VERSION X.Y.(Z+1) after vX.Y.Z [skip ci]`, by `github-actions[bot]`) doesn't start a
+  run: pushes to `quaver` are ignored, pushes made with the workflow's own token never trigger workflows, and it
+  carries `[skip ci]`.
+- If the push loses a race with another commit, it retries up to 3 times. If it still fails, the run fails with an
+  error telling you to set the version by hand. The release itself is already published by then.
+
 ## Cutting a stable release
 
-1. Set `QUAVER_VERSION` to the new version (for example `0.2.0`) in a pull request into `quaver`, and get it merged.
-2. Tag the merged commit on `quaver` and push the tag:
+1. Make sure `quaver` has what you want to release, and check `QUAVER_VERSION` on `quaver`. It's already the right
+   version (for example `0.2.0`), unless you're making a minor or major bump (see [Versions](#versions)).
+2. Tag the tip of `quaver` and push the tag:
 
    ```sh
    git checkout quaver && git pull
@@ -80,12 +118,12 @@ old betas.
    git push origin v0.2.0
    ```
 
-3. Watch the run under *Actions → release*. It publishes `v0.2.0` with the three assets and updates the `quaver`
-   formula.
-4. Bump `QUAVER_VERSION` on `quaver` to the next version (for example `0.3.0`), so later betas are `0.3.0-beta.N`.
+3. Watch the run under *Actions → release*. It publishes `v0.2.0` with the three assets, updates the `quaver`
+   formula, and bumps `QUAVER_VERSION` on `quaver` to `0.2.1`. Run `git pull` afterwards.
 
-To redo a failed stable release, fix the problem and re-run the workflow for the tag. An existing release gets its
-assets replaced.
+A tag that doesn't match `QUAVER_VERSION` fails the run before anything is built. To redo a failed stable release, fix
+the problem and re-run the workflow for the tag. An existing release gets its assets replaced. The patch bump only
+happens once, because a re-run sees that `QUAVER_VERSION` has already moved on.
 
 ## Cache and first runs
 

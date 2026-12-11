@@ -86,18 +86,47 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.RBDEV_PREFIX }}
-          key: rbdev-mipsel-${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}
+          # bump the "v2" to throw away every cached toolchain
+          key: rbdev-mipsel-v2-${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}
+
+      - name: Check toolchain
+        id: tcok
+        if: steps.v.outputs.publish != 'skip'
+        run: |
+          if "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version >/dev/null 2>&1; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version | head -1
+          else
+            if [ "${{ steps.tc.outputs.cache-hit }}" = true ]; then
+              echo "::warning::The cached toolchain has no working mipsel-elf-gcc; rebuilding it."
+            fi
+            rm -rf "$RBDEV_PREFIX"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build toolchain (cache miss only, about 20 minutes)
-        if: steps.v.outputs.publish != 'skip' && steps.tc.outputs.cache-hit != 'true'
+        if: steps.v.outputs.publish != 'skip' && steps.tcok.outputs.ok != 'true'
         run: |
-          mkdir -p "$RBDEV_PREFIX"
-          cd tools && MAKEFLAGS="-j$(nproc)" ./rockboxdev.sh --target=i --prefix="$RBDEV_PREFIX"
-          "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version | head -1
+          set -euo pipefail
+          # rockboxdev.sh can exit 0 after a failed download, so check for the compiler and retry
+          for attempt in 1 2 3; do
+            mkdir -p "$RBDEV_PREFIX"
+            (cd tools && MAKEFLAGS="-j$(nproc)" ./rockboxdev.sh --target=i --prefix="$RBDEV_PREFIX") || true
+            if "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version >/dev/null 2>&1; then
+              "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version | head -1
+              exit 0
+            fi
+            echo "::warning::Toolchain build attempt $attempt produced no mipsel-elf-gcc (often a mirror download failure); retrying."
+            rm -rf "$RBDEV_PREFIX" /tmp/rbdev-build
+            sleep 30
+          done
+          echo "::error::Could not build the mipsel-elf toolchain after 3 attempts."
+          exit 1
 
       - name: Save toolchain
-        # saved straight away, so a later failure doesn't cost the next run 20 minutes
-        if: steps.v.outputs.publish != 'skip' && steps.tc.outputs.cache-hit != 'true'
+        # saved straight away, so a later failure doesn't cost the next run 20 minutes;
+        # only reached when the build step above produced a working compiler
+        if: steps.v.outputs.publish != 'skip' && steps.tcok.outputs.ok != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.RBDEV_PREFIX }}
@@ -191,3 +220,44 @@ jobs:
               gh release delete "$t" --cleanup-tag --yes
             fi
           done
+
+      - name: Bump QUAVER_VERSION to the next patch on quaver
+        # After stable vX.Y.Z: QUAVER_VERSION on quaver becomes X.Y.(Z+1), so later betas are X.Y.(Z+1)-beta.N.
+        # Only if quaver still says X.Y.Z (a hand-made minor/major bump is never overwritten) and the tag is on
+        # quaver. The commit can't start a run: pushes to quaver are ignored, pushes made with GITHUB_TOKEN never
+        # trigger workflows, and the message has [skip ci].
+        if: steps.v.outputs.publish == 'true' && steps.v.outputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+          MAIN_BRANCH: quaver
+        run: |
+          set -euo pipefail
+          next="${V%.*}.$(( ${V##*.} + 1 ))"
+          rel=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$MAIN_BRANCH" -q .status)
+          case "$rel" in
+            identical|ahead) ;;
+            *) echo "::warning::Tag v$V ($GITHUB_SHA) is not on $MAIN_BRANCH ($rel), so QUAVER_VERSION was not bumped. Bump it by hand (docs/quaver/RELEASING.md)."
+               exit 0 ;;
+          esac
+          for attempt in 1 2 3; do
+            git fetch --no-tags --depth=1 origin "$MAIN_BRANCH"
+            git checkout -q -B quaver-version-bump FETCH_HEAD
+            cur=$(tr -d ' \t\r\n' < QUAVER_VERSION)
+            if [ "$cur" != "$V" ]; then
+              echo "::notice::QUAVER_VERSION on $MAIN_BRANCH is already $cur (not $V), so it was left alone."
+              exit 0
+            fi
+            echo "$next" > QUAVER_VERSION
+            git -c user.name="github-actions[bot]" \
+                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                commit -q -m "quaver: QUAVER_VERSION $next after v$V [skip ci]" QUAVER_VERSION
+            if git push -q origin "HEAD:refs/heads/$MAIN_BRANCH"; then
+              echo "QUAVER_VERSION on $MAIN_BRANCH: $V -> $next"
+              exit 0
+            fi
+            echo "push raced another commit, retrying ($attempt)"
+            sleep 5
+          done
+          echo "::error::Could not push the QUAVER_VERSION bump to $MAIN_BRANCH. Set it to $next by hand."
+          exit 1
