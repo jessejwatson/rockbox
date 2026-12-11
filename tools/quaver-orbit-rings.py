@@ -9,9 +9,16 @@
 #
 # The skin language cannot draw arcs, so the Now Playing ring is cut into
 # small tiles. Each tile is a bitmap strip with one frame per look it can
-# have, and the .wps picks the frame with a nested %if on %px (track
-# progress, per mille) or %pv (volume, 1..61). Tiles are cropped and must not
-# overlap the centre text: images are redrawn on every refresh.
+# have. The .wps picks the frames from %px (track progress, per mille) or
+# %pv (volume, 1..61). Tiles are cropped and must not overlap the centre
+# text: images are redrawn on every refresh.
+#
+# Every %px is read afresh while the skin renders, and playback moves on in
+# between. So the progress frames come from ONE %px: a 200-way %?px<...>
+# (one branch per 5 per mille) sets every tile that can change near that
+# position. Other tiles use a two-frame fallback that can't change within
+# WINDOW steps of it. Separate %px per tile (as before) could mix two
+# positions in one refresh and leave the knob or arc cut at tile borders.
 #
 # Python 3 standard library only, plus ImageMagick (convert or magick) to
 # read the Line icon strips. Usage: tools/quaver-orbit-rings.py
@@ -169,6 +176,8 @@ VOL_IN, VOL_OUT = 93.0, 107.0      # volume tick band (stroke 14)
 TICKS, TICK_LEN = 60, 2.0          # 60 ticks, 2 px long at r = 100
 TILE = 14
 P_STEP = 5                         # progress resolution, per mille
+P_STATES = 1000 // P_STEP          # %?px<...> branches (0, 5, ... 995)
+WINDOW = 2                         # steps of slack around the %?px sample
 
 # Centre text boxes (x, y, w, h). Tiles must not touch them.
 BOX_HUB = (142, 60, 36, 36)
@@ -233,7 +242,8 @@ def tile_rects():
     """Grid tiles that can show anything, cropped to where they can."""
     rects = []
     x0, y0 = int(CX - 112), int(CY - 112)
-    reach_in, reach_out = R - KNOB_R - 1, VOL_OUT + 1
+    # the knob's anti-aliased edge reaches half a pixel past R +- KNOB_R
+    reach_in, reach_out = R - KNOB_R - 1, max(R + KNOB_R, VOL_OUT) + 1
     for ty in range(y0, 240, TILE):
         for tx in range(x0, int(CX + 112), TILE):
             xs = [x for x in range(tx, tx + TILE)]
@@ -309,6 +319,57 @@ def chain(tag, limit, label, th):
     s = '%%xd(%s,%d)' % (label, th[0][1])
     for t, f in th[1:]:
         s = '%%?if(%s,>,%d,%s)<%%xd(%s,%d)|%s>' % (tag, t, limit, label, f, s)
+    return s
+
+
+def frame_at(th, v):
+    """The frame a threshold list shows at value v."""
+    f = th[0][1]
+    for t, k in th:
+        if v >= t:
+            f = k
+    return f
+
+
+def progress_line(tiles):
+    """Track progress for all tiles from one %px sample (see the top).
+
+    %?px<b0|...|b199> takes branch k for per mille 5k .. 5k+4, the same
+    state the frames were drawn for. Each tile first gets a fallback,
+    "%?if(%px,>,m,100)<B|A>", chosen so it shows the tile's frame for every
+    state at least WINDOW steps away from its changes; branch k then sets
+    the tiles whose frame or fallback isn't constant within WINDOW steps of
+    k (later %xd win). 1000 (the very end) isn't a branch: a last %if sets
+    the few tiles that differ there."""
+    states = [k * P_STEP for k in range(P_STATES + 1)]   # .. 1000
+    fb, branches = [], [[] for _ in range(P_STATES)]
+    end = []
+    for n, t in enumerate(tiles):
+        f = [frame_at(t[2], q) for q in states]
+        best = None
+        for i in range(len(states) + 1):          # fallback: A below m, B from m
+            a, b = f[0], f[-1]
+            fbv = [a] * i + [b] * (len(states) - i)
+            bad = [j for j in range(len(states)) if fbv[j] != f[j]]
+            if best is None or len(bad) < best[0]:
+                best = (len(bad), i, a, b, fbv)
+        _, i, a, b, fbv = best
+        label = 'T%02d' % n
+        if a == b or i == 0 or i > P_STATES:
+            fb.append('%%xd(%s,%d)' % (label, a if i > P_STATES else b))
+        else:
+            fb.append('%%?if(%%px,>,%d,100)<%%xd(%s,%d)|%%xd(%s,%d)>' %
+                      (states[i], label, b, label, a))
+        for k in range(P_STATES):
+            near = range(max(0, k - WINDOW), min(len(states), k + WINDOW + 1))
+            if len({f[j] for j in near} | {fbv[j] for j in near}) > 1:
+                branches[k].append('%%xd(%s,%d)' % (label, f[k]))
+        if f[-1] != f[-2]:
+            end.append('%%xd(%s,%d)' % (label, f[-1]))
+    s = ''.join(fb)
+    s += '%?px<' + '|'.join(''.join(b) for b in branches) + '>'
+    if end:
+        s += '%%?if(%%px,>,1000,100)<%s|>' % ''.join(end)
     return s
 
 
@@ -413,7 +474,7 @@ def wps(mode, c, tiles):
 # every line of a viewport clears a text row.
 %V({ox},{oy},224,{vh},2)%Vb({bg})
 """.format(ox=ox, oy=oy, vh=240 - oy, **c)
-    prog = ''.join(chain('%px', '100', 'T%02d' % n, t[2]) for n, t in enumerate(tiles))
+    prog = progress_line(tiles)
     vol = ''.join(chain('%pv', '6.1', 'T%02d' % n, t[3]) for n, t in enumerate(tiles))
     s += '%%?mv(2)<%s|%s>\n' % (vol, prog)
     s += """\
