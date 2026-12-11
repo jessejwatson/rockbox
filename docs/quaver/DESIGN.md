@@ -63,8 +63,8 @@ skin language can't change case, so this is how list titles from the firmware ("
 
 | Design | Why | Line does |
 |--------|-----|-----------|
-| Fast-spin jump letter | Skins can't see wheel speed or show an overlay on lists | nothing |
-| Wheel sets volume on Now Playing | Key mapping is firmware (keymap), not skin | the normal Now Playing keys |
+| Fast-spin jump letter | Skins can't see wheel speed or show an overlay on lists | covered by UTL-T05 (controls) |
+| Wheel sets volume on Now Playing | Key mapping is firmware (keymap), not skin | covered by UTL-T05 (controls) |
 | Semibold (600) text on the highlight | A list row's font is fixed per viewport, and a second viewport would clear the first | regular weight |
 | Rounded corners on real album art | Skin images blend with the viewport colour, not what's beneath (`DRMODE_SOLID`), so no mask can round the art | square art; the fallback tile is rounded |
 | Item count in the list header ("ARTISTS 132") | No skin tag for a list's length | the clock, as on the main menu |
