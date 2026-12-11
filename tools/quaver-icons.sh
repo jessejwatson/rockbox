@@ -1,5 +1,5 @@
 #!/bin/sh
-# Quaver: build the monochrome 16 px icon strips (light and dark) from the
+# Quaver: build the monochrome 16 px Line icon strips (light and dark) from the
 # Tango 16x16 strips (public domain) in icons/. The strips are 32-bit with
 # an alpha channel. Dark strokes keep their alpha and light fills fade out
 # (alpha * (1 - luma) * 1.8), then every pixel takes the theme's secondary
@@ -20,7 +20,10 @@ tint() { # src dst colour
     echo "icons/$2"
 }
 
-tint tango_icons.16x16.bmp         quaver_icons_light.16x16.bmp         "#6E6E73"
-tint tango_icons_viewers.16x16.bmp quaver_icons_viewers_light.16x16.bmp "#6E6E73"
-tint tango_icons.16x16.bmp         quaver_icons_dark.16x16.bmp          "#9A9AA0"
-tint tango_icons_viewers.16x16.bmp quaver_icons_viewers_dark.16x16.bmp  "#9A9AA0"
+# Line icons: icons/quaver_<style>_<mode>.16x16.bmp and quaver_<style>_viewers_<mode>.16x16.bmp
+# (docs/quaver/DESIGN.md "Naming contract"). Orbit and Tiles reuse these until
+# they get their own (wps/WPSLIST).
+tint tango_icons.16x16.bmp         quaver_line_light.16x16.bmp         "#6E6E73"
+tint tango_icons_viewers.16x16.bmp quaver_line_viewers_light.16x16.bmp "#6E6E73"
+tint tango_icons.16x16.bmp         quaver_line_dark.16x16.bmp          "#9A9AA0"
+tint tango_icons_viewers.16x16.bmp quaver_line_viewers_dark.16x16.bmp  "#9A9AA0"

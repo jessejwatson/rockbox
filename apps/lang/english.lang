@@ -17398,3 +17398,88 @@
     erosqnative: "Dark from"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_THEME
+  desc: quaver: Theme style setting (line/orbit/tiles)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Theme"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Theme"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Theme"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_THEME_LINE
+  desc: quaver: Theme style
+  user: core
+  <source>
+    *: none
+    erosqnative: "Line"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Line"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Line"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_THEME_ORBIT
+  desc: quaver: Theme style
+  user: core
+  <source>
+    *: none
+    erosqnative: "Orbit"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Orbit"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Orbit"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_THEME_TILES
+  desc: quaver: Theme style
+  user: core
+  <source>
+    *: none
+    erosqnative: "Tiles"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Tiles"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Tiles"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_MODE
+  desc: quaver: Appearance mode setting (light/dark/auto)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Mode"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Mode"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Mode"
+  </voice>
+</phrase>

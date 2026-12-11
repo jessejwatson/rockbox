@@ -31,12 +31,18 @@ browser, plugins, system info, recent bookmarks and the full upstream settings l
 
 ### Appearance
 
-*Settings → Appearance → Appearance* chooses **Light**, **Dark** or **Auto**. With Auto, the player uses the light
-theme from *Light from* (default 07:00) and the dark theme from *Dark from* (default 19:00), using its clock. Set the
-clock in *Settings → Time & Date*. The switch happens within half a minute of the boundary, while you use the player.
+*Settings → Appearance* has two choices:
 
-The themes are ordinary Rockbox themes (`/.rockbox/themes/quaver-light.cfg` and `quaver-dark.cfg`), so *Theme
-Settings* works as usual. Choosing an Appearance mode loads the Quaver theme again.
+- **Theme:** the style, **Line** (the default), **Orbit** or **Tiles**.
+- **Mode:** **Dark** (the default), **Light** or **Auto**. With Auto, the player uses the light version from *Light
+  from* (default 07:00) and the dark version from *Dark from* (default 19:00), using its clock. Set the clock in
+  *Settings → Time & Date*. The switch happens within half a minute of the boundary, while you use the player.
+
+A new card starts in **Line Dark**. Changing Theme or Mode applies the new look at once.
+
+Each combination is an ordinary Rockbox theme (`/.rockbox/themes/quaver-<style>-<mode>.cfg`, for example
+`quaver-line-dark.cfg`), so *Theme Settings* works as usual. Changing Theme or Mode loads a Quaver theme again.
+In this version, Orbit and Tiles still look like Line. Their own designs come in a later update.
 
 ### Favourites
 
@@ -59,8 +65,8 @@ Run through this after installing a new release on a real player. ✅ means it p
 
 | # | Check | How | Pass |
 |---|-------|-----|------|
-| 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see Quaver Light and the Quaver main menu with no setup. | |
-| 2 | Appearance switching | *Settings → Appearance*: Dark, then Light. With Auto, set *Dark from* to just after the current time and wait about a minute. | |
+| 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see **Line Dark** and the Quaver main menu with no setup. | |
+| 2 | Appearance switching | *Settings → Appearance → Mode*: Light, then Dark. *Theme*: Orbit, Tiles, then Line again. Each change applies at once. With *Mode* Auto, set *Dark from* to just after the current time and wait about a minute. | |
 | 3 | Database builds after a sync | Sync with the companion, eject, boot. *Music → Artists* lists the synced artists without *Initialize Now*. | |
 | 4 | Recently Added matches Navidrome | Compare *Music → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
 | 5 | Album art | Play a synced album. Now Playing shows its cover. An album without art shows the note tile. | |

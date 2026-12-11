@@ -1,6 +1,6 @@
 # Quaver Dark - status bar and list area (320x240)
 # Part of Quaver, GPL-2.0-or-later. Colours: docs/quaver/DESIGN.md
-# wps/quaver-dark.* is generated from this file by tools/quaver-skins.sh
+# wps/quaver-line-dark.* is generated from quaver-line-light.* by tools/quaver-skins.sh
 #
 %Fl(2,15-Inter.fnt)
 %xl(P,playstate.bmp,0,0,3)

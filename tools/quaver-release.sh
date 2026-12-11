@@ -46,9 +46,13 @@ QUAVER_VERSION=$V make zip
 names=$(unzip -Z1 rockbox.zip)
 bad=$(printf '%s\n' "$names" | grep -v '^\.rockbox/' || true)
 [ -z "$bad" ] || { echo "rockbox.zip has paths outside .rockbox/:" >&2; echo "$bad" >&2; exit 1; }
-for f in .rockbox/quaver.version .rockbox/rockbox.erosq .rockbox/themes/quaver-light.cfg \
-         .rockbox/themes/quaver-dark.cfg .rockbox/fonts/19-Inter.fnt \
-         .rockbox/icons/quaver_icons_light.16x16.bmp .rockbox/tagnavi.config; do
+themes=""
+for style in line orbit tiles; do for mode in light dark; do   # all six themes (DESIGN.md)
+    themes="$themes .rockbox/themes/quaver-$style-$mode.cfg"
+done; done
+for f in .rockbox/quaver.version .rockbox/rockbox.erosq $themes .rockbox/fonts/19-Inter.fnt \
+         .rockbox/icons/quaver_line_dark.16x16.bmp .rockbox/icons/quaver_line_light.16x16.bmp \
+         .rockbox/tagnavi.config; do
     printf '%s\n' "$names" | grep -qx "$f" || { echo "rockbox.zip is missing $f" >&2; exit 1; }
 done
 unzip -p rockbox.zip .rockbox/tagnavi.config | grep -q "Quaver database views" \

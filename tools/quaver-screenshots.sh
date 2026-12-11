@@ -1,5 +1,14 @@
 #!/bin/sh
-# Quaver: take the DESIGN.md screenshots with the SDL simulator, headless.
+# Quaver: take the DESIGN.md screenshots with the SDL simulator, headless,
+# for all six themes, into <out dir>/<style>/<mode>/ (style = line|orbit|tiles,
+# mode = light|dark).
+#   1. Switching, one session on a fresh card: the compiled defaults must give
+#      Line Dark (<style>/<mode>/first-boot.png), then every other theme is
+#      chosen through Settings > Appearance, one setting at a time
+#      (appearance.png, then switched.png: the main menu in the new theme).
+#   2. Tours, a fresh session per theme (the simulator only saves settings on
+#      a clean shutdown, so config.cfg = the theme's cfg + the two settings):
+#      main menu, Music, lists, an album, Now Playing, Settings, USB.
 # Needs Xvfb, xdotool, ImageMagick and python3, and a simulator build
 # (tools/configure --target=erosqnative --type=s; make; make install).
 #
@@ -18,6 +27,9 @@ mkdir -p "$OUT"
 rm -rf "$DISK/Music" "$DISK/Playlists" "$DISK"/dump*.bmp
 rm -f "$DISK/.rockbox/config.cfg" "$DISK/.rockbox/shortcuts.txt" \
       "$DISK"/.rockbox/*.tcd "$DISK"/.rockbox/playback*.log
+# themes from before the Line/Orbit/Tiles names, left by older installs
+rm -rf "$DISK"/.rockbox/themes/quaver-light.cfg "$DISK"/.rockbox/themes/quaver-dark.cfg \
+       "$DISK"/.rockbox/wps/quaver-light* "$DISK"/.rockbox/wps/quaver-dark*
 python3 "$ROOT/tools/quaver-testmedia.py" "$DISK" >/dev/null
 IM=$(command -v magick || command -v convert)
 "$IM" -size 240x240 gradient:"#E8A87C"-"#41B3A3" -interlace none \
@@ -61,7 +73,8 @@ k() { # keys...
         sleep "$STEP"
     done
 }
-shot() { # name
+shot() { # name (relative to $OUT, may include a folder)
+    mkdir -p "$(dirname "$OUT/$1")"
     before=$(ls "$DISK"/dump*.bmp 2>/dev/null | wc -l)
     xdotool windowfocus "$WIN" key F5
     sleep 1
@@ -72,37 +85,65 @@ shot() { # name
 }
 
 # Root menu: Resume/Now Playing, Music, Playlists, Shortcuts, Settings.
-# Each tour starts with the cursor on the first item.
-tour() { # mode
-    shot "main-menu-$1"
+# A tour starts on a fresh boot with the cursor on the first item.
+tour() { # dir (style/mode)
+    shot "$1/main-menu"
     k Down Return         # Music
-    shot "music-$1"
+    shot "$1/music"
     k Down Return         # Recently Added
-    shot "recently-added-$1"
+    shot "$1/recently-added"
     k BackSpace Down Return  # Artists
-    shot "artists-$1"
+    shot "$1/artists"
     k Down Down Return    # first artist (past [All tracks], [Random]): albums by year
-    shot "artist-albums-$1"
+    shot "$1/artist-albums"
     k Down Down Down Return  # first album (past [By album], [All tracks], [Random])
-    shot "album-$1"
+    shot "$1/album"
     k Return              # play the first row
     sleep 2
-    shot "now-playing-$1"
+    shot "$1/now-playing"
     k BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace
     k Up Up Return        # Settings (Music -> Resume -> Settings)
-    shot "settings-$1"
+    shot "$1/settings"
     k BackSpace
     k u                   # simulated USB plug
     sleep 2
-    shot "usb-$1"
+    shot "$1/usb"
     k u
     sleep 4
 }
 
-tour light
-# Settings > Appearance > Appearance > Dark
-k Return Return Return Down Return
-shot "appearance-dark"
-k BackSpace BackSpace BackSpace
-k Down                    # Settings -> first item
-tour dark
+# Settings > Appearance: 1 Theme (Line, Orbit, Tiles), 2 Mode (Light, Dark, Auto).
+# A choice list opens on the current value; Up/Down moves one option.
+# Starts and ends with the cursor on Settings in the root menu.
+pick() { # item(1|2) Up|Down dir
+    k Return Return       # Settings, Appearance (cursor on Theme)
+    [ "$1" = 2 ] && k Down
+    k Return "$2" Return  # open the list, move, select (loads the theme)
+    sleep 2
+    shot "$3/appearance"
+    k BackSpace BackSpace # Settings, root menu (cursor on Settings)
+    shot "$3/switched"
+}
+
+# 1. Switching (fresh card from above: no config.cfg)
+shot line/dark/first-boot          # compiled defaults: must be Line Dark
+k Up                               # first item -> Settings (wraps)
+pick 2 Up   line/light
+pick 1 Down orbit/light
+pick 2 Down orbit/dark
+pick 1 Down tiles/dark
+pick 2 Up   tiles/light
+kill "$SIM"; wait "$SIM" 2>/dev/null || true
+
+# 2. Tours
+for style in line orbit tiles; do
+    for mode in light dark; do
+        { cat "$DISK/.rockbox/themes/quaver-$style-$mode.cfg"
+          echo "appearance theme: $style"
+          echo "appearance: $mode"; } > "$DISK/.rockbox/config.cfg"
+        boot
+        sleep 8
+        tour "$style/$mode"
+        kill "$SIM"; wait "$SIM" 2>/dev/null || true
+    done
+done
