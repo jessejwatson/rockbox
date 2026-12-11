@@ -2603,22 +2603,24 @@ const struct settings_list settings[] = {
                   root_menu_load_from_cfg, root_menu_write_to_cfg,
                   root_menu_is_changed, root_menu_set_default),
 #ifdef QUAVER
-    /* quaver: Theme and Appearance, load themes/quaver-<style>-<mode>.cfg */
-    CHOICE_SETTING(0, quaver_theme, LANG_QUAVER_THEME,
+    /* quaver: Theme and Appearance, load themes/quaver-<style>-<mode>.cfg.
+     * QUAVER_APPLY_ON_SELECT: no live preview; the theme loads once, when a
+     * different value is confirmed (UTL-T06) */
+    CHOICE_SETTING(QUAVER_APPLY_ON_SELECT, quaver_theme, LANG_QUAVER_THEME,
                    QUAVER_THEME_LINE, "appearance theme", QUAVER_THEME_STYLES,
                    quaver_appearance_changed, QUAVER_THEME_COUNT,
                    ID2P(LANG_QUAVER_THEME_LINE), ID2P(LANG_QUAVER_THEME_ORBIT),
                    ID2P(LANG_QUAVER_THEME_TILES)),
-    CHOICE_SETTING(0, quaver_appearance, LANG_QUAVER_MODE,
+    CHOICE_SETTING(QUAVER_APPLY_ON_SELECT, quaver_appearance, LANG_QUAVER_MODE,
                    QUAVER_APPEARANCE_DARK /* default Dark */, "appearance",
 #if CONFIG_RTC
                    "light,dark,auto", quaver_appearance_changed, 3,
                    ID2P(LANG_QUAVER_LIGHT), ID2P(LANG_QUAVER_DARK),
                    ID2P(LANG_AUTO)),
-    INT_SETTING(0, quaver_light_from, LANG_QUAVER_LIGHT_FROM, 7 * 60,
+    INT_SETTING(QUAVER_APPLY_ON_SELECT, quaver_light_from, LANG_QUAVER_LIGHT_FROM, 7 * 60,
                 "appearance light from", UNIT_INT, 0, 23 * 60 + 30, 30,
                 quaver_time_formatter, NULL, quaver_appearance_changed),
-    INT_SETTING(0, quaver_dark_from, LANG_QUAVER_DARK_FROM, 19 * 60,
+    INT_SETTING(QUAVER_APPLY_ON_SELECT, quaver_dark_from, LANG_QUAVER_DARK_FROM, 19 * 60,
                 "appearance dark from", UNIT_INT, 0, 23 * 60 + 30, 30,
                 quaver_time_formatter, NULL, quaver_appearance_changed),
 #else
