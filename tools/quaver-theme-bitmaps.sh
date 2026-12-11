@@ -1,9 +1,9 @@
 #!/bin/sh
-# Quaver: draw the theme bitmaps in wps/quaver-<style>-<mode>/ for all six
-# themes (style = line|orbit|tiles, mode = light|dark). wpsbuild.pl copies
-# bitmaps from wps/<theme name>/, so every theme needs its own folder; Orbit
-# is a placeholder that reuses the Line skins, so for now it gets the Line
-# bitmaps. Give a style its own drawing in draw().
+# Quaver: draw the theme bitmaps in wps/quaver-<style>-<mode>/ for the Line
+# and Tiles themes (style = line|tiles, mode = light|dark). wpsbuild.pl copies
+# bitmaps from wps/<theme name>/, so every theme needs its own folder. Give a
+# style its own drawing in draw(). Orbit's bitmaps come from
+# tools/quaver-orbit-rings.sh (this script would delete them: rm -f *.bmp).
 #
 # Line (docs/quaver/design-concepts/Main.dc.html): shapes come from the
 # design's SVG, scaled from its 260 px screen to the H2's 320 px width (x1.23):
@@ -118,12 +118,12 @@ draw() { # style mode dir
     case "$1-$2" in
         tiles-light) tiles "$3" "#141414" "#E7E5E0" "#66645F" "#D6D4CF" ;;
         tiles-dark)  tiles "$3" "#F5F5F2" "#232323" "#A3A19C" "#3A3A3A" ;;
-        *-light) line "$3" "#66665F" ;;   # Line (Orbit placeholder too)
+        *-light) line "$3" "#66665F" ;;   # Line
         *-dark)  line "$3" "#9A9A94" ;;
     esac
 }
 
-for style in line orbit tiles; do
+for style in line tiles; do
     for mode in light dark; do
         d="$ROOT/wps/quaver-$style-$mode"
         rm -f "$d"/*.bmp

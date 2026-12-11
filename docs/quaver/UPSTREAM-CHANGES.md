@@ -19,7 +19,8 @@ self-contained.
 | `apps/quaver-tagnavi.config` | Quaver database views, installed as `/.rockbox/tagnavi.config` |
 | `tools/quaver-version.txt` | Version written into `.rockbox/quaver.version` |
 | `tools/quaver-*.sh`, `tools/quaver-testmedia.py` | Font, icon, skin, bitmap, screenshot, test-media and release scripts |
-| `fonts/*Inter*.fnt`, `fonts/Inter-OFL.txt` | Inter fonts (SIL OFL 1.1) |
+| `fonts/*Inter*.fnt`, `fonts/Inter-OFL.txt` | Inter fonts (SIL OFL 1.1), including Inter Display for Orbit (UTL-T03) |
+| `fonts/14-JetBrainsMono-Medium.fnt`, `fonts/JetBrainsMono-OFL.txt` | JetBrains Mono (SIL OFL 1.1), Orbit theme (UTL-T03) |
 | `icons/quaver_*.16x16.bmp` | Monochrome icon strips (from public-domain Tango) |
 | `wps/quaver-{light,dark}.320x240x16.{wps,sbs}`, `wps/quaver-{light,dark}/` | The two themes |
 | `docs/quaver/*` | These docs |
