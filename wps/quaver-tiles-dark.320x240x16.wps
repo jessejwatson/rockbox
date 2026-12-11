@@ -17,7 +17,7 @@
 #
 %V(0,0,-,-,-)%Vb(101010)
 # the length's position (see Time below)
-%?ss(4,1,%pc)<%Vd(l)|%Vd(s)>
+%?ss(6,1,%pc)<%Vd(h)|%?ss(4,1,%pc)<%Vd(l)|%Vd(s)>>
 #
 # Header: section dot, NOW PLAYING · position, battery
 %V(20,12,10,10,-)%Vb(101010)
@@ -36,7 +36,8 @@ now playing · %pp/%pe
 %s%?ia<%ia|%?iA<%iA|>>
 #
 # Time: elapsed (big), then the length. Digits are all the same width, so
-# the length goes after M:SS (s), or further right for MM:SS and longer (l).
+# the length goes after M:SS (s, 108 px), further right for MM:SS (l, 141 px)
+# or after H:MM:SS (h, 183 px). The length is at most "/ 88:88:88" (87 px).
 # The big time's viewport ends where the length starts: its refresh every
 # second would clear an overlapping viewport.
 %Vl(s,20,116,120,66,5)%Vb(101010)%Vf(F5F5F2)
@@ -46,6 +47,10 @@ now playing · %pp/%pe
 %Vl(l,20,116,152,66,5)%Vb(101010)%Vf(F5F5F2)
 %pc
 %Vl(l,172,148,128,26,6)%Vb(101010)%Vf(A3A19C)
+/ %pt
+%Vl(h,20,116,184,66,5)%Vb(101010)%Vf(F5F5F2)
+%pc
+%Vl(h,204,148,96,26,6)%Vb(101010)%Vf(A3A19C)
 / %pt
 #
 # Progress: 20 segments in the section colour
