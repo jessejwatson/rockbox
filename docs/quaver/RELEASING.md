@@ -3,9 +3,12 @@
 Releases are built and published by GitHub Actions (`.github/workflows/release.yaml`). Nobody needs to build anything
 locally.
 
+Branches: **`quaver`** is Quaver's main line, and feature branches are merged into it by pull request. `master` stays
+plain upstream Rockbox, and `new-rockbox` is the old base that `quaver` was created from.
+
 | You do | You get |
 |--------|---------|
-| Push to any branch except `master` / `main` | A **beta** prerelease `v<QUAVER_VERSION>-beta.<run number>`, for example `v0.2.0-beta.17` |
+| Push to any branch except `quaver`, `master`, `main` and `new-rockbox` | A **beta** prerelease `v<QUAVER_VERSION>-beta.<run number>`, for example `v0.2.0-beta.17` |
 | Push a tag `vX.Y.Z` that matches `QUAVER_VERSION` | A **stable** release `vX.Y.Z` |
 | Nothing (weekly schedule), or *Run workflow* by hand | No release. The run warms the toolchain cache and lists the betas pruning would delete (dry run). |
 
@@ -67,12 +70,11 @@ old betas.
 
 ## Cutting a stable release
 
-1. On the branch that will become the release, set `QUAVER_VERSION` to the new version (for example `0.2.0`) and get
-   it merged.
-2. Tag the merged commit and push the tag:
+1. Set `QUAVER_VERSION` to the new version (for example `0.2.0`) in a pull request into `quaver`, and get it merged.
+2. Tag the merged commit on `quaver` and push the tag:
 
    ```sh
-   git checkout master && git pull
+   git checkout quaver && git pull
    cat QUAVER_VERSION            # 0.2.0
    git tag -a v0.2.0 -m "Quaver 0.2.0"
    git push origin v0.2.0
@@ -80,17 +82,23 @@ old betas.
 
 3. Watch the run under *Actions → release*. It publishes `v0.2.0` with the three assets and updates the `quaver`
    formula.
-4. Bump `QUAVER_VERSION` to the next version (for example `0.3.0`), so later betas are `0.3.0-beta.N`.
+4. Bump `QUAVER_VERSION` on `quaver` to the next version (for example `0.3.0`), so later betas are `0.3.0-beta.N`.
 
 To redo a failed stable release, fix the problem and re-run the workflow for the tag. An existing release gets its
 assets replaced.
 
 ## Cache and first runs
 
-GitHub caches are per branch. A new branch can read the default branch's caches but not other branches'. The weekly
-scheduled run (on `master`, once this workflow is there) builds the toolchain on the default branch and keeps the
-cache from being evicted after 7 days unused. New branches then start with a cache hit. Until then, the first push to
-a new branch builds the toolchain once (about 20 minutes), and later pushes to that branch hit the cache.
+GitHub caches are per branch. A push on a branch can read that branch's caches and the **default branch's**, but no
+others. Scheduled runs also only happen on the default branch.
+
+- **If `quaver` is the repository's default branch** (recommended; *Settings → General → Default branch*): the weekly
+  scheduled run builds or refreshes the toolchain cache on `quaver` and keeps it from being evicted after 7 days
+  unused. Every new branch then starts with a cache hit. You can also warm it by hand with *Actions → release → Run
+  workflow* on `quaver`.
+- **If `master` stays the default branch:** the scheduled run never happens (`master` doesn't have this workflow), and
+  caches aren't shared. The first push to each new branch builds the toolchain once (about 20 minutes), and later
+  pushes to that branch hit its own cache.
 
 ## Building locally
 

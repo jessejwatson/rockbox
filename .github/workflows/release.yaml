@@ -1,9 +1,11 @@
 # Quaver releases (docs/quaver/RELEASING.md)
 #
-#   push to any branch except master/main -> beta prerelease v<QUAVER_VERSION>-beta.<run number>
+#   push to any branch except master, main, quaver, new-rockbox
+#                                         -> beta prerelease v<QUAVER_VERSION>-beta.<run number>
 #   push of a tag vX.Y.Z                  -> stable release vX.Y.Z (must match QUAVER_VERSION)
 #   schedule / manual run                 -> only warms the toolchain cache and lists what pruning
 #                                            would delete (dry run); publishes nothing
+# quaver is Quaver's main line (PRs go there), master stays plain upstream Rockbox.
 #
 # Each release gets quaver-<v>-erosq.zip, quaver-companion-<v>.tar.gz and SHA256SUMS
 # (tools/quaver-release.sh), then the Homebrew tap is updated (tools/quaver-tap-update.sh,
@@ -13,7 +15,7 @@ name: release
 
 on:
   push:
-    branches-ignore: [master, main]
+    branches-ignore: [master, main, quaver, new-rockbox]
     tags: ["v*"]
   schedule:
     - cron: "17 3 * * 1"   # weekly, keeps the toolchain cache from being evicted (default branch only)
