@@ -191,7 +191,9 @@ static void jump_letter_draw(struct gui_synclist *lists)
     vp.y = (display->lcdheight - size) / 2;
     vp.width = size;
     vp.height = size;
-    vp.font = jl_font >= 0 ? jl_font : FONT_UI;
+    /* the font has space to Z only: anything else uses the UI font, as
+     * does a card without the font file */
+    vp.font = (jl_font >= 0 && !(letter[0] & 0x80)) ? jl_font : FONT_UI;
     last = display->set_viewport(&vp);
 
     /* a rounded square in the selector colour (corners left alone) */

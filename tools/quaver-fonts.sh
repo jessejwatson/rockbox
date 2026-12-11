@@ -68,3 +68,7 @@ mk 22 SemiBold   23-Inter-SemiBold           # Now Playing title
 # Tiles theme
 mk 28 Bold       29-Inter-Bold               # tile names, Now Playing title
 mk 62 SemiBoldTab 64-Inter-SemiBold-Digits "-s 32 -l 58"  # Now Playing time: space to colon, tabular
+# Fast-spin jump letter (apps/quaver.c): space to Z only, which covers '#', the
+# digits and the capitals (the firmware capitalises the letter). Shipped by
+# tools/buildzip.pl, since no theme names it.
+mk 46 SemiBold   48-Inter-SemiBold-Caps "-s 32 -l 90"

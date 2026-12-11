@@ -67,8 +67,9 @@ These are the answers to the assumptions in plan.md §1, checked against this so
     sleep timer sits at the top, where a press adds 15 minutes, and the on/off EQ at the bottom.
   - A `struct viewport` on the stack must be zeroed before `viewport_set_fullscreen()`: `lcd_init_viewport()`
     dereferences a non-NULL `vp->buffer`.
-  - Fonts reach the release zip only when a theme names them (`wpsbuild.pl`), so firmware code can't count on a font
-    no theme uses. The jump letter falls back to the UI font.
+  - Fonts reach the release zip only when a theme names them (`wpsbuild.pl`), so the jump letter's
+    `48-Inter-SemiBold-Caps.fnt` is copied by `tools/buildzip.pl`'s Quaver block. It holds space to Z only (`#`,
+    digits, capitals); other first letters, and a card without the file, use the UI font.
 
 ## Companion (from Jim, B1-T02)
 

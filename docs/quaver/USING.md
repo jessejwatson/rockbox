@@ -31,7 +31,7 @@ browser, plugins, system info, recent bookmarks and the full upstream settings l
 
 ### Appearance
 
-*Settings → Appearance* has two choices:
+*Settings → Appearance* has the theme choices, and *Jump Letter* (see [Controls](#controls)):
 
 - **Theme:** the style, **Line** (the default), **Orbit** or **Tiles**.
 - **Mode:** **Dark** (the default), **Light** or **Auto**. With Auto, the player uses the light version from *Light
@@ -64,8 +64,8 @@ it. Sleep Timer starts or stops the timer at once and shows Off again after a re
 hold MENU on it in the Settings menus and choose a Quickscreen position.
 
 Hold BACK doesn't work inside a setting's value list (for example *Volume*): press BACK once to leave the setting,
-then hold it. The jump letter only shows in lists of 30 items or more. Turn it off with `jump letter: off` in
-`/.rockbox/config.cfg`.
+then hold it. The jump letter only shows in lists of 30 items or more. Turn it off in *Settings → Appearance →
+Jump Letter*.
 
 Earlier versions (and upstream Rockbox) opened the playlist when you turned the wheel on Now Playing (*View
 Playlist*, the hotkey). It's still in the hold-MENU context menu as *Playing Next*.

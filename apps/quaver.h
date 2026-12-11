@@ -113,7 +113,7 @@ void quaver_sleep_changed(int minutes);
  * QUAVER_JUMP_LETTER_HIDE. apps/gui/list.c calls quaver_jump_letter_step()
  * after every wheel step and quaver_jump_letter_timeout() before waiting
  * for a button. */
-#define QUAVER_JUMP_LETTER_FONT  FONT_DIR "/25-Inter-SemiBold.fnt"
+#define QUAVER_JUMP_LETTER_FONT  FONT_DIR "/48-Inter-SemiBold-Caps.fnt" /* space to Z */
 #define QUAVER_JUMP_LETTER_SIZE  72        /* px, the square */
 #define QUAVER_JUMP_LETTER_ITEMS 30        /* only in lists at least this long */
 #define QUAVER_JUMP_LETTER_FAST  (HZ / 12) /* steps closer than this are fast */
