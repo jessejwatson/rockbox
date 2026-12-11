@@ -6,8 +6,8 @@ and **Tiles** (design references in [design-concepts/](design-concepts/)), each 
 Rockbox themes in all. *Settings → Appearance* chooses the style (*Theme*) and the mode (*Mode*). A new card starts in
 **Line Dark**.
 
-Status: Line is the theme described below. Orbit and Tiles are placeholders that reuse the Line skins and icons until
-their own themes land (UTL-T03 and UTL-T04).
+Status: Line and Tiles are described below. Orbit is a placeholder that reuses the Line skins and icons until its own
+theme lands (UTL-T03).
 
 ## Palette (Line)
 
@@ -39,10 +39,14 @@ sizes are for a 260 px screen; Line scales them by 320/260 ≈ 1.23. Inter stand
 | `23-Inter-SemiBold.fnt`     | Now Playing title (design: Space Grotesk 600, 18 px)        |
 | `17-Inter.fnt`              | Now Playing artist (13 px)                                  |
 | `15-Inter.fnt`              | Now Playing album, times, "4 of 12" (11–12 px)              |
-| `25-Inter-SemiBold.fnt`     | not used by Line (kept for the other styles)                |
+| `25-Inter-SemiBold.fnt`     | Tiles: the track length after the big time ("/ 4:19")       |
+| `29-Inter-Bold.fnt`         | Tiles: tile names, Now Playing title (design: Space Grotesk 700, 26–28 px) |
+| `64-Inter-SemiBold-Digits.fnt` | Tiles: the big elapsed time (design: 600, 56 px). Only space to colon, tabular digits |
 
 `13-Inter-MediumCaps` is Inter Medium with every lowercase letter mapped to its capital and 1 px of tracking. The
 skin language can't change case, so this is how list titles from the firmware ("Music") show as "MUSIC".
+`64-Inter-SemiBold-Digits` maps the digits to Inter's tabular forms so the length after it doesn't shift as the
+seconds tick.
 
 ## Layout (Line)
 
@@ -82,12 +86,84 @@ The design (left, 260 px) and the simulator (right, 320×240):
 | A list | ![](screenshots/line/compare/list-light.png) | ![](screenshots/line/compare/list-dark.png) |
 | Now Playing | ![](screenshots/line/compare/now-playing-light.png) | ![](screenshots/line/compare/now-playing-dark.png) |
 
+## Tiles
+
+From [design-concepts/Tiles.dc.html](design-concepts/Tiles.dc.html) and its guides: one big tile at a time, and colour
+tells you where you are before you read.
+
+### Palette (Tiles)
+
+| Role                                   | Light     | Dark      |
+|----------------------------------------|-----------|-----------|
+| Background                             | `#F6F5F2` | `#101010` |
+| Text                                   | `#141414` | `#F5F5F2` |
+| Secondary: header, artist, length, "Next" | `#66645F` | `#A3A19C` |
+| Surface: neutral tiles, empty segments | `#E7E5E0` | `#232323` |
+| Divider: list position track           | `#D6D4CF` | `#3A3A3A` |
+
+Section colours, the same in both modes, with white text on them:
+
+| Section | Colour | |
+|---|---|---|
+| Music, Albums | `#3D5AFE` | design |
+| Artists | `#FF7A1A` | design |
+| Songs | `#1DB36B` | design |
+| Playlists | `#E5427E` | added: the design defines only three |
+| anything else (Resume Playback, Shortcuts, Settings, …) | surface, 2 px text-colour outline | the design's outlined tile |
+
+The WPSLIST entries use the Albums blue as the selector colour, for screens that draw Rockbox's standard list.
+
+### Layout (Tiles)
+
+- **Lists are a carousel** (`.sbs`): the ui viewport is exactly one 176 px item tall, so the list shows one item, the
+  selected one, as a 176×176 tile (radius 21) centred on the screen. The wheel moves one tile per notch. On it: the
+  section icon (top left, white), the item's position in the list (top right) and the name in Inter Bold (bottom
+  left, scrolling when it's longer than the tile). The previous and next items peek in at the sides (`%LT(-1)`,
+  `%LT(1)`), in their own section colours. A short bar under the tile shows where you are in the list.
+- **Section colour**: from the item's own text (so the main menu's Music tile is blue and Playlists pink), else from
+  the list title (everything under Artists is orange). Matched with `%if(…,=,…)`, which is case-insensitive.
+- **Header**: section title and clock in `13-Inter-MediumCaps`, as in Line.
+- **Now Playing** (`.wps`, own header): a section dot, "NOW PLAYING · 4/12" and the battery; the title in Inter Bold and
+  the artist; the elapsed time as the biggest thing on screen (64 px) with "/ length" after it; a 20-segment progress
+  bar (`segon.bmp` over `segoff.bmp`); "Next · <next title>".
+- **USB, Settings**: USB's two lines sit in the tile's place (the ui viewport is 288 wide so they fit); Settings is a
+  carousel of neutral tiles.
+
+### Not doable, or changed (Tiles)
+
+| Design | Why | Tiles does |
+|--------|-----|-----------|
+| Quick settings tiles (Shuffle, Repeat, EQ, Sleep) on hold OK | Hold OK is a keymap change, not a skin; Rockbox's quick screen isn't skinnable | not done; for UTL-T05 (controls) |
+| Count on the tile ("214") | No skin tag for a list's length | the item's position in the list |
+| Dots under the carousel (one per item) | No list length, so no dot count | a short rounded position bar (`%LB`, `posbar.bmp` on `postrack.bmp`), shown only under a list title |
+| "ALBUMS · 4/12" on Now Playing | The WPS can't know which section playback started from | "NOW PLAYING · 4/12", the dot always blue |
+| Colour carries through every level ("BACK: the colour carries through") | Skins see only the current item and list title, not the path | one level: an item's own name, or its list's title (Artists → artist list is orange; one artist's albums are neutral) |
+| Section colours for Settings and the rest | The design defines three colours | Playlists pink added; the rest neutral outlined tiles |
+| Per-section progress colour | Bitmaps can't be recoloured per section, and see above | always the Albums blue |
+| Icons for every tile | Skins can't tell what an item is beyond its text | four icons (Music/Albums, Artists, Songs, Playlists); neutral tiles have none |
+| Rounded segments filling one at a time | `%pb` with an image fills by pixels, so the current segment fills partly | segments fill smoothly |
+| Space Grotesk, JetBrains Mono | Quaver ships only Inter | Inter Bold / SemiBold |
+
+Bitmap colours go through `m565()` in `tools/quaver-theme-bitmaps.sh`: the bitmap loader rounds to RGB565 differently
+from colour tags, so without it a tile and the text viewport on it can differ by one step and show a box.
+
+### Tiles next to the design
+
+The design (left, 260 px) and the simulator (right, 320×240):
+
+| | Light | Dark |
+|---|---|---|
+| Main menu | ![](screenshots/tiles/compare/main-menu-light.png) | ![](screenshots/tiles/compare/main-menu-dark.png) |
+| A list | ![](screenshots/tiles/compare/list-light.png) | ![](screenshots/tiles/compare/list-dark.png) |
+| Now Playing | ![](screenshots/tiles/compare/now-playing-light.png) | ![](screenshots/tiles/compare/now-playing-dark.png) |
+
 ## Icons
 
 `icons/quaver_line_{light,dark}.16x16.bmp` and the matching `quaver_line_viewers_{light,dark}` strips are generated
 from the public-domain Tango 16×16 strips by `tools/quaver-icons.sh`. Strokes keep their alpha and light fills fade
 out, and everything takes Line's secondary text colour. Line's skinned lists show no icons; the strips are for
-screens that draw Rockbox's standard list instead, such as plugins.
+screens that draw Rockbox's standard list instead, such as plugins. `icons/quaver_tiles_*` are the same in Tiles'
+secondary colour; Tiles' own tile icons are skin bitmaps (`icons.bmp`).
 
 ## Naming contract
 
@@ -120,13 +196,14 @@ default to Theme **Line** and Mode **Dark**.
 | File | Made by |
 |------|---------|
 | `wps/quaver-line-light.320x240x16.{wps,sbs}` | by hand, from the Line design |
-| `wps/quaver-line-dark.320x240x16.{wps,sbs}` | `tools/quaver-skins.sh` (colour swap of the light files) |
+| `wps/quaver-tiles-light.320x240x16.{wps,sbs}` | by hand, from the Tiles design |
+| `wps/quaver-{line,tiles}-dark.320x240x16.{wps,sbs}` | `tools/quaver-skins.sh` (colour swap of the light files) |
 | `wps/quaver-<style>-<mode>/*.bmp` (all six) | `tools/quaver-theme-bitmaps.sh` (needs `rsvg-convert`) |
 | `wps/WPSLIST` (six `quaver-<style>-<mode>` entries) | by hand, becomes `themes/quaver-*.cfg` |
 | `fonts/*Inter*.fnt` | `tools/quaver-fonts.sh` |
-| `icons/quaver_line_*` | `tools/quaver-icons.sh` |
+| `icons/quaver_line_*`, `icons/quaver_tiles_*` | `tools/quaver-icons.sh` |
 | `docs/quaver/screenshots/<style>/<mode>/*.png` | `tools/quaver-screenshots.sh build-sim` |
-| `docs/quaver/screenshots/line/compare/*.png` | design render next to the simulator screenshot |
+| `docs/quaver/screenshots/{line,tiles}/compare/*.png` | design render next to the simulator screenshot |
 
 Edit the light skins, then run `tools/quaver-skins.sh` to regenerate the dark ones.
 
@@ -146,8 +223,8 @@ icons, colours), so *Theme Settings* still works. Changing Theme or Mode loads a
 
 ## Screenshots
 
-From the simulator (`tools/quaver-screenshots.sh build-sim`), in `screenshots/<style>/<mode>/`. Orbit and Tiles still
-show the Line placeholder.
+From the simulator (`tools/quaver-screenshots.sh build-sim`), in `screenshots/<style>/<mode>/`. Orbit still shows the
+Line placeholder.
 
 **Switching** (one session on a fresh card): `line/dark/first-boot.png` shows the compiled defaults. Each other theme
 has `appearance.png` (the menu after choosing it) and `switched.png` (the main menu in the new theme).

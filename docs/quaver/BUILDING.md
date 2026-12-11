@@ -14,8 +14,10 @@ sudo apt-get install build-essential git perl zip unzip wget texinfo bison flex 
 
 macOS (Homebrew): `brew install gmp mpfr libmpc sdl2 freetype wget` plus the Xcode command-line tools.
 
-`libsdl2-dev` is only needed for the simulator. `libfreetype-dev` and `fonts-inter` are only needed to regenerate the
-fonts (`tools/quaver-fonts.sh`).
+`libsdl2-dev` is only needed for the simulator. `libfreetype-dev`, `fonts-inter` and `python3-fonttools` are only
+needed to regenerate the fonts (`tools/quaver-fonts.sh`; fontTools makes the capitals and tabular-digit variants).
+`librsvg2-bin` (`rsvg-convert`) and ImageMagick are only needed to regenerate the theme bitmaps
+(`tools/quaver-theme-bitmaps.sh`). On macOS: `brew install librsvg imagemagick` and `pip3 install fonttools`.
 
 ## 2. Cross toolchain (once)
 
