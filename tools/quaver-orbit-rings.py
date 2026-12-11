@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+# Quaver Orbit theme: generate the skins and bitmaps for both modes.
+#
+#   wps/quaver-orbit-<mode>.320x240x16.{sbs,wps}
+#   wps/quaver-orbit-<mode>/*.bmp
+#
+# Design: docs/quaver/design-concepts/Orbit.dc.html (+ Guide-Orbit-1/2).
+# Notes and compromises: docs/quaver/DESIGN.md ("Orbit").
+#
+# The skin language cannot draw arcs, so the Now Playing ring is cut into
+# small tiles. Each tile is a bitmap strip with one frame per look it can
+# have, and the .wps picks the frame with a nested %if on %px (track
+# progress, per mille) or %pv (volume, 1..61). Tiles are cropped and must not
+# overlap the centre text: images are redrawn on every refresh.
+#
+# Python 3 standard library only, plus ImageMagick (convert or magick) to
+# read the Line icon strips. Usage: tools/quaver-orbit-rings.py
+# Usually run through tools/quaver-orbit-rings.sh (fonts and icons too).
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+import math
+import os
+import shutil
+import struct
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Colour tokens from renderVals() in Orbit.dc.html
+MODES = {
+    'light': dict(bg='EEF0F3', fg='121418', mute='5B606B', line='D3D7DE',
+                  surf='E0E3E9', acc='0A7F6B', ink='FFFFFF'),
+    'dark':  dict(bg='0B0C10', fg='F1F2F5', mute='8E929C', line='262932',
+                  surf='1B1D24', acc='3BE3C4', ink='0D0E12'),
+}
+
+FONT_MONO = '14-JetBrainsMono-Medium.fnt'   # counts, times, status
+FONT_DISP = '23-InterDisplay-SemiBold.fnt'  # centre label, title
+FONT_TEXT = '15-Inter.fnt'                  # artist, hints
+FONT_BIG = '58-InterDisplay-Medium.fnt'     # volume number (digits only)
+
+SS = 4  # supersampling per axis
+
+
+def exact565(h):
+    """The nearest colour RGB565 shows exactly. The skin parser truncates
+    hex colours to 16 bits but the BMP loader rounds, so a colour like
+    F0 green ends up different in %Vb and in a bitmap; exact values match."""
+    def near(v, bits):
+        ex = [(n << (8 - bits)) | (n >> (2 * bits - 8)) for n in range(1 << bits)]
+        return min(ex, key=lambda e: abs(e - v))
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return '%02X%02X%02X' % (near(r, 5), near(g, 6), near(b, 5))
+
+
+def rgb(h):
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def mix(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+
+def write_bmp(path, w, frames):
+    """frames: list of h x w lists of (r,g,b); stacked vertically."""
+    rows = [row for f in frames for row in f]
+    h = len(rows)
+    pad = (4 - (w * 3) % 4) % 4
+    data = bytearray()
+    for row in reversed(rows):
+        for (r, g, b) in row:
+            data += bytes((int(round(b)), int(round(g)), int(round(r))))
+        data += b'\0' * pad
+    hdr = struct.pack('<2sIHHI', b'BM', 54 + len(data), 0, 0, 54)
+    info = struct.pack('<IiiHHIIiiII', 40, w, h, 1, 24, 0, len(data),
+                       2835, 2835, 0, 0)
+    with open(path, 'wb') as f:
+        f.write(hdr + info + data)
+
+
+def render(w, h, fn, x0=0, y0=0):
+    """Average fn(x, y) -> (r,g,b) over SS*SS samples per pixel."""
+    img = []
+    n = SS * SS
+    for j in range(h):
+        row = []
+        for i in range(w):
+            acc = [0.0, 0.0, 0.0]
+            for sj in range(SS):
+                for si in range(SS):
+                    c = fn(x0 + i + (si + 0.5) / SS, y0 + j + (sj + 0.5) / SS)
+                    acc[0] += c[0]
+                    acc[1] += c[1]
+                    acc[2] += c[2]
+            row.append((acc[0] / n, acc[1] / n, acc[2] / n))
+        img.append(row)
+    return img
+
+
+def frame_key(img):
+    return tuple(tuple(int(round(v)) for c in row for v in c) for row in img)
+
+
+# ---------------------------------------------------------------- icons
+
+def icon_alphas():
+    """Alpha of every 16x16 icon: the main strip, then the viewers strip
+    (list icon numbers run on: Icon_Last_Themeable + viewer index)."""
+    im = shutil.which('magick') or shutil.which('convert')
+    if not im:
+        sys.exit('needs ImageMagick (magick or convert)')
+    out = []
+    for name in ('quaver_line_light.16x16.bmp',
+                 'quaver_line_viewers_light.16x16.bmp'):
+        raw = subprocess.run(
+            [im, os.path.join(ROOT, 'icons', name), '-alpha', 'extract',
+             '-depth', '8', 'gray:-'], check=True, capture_output=True).stdout
+        count = len(raw) // 256
+        for k in range(count):
+            out.append([[raw[k * 256 + j * 16 + i] / 255.0 for i in range(16)]
+                        for j in range(16)])
+    return out
+
+
+def node_strip(size, fill, ink, bg, icons):
+    """Frame 0: an empty node. Frame k: icon k-1 on the node."""
+    r = size / 2.0
+    disc = render(size, size, lambda x, y:
+                  fill if (x - r) ** 2 + (y - r) ** 2 <= r * r else bg)
+    frames = [disc]
+    o = (size - 16) // 2
+    for a in icons:
+        f = [list(row) for row in disc]
+        for j in range(16):
+            for i in range(16):
+                f[o + j][o + i] = mix(f[o + j][o + i], ink, a[j][i])
+        frames.append(f)
+    return frames
+
+
+# ---------------------------------------------------------------- lists
+
+# The list is one item tall, so the selection never moves: it sits on the
+# ring at 9 o'clock with its neighbours above and below (offsets -2..2).
+UI_Y = 24                  # list area: 0,24 320x216 (item box = whole area)
+ARC_CX, ARC_CY, ARC_R = -114.0, 108.0, 170.0
+ROW_DY = 40
+
+
+def arc_x(dy):
+    return ARC_CX + math.sqrt(ARC_R ** 2 - dy ** 2)
+
+
+def arc_image(c):
+    bg, line = rgb(c['bg']), rgb(c['line'])
+
+    def fn(x, y):
+        d = math.hypot(x - ARC_CX, y - ARC_CY)
+        return line if abs(d - ARC_R) <= 1.0 else bg
+    return render(64, 216, fn)
+
+
+# ---------------------------------------------------------------- now playing
+
+CX, CY, R = 160.0, 131.0, 100.0
+PROG_W, KNOB_R = 6.0, 8.0          # progress stroke, knob radius
+VOL_IN, VOL_OUT = 93.0, 107.0      # volume tick band (stroke 14)
+TICKS, TICK_LEN = 60, 2.0          # 60 ticks, 2 px long at r = 100
+TILE = 14
+P_STEP = 5                         # progress resolution, per mille
+
+# Centre text boxes (x, y, w, h). Tiles must not touch them.
+BOX_HUB = (142, 60, 36, 36)
+BOX_TITLE = (92, 102, 136, 24)
+BOX_ARTIST = (90, 129, 140, 16)
+BOX_TIME = (96, 150, 128, 14)
+BOX_VOL = (100, 80, 120, 58)
+BOX_VOLLBL = (100, 144, 120, 14)
+BOXES = (BOX_HUB, BOX_TITLE, BOX_ARTIST, BOX_TIME, BOX_VOL, BOX_VOLLBL)
+
+
+def polar(x, y):
+    dx, dy = x - CX, y - CY
+    phi = math.atan2(dx, -dy)          # clockwise from 12 o'clock
+    if phi < 0:
+        phi += 2 * math.pi
+    return math.hypot(dx, dy), phi
+
+
+def ring_point(theta):
+    return CX + R * math.sin(theta), CY - R * math.cos(theta)
+
+
+def progress_fn(c, permille):
+    bg, line, acc, fg = rgb(c['bg']), rgb(c['line']), rgb(c['acc']), rgb(c['fg'])
+    theta = 2 * math.pi * permille / 1000.0
+    ex, ey = ring_point(theta)
+    sx, sy = ring_point(0.0)
+    hw = PROG_W / 2
+
+    def fn(x, y):
+        if (x - ex) ** 2 + (y - ey) ** 2 <= KNOB_R ** 2:
+            return fg
+        r, phi = polar(x, y)
+        if permille > 0:
+            if abs(r - R) <= hw and phi <= theta:
+                return acc
+            if (x - sx) ** 2 + (y - sy) ** 2 <= hw * hw:
+                return acc
+        if abs(r - R) <= hw:
+            return line
+        return bg
+    return fn
+
+
+def volume_fn(c, lit):
+    bg, line, acc = rgb(c['bg']), rgb(c['line']), rgb(c['acc'])
+    step = 2 * math.pi / TICKS
+    width = TICK_LEN / R
+
+    def fn(x, y):
+        r, phi = polar(x, y)
+        if VOL_IN <= r <= VOL_OUT:
+            i = int(phi // step)
+            if phi - i * step <= width:
+                return acc if i < lit else line
+        return bg
+    return fn
+
+
+def tile_rects():
+    """Grid tiles that can show anything, cropped to where they can."""
+    rects = []
+    x0, y0 = int(CX - 112), int(CY - 112)
+    reach_in, reach_out = R - KNOB_R - 1, VOL_OUT + 1
+    for ty in range(y0, 240, TILE):
+        for tx in range(x0, int(CX + 112), TILE):
+            xs = [x for x in range(tx, tx + TILE)]
+            ys = [y for y in range(ty, min(ty + TILE, 240))]
+            used = [(x, y) for y in ys for x in xs
+                    if reach_in <= math.hypot(x + .5 - CX, y + .5 - CY) <= reach_out]
+            if not used:
+                continue
+            ux = [p[0] for p in used]
+            uy = [p[1] for p in used]
+            rects.append((min(ux), min(uy), max(ux) - min(ux) + 1,
+                          max(uy) - min(uy) + 1))
+    return rects
+
+
+def overlaps(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and \
+        a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def tile_frames(c, rect):
+    """Return (frames, progress thresholds, volume thresholds)."""
+    x, y, w, h = rect
+    corners = [polar(px, py) for px in (x, x + w) for py in (y, y + h)]
+    phis = [p[1] for p in corners]
+    wraps = max(phis) - min(phis) > math.pi or min(phis) < 0.25 or \
+        max(phis) > 2 * math.pi - 0.25
+    margin = 0.14
+    lo, hi = min(phis) - margin, max(phis) + margin
+
+    cache = {}
+
+    def img_at(fn_key, fn):
+        if fn_key not in cache:
+            cache[fn_key] = render(w, h, fn, x, y)
+        return cache[fn_key]
+
+    # progress
+    seq = []
+    lo_p = max(0, int(lo / (2 * math.pi) * 1000) // P_STEP * P_STEP - P_STEP)
+    hi_p = min(1000, (int(hi / (2 * math.pi) * 1000) // P_STEP + 2) * P_STEP)
+    for p in range(0, 1001, P_STEP):
+        q = p if wraps else min(max(p, lo_p), hi_p)
+        if not wraps and 0 < p < lo_p:
+            q = lo_p
+        seq.append((p, img_at(('p', q), progress_fn(c, q))))
+    # volume
+    step = 2 * math.pi / TICKS
+    lo_n = 0 if wraps else max(0, int(lo // step))
+    hi_n = TICKS if wraps else min(TICKS, int(hi // step) + 2)
+    vseq = []
+    for n in range(0, TICKS + 1):
+        q = min(max(n, lo_n), hi_n)
+        vseq.append((n, img_at(('v', q), volume_fn(c, q))))
+
+    frames, pth, vth = [], [], []
+    for out, s in ((pth, seq), (vth, vseq)):
+        last = None
+        for t, im in s:
+            k = frame_key(im)
+            if k != last:
+                frames.append(im)
+                out.append((t, len(frames)))   # 1-based frame number
+                last = k
+    return frames, pth, vth
+
+
+def chain(tag, limit, label, th):
+    """Nested %if: the highest threshold reached picks the frame.
+    %if's 4th parameter (the scale) is a decimal, which the skin parser
+    stores x10: "100" scales %px to 1000 (per mille + 1) and "6.1" scales
+    %pv to 61 (1 = mute .. 61), so "> t" means "value - 1 >= t"."""
+    s = '%%xd(%s,%d)' % (label, th[0][1])
+    for t, f in th[1:]:
+        s = '%%?if(%s,>,%d,%s)<%%xd(%s,%d)|%s>' % (tag, t, limit, label, f, s)
+    return s
+
+
+# ---------------------------------------------------------------- skins
+
+HEAD = """\
+# Quaver Orbit {Mode} - {what} (320x240)
+# Part of Quaver, GPL-2.0-or-later. Design: docs/quaver/design-concepts/Orbit.dc.html
+# GENERATED by tools/quaver-orbit-rings.py - edit the script, not this file.
+#
+"""
+
+
+def battery(c):
+    return """\
+%V(286,7,26,11,-)%Vb({bg})%Vf({mute})
+%dr(0,0,22,11,{mute})
+%dr(1,1,20,9,{bg})
+%dr(22,3,2,5,{mute})
+%?bp<%Vf({acc})|>
+%bl(2,2,18,7,-,noborder)
+""".format(**c)
+
+
+def sbs(mode, c):
+    rows = []
+    for k in (-2, -1, 1, 2):
+        dy = k * ROW_DY
+        cy = ARC_CY + dy
+        nx = int(round(arc_x(dy))) - 16
+        ny = int(round(cy)) - 16
+        tx = nx + 32 + 12
+        rows.append((k, nx, ny, tx, int(round(cy)) - 10))
+    s = HEAD.format(Mode=mode.title(), what='status bar and lists')
+    s += """\
+%Fl(2,{mono})
+%Fl(3,{disp})
+%Fl(4,{text})
+%xl(A,arc.bmp,0,0)
+%xl(N,node.bmp,0,0,{nn})
+%xl(S,nodesel.bmp,0,0,{nn})
+#
+# Lists: one item fills the list area, so the selection stays on the
+# ring at 9 o'clock and %LT/%LI(offset) draw its neighbours around it.
+%Vi(-,0,{uiy},320,216,1)
+%Lb(i,320,216)
+#
+# Status bar: list title, clock, battery
+%V(0,0,320,{uiy},2)%Vb({bg})%Vf({mute})
+%V(12,5,200,15,2)%Vb({bg})%Vf({mute})
+%s%?Lt<%Lt|>
+%V(214,5,64,15,2)%Vb({bg})%Vf({fg})
+%ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
+""".format(mono=FONT_MONO, disp=FONT_DISP, text=FONT_TEXT, nn=len(ICONS) + 1,
+           uiy=UI_Y, **c)
+    s += battery(c)
+    s += """\
+#
+# Ring
+%Vl(i,0,0,64,216,-)%Vb({bg})
+%xd(A)
+#
+# Selected item: accent node, label, hint
+%Vl(i,{sx},{sy},40,40,-)%Vb({bg})
+%xd(S,%LI,2)
+%Vl(i,90,84,222,24,3)%Vb({bg})%Vf({fg})
+%s%LT
+%Vl(i,90,110,222,16,4)%Vb({bg})%Vf({mute})
+%LN · OK to open
+""".format(sx=int(round(arc_x(0))) - 20, sy=int(ARC_CY) - 20, **c)
+    for k, nx, ny, tx, ty in rows:
+        col = c['fg'] if abs(k) == 1 else c['mute']
+        s += """\
+#
+# Neighbour {k:+d}
+%Vl(i,{nx},{ny},32,32,-)%Vb({bg})
+%?LT({k},nowrap)<%xd(N,%LI({k},nowrap),2)|>
+%Vl(i,{tx},{ty},{tw},20,1)%Vb({bg})%Vf({col})
+%?LT({k},nowrap)<%LT({k},nowrap)|>
+""".format(k=k, nx=nx, ny=ny, tx=tx, ty=ty, tw=312 - tx, col=col, **c)
+    return s
+
+
+def wps(mode, c, tiles):
+    s = HEAD.format(Mode=mode.title(), what='Now Playing')
+    s += """\
+# Own status line (no .sbs bar)
+%wd
+%Fl(2,{mono})
+%Fl(3,{disp})
+%Fl(4,{text})
+%Fl(5,{big})
+%xl(H,hub.bmp,0,0,5)
+""".format(mono=FONT_MONO, disp=FONT_DISP, text=FONT_TEXT, big=FONT_BIG)
+    ox, oy = int(CX - 112), int(CY - 112)
+    for n, (rect, frames, pth, vth) in enumerate(tiles):
+        s += '%%xl(T%02d,ring%02d.bmp,%d,%d,%d)\n' % (
+            n, n, rect[0] - ox, rect[1] - oy, len(frames))
+    s += """\
+#
+# Ring: track progress, or volume while it changes. One line on purpose:
+# every line of a viewport clears a text row.
+%V({ox},{oy},224,{vh},2)%Vb({bg})
+""".format(ox=ox, oy=oy, vh=240 - oy, **c)
+    prog = ''.join(chain('%px', '100', 'T%02d' % n, t[2]) for n, t in enumerate(tiles))
+    vol = ''.join(chain('%pv', '6.1', 'T%02d' % n, t[3]) for n, t in enumerate(tiles))
+    s += '%%?mv(2)<%s|%s>\n' % (vol, prog)
+    s += """\
+#
+# Position in the playlist, battery
+%V(12,5,60,15,2)%Vb({bg})%Vf({mute})
+%pp/%pe
+""".format(**c)
+    s += battery(c)
+    box = lambda b: '%d,%d,%d,%d' % b
+    s += """\
+#
+# Centre: track, or the volume while it changes
+%?mv(2)<%Vd(v)|%Vd(c)>
+%Vl(c,{hub},-)%Vb({bg})
+%xd(H,%mp)
+%Vl(c,{title},3)%Vb({bg})%Vf({fg})
+%ac%s%?it<%it|%fn>
+%Vl(c,{artist},4)%Vb({bg})%Vf({mute})
+%ac%s%?ia<%ia|%?iA<%iA|>>
+%Vl(c,{time},2)%Vb({bg})%Vf({mute})
+%ac%pc / %pt
+%Vl(v,{vol},5)%Vb({bg})%Vf({fg})
+%ac%pv
+%Vl(v,{vollbl},2)%Vb({bg})%Vf({mute})
+%acVOLUME dB
+""".format(hub=box(BOX_HUB), title=box(BOX_TITLE), artist=box(BOX_ARTIST),
+           time=box(BOX_TIME), vol=box(BOX_VOL), vollbl=box(BOX_VOLLBL), **c)
+    return s
+
+
+def hub_strip(c):
+    """Play state, frames in %mp order: stop, play, pause, ffwd, rewind."""
+    bg, acc = rgb(c['bg']), rgb(c['acc'])
+    r = 18.0
+
+    def disc(inner):
+        def fn(x, y):
+            if (x - r) ** 2 + (y - r) ** 2 > r * r:
+                return bg
+            return bg if inner(x - r, y - r) else acc
+        return render(36, 36, fn)
+    stop = disc(lambda x, y: abs(x) <= 5 and abs(y) <= 5)
+    play = disc(lambda x, y: x * x + y * y <= 36)
+    pause = disc(lambda x, y: abs(y) <= 6 and 2 <= abs(x) <= 5)
+    return [stop, play, pause, play, play]
+
+
+# ---------------------------------------------------------------- main
+
+ICONS = []
+
+
+def main():
+    for c in MODES.values():
+        for k in c:
+            c[k] = exact565(c[k])
+    ICONS.extend(icon_alphas())
+    rects = tile_rects()
+    for t in rects:
+        for b in BOXES:
+            if overlaps(t, b):
+                sys.exit('ring tile %r overlaps centre box %r' % (t, b))
+    for mode, c in MODES.items():
+        d = os.path.join(ROOT, 'wps', 'quaver-orbit-' + mode)
+        if os.path.isdir(d):
+            shutil.rmtree(d)
+        os.makedirs(d)
+        cc = {k: rgb(v) for k, v in c.items()}
+        write_bmp(os.path.join(d, 'arc.bmp'), 64, [arc_image(c)])
+        write_bmp(os.path.join(d, 'node.bmp'), 32,
+                  node_strip(32, cc['surf'], cc['mute'], cc['bg'], ICONS))
+        write_bmp(os.path.join(d, 'nodesel.bmp'), 40,
+                  node_strip(40, cc['acc'], cc['ink'], cc['bg'], ICONS))
+        write_bmp(os.path.join(d, 'hub.bmp'), 36, hub_strip(c))
+        tiles = []
+        for n, rect in enumerate(rects):
+            frames, pth, vth = tile_frames(c, rect)
+            write_bmp(os.path.join(d, 'ring%02d.bmp' % n), rect[2], frames)
+            tiles.append((rect, frames, pth, vth))
+        base = os.path.join(ROOT, 'wps', 'quaver-orbit-%s.320x240x16' % mode)
+        with open(base + '.sbs', 'w') as f:
+            f.write(sbs(mode, c))
+        with open(base + '.wps', 'w') as f:
+            f.write(wps(mode, c, tiles))
+        nf = sum(len(t[1]) for t in tiles)
+        print('wps/quaver-orbit-%s: %d ring tiles, %d frames' % (mode, len(tiles), nf))
+
+
+if __name__ == '__main__':
+    main()

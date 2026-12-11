@@ -1,5 +1,7 @@
 Inter fonts (fonts/15-Inter.fnt, fonts/19-Inter.fnt, fonts/25-Inter-SemiBold.fnt)
 Converted for Quaver from Inter (https://rsms.me/inter/) with tools/quaver-fonts.sh.
+Orbit theme: fonts/23-InterDisplay-SemiBold.fnt and fonts/58-InterDisplay-Medium.fnt (digits only),
+converted from Inter Display with tools/quaver-orbit-rings.sh.
 Copyright 2016-2023 The Inter Project Authors (https://github.com/rsms/inter)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
