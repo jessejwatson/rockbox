@@ -42,7 +42,6 @@ A new card starts in **Line Dark**. Changing Theme or Mode applies the new look 
 
 Each combination is an ordinary Rockbox theme (`/.rockbox/themes/quaver-<style>-<mode>.cfg`, for example
 `quaver-line-dark.cfg`), so *Theme Settings* works as usual. Changing Theme or Mode loads a Quaver theme again.
-In this version, Orbit and Tiles still look like Line. Their own designs come in a later update.
 
 ### Favourites
 
