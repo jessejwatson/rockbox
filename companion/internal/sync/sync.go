@@ -108,6 +108,8 @@ type Session struct {
 	started  time.Time
 	mu       gosync.Mutex
 	saved    time.Time
+	evMu     gosync.Mutex // guards lastEv (see pause.go)
+	lastEv   Event
 }
 
 // ClientFor builds a client for a device from the computer config and keychain.
@@ -152,6 +154,7 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 			s.status.event(e)
 			progress(e)
 		}
+		s.pausable()
 	}
 	ok := false
 	defer func() {
@@ -210,6 +213,9 @@ func (s *Session) finishStatus(r *Result, err error) {
 
 // Prepare uploads scrobbles and favourites, then builds the plan and checks space.
 func (s *Session) Prepare(ctx context.Context) error {
+	if err := s.pausePoint(ctx); err != nil {
+		return err
+	}
 	s.Progress(Event{Phase: "upload"})
 	res, err := scrobble.Process(ctx, s.Mount, s.State, s.Client, s.Log, s.Now(), s.DryRun)
 	s.Result.Scrobbles = res
@@ -220,6 +226,9 @@ func (s *Session) Prepare(ctx context.Context) error {
 		if err := s.mergeFavourites(ctx); err != nil {
 			return err
 		}
+	}
+	if err := s.pausePoint(ctx); err != nil {
+		return err
 	}
 	s.Progress(Event{Phase: "plan"})
 	wanted, pls, err := s.buildWanted(ctx)
@@ -366,6 +375,9 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 	}
 	p := s.Plan
 	r := &s.Result
+	if err := s.pausePoint(ctx); err != nil {
+		return r, err
+	}
 	os.RemoveAll(filepath.Join(s.Mount, ".quaver", "tmp"))
 	if err := os.MkdirAll(filepath.Join(s.Mount, ".quaver", "tmp"), 0o755); err != nil {
 		return nil, err
@@ -375,6 +387,10 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 	// 6. remove
 	var removed []string
 	for i, id := range p.Remove {
+		if err := s.pausePoint(ctx); err != nil {
+			s.saveState(true)
+			return r, err
+		}
 		st := s.State.Songs[id]
 		s.Progress(Event{Phase: "remove", File: st.Path, Done: i, Total: len(p.Remove)})
 		s.removeManaged(st)
@@ -407,6 +423,10 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 		return r, err
 	}
 	// 10. playlists
+	if err := s.pausePoint(ctx); err != nil {
+		s.saveState(true)
+		return r, err
+	}
 	if err := s.playlists(); err != nil {
 		return r, err
 	}
@@ -444,6 +464,7 @@ func (s *Session) download(ctx context.Context, jobs []*Item) error {
 		total += j.EstSize
 	}
 	ch := make(chan *Item)
+	g := &gate{s: s} // pauses between files (see pause.go)
 	var wg gosync.WaitGroup
 	var done int
 	var bytes int64
@@ -470,13 +491,18 @@ func (s *Session) download(ctx context.Context, jobs []*Item) error {
 				ev.Bytes, ev.TotalBytes = bytes, total
 				s.Progress(ev)
 				s.mu.Unlock()
+				g.done()
 			}
 		}()
 	}
 	for _, it := range jobs {
+		if g.next(ctx) != nil {
+			break
+		}
 		select {
 		case ch <- it:
 		case <-ctx.Done():
+			g.done()
 		}
 		if ctx.Err() != nil {
 			break
@@ -592,6 +618,9 @@ func (s *Session) art(ctx context.Context) error {
 	sort.Strings(ids)
 	for i, id := range ids {
 		it := albums[id]
+		if err := s.pausePoint(ctx); err != nil {
+			return err
+		}
 		dest := path.Join(path.Dir(s.State.Songs[it.Song.ID].Path), "cover.jpg")
 		if old, ok := s.State.AlbumsArt[id]; ok && old == dest && exists(s.abs(dest)) {
 			continue
@@ -629,6 +658,9 @@ func (s *Session) lyrics(ctx context.Context) error {
 	}
 	sort.Strings(ids)
 	for i, id := range ids {
+		if err := s.pausePoint(ctx); err != nil {
+			return err
+		}
 		st := s.State.Songs[id]
 		s.Progress(Event{Phase: "lyrics", File: st.Path, Done: i, Total: len(ids)})
 		ls, err := s.Client.Lyrics(ctx, id)
@@ -719,6 +751,11 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 		}
 	}
 	if err == nil && s.Dev.EjectWhenDone {
+		release, ok := s.claimEject() // never while a firmware install runs
+		if !ok {
+			return
+		}
+		defer release()
 		s.unlock()
 		s.unlock = func() {}
 		if e := s.Eject(s.Mount); e != nil {

@@ -267,16 +267,24 @@ func protected(rel string) bool {
 const VersionFile = ".rockbox/quaver.version"
 
 // Install verifies nothing itself: call Verify first. It extracts the zip to
-// .quaver/tmp/fw/, overwrites only the files in the zip (keeping the user's
-// config, database and bookmarks) and writes quaver.version last.
+// a temporary folder on the computer, overwrites only the files in the zip
+// (keeping the user's config, database and bookmarks) and writes
+// quaver.version last.
+//
+// It writes only under .rockbox/ on the card, never .quaver/ or the music, so
+// it can run while a library sync is paused (see sync.HoldForInstall): the
+// sync writes .quaver/, Music/ and Playlists/, and its scrobble upload only
+// trims .rockbox/playback*.log, which Install never replaces.
 func Install(mount, zipPath, version string) (int, error) {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return 0, err
 	}
 	defer zr.Close()
-	tmp := filepath.Join(mount, ".quaver", "tmp", "fw")
-	os.RemoveAll(tmp)
+	tmp, err := os.MkdirTemp("", "quaver-fw-extract")
+	if err != nil {
+		return 0, err
+	}
 	defer os.RemoveAll(tmp)
 	var files []string
 	for _, f := range zr.File {

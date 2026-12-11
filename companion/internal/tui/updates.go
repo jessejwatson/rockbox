@@ -12,15 +12,21 @@ import (
 	"quaver/internal/config"
 	"quaver/internal/device"
 	"quaver/internal/firmware"
+	qsync "quaver/internal/sync"
 )
 
 type latestMsg struct {
 	rel *firmware.Release
 	err error
 }
+type downloadedMsg struct {
+	dir, zip string
+	err      error
+}
 type installedMsg struct {
-	n   int
-	err error
+	n      int
+	paused bool // a running sync paused for the install
+	err    error
 }
 
 type updates struct {
@@ -57,29 +63,46 @@ func (u *updates) init(m *Model) tea.Cmd {
 	}
 }
 
+// install downloads and verifies first (a running sync keeps going), then
+// installs (see apply).
 func (u *updates) install(m *Model) tea.Cmd {
-	u.busy = "Downloading, verifying and installing " + u.rel.Tag + "…"
-	rel, mount, env := u.rel, u.mount, m.env
+	u.busy = "Downloading and verifying " + u.rel.Tag + "…"
+	rel, env := u.rel, m.env
 	return func() tea.Msg {
 		dir, err := os.MkdirTemp("", "quaver-fw")
 		if err != nil {
-			return installedMsg{err: err}
+			return downloadedMsg{err: err}
 		}
-		defer os.RemoveAll(dir)
 		zp, sp, err := firmware.Download(context.Background(), env.HTTP, rel, dir)
+		if err == nil {
+			err = firmware.Verify(zp, sp)
+		}
+		if err != nil {
+			os.RemoveAll(dir)
+			return downloadedMsg{err: err}
+		}
+		return downloadedMsg{dir: dir, zip: zp}
+	}
+}
+
+// apply installs a verified zip. A sync running on the card is paused between
+// files for the install, then carries on (sync.HoldForInstall).
+func (u *updates) apply(dl downloadedMsg) tea.Cmd {
+	u.busy = "Installing " + u.rel.Tag + "…"
+	if device.ReadLock(u.mount) != nil {
+		u.busy = "Pausing the sync, then installing " + u.rel.Tag + "…"
+	}
+	rel, mount := u.rel, u.mount
+	return func() tea.Msg {
+		defer os.RemoveAll(dl.dir)
+		paused := false
+		release, err := qsync.HoldForInstall(context.Background(), mount, func(string) { paused = true })
 		if err != nil {
 			return installedMsg{err: err}
 		}
-		if err := firmware.Verify(zp, sp); err != nil {
-			return installedMsg{err: err}
-		}
-		unlock, err := device.Lock(mount)
-		if err != nil {
-			return installedMsg{err: err}
-		}
-		defer unlock()
-		n, err := firmware.Install(mount, zp, strings.TrimPrefix(rel.Tag, "v"))
-		return installedMsg{n, err}
+		defer release()
+		n, err := firmware.Install(mount, dl.zip, strings.TrimPrefix(rel.Tag, "v"))
+		return installedMsg{n, paused, err}
 	}
 }
 
@@ -87,6 +110,12 @@ func (u *updates) update(m *Model, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case latestMsg:
 		u.busy, u.rel, u.err = "", msg.rel, msg.err
+	case downloadedMsg:
+		if msg.err != nil {
+			u.busy, u.err = "", msg.err
+			return nil
+		}
+		return u.apply(msg)
 	case installedMsg:
 		u.busy = ""
 		if msg.err != nil {
@@ -94,7 +123,12 @@ func (u *updates) update(m *Model, msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		u.current = device.FirmwareVersion(u.mount)
-		u.result = "Installed " + u.current + ". Your settings, database and bookmarks were kept. Eject the card and restart the player."
+		u.result = "Installed " + u.current + ". Your settings, database and bookmarks were kept."
+		if msg.paused {
+			u.result += " The sync carries on; eject the card and restart the player when it's done."
+		} else {
+			u.result += " Eject the card and restart the player."
+		}
 	case tea.KeyMsg:
 		if u.busy != "" {
 			return nil
@@ -154,5 +188,6 @@ func (u *updates) view(m *Model) string {
 		b.WriteString("\n" + sAccent.Render("  ✓ "+u.result) + "\n")
 	}
 	b.WriteString("\n" + sDim.Render("  Firmware is only changed when you ask; library syncs never touch it.") + "\n")
+	b.WriteString(sDim.Render("  Installing while a sync runs pauses the sync between files; it carries on afterwards.") + "\n")
 	return b.String()
 }
