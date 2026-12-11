@@ -11,6 +11,11 @@
 %xl(N,noart.bmp,0,0)
 %xl(B,battery.bmp,0,0)
 %xl(I,modes.bmp,0,0,2)
+# Rounded art: corners drawn over the art (tools/quaver-art-corners.py)
+%xl(W,artc-tl.bmp,0,0)
+%xl(X,artc-tr.bmp,109,0)
+%xl(Y,artc-bl.bmp,0,109)
+%xl(Z,artc-br.bmp,109,109)
 %Cl(0,0,116,116,c,c)
 #
 # Background
@@ -24,11 +29,13 @@ now playing
 %V(281,13,16,7,-)%Vb(F4F4F1)%Vf(66665F)
 %bl(0,0,16,7,-,noborder)
 #
-# Album art or the fallback tile. Real art keeps square corners: skin
-# images blend with the viewport colour, so no mask can round it.
+# Album art or the fallback tile. The art is drawn first, then the four
+# corner images over it: page colour outside the curve, magenta (skipped)
+# inside (docs/quaver/DESIGN.md, "Rounded album art"). The viewport is the
+# divider colour, so the bands around non-square art are a rounded card.
 %?C<%Vd(a)|%Vd(n)>
-%Vl(a,16,34,116,116,-)%Vb(F4F4F1)
-%Cd
+%Vl(a,16,34,116,116,-)%Vb(DADAD4)
+%Cd%xd(W)%xd(X)%xd(Y)%xd(Z)
 %Vl(n,16,34,116,116,-)%Vb(F4F4F1)
 %xd(N)
 #

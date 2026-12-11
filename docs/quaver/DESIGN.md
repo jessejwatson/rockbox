@@ -56,7 +56,8 @@ seconds tick.
   The text uses the line gradient style (`%Vs(gradient)`, start = end = accent), so it sits on the bar without a
   background box.
 - **Now Playing** (`.wps`, its own header instead of the status bar): "NOW PLAYING" and a battery outline with the
-  level inside, 116 px album art (or the design's accent tile, `noart.bmp`) on the left, title, artist and album on
+  level inside, 116 px album art with rounded corners (radius 7, see [Rounded album art](#rounded-album-art)), or
+  the design's accent tile (`noart.bmp`), on the left, title, artist and album on
   the right; at the bottom a 4 px progress bar (divider track, text-coloured fill), elapsed and remaining time, the
   playlist position ("1 of 3") and the shuffle and repeat icons when they're on.
 - **USB**: "Connected / Syncing from your computer" in the theme font (`apps/gui/usb_screen.c`), under the header.
@@ -69,7 +70,6 @@ seconds tick.
 | Fast-spin jump letter | Skins can't see wheel speed or show an overlay on lists | covered by UTL-T05 (controls) |
 | Wheel sets volume on Now Playing | Key mapping is firmware (keymap), not skin | covered by UTL-T05 (controls) |
 | Semibold (600) text on the highlight | A list row's font is fixed per viewport, and a second viewport would clear the first | regular weight |
-| Rounded corners on real album art | Skin images blend with the viewport colour, not what's beneath (`DRMODE_SOLID`), so no mask can round the art | square art; the fallback tile is rounded |
 | Item count in the list header ("ARTISTS 132") | No skin tag for a list's length | the clock, as on the main menu |
 | "Settings" in the secondary colour on the main menu | Skins can't style one particular item | all rows in the text colour |
 | Chevron only on items that open something | Skins can't tell a folder from a track | the chevron on every highlighted row |
@@ -122,8 +122,10 @@ The WPSLIST entries use the Albums blue as the selector colour, for screens that
 - **Section colour**: from the item's own text (so the main menu's Music tile is blue and Playlists pink), else from
   the list title (everything under Artists is orange). Matched with `%if(…,=,…)`, which is case-insensitive.
 - **Header**: section title and clock in `13-Inter-MediumCaps`, as in Line.
-- **Now Playing** (`.wps`, own header): a section dot, "NOW PLAYING · 4/12" and the battery; the title in Inter Bold and
-  the artist; the elapsed time as the biggest thing on screen (64 px) with "/ length" after it; a 20-segment progress
+- **Now Playing** (`.wps`, own header): a section dot, "NOW PLAYING · 4/12" and the battery; a 78 px album art tile
+  top left (radius 10, [rounded](#rounded-album-art); the design has no art, so it's added there with the title,
+  artist and album beside it, each scrolling when long), or a placeholder (`artnone.bmp`: the Albums blue tinted into
+  the background, a note in the blue); the elapsed time as the biggest thing on screen (64 px) with "/ length" after it; a 20-segment progress
   bar (`segon.bmp` over `segoff.bmp`); "Next · <next title>".
 - **USB, Settings**: USB's two lines sit in the tile's place (the ui viewport is 288 wide so they fit); Settings is a
   carousel of neutral tiles.
@@ -155,6 +157,52 @@ The design (left, 260 px) and the simulator (right, 320×240):
 | Main menu | ![](screenshots/tiles/compare/main-menu-light.png) | ![](screenshots/tiles/compare/main-menu-dark.png) |
 | A list | ![](screenshots/tiles/compare/list-light.png) | ![](screenshots/tiles/compare/list-dark.png) |
 | Now Playing | ![](screenshots/tiles/compare/now-playing-light.png) | ![](screenshots/tiles/compare/now-playing-dark.png) |
+
+## Rounded album art
+
+Line and Tiles round their album art; Orbit can use the same approach (UTL-T11).
+
+**Why corner images.** Rockbox draws album art (`%Cd`) as a plain rectangle and has no clip or mask. A skin image
+with an alpha channel blends with the viewport's background colour (`lcd_alpha_bitmap_part_mix`, `DRMODE_SOLID`),
+not with the art already on screen, so an anti-aliased PNG-style mask can't work. But an image *without* alpha is
+drawn by `lcd_bitmap_transparent_part`, which skips magenta (`#FF00FF`) pixels. So:
+
+- four r×r 24-bit BMPs, one per corner: the **page colour outside** the rounded corner and **magenta inside**;
+- in the art viewport, `%Cd` first, then the four corners over it: `%Cd%xd(W)%xd(X)%xd(Y)%xd(Z)`, with the corners
+  loaded at `(0,0)`, `(size−r,0)`, `(0,size−r)`, `(size−r,size−r)`;
+- the edge: a pixel can't blend with art it doesn't know, so a pixel at least half inside the curve is magenta (the
+  art shows) and one less than half inside is the page colour mixed towards the art viewport's surface colour by its
+  coverage (8×8 supersampling). That keeps the curve smooth without a fringe of any one colour.
+- the art viewport's `%Vb` is the theme's surface colour (Line: divider `#DADAD4`/`#2C2C2F`, Tiles: surface
+  `#E7E5E0`/`#232323`), so non-square art (centred, `%Cl(…,c,c)`) sits on a neutral rounded card, not a hole.
+- every colour goes through `m565()` (as in `tools/quaver-theme-bitmaps.sh`), so the corner's page colour lands on
+  exactly the same RGB565 value as the skin's `%Vb` and doesn't show as a box.
+- no art: `%?C<%Vd(a)|%Vd(n)>` shows a second viewport with a rounded placeholder image instead.
+
+Image labels are single letters (`W X Y Z`): `%xd(Ka)` would mean image `K`, subimage `a`.
+
+**The generator**, `tools/quaver-art-corners.py` (pure Python, no dependencies, re-runs byte-identically):
+
+- with no arguments it writes Line's and Tiles' corners, light and dark (`artc-{tl,tr,bl,br}.bmp`), and Tiles'
+  `artnone.bmp`, from the table at the top of the script;
+- for another skin: `tools/quaver-art-corners.py --out wps/quaver-orbit-dark --size 96 --radius 12 --bg 080C10
+  [--surface RRGGBB] [--accent RRGGBB]` writes the four corners for that art box and page colour (`--accent` adds a
+  placeholder).
+
+**Limits.** The corners are fixed to one page colour and one art box size, so the art viewport must sit on a plain
+background of that colour, and a skin whose background is an image (not a flat `%Vb`) would need corners cut from
+that image instead. Viewports that refresh (a clock, the time) must not overlap the art viewport, or their clear
+wipes the corners until the next full redraw: Tiles' art ends at y 112, above the time.
+
+| | Square, long tags | Non-square | No art | An hour in |
+|---|---|---|---|---|
+| Line Light | ![](screenshots/art/line-light-long.png) | ![](screenshots/art/line-light-wide.png) | ![](screenshots/art/line-light-none.png) | ![](screenshots/art/line-light-hour.png) |
+| Line Dark | ![](screenshots/art/line-dark-long.png) | ![](screenshots/art/line-dark-wide.png) | ![](screenshots/art/line-dark-none.png) | ![](screenshots/art/line-dark-hour.png) |
+| Tiles Light | ![](screenshots/art/tiles-light-long.png) | ![](screenshots/art/tiles-light-wide.png) | ![](screenshots/art/tiles-light-none.png) | ![](screenshots/art/tiles-light-hour.png) |
+| Tiles Dark | ![](screenshots/art/tiles-dark-long.png) | ![](screenshots/art/tiles-dark-wide.png) | ![](screenshots/art/tiles-dark-none.png) | ![](screenshots/art/tiles-dark-hour.png) |
+
+`screenshots/art/<style>-<mode>-square.png` is the same track just after it starts. Corners at 6×:
+![](screenshots/art/zoom-line-light-corner.png) ![](screenshots/art/zoom-tiles-dark-wide-corner.png)
 
 ## Icons
 
@@ -267,6 +315,7 @@ the rest are from the simulator.
 | `wps/quaver-tiles-light.320x240x16.{wps,sbs}` | by hand, from the Tiles design |
 | `wps/quaver-{line,tiles}-dark.320x240x16.{wps,sbs}` | `tools/quaver-skins.sh` (colour swap of the light files) |
 | `wps/quaver-{line,tiles}-<mode>/*.bmp` | `tools/quaver-theme-bitmaps.sh` (needs `rsvg-convert`) |
+| `wps/quaver-{line,tiles}-<mode>/artc-*.bmp`, `wps/quaver-tiles-<mode>/artnone.bmp` | `tools/quaver-art-corners.py` |
 | `wps/quaver-orbit-<mode>.320x240x16.{wps,sbs}`, `wps/quaver-orbit-<mode>/*.bmp` | `tools/quaver-orbit-rings.py` (both modes) |
 | `fonts/14-JetBrainsMono-Medium.fnt`, `fonts/23-InterDisplay-SemiBold.fnt`, `fonts/58-InterDisplay-Medium.fnt`, `icons/quaver_orbit_*` | `tools/quaver-orbit-rings.sh` (also runs the `.py`) |
 | `wps/WPSLIST` (six `quaver-<style>-<mode>` entries) | by hand, becomes `themes/quaver-*.cfg` |
