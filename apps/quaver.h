@@ -92,6 +92,9 @@ enum quaver_appearance {
 void quaver_appearance_apply(bool force);
 /* Called on UI actions (checks at most every 30 s) to drive Auto. */
 void quaver_appearance_tick(void);
+/* Setting flags for the Appearance settings: the callback runs only when a
+ * different value is confirmed with SELECT (no live preview, nothing on BACK) */
+#define QUAVER_APPLY_ON_SELECT (F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED)
 /* Settings callback (Theme, Appearance, Light from, Dark from) */
 void quaver_appearance_changed(int value);
 

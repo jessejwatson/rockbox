@@ -36,6 +36,7 @@
 #include "gui/list.h"
 #include "lang.h"
 #include "string-extra.h"
+#include "misc.h"
 #include "quaver.h"
 
 /* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
@@ -89,9 +90,20 @@ void quaver_appearance_apply(bool force)
         settings_load_config(path, true);
 }
 
+/* A confirmed Appearance change: load the theme only if it differs from
+ * the one in use (e.g. a new Auto time that doesn't flip light/dark) */
 void quaver_appearance_changed(int value)
 {
+    char name[32];
+    int dark = wanted_dark();
+
     (void)value;
+    theme_name(name, sizeof(name), dark);
+    if (!strcmp(global_settings.wps_file, name))
+    {
+        applied = dark;
+        return;
+    }
     quaver_appearance_apply(true);
 }
 
@@ -99,6 +111,10 @@ void quaver_appearance_tick(void)
 {
 #if CONFIG_RTC
     if (TIME_BEFORE(current_tick, next_check))
+        return;
+    /* an option list edits the setting in place while scrolling: don't
+     * act on a value that hasn't been confirmed */
+    if (get_current_activity() == ACTIVITY_OPTIONSELECT)
         return;
     next_check = current_tick + 30 * HZ;
 
