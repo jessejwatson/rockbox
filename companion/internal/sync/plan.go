@@ -332,13 +332,16 @@ func (p *Plan) Summary() string {
 }
 
 // Why lists the reasons for the adds and replaces, most common first.
-func (p *Plan) Why() string {
+func (p *Plan) Why() string { return whyOf(p.Reasons) }
+
+// whyOf is "3 a, 1 b": the counts, most first.
+func whyOf(counts map[string]int) string {
 	type rc struct {
 		r string
 		n int
 	}
 	var l []rc
-	for r, n := range p.Reasons {
+	for r, n := range counts {
 		l = append(l, rc{r, n})
 	}
 	sort.Slice(l, func(i, j int) bool { return l[i].n > l[j].n || (l[i].n == l[j].n && l[i].r < l[j].r) })
@@ -370,4 +373,112 @@ func HumanBytes(n int64) string {
 		return "-" + s
 	}
 	return s
+}
+
+// PlanItems is how many paths of each plan section PlanInfo keeps.
+const PlanItems = 10
+
+// PlanInfo is what the sync screen shows of a plan: the counts and sizes,
+// where the wanted songs come from, and the first PlanItems paths of each
+// section (so a published Status stays small, however big the plan).
+type PlanInfo struct {
+	Wanted       int            `json:"wanted"`
+	Add          int            `json:"add"`
+	Replace      int            `json:"replace"`
+	Remove       int            `json:"remove"`
+	AddBytes     int64          `json:"add_bytes"`
+	RemoveBytes  int64          `json:"remove_bytes"`
+	Free         uint64         `json:"free"`
+	Reserve      uint64         `json:"reserve"`
+	Playlists    int            `json:"playlists"`
+	Favourites   int            `json:"favourites"`
+	FillDropped  int            `json:"fill_dropped,omitempty"`
+	Reasons      map[string]int `json:"reasons,omitempty"`
+	Sources      map[string]int `json:"sources,omitempty"` // wanted songs by Item.Source
+	AddPaths     []string       `json:"add_paths,omitempty"`
+	ReplacePaths []string       `json:"replace_paths,omitempty"`
+	RemovePaths  []string       `json:"remove_paths,omitempty"`
+	// From the upload step before planning
+	Scrobbles int `json:"scrobbles"`
+	Starred   int `json:"starred"`
+	Unstarred int `json:"unstarred"`
+}
+
+// Info summarises p for the sync screen; removed holds the card paths of
+// p.Remove (from state.json).
+func (p *Plan) Info(removed func(id string) string, r *Result) PlanInfo {
+	in := PlanInfo{Wanted: len(p.Wanted), Add: len(p.Add), Replace: len(p.Replace), Remove: len(p.Remove),
+		AddBytes: p.AddBytes, RemoveBytes: p.RemoveBytes, Free: p.Free, Reserve: p.Reserve,
+		Playlists: len(p.Playlists), Favourites: len(p.Favourites), FillDropped: p.FillDropped,
+		Reasons: map[string]int{}, Sources: map[string]int{}}
+	for k, v := range p.Reasons {
+		in.Reasons[k] = v
+	}
+	for _, it := range p.Wanted {
+		in.Sources[it.Source]++
+	}
+	for _, it := range p.Add {
+		if len(in.AddPaths) == PlanItems {
+			break
+		}
+		in.AddPaths = append(in.AddPaths, it.Path)
+	}
+	for _, it := range p.Replace {
+		if len(in.ReplacePaths) == PlanItems {
+			break
+		}
+		in.ReplacePaths = append(in.ReplacePaths, it.Path)
+	}
+	for _, id := range p.Remove {
+		if len(in.RemovePaths) == PlanItems {
+			break
+		}
+		in.RemovePaths = append(in.RemovePaths, removed(id))
+	}
+	if r != nil {
+		in.Scrobbles, in.Starred, in.Unstarred = r.Scrobbles.Submitted, r.Starred, r.Unstarred
+	}
+	return in
+}
+
+// Need is the net bytes the plan needs (as Plan.Need).
+func (in *PlanInfo) Need() int64 { return in.AddBytes - in.RemoveBytes }
+
+// Summary is the same text as Plan.Summary.
+func (in *PlanInfo) Summary() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Songs wanted: %d\n", in.Wanted)
+	fmt.Fprintf(&b, "Add: %d   Replace: %d   Remove: %d\n", in.Add, in.Replace, in.Remove)
+	fmt.Fprintf(&b, "Download: %s   Free after: %s (reserve %s)\n", HumanBytes(in.AddBytes), HumanBytes(int64(in.Free)-in.Need()), HumanBytes(int64(in.Reserve)))
+	fmt.Fprintf(&b, "Playlists: %d   Favourites: %d\n", in.Playlists, in.Favourites)
+	if in.FillDropped > 0 {
+		fmt.Fprintf(&b, "Dropped %d fill songs to make room\n", in.FillDropped)
+	}
+	if why := whyOf(in.Reasons); why != "" {
+		fmt.Fprintf(&b, "Why: %s\n", why)
+	}
+	return b.String()
+}
+
+// SourcesLine is "From: 120 library · 14 playlist · 3 favourite", most first.
+func (in *PlanInfo) SourcesLine() string {
+	if len(in.Sources) == 0 {
+		return ""
+	}
+	return "From: " + strings.ReplaceAll(whyOf(in.Sources), ", ", " · ")
+}
+
+func (in PlanInfo) clone() PlanInfo {
+	c := in
+	c.Reasons, c.Sources = map[string]int{}, map[string]int{}
+	for k, v := range in.Reasons {
+		c.Reasons[k] = v
+	}
+	for k, v := range in.Sources {
+		c.Sources[k] = v
+	}
+	c.AddPaths = append([]string(nil), in.AddPaths...)
+	c.ReplacePaths = append([]string(nil), in.ReplacePaths...)
+	c.RemovePaths = append([]string(nil), in.RemovePaths...)
+	return c
 }

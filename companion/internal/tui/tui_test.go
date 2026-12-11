@@ -309,17 +309,9 @@ func TestWatchBackgroundSync(t *testing.T) {
 		bg.Close()
 		done <- r
 	}()
-	m := New(f.env)
-	ss := openSync(t, m)
-	if ss.stage != "watching" {
-		t.Fatalf("stage %q, want watching\n%s", ss.stage, m.View())
-	}
-	release <- true // let one download through
-	pollUntil(t, m, ss, func() bool { return ss.other != nil && ss.ev.Phase == "download" })
-	if v := m.View(); !strings.Contains(v, "Background sync running") || strings.Contains(v, "Sync stopped") {
-		t.Fatal(v)
-	}
-	go func() {
+	feed := make(chan bool)
+	go func() { // let the downloads through once told to; never leave them blocked
+		<-feed
 		for {
 			select {
 			case release <- true:
@@ -328,6 +320,23 @@ func TestWatchBackgroundSync(t *testing.T) {
 			}
 		}
 	}()
+	defer func() {
+		select {
+		case feed <- true:
+		default:
+		}
+	}()
+	m := New(f.env)
+	ss := openSync(t, m)
+	if ss.stage != "watching" {
+		t.Fatalf("stage %q, want watching\n%s", ss.stage, m.View())
+	}
+	release <- true // let one download through
+	pollUntil(t, m, ss, func() bool { return ss.live && ss.st.Event.Phase == "download" })
+	if v := m.View(); !strings.Contains(ss.keys(), "background sync") || strings.Contains(v, "Sync stopped") {
+		t.Fatal(ss.keys(), v)
+	}
+	feed <- true
 	r := <-done
 	pollUntil(t, m, ss, func() bool { return ss.stage == "done" })
 	if ss.err != nil || ss.result == nil || ss.result.Added != r.Added || !ss.watched {
@@ -356,7 +365,7 @@ func TestWatchLockWithoutStatus(t *testing.T) {
 	ss := openSync(t, m)
 	drive(t, m, ss.poll())
 	v := m.View()
-	if ss.stage != "watching" || ss.other != nil || !strings.Contains(v, "Another sync is using this card") ||
+	if ss.stage != "watching" || ss.live || !strings.Contains(v, "Another sync is using this card") ||
 		!strings.Contains(v, fmt.Sprintf("pid %d", os.Getpid())) {
 		t.Fatalf("stage %q\n%s", ss.stage, v)
 	}
@@ -427,6 +436,7 @@ func TestWatchSyncInAnotherProcess(t *testing.T) {
 		t.Fatalf("expected the sync screen, got %T", m.top())
 	}
 	var pid int
+	sawPlan := false
 	done := map[int]bool{}
 	for i := 0; cmd != nil && ss.stage != "done" && i < 2000; i++ {
 		msg := cmd()
@@ -435,12 +445,13 @@ func TestWatchSyncInAnotherProcess(t *testing.T) {
 		if strings.Contains(v, "Sync stopped") || strings.Contains(v, "another sync is running") {
 			t.Fatal(v)
 		}
-		if ss.stage == "watching" && ss.other != nil && ss.ev.Phase == "download" {
-			if !strings.Contains(v, "Background sync running") {
+		if ss.stage == "watching" && ss.live && ss.st.Event.Phase == "download" {
+			if !strings.Contains(ss.keys(), "background sync") {
 				t.Fatal(v)
 			}
-			pid = ss.other.PID
-			done[ss.ev.Done] = true
+			pid = ss.st.PID
+			done[ss.st.Event.Done] = true
+			sawPlan = sawPlan || (strings.Contains(v, "Songs wanted: 3") && strings.Contains(v, "From: 3 library"))
 		}
 	}
 	if ss.stage != "done" {
@@ -451,6 +462,9 @@ func TestWatchSyncInAnotherProcess(t *testing.T) {
 	}
 	if len(done) < 2 {
 		t.Fatalf("progress didn't advance: saw done counts %v", done)
+	}
+	if !sawPlan {
+		t.Fatal("the plan wasn't shown while watching")
 	}
 	if err := <-exited; err != nil {
 		t.Fatalf("child: %v\n%s", err, out.String())
@@ -478,12 +492,163 @@ func TestWatchIgnoresOldStatus(t *testing.T) {
 	m := New(f.env)
 	ss := openSync(t, m)
 	drive(t, m, ss.poll())
-	if ss.stage != "watching" || ss.other != nil {
-		t.Fatalf("stage %q other %+v", ss.stage, ss.other)
+	if ss.stage != "watching" || ss.live {
+		t.Fatalf("stage %q live %v", ss.stage, ss.live)
 	}
 	unlock()
 	pollUntil(t, m, ss, func() bool { return ss.stage != "watching" })
 	if ss.stage != "released" || strings.Contains(m.View(), "added 42") {
 		t.Fatalf("stage %q\n%s", ss.stage, m.View())
+	}
+}
+
+// stepper runs a screen's command chain one message at a time.
+type stepper struct {
+	t   *testing.T
+	m   *Model
+	cmd tea.Cmd
+}
+
+func (s *stepper) step() {
+	s.t.Helper()
+	if s.cmd == nil {
+		s.t.Fatal("no command to step")
+	}
+	done := make(chan tea.Msg, 1)
+	go func() { done <- s.cmd() }()
+	select {
+	case msg := <-done:
+		_, s.cmd = s.m.Update(msg)
+	case <-time.After(5 * time.Second):
+		s.t.Fatal("step timed out")
+	}
+}
+
+// B1-T07: watching a sync draws exactly the screen the process running it
+// draws: the plan, the progress with recent items, then the result.
+func TestWatchedScreenMatchesForeground(t *testing.T) {
+	WatchEvery = 5 * time.Millisecond
+	f := newFixture(t)
+	release := make(chan bool)
+	f.srv.OnFile = func(string) bool { return <-release }
+	defer func() { // never leave downloads blocked
+		go func() {
+			for {
+				select {
+				case release <- true:
+				case <-time.After(time.Second):
+					return
+				}
+			}
+		}()
+	}()
+	clock := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	fixed := func() time.Time { return clock }
+
+	// A: our own sync, at the plan
+	mA := New(f.env)
+	drive(t, mA, mA.Init())
+	press(t, mA, "enter")
+	a, ok := mA.top().(*syncScreen)
+	if !ok || a.stage != "confirm" {
+		t.Fatalf("A: %T %+v", mA.top(), a)
+	}
+	a.now = fixed
+	// B: another Model on the same card watches it
+	mB := New(f.env)
+	drive(t, mB, mB.Init())
+	_, cmd := mB.Update(key("enter"))
+	b := mB.top().(*syncScreen)
+	b.now = fixed
+	sb := &stepper{t, mB, cmd}
+	sb.step() // lockedMsg
+	for i := 0; i < 100 && !(b.live && b.st.Stage == qsync.StagePlanned); i++ {
+		sb.step()
+	}
+	b.now = fixed
+	same := func(when string, prompt bool) {
+		t.Helper()
+		va, vb := a.view(mA), b.view(mB)
+		if prompt {
+			if !strings.Contains(va, "Press enter to sync.") || !strings.Contains(vb, "Starting…") {
+				t.Fatalf("%s: prompts\nA:\n%s\nB:\n%s", when, va, vb)
+			}
+			vb = strings.Replace(vb, sAccent.Render("  Starting…"), sAccent.Render("  Press enter to sync."), 1)
+		}
+		if va != vb {
+			t.Fatalf("%s: watched screen differs\n--- A (own sync)\n%s\n--- B (watching)\n%s", when, va, vb)
+		}
+		t.Logf("%s:\n%s", when, vb)
+		if strings.Contains(vb, "Sync stopped") {
+			t.Fatalf("%s:\n%s", when, vb)
+		}
+	}
+	if !strings.Contains(a.view(mA), "+ Music/") {
+		t.Fatalf("plan lists no paths:\n%s", a.view(mA))
+	}
+	same("plan", true)
+
+	// run; let two downloads through, then hold
+	mA.Update(key("enter"))
+	release <- true
+	release <- true
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		st, _ := a.sess.Status()
+		if st.Event.Phase == "download" && st.Event.Done == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("A never got to 2 downloads: %+v", st.Event)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(qsync.StatusEvery + 100*time.Millisecond) // the trailing write
+	a.fromSession()
+	sb.step()
+	if b.st.Event.Done != 2 || len(b.st.Recent) != 2 {
+		t.Fatalf("B: %+v recent %v", b.st.Event, b.st.Recent)
+	}
+	same("progress", false)
+
+	// finish: A gets its doneMsg, B its finished status
+	go func() {
+		for i := 0; i < 10; i++ {
+			select {
+			case release <- true:
+			case <-time.After(time.Second):
+				return
+			}
+		}
+	}()
+	for a.stage != "done" {
+		select {
+		case msg := <-a.ch:
+			mA.Update(msg)
+		case <-time.After(5 * time.Second):
+			t.Fatal("A never finished")
+		}
+	}
+	for i := 0; i < 400 && b.stage != "done"; i++ {
+		sb.step()
+	}
+	if a.err != nil || a.result == nil || a.result.Added == 0 {
+		t.Fatalf("A result %+v %v", a.result, a.err)
+	}
+	same("result", false)
+}
+
+// A paused status (B1-T08) is drawn with its note instead of the bar.
+func TestRenderPaused(t *testing.T) {
+	f := newFixture(t)
+	m := New(f.env)
+	ss := newSyncScreen(m, f.card)
+	ss.stage = "watching"
+	ss.live = true
+	ss.st = qsync.Status{Stage: qsync.StagePaused, Note: "firmware update in progress",
+		Plan: &qsync.PlanInfo{Wanted: 3, Add: 3}, Event: qsync.Event{Phase: "download", Done: 1, Total: 3}}
+	v := ss.view(m)
+	if !strings.Contains(v, "Paused: firmware update in progress") || !strings.Contains(v, "Songs wanted: 3") || strings.Contains(v, "download 1/3") {
+		t.Fatal(v)
 	}
 }

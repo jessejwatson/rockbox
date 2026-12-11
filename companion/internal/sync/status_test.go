@@ -3,9 +3,12 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -152,5 +155,123 @@ func TestSyncPublishesStatus(t *testing.T) {
 	s.Close()
 	if st := statusAt(t, e.dev.ID); st != nil {
 		t.Fatalf("dry run wrote a status: %+v", st)
+	}
+}
+
+func TestStatusRecentRing(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	clk := newClock()
+	w := newStatusWriter("dev", "/card", clk.now)
+	countWrites(w)
+	w.after = func(time.Duration, func()) {}
+	w.event(Event{Phase: "plan"}) // no file: not an item
+	for i := 1; i <= RecentItems+7; i++ {
+		e := Event{Phase: "download", File: fmt.Sprintf("f%d", i), Done: i}
+		if i == RecentItems+5 {
+			e.Err = "boom"
+		}
+		w.event(e)
+	}
+	st := w.snapshot()
+	if len(st.Recent) != RecentItems || st.Recent[0].File != "f8" || st.Recent[RecentItems-1].File != fmt.Sprintf("f%d", RecentItems+7) {
+		t.Fatalf("ring: %d items, first %+v", len(st.Recent), st.Recent[0])
+	}
+	if st.Recent[RecentItems-3].Err != "boom" {
+		t.Fatalf("failure not kept: %+v", st.Recent[RecentItems-3])
+	}
+	st.Recent[0].File = "changed" // a snapshot is a copy
+	if w.snapshot().Recent[0].File != "f8" {
+		t.Fatal("snapshot shares the ring")
+	}
+}
+
+// However big the plan and however long the paths, the status stays small.
+func TestStatusSizeBound(t *testing.T) {
+	long := strings.Repeat("x", MaxPath)
+	p := &Plan{Wanted: map[string]*Item{}, Reasons: map[string]int{ReasonNew: 5000, ReasonPath: 5000}}
+	for i := 0; i < 5000; i++ {
+		it := &Item{Path: long, Source: "library", EstSize: 1 << 20}
+		p.Wanted[fmt.Sprint(i)] = it
+		p.Add = append(p.Add, it)
+		p.Replace = append(p.Replace, it)
+		p.Remove = append(p.Remove, fmt.Sprint("r", i))
+	}
+	in := p.Info(func(string) string { return long }, &Result{})
+	st := Status{DeviceID: "d", Mount: "/Volumes/" + long, Stage: StageRunning, Plan: &in,
+		Event: Event{Phase: "download", File: long, Err: long}, Result: &Result{}, Err: long}
+	for i := 0; i < RecentItems; i++ {
+		st.Recent = append(st.Recent, Activity{Phase: "download", File: long, Err: strings.Repeat("e", 300)})
+	}
+	b, _ := json.Marshal(st)
+	if len(b) > 32<<10 {
+		t.Fatalf("status is %d bytes for a plan of %d songs", len(b), len(p.Wanted))
+	}
+	if len(in.AddPaths) != PlanItems || len(in.RemovePaths) != PlanItems || in.Add != 5000 {
+		t.Fatalf("plan not capped: %d %d %d", len(in.AddPaths), len(in.RemovePaths), in.Add)
+	}
+	t.Logf("worst case: %d bytes", len(b))
+}
+
+// The published plan reads the same as Plan.Summary, and a real sync goes
+// preparing -> planned -> running -> done.
+func TestSyncPublishesPlanAndStages(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	e := newEnv(t)
+	s, err := Open(context.Background(), e.card, e.srv.Client(), e.deps(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if st, _ := s.Status(); st.Stage != StagePreparing {
+		t.Fatalf("after Open: %q", st.Stage)
+	}
+	if err := s.Prepare(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	st := statusAt(t, e.dev.ID)
+	if st.Stage != StagePlanned || st.Plan == nil || st.Plan.Summary() != s.Plan.Summary() || st.Plan.Sources["library"] == 0 || len(st.Plan.AddPaths) != len(s.Plan.Add) {
+		t.Fatalf("planned: %+v\n%s\nvs\n%s", st.Plan, st.Plan.Summary(), s.Plan.Summary())
+	}
+	var running *Status
+	e.srv.OnFile = func(id string) bool {
+		if running == nil {
+			running, _ = ReadStatus(e.dev.ID)
+		}
+		return id != "s2" // one failure
+	}
+	r, _ := s.Execute(context.Background())
+	if running == nil || running.Stage != StageRunning || running.Running.IsZero() {
+		t.Fatalf("running: %+v", running)
+	}
+	st = statusAt(t, e.dev.ID)
+	failed := 0
+	for _, a := range st.Recent {
+		if a.Err != "" {
+			failed++
+		}
+	}
+	if st.Stage != StageDone || r.Failed != 1 || failed != 1 || len(st.Recent) != len(s.Plan.Add) {
+		t.Fatalf("done: stage %q failed %d/%d recent %+v", st.Stage, r.Failed, failed, st.Recent)
+	}
+}
+
+// A paused stage and its note are published, and resuming keeps the run's start.
+func TestPublishStagePaused(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	e := newEnv(t)
+	s, err := Open(context.Background(), e.card, e.srv.Client(), e.deps(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.PublishStage(StageRunning, "")
+	started := statusAt(t, e.dev.ID).Running
+	s.PublishStage(StagePaused, "firmware update")
+	if st := statusAt(t, e.dev.ID); st.Stage != StagePaused || st.Note != "firmware update" {
+		t.Fatalf("paused: %q %q", st.Stage, st.Note)
+	}
+	s.PublishStage(StageRunning, "")
+	if st := statusAt(t, e.dev.ID); st.Stage != StageRunning || st.Note != "" || !st.Running.Equal(started) {
+		t.Fatalf("resumed: %+v", st)
 	}
 }
