@@ -275,3 +275,36 @@ func TestPublishStagePaused(t *testing.T) {
 		t.Fatalf("resumed: %+v", st)
 	}
 }
+
+// B1-T08 pauses with Event{Phase: "paused", File: why}: the stage and note
+// are published at once, the progress is kept, and the next event resumes.
+func TestStatusPausedEvent(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	clk := newClock()
+	w := newStatusWriter("dev", "/card", clk.now)
+	n := countWrites(w)
+	w.after = func(time.Duration, func()) {}
+	w.stage(StageRunning, "", nil)
+	w.event(Event{Phase: "download", File: "a", Done: 1, Total: 3})
+	before := *n
+	w.event(Event{Phase: PhasePaused, File: "firmware update"}) // within StatusEvery: still written
+	st := w.snapshot()
+	if *n != before+1 || st.Stage != StagePaused || st.Note != "firmware update" || st.Event.Done != 1 || len(st.Recent) != 1 {
+		t.Fatalf("paused: writes %d->%d %+v", before, *n, st)
+	}
+	w.event(Event{Phase: PhasePaused, File: "firmware update"}) // still paused
+	w.event(Event{Phase: "download", File: "b", Done: 2, Total: 3})
+	st = w.snapshot()
+	if st.Stage != StageRunning || st.Note != "" || st.Event.Done != 2 || *n != before+3 {
+		t.Fatalf("resumed: writes %d %+v", *n, st)
+	}
+	// a pause while preparing goes back to preparing
+	w2 := newStatusWriter("dev2", "/card", clk.now)
+	countWrites(w2)
+	w2.event(Event{Phase: "upload"})
+	w2.event(Event{Phase: PhasePaused, File: "firmware update"})
+	w2.event(Event{Phase: "plan"})
+	if st := w2.snapshot(); st.Stage != StagePreparing || st.Event.Phase != "plan" {
+		t.Fatalf("resumed while preparing: %+v", st)
+	}
+}

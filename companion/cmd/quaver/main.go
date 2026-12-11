@@ -188,7 +188,7 @@ func syncCmd(args []string) error {
 func cliProgress(w io.Writer) func(qsync.Event) {
 	last := time.Time{}
 	return func(e qsync.Event) {
-		if time.Since(last) < 200*time.Millisecond && e.Phase != "done" {
+		if time.Since(last) < 200*time.Millisecond && e.Phase != "done" && e.Phase != qsync.PhasePaused {
 			return
 		}
 		last = time.Now()
@@ -199,6 +199,12 @@ func cliProgress(w io.Writer) func(qsync.Event) {
 // printEvent prints one progress line (over the previous one).
 func printEvent(w io.Writer, e qsync.Event) {
 	switch e.Phase {
+	case qsync.PhasePaused:
+		if e.File == "" {
+			fmt.Fprint(w, "\r\033[KPaused")
+		} else {
+			fmt.Fprintf(w, "\r\033[KPaused for %s", e.File)
+		}
 	case "download":
 		fmt.Fprintf(w, "\r\033[Kdownload %d/%d  %s  %s", e.Done, e.Total, qsync.HumanBytes(e.Bytes), e.File)
 	case "upload", "plan", "playlists":
@@ -302,7 +308,10 @@ func followBackground(ctx context.Context, w io.Writer, deviceID, mount string, 
 			planned = true
 		}
 		if st.Stage == qsync.StagePaused {
-			fmt.Fprintf(w, "\r\033[Kpaused: %s", st.Note)
+			if p := (qsync.Event{Phase: qsync.PhasePaused, File: st.Note}); p != last {
+				printEvent(w, p)
+				last = p
+			}
 		} else if st.Event != last {
 			printEvent(w, st.Event) // the polling already paces it
 			last = st.Event

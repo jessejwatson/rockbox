@@ -375,11 +375,7 @@ func (s *syncScreen) render(b *strings.Builder, width int) {
 	case qsync.StageRunning, qsync.StagePaused:
 		b.WriteString("\n")
 		if st.Stage == qsync.StagePaused {
-			note := st.Note
-			if note == "" {
-				note = "waiting"
-			}
-			line(sAccent, "Paused: "+note)
+			line(sAccent, pausedText(st.Note))
 		} else {
 			s.progress(b, width)
 		}
@@ -390,6 +386,14 @@ func (s *syncScreen) render(b *strings.Builder, width int) {
 		recent(b, st.Recent, len(st.Recent), true)
 		line(sDim, "Log: "+qsync.LogPath())
 	}
+}
+
+// pausedText is "Paused for firmware update" (or just "Paused").
+func pausedText(why string) string {
+	if why == "" {
+		return "Paused"
+	}
+	return "Paused for " + why
 }
 
 // planList shows the first paths of a plan section, then how many more.

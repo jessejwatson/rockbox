@@ -154,3 +154,13 @@ func TestFollowBackground(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintPaused(t *testing.T) {
+	var b strings.Builder
+	p := cliProgress(&b)
+	p(qsync.Event{Phase: "download", Done: 1, Total: 3})
+	p(qsync.Event{Phase: qsync.PhasePaused, File: "firmware update"}) // never throttled
+	if !strings.HasSuffix(b.String(), "Paused for firmware update") {
+		t.Fatalf("%q", b.String())
+	}
+}

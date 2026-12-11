@@ -207,6 +207,10 @@ as for a sync you started yourself:
   last few items handled. Failures are marked ✗.
 - **The result:** what was added, replaced and removed, and any failures.
 
+A sync that is waiting, for example while a firmware update is installed, shows
+"Paused for firmware update" in place of the progress bar, here and in `quaver sync`.
+It carries on where it was.
+
 The key line at the bottom shows that it's a background sync. Leaving the screen doesn't
 stop the sync. When it finishes, press `r` to sync again.
 

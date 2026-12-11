@@ -45,9 +45,14 @@ const (
 	StagePreparing = "preparing" // uploading play history and favourites, planning
 	StagePlanned   = "planned"   // the plan is ready (a foreground sync waits here for enter)
 	StageRunning   = "running"   // applying the plan
-	StagePaused    = "paused"    // waiting (Status.Note says why); set by the pause hooks of B1-T08
-	StageDone      = "done"      // finished: Result and/or Err
+	StagePaused    = "paused"    // waiting (Status.Note says why): a PhasePaused event, or PublishStage
+
+	StageDone = "done" // finished: Result and/or Err
 )
+
+// PhasePaused is the event a paused sync sends (B1-T08); its File says why,
+// e.g. "firmware update". The next event of another phase resumes it.
+const PhasePaused = "paused"
 
 // Activity is one item handled while running (a download or a removal).
 type Activity struct {
@@ -152,7 +157,8 @@ type statusWriter struct {
 	write   func(path string, b []byte) error
 	stop    chan struct{}
 	done    bool
-	pending bool // a trailing write is scheduled
+	pending bool   // a trailing write is scheduled
+	resume  string // the stage to go back to after a pause
 	after   func(d time.Duration, f func())
 }
 
@@ -198,6 +204,18 @@ func (w *statusWriter) event(e Event) {
 	if w.done {
 		return
 	}
+	if e.Phase == PhasePaused { // keep the last progress on screen; publish now
+		if w.st.Stage != StagePaused {
+			w.resume = w.st.Stage
+		}
+		w.st.Stage, w.st.Note = StagePaused, e.File
+		w.flush()
+		return
+	}
+	resumed := false
+	if w.st.Stage == StagePaused && w.resume != "" {
+		w.st.Stage, w.st.Note, w.resume, resumed = w.resume, "", "", true
+	}
 	phase := w.st.Event.Phase
 	w.st.Event = e
 	if e.File != "" && (e.Phase == "download" || e.Phase == "remove") {
@@ -206,7 +224,7 @@ func (w *statusWriter) event(e Event) {
 			w.st.Recent = append(w.st.Recent[:0:0], w.st.Recent[n:]...)
 		}
 	}
-	if wait := StatusEvery - w.now().Sub(w.last); e.Phase == phase && wait > 0 {
+	if wait := StatusEvery - w.now().Sub(w.last); e.Phase == phase && wait > 0 && !resumed {
 		if !w.pending {
 			w.pending = true
 			w.after(wait, w.trailing)

@@ -611,6 +611,18 @@ func TestWatchedScreenMatchesForeground(t *testing.T) {
 	}
 	same("progress", false)
 
+	// paused (B1-T08 sends a "paused" event): both say why, in place of the bar
+	a.sess.Progress(qsync.Event{Phase: qsync.PhasePaused, File: "firmware update"})
+	a.fromSession()
+	sb.step()
+	if b.st.Stage != qsync.StagePaused {
+		t.Fatalf("B not paused: %+v", b.st)
+	}
+	same("paused", false)
+	if v := b.view(mB); !strings.Contains(v, "Paused for firmware update") || strings.Contains(v, "download 2/3") {
+		t.Fatal(v)
+	}
+
 	// finish: A gets its doneMsg, B its finished status
 	go func() {
 		for i := 0; i < 10; i++ {
@@ -645,10 +657,10 @@ func TestRenderPaused(t *testing.T) {
 	ss := newSyncScreen(m, f.card)
 	ss.stage = "watching"
 	ss.live = true
-	ss.st = qsync.Status{Stage: qsync.StagePaused, Note: "firmware update in progress",
+	ss.st = qsync.Status{Stage: qsync.StagePaused, Note: "firmware update",
 		Plan: &qsync.PlanInfo{Wanted: 3, Add: 3}, Event: qsync.Event{Phase: "download", Done: 1, Total: 3}}
 	v := ss.view(m)
-	if !strings.Contains(v, "Paused: firmware update in progress") || !strings.Contains(v, "Songs wanted: 3") || strings.Contains(v, "download 1/3") {
+	if !strings.Contains(v, "Paused for firmware update") || !strings.Contains(v, "Songs wanted: 3") || strings.Contains(v, "download 1/3") {
 		t.Fatal(v)
 	}
 }
