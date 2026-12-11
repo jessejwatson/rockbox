@@ -23,7 +23,12 @@
 %Cl(0,0,78,78,c,c)
 #
 %V(0,0,-,-,-)%Vb(101010)
-# the length's position (see Time below)
+#
+# Which time layout (see Time below). In its own 1x1 viewport on bare
+# background: when a conditional's value changes, its whole line is
+# repainted, and on the full-screen viewport above that wiped the header
+# text when the elapsed time crossed 10:00 or 1:00:00 (e.g. holding seek).
+%V(319,239,1,1,-)%Vb(101010)
 %?ss(6,1,%pc)<%Vd(h)|%?ss(4,1,%pc)<%Vd(l)|%Vd(s)>>
 #
 # Header: section dot, NOW PLAYING · position, battery
