@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guide · Line · Screens</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#666}a:hover{color:#333}
+</style>
+</helmet>
+<div style="width: 1123px; height: 794px; box-sizing: border-box; padding: 48px 56px; background: #FFFFFF; color: #151515; font-family: Inter, sans-serif; display: flex; flex-direction: column; gap: 24px">
+  <div style="display: flex; justify-content: space-between; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">
+    <span>MP3 PLAYER UI GUIDE · CONCEPT 01 · LINE</span><span>2 / 2</span>
+  </div>
+  <h2 style="margin: 0; font: 700 32px/1 'Space Grotesk', sans-serif; letter-spacing: -0.02em">Screens, light and dark</h2>
+  <div style="display: flex; flex-direction: column; gap: 28px">
+    <sc-for list="{{themes}}" as="t" hint-placeholder-count="2">
+      <div style="display: flex; gap: 32px; align-items: flex-start">
+        <div style="width: 120px; flex-shrink: 0; padding-top: 4px">
+          <div style="font: 600 18px 'Space Grotesk', sans-serif">{{t.name}}</div>
+          <div style="font-size: 12px; color: #5F5F5A; margin-top: 4px">{{t.note}}</div>
+        </div>
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 8px">
+          <div style="width: 234px; height: 234px; border-radius: 11px; overflow: hidden; box-shadow: 0 0 0 1px #C9C9C4">
+            <div style="transform: scale(0.9); transform-origin: 0 0; width: 260px; height: 260px">
+<div style="width: 260px; height: 260px; border-radius: 12px; background: {{t.bg}}; color: {{t.fg}}; box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; height: 16px; font: 500 10px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: {{t.mute}}">
+          <span>NOW PLAYING</span>
+          <svg width="22" height="11" viewBox="0 0 22 11" aria-hidden="true"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"></rect><rect x="2.5" y="2.5" width="11" height="6" rx="1" fill="currentColor"></rect><rect x="19.5" y="3.5" width="2" height="4" rx="1" fill="currentColor"></rect></svg>
+        </div>
+        <div style="display: flex; gap: 14px">
+          <div style="width: 100px; height: 100px; flex-shrink: 0; border-radius: 6px; background: {{t.accent}}; position: relative; overflow: hidden">
+            <div style="position: absolute; width: 64px; height: 64px; border-radius: 50%; background: #111111; left: 44px; top: 18px"></div>
+            <div style="position: absolute; left: 12px; right: 12px; bottom: 14px; height: 2px; background: #111111"></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 2px">
+            <div style="font: 600 18px/1.15 'Space Grotesk', sans-serif; letter-spacing: -0.01em">Slow Water</div>
+            <div style="font-size: 13px; color: {{t.mute}}">Harbour Lights</div>
+            <div style="font-size: 12px; color: {{t.mute}}">Tidal Rooms</div>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; margin-top: auto">
+          <div style="height: 3px; border-radius: 2px; background: {{t.line}}; position: relative">
+            <div style="position: absolute; left: 0; top: 0; bottom: 0; width: 42%; border-radius: 2px; background: {{t.fg}}"></div>
+          </div>
+          <div style="display: flex; justify-content: space-between; font: 500 11px 'JetBrains Mono', monospace; color: {{t.mute}}">
+            <span>1:48</span><span>−2:31</span>
+          </div>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: {{t.mute}}">
+          <span>4 of 12</span>
+          <span style="display: flex; gap: 10px; align-items: center">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"></path></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"></path><path d="M3 11V10a4 4 0 0 1 4-4h14"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg>
+          </span>
+        </div>
+      </div>
+            </div>
+          </div>
+          <figcaption style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">NOW PLAYING</figcaption>
+        </figure>
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 8px">
+          <div style="width: 234px; height: 234px; border-radius: 11px; overflow: hidden; box-shadow: 0 0 0 1px #C9C9C4">
+            <div style="transform: scale(0.9); transform-origin: 0 0; width: 260px; height: 260px">
+<div style="width: 260px; height: 260px; border-radius: 12px; background: {{t.bg}}; color: {{t.fg}}; box-sizing: border-box; padding: 14px 10px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; height: 16px; padding: 0 4px; font: 500 10px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: {{t.mute}}">
+          <span>MUSIC</span><span>14:02</span>
+        </div>
+        <div style="display: flex; flex-direction: column">
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Now Playing</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Artists</div>
+          <div style="height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; font-size: 15px; font-weight: 600; border-radius: 8px; background: {{t.accent}}; color: #111111">
+            <span>Albums</span>
+            <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 1.5 6 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Songs</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Playlists</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px; color: {{t.mute}}">Settings</div>
+        </div>
+      </div>
+            </div>
+          </div>
+          <figcaption style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">MAIN MENU</figcaption>
+        </figure>
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 8px">
+          <div style="width: 234px; height: 234px; border-radius: 11px; overflow: hidden; box-shadow: 0 0 0 1px #C9C9C4">
+            <div style="transform: scale(0.9); transform-origin: 0 0; width: 260px; height: 260px">
+<div style="width: 260px; height: 260px; border-radius: 12px; background: {{t.bg}}; color: {{t.fg}}; box-sizing: border-box; padding: 14px 10px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; position: relative">
+        <div style="display: flex; justify-content: space-between; align-items: center; height: 16px; padding: 0 4px; font: 500 10px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: {{t.mute}}">
+          <span>ARTISTS</span><span>132</span>
+        </div>
+        <div style="display: flex; flex-direction: column; color: {{t.mute}}">
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Maple Run</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Marlow</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Meridian Choir</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Mira Sol</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Mothlight</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Mount Ida</div>
+        </div>
+        <div style="position: absolute; left: 80px; top: 80px; width: 100px; height: 100px; border-radius: 16px; background: {{t.accent}}; color: #111111; display: flex; align-items: center; justify-content: center; font: 600 64px 'Space Grotesk', sans-serif">M</div>
+      </div>
+            </div>
+          </div>
+          <figcaption style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">FAST SPIN · JUMP LETTER</figcaption>
+        </figure>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1123,"height":794}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tok = (d) => ({accent: '#FF6A2B', page: d ? '#141415' : '#FAFAF8', pageFg: d ? '#F2F2EE' : '#151515', pageMute: d ? '#A3A39D' : '#64645F', body: d ? '#26262A' : '#DCDCD6', wheel: d ? '#323237' : '#EAEAE5', ok: d ? '#3E3E44' : '#F6F6F3', devMute: d ? '#C4C4BE' : '#55554F', bg: d ? '#0F0F10' : '#F4F4F1', fg: d ? '#F2F2EE' : '#121212', mute: d ? '#9A9A94' : '#66665F', line: d ? '#2C2C2F' : '#DADAD4'});
+    return { themes: [
+      Object.assign({ name: 'Light', note: 'prefers-color-scheme: light' }, tok(false)),
+      Object.assign({ name: 'Dark', note: 'prefers-color-scheme: dark' }, tok(true))
+    ] };
+  }
+}
+</script>
+</body>
+</html>

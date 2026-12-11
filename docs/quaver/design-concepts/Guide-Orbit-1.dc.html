@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guide · Orbit · Foundations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#666}a:hover{color:#333}
+</style>
+</helmet>
+<div style="width: 1123px; height: 794px; box-sizing: border-box; padding: 48px 56px; background: #FFFFFF; color: #151515; font-family: Inter, sans-serif; font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 22px">
+  <div style="display: flex; justify-content: space-between; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">
+    <span>MP3 PLAYER UI GUIDE · CONCEPT 02 · ORBIT</span><span>1 / 2</span>
+  </div>
+  <div style="display: flex; align-items: flex-end; gap: 28px">
+    <h1 style="margin: 0; font: 700 64px/1 'Space Grotesk', sans-serif; letter-spacing: -0.03em">Orbit</h1>
+    <p style="margin: 0 0 6px; font-size: 16px; color: #3F3F3B; max-width: 620px; text-wrap: pretty">The screen mirrors the wheel. Menus sit on a ring that turns one-to-one with your thumb, and the same ring shows track progress and volume.</p>
+  </div>
+  <div style="display: grid; grid-template-columns: 250px minmax(0, 1fr) 270px; gap: 36px; flex: 1; min-height: 0">
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">CONTROLS</h2>
+      <div><div style="font-weight: 600">Wheel</div><div style="color: #5F5F5A">Turns the ring 1:1. The top slot is the selection.</div></div><div><div style="font-weight: 600">OK</div><div style="color: #5F5F5A">Opens the centre item. Play / pause.</div></div><div><div style="font-weight: 600">BACK</div><div style="color: #5F5F5A">Collapses back to the outer ring.</div></div><div><div style="font-weight: 600">Turn on Now Playing</div><div style="color: #5F5F5A">Volume takes over the ring.</div></div>
+      <h2 style="margin: 10px 0 0; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">RULES</h2>
+      <ul style="margin: 0; padding-left: 18px"><li style="margin-bottom: 6px">Six items per ring at most; more items page to a new ring.</li><li style="margin-bottom: 6px">Selection is always at 12 o’clock.</li><li style="margin-bottom: 6px">Centre text names the selection — never more than three lines.</li></ul>
+    </section>
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">COLOUR</h2>
+      <table style="border-collapse: collapse; width: 100%; font-size: 13px">
+        <thead><tr><th style="text-align: left; padding: 0 8px 6px 0; border-bottom: 1px solid #151515; font-weight: 600">Token</th><th style="text-align: left; padding: 0 8px 6px; border-bottom: 1px solid #151515; font-weight: 600">Light</th><th style="text-align: left; padding: 0 0 6px 8px; border-bottom: 1px solid #151515; font-weight: 600">Dark</th></tr></thead>
+        <tbody>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Background</div><div style="font-size: 12px; color: #5F5F5A">Screen fill</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #EEF0F3; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#EEF0F3</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #0B0C10; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#0B0C10</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Text</div><div style="font-size: 12px; color: #5F5F5A">Centre label, title</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #121418; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#121418</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #F1F2F5; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#F1F2F5</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Secondary</div><div style="font-size: 12px; color: #5F5F5A">Counts, artist, hints</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #5B606B; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#5B606B</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #8E929C; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#8E929C</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Ring track</div><div style="font-size: 12px; color: #5F5F5A">Unfilled ring</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #D3D7DE; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#D3D7DE</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #262932; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#262932</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Node</div><div style="font-size: 12px; color: #5F5F5A">Unselected ring item</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #E0E3E9; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#E0E3E9</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #1B1D24; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#1B1D24</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Accent</div><div style="font-size: 12px; color: #5F5F5A">Selection, progress; ink #FFFFFF / #0D0E12</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #0A7F6B; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#0A7F6B</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #3BE3C4; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#3BE3C4</span></span></td></tr>
+        </tbody>
+      </table>
+      <p style="margin: 4px 0 0; font-size: 12px; color: #5F5F5A">Theme follows the system setting; dark is also used when the backlight dims.</p>
+    </section>
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">TYPE</h2>
+      <div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #E2E2DD"><div style="font: 600 26px/1.1 'Space Grotesk', sans-serif; letter-spacing: -0.01em">Albums</div><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #5F5F5A">Space Grotesk 500/600 · 18–64px · centre label, volume</div></div><div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #E2E2DD"><div style="font: 400 15px Inter, sans-serif">Harbour Lights</div><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #5F5F5A">Inter 400 · 11–12px · artist, hints</div></div><div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #E2E2DD"><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em">1:48 / 4:19</div><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #5F5F5A">JetBrains Mono 500 · 10–11px · counts, time</div></div>
+      <h2 style="margin: 10px 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">LAYOUT</h2>
+      <div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Screen</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">260 × 260</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Ring radius</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">92 menu · 100 progress</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Ring stroke</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">6 progress · 14 volume</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Node</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">40 selected · 32 other</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Volume ticks</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">60 steps</span></div></div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1123,"height":794}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
