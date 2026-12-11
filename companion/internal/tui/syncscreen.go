@@ -11,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/progress"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"quaver/internal/config"
 	"quaver/internal/device"
@@ -41,28 +42,32 @@ type watchMsg struct {
 // WatchEvery is how often a background sync is polled.
 var WatchEvery = 500 * time.Millisecond
 
+// syncScreen runs a sync, or watches one another process runs. Both draw
+// the same screen (render) from a qsync.Status: our own session's, or the
+// one the other process publishes.
 type syncScreen struct {
 	mount   string
 	stage   string // preparing | confirm | running | watching | released | done
 	sess    *qsync.Session
-	ev      qsync.Event
+	st      qsync.Status // what's drawn
 	ch      chan tea.Msg
 	cancel  context.CancelFunc
-	started time.Time
 	bar     progress.Model
 	result  *qsync.Result
 	err     error
 	showLog bool
+	now     func() time.Time
 	// watching another process's sync
 	deviceID string
-	watched  bool             // the result shown came from another process
-	other    *qsync.Status    // its live status, if it publishes one
+	watched  bool             // the status is another process's
+	live     bool             // it publishes a live status
 	lock     *device.LockInfo // its lock
 	since    time.Time        // when the lock was found held
 }
 
 func newSyncScreen(m *Model, mount string) *syncScreen {
-	return &syncScreen{mount: mount, stage: "preparing", ch: make(chan tea.Msg, 64),
+	return &syncScreen{mount: mount, stage: "preparing", ch: make(chan tea.Msg, 64), now: time.Now,
+		st:  qsync.Status{Stage: qsync.StagePreparing},
 		bar: progress.New(progress.WithSolidFill(string(cAccent.Dark)), progress.WithoutPercentage())}
 }
 
@@ -79,14 +84,27 @@ func (s *syncScreen) keys() string {
 	case "running":
 		return "x stop safely (a re-run resumes)"
 	case "watching":
-		return "l show or hide the log · esc back (the other sync keeps running)"
+		if s.live {
+			return fmt.Sprintf("background sync, pid %d · l show or hide the log · esc back (it keeps running)", s.st.PID)
+		}
+		return "l show or hide the log · esc back"
 	case "released":
 		return "enter sync now · esc back"
 	}
 	if s.watched {
-		return "r sync again · l show or hide the log · esc back"
+		return "background sync · r sync again · l show or hide the log · esc back"
 	}
 	return "l show or hide the log · esc back"
+}
+
+// fromSession draws our own session's status.
+func (s *syncScreen) fromSession() {
+	if s.sess == nil {
+		return
+	}
+	if st, ok := s.sess.Status(); ok {
+		s.st = st
+	}
 }
 
 func (s *syncScreen) init(m *Model) tea.Cmd {
@@ -160,19 +178,19 @@ func (s *syncScreen) watch(msg watchMsg) tea.Cmd {
 	finished := st != nil && st.Finished && !st.Updated.Before(s.since.Add(-2*time.Second))
 	switch {
 	case finished:
-		s.stage, s.watched, s.other = "done", true, st
+		s.stage, s.watched, s.st = "done", true, *st
 		s.result, s.err = st.Result, nil
 		if st.Err != "" {
 			s.err = errors.New(st.Err)
 		}
 		return nil
-	case st.Live(time.Now()):
-		s.other, s.ev, s.started = st, st.Event, st.Started
+	case st.Live(s.now()):
+		s.live, s.watched, s.st = true, true, *st
 	case msg.lock == nil:
-		s.stage, s.other = "released", nil
+		s.stage, s.live = "released", false
 		return nil
 	default:
-		s.other = nil // locked, but no fresh status: older quaver, another computer, or stale
+		s.live = false // locked, but no fresh status: older quaver, another computer, or stale
 	}
 	return s.poll()
 }
@@ -189,7 +207,7 @@ func (s *syncScreen) wait() tea.Cmd {
 }
 
 func (s *syncScreen) run(m *Model) tea.Cmd {
-	s.stage, s.started = "running", time.Now()
+	s.stage = "running"
 	sess, ch := s.sess, s.ch
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
@@ -207,20 +225,27 @@ func (s *syncScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case prepMsg:
 		s.sess = msg.s
+		s.fromSession()
 		if msg.err != nil {
 			s.stage, s.err = "done", msg.err
+			s.st.Stage, s.st.Err = qsync.StageDone, msg.err.Error()
 			return nil
 		}
 		s.stage = "confirm"
 		return nil
 	case eventMsg:
-		s.ev = qsync.Event(msg)
+		if s.sess != nil {
+			s.fromSession()
+		} else {
+			s.st.Event = qsync.Event(msg) // still preparing
+		}
 		if s.stage == "confirm" {
 			return nil
 		}
 		return s.wait()
 	case doneMsg:
 		s.stage, s.result, s.err = "done", msg.r, msg.err
+		s.fromSession()
 		return nil
 	case lockedMsg:
 		s.stage, s.deviceID, s.since = "watching", msg.deviceID, time.Now()
@@ -282,31 +307,8 @@ func tail(path string, n int) string {
 func (s *syncScreen) view(m *Model) string {
 	var b strings.Builder
 	b.WriteString(sDim.Render("  Card: "+s.mount) + "\n\n")
-	switch s.stage {
-	case "preparing":
-		phase := s.ev.Phase
-		if phase == "" {
-			phase = "connecting"
-		}
-		b.WriteString(sAccent.Render("  Preparing ("+phase+")…") + "\n")
-		b.WriteString(sDim.Render("  Uploading play history and favourites, then planning.") + "\n")
-	case "confirm":
-		r := s.sess.Result
-		b.WriteString(sText.Render(fmt.Sprintf("  Uploaded %d scrobbles · starred %d · unstarred %d", r.Scrobbles.Submitted, r.Starred, r.Unstarred)) + "\n\n")
-		for _, l := range strings.Split(strings.TrimSpace(s.sess.Plan.Summary()), "\n") {
-			b.WriteString(sText.Render("  "+l) + "\n")
-		}
-		b.WriteString("\n" + sAccent.Render("  Press enter to sync.") + "\n")
-	case "watching":
-		if s.other != nil {
-			b.WriteString(sAccent.Render(fmt.Sprintf("  Background sync running (pid %d, started %s)", s.other.PID, s.other.Started.Local().Format(time.Kitchen))) + "\n\n")
-			if p := s.other.Event.Phase; p == "" || p == "upload" || p == "plan" {
-				b.WriteString(sText.Render("  "+s.other.ProgressLine()+"…") + "\n")
-			} else {
-				s.progress(&b, m)
-			}
-			break
-		}
+	switch {
+	case s.stage == "watching" && !s.live:
 		b.WriteString(sAccent.Render("  Another sync is using this card.") + "\n")
 		if l := s.lock; l != nil {
 			host := l.Host
@@ -316,16 +318,10 @@ func (s *syncScreen) view(m *Model) string {
 			b.WriteString(sText.Render(fmt.Sprintf("  pid %d on %s, since %s", l.PID, host, l.Time.Local().Format("Mon 15:04"))) + "\n")
 		}
 		b.WriteString(sDim.Render("  It doesn't publish its progress (an older quaver, another computer, or a\n  stale lock, which is cleared after an hour). Waiting for it to finish…") + "\n")
-	case "released":
+	case s.stage == "released":
 		b.WriteString(sAccent.Render("  The other sync has ended. Press enter to sync now.") + "\n")
-	case "running":
-		s.progress(&b, m)
-	case "done":
-		if s.watched {
-			b.WriteString(sDim.Render("  Background sync") + "\n")
-		}
-		s.doneView(&b)
-		b.WriteString(sDim.Render("  Log: "+qsync.LogPath()) + "\n")
+	default:
+		s.render(&b, m.width)
 	}
 	if s.showLog {
 		b.WriteString("\n" + sDim.Render(tail(qsync.LogPath(), 12)) + "\n")
@@ -333,9 +329,110 @@ func (s *syncScreen) view(m *Model) string {
 	return b.String()
 }
 
-// progress renders the bar, counts and current file of s.ev.
-func (s *syncScreen) progress(b *strings.Builder, m *Model) {
-	e := s.ev
+// Plan paths shown per section, and recent items shown while running.
+const (
+	showPlanItems = 5
+	showRecent    = 6
+)
+
+// render draws s.st: the same screen for our own sync and a watched one.
+func (s *syncScreen) render(b *strings.Builder, width int) {
+	st := &s.st
+	line := func(style lipgloss.Style, text string) { b.WriteString(style.Render("  "+text) + "\n") }
+	switch st.Stage {
+	case "", qsync.StagePreparing:
+		phase := st.Event.Phase
+		if phase == "" {
+			phase = "connecting"
+		}
+		line(sAccent, "Preparing ("+phase+")…")
+		line(sDim, "Uploading play history and favourites, then planning.")
+		return
+	}
+	if p := st.Plan; p != nil {
+		line(sText, fmt.Sprintf("Uploaded %d scrobbles · starred %d · unstarred %d", p.Scrobbles, p.Starred, p.Unstarred))
+		b.WriteString("\n")
+		for _, l := range strings.Split(strings.TrimSpace(p.Summary()), "\n") {
+			line(sText, l)
+		}
+		if src := p.SourcesLine(); src != "" {
+			line(sDim, src)
+		}
+	}
+	switch st.Stage {
+	case qsync.StagePlanned:
+		if p := st.Plan; p != nil {
+			b.WriteString("\n")
+			planList(b, "+", p.AddPaths, p.Add)
+			planList(b, "~", p.ReplacePaths, p.Replace)
+			planList(b, "-", p.RemovePaths, p.Remove)
+		}
+		if s.stage == "confirm" {
+			b.WriteString("\n" + sAccent.Render("  Press enter to sync.") + "\n")
+		} else {
+			b.WriteString("\n" + sAccent.Render("  Starting…") + "\n")
+		}
+	case qsync.StageRunning, qsync.StagePaused:
+		b.WriteString("\n")
+		if st.Stage == qsync.StagePaused {
+			line(sAccent, pausedText(st.Note))
+		} else {
+			s.progress(b, width)
+		}
+		recent(b, st.Recent, showRecent, false)
+	case qsync.StageDone:
+		b.WriteString("\n")
+		s.doneView(b)
+		recent(b, st.Recent, len(st.Recent), true)
+		line(sDim, "Log: "+qsync.LogPath())
+	}
+}
+
+// pausedText is "Paused for firmware update" (or just "Paused").
+func pausedText(why string) string {
+	if why == "" {
+		return "Paused"
+	}
+	return "Paused for " + why
+}
+
+// planList shows the first paths of a plan section, then how many more.
+func planList(b *strings.Builder, sign string, paths []string, total int) {
+	n := min(len(paths), showPlanItems)
+	for _, p := range paths[:n] {
+		b.WriteString(sDim.Render("  "+sign+" "+p) + "\n")
+	}
+	if more := total - n; more > 0 && total > 0 {
+		b.WriteString(sDim.Render(fmt.Sprintf("  %s … and %d more", sign, more)) + "\n")
+	}
+}
+
+// recent shows the last n items (only the failures if failedOnly).
+func recent(b *strings.Builder, items []qsync.Activity, n int, failedOnly bool) {
+	var out []string
+	for _, a := range items {
+		switch {
+		case a.Err != "":
+			out = append(out, sErr.Render("  ✗ "+a.File+": "+a.Err))
+		case !failedOnly:
+			sign := "✓"
+			if a.Phase == "remove" {
+				sign = "-"
+			}
+			out = append(out, sDim.Render("  "+sign+" "+a.File))
+		}
+	}
+	if len(out) > n {
+		out = out[len(out)-n:]
+	}
+	if len(out) > 0 {
+		b.WriteString("\n" + strings.Join(out, "\n") + "\n")
+	}
+}
+
+// progress renders the bar, counts and current file of the current event.
+func (s *syncScreen) progress(b *strings.Builder, width int) {
+	e := s.st.Event
 	frac := 0.0
 	if e.TotalBytes > 0 {
 		frac = min(float64(e.Bytes)/float64(e.TotalBytes), 1)
@@ -343,13 +440,13 @@ func (s *syncScreen) progress(b *strings.Builder, m *Model) {
 		frac = float64(e.Done) / float64(e.Total)
 	}
 	w := 50
-	if m.width > 20 {
-		w = min(m.width-12, 70)
+	if width > 20 {
+		w = min(width-12, 70)
 	}
 	s.bar.Width = w
 	b.WriteString("  " + s.bar.ViewAs(frac) + "\n")
 	speed := ""
-	if el := time.Since(s.started).Seconds(); el > 0 && e.Bytes > 0 {
+	if el := s.now().Sub(s.st.Running).Seconds(); !s.st.Running.IsZero() && el > 0 && e.Bytes > 0 {
 		speed = qsync.HumanBytes(int64(float64(e.Bytes)/el)) + "/s"
 	}
 	b.WriteString(sText.Render(fmt.Sprintf("  %s %d/%d  %s  %s", e.Phase, e.Done, e.Total, qsync.HumanBytes(e.Bytes), speed)) + "\n")

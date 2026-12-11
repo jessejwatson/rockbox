@@ -18,18 +18,51 @@ import (
 // card's lock so another process (the TUI, `quaver sync`) can show it.
 // It lives on the computer, in config.LogDir()/sync-<device id>.json, not on
 // the card: no extra writes to the FAT card and no FAT rename quirks.
+//
+// It carries everything the sync screen shows, so a sync watched from
+// another process looks exactly like one started there: the stage, the plan
+// (capped, see PlanInfo), the current event, recent items and the result.
 type Status struct {
-	DeviceID string    `json:"device_id"`
-	Mount    string    `json:"mount"`
-	PID      int       `json:"pid"`
-	Host     string    `json:"host"`
-	Started  time.Time `json:"started"`
-	Updated  time.Time `json:"updated"`
-	Event    Event     `json:"event"`
-	Finished bool      `json:"finished"`
-	Result   *Result   `json:"result,omitempty"`
-	Err      string    `json:"error,omitempty"`
+	DeviceID string     `json:"device_id"`
+	Mount    string     `json:"mount"`
+	PID      int        `json:"pid"`
+	Host     string     `json:"host"`
+	Started  time.Time  `json:"started"`
+	Updated  time.Time  `json:"updated"`
+	Running  time.Time  `json:"running,omitempty"` // when it started applying the plan
+	Stage    string     `json:"stage"`             // see the Stage constants
+	Note     string     `json:"note,omitempty"`    // e.g. why it's paused
+	Plan     *PlanInfo  `json:"plan,omitempty"`
+	Event    Event      `json:"event"`
+	Recent   []Activity `json:"recent,omitempty"` // oldest first, at most RecentItems
+	Finished bool       `json:"finished"`
+	Result   *Result    `json:"result,omitempty"`
+	Err      string     `json:"error,omitempty"`
 }
+
+// Stages of a sync, as published in Status.Stage.
+const (
+	StagePreparing = "preparing" // uploading play history and favourites, planning
+	StagePlanned   = "planned"   // the plan is ready (a foreground sync waits here for enter)
+	StageRunning   = "running"   // applying the plan
+	StagePaused    = "paused"    // waiting (Status.Note says why): a PhasePaused event, or PublishStage
+
+	StageDone = "done" // finished: Result and/or Err
+)
+
+// PhasePaused is the event a paused sync sends (B1-T08); its File says why,
+// e.g. "firmware update". The next event of another phase resumes it.
+const PhasePaused = "paused"
+
+// Activity is one item handled while running (a download or a removal).
+type Activity struct {
+	Phase string `json:"phase"`
+	File  string `json:"file"`
+	Err   string `json:"error,omitempty"`
+}
+
+// RecentItems is how many items Status.Recent keeps.
+const RecentItems = 20
 
 // StatusEvery is the shortest time between two status writes (except the
 // first, a phase change and the end, which are always written).
@@ -78,6 +111,21 @@ func (st *Status) Live(now time.Time) bool {
 	return now.Sub(st.Updated) < StatusStale
 }
 
+// Clone is a deep copy (the slices and pointers aren't shared).
+func (st Status) Clone() Status {
+	c := st
+	c.Recent = append([]Activity(nil), st.Recent...)
+	if st.Plan != nil {
+		p := st.Plan.clone()
+		c.Plan = &p
+	}
+	if st.Result != nil {
+		r := *st.Result
+		c.Result = &r
+	}
+	return c
+}
+
 // ProgressLine is a one-line summary of the event, as the CLI prints it.
 func (st *Status) ProgressLine() string {
 	e := st.Event
@@ -109,7 +157,8 @@ type statusWriter struct {
 	write   func(path string, b []byte) error
 	stop    chan struct{}
 	done    bool
-	pending bool // a trailing write is scheduled
+	pending bool   // a trailing write is scheduled
+	resume  string // the stage to go back to after a pause
 	after   func(d time.Duration, f func())
 }
 
@@ -117,7 +166,7 @@ func newStatusWriter(deviceID, mount string, now func() time.Time) *statusWriter
 	host, _ := os.Hostname()
 	t := now()
 	w := &statusWriter{path: StatusPath(deviceID), now: now, stop: make(chan struct{}),
-		st:    Status{DeviceID: deviceID, Mount: mount, PID: os.Getpid(), Host: host, Started: t, Updated: t},
+		st:    Status{DeviceID: deviceID, Mount: mount, PID: os.Getpid(), Host: host, Started: t, Updated: t, Stage: StagePreparing},
 		write: func(p string, b []byte) error { return config.WriteAtomic(p, b, 0o644) },
 		after: func(d time.Duration, f func()) { time.AfterFunc(d, f) }}
 	return w
@@ -155,9 +204,27 @@ func (w *statusWriter) event(e Event) {
 	if w.done {
 		return
 	}
+	if e.Phase == PhasePaused { // keep the last progress on screen; publish now
+		if w.st.Stage != StagePaused {
+			w.resume = w.st.Stage
+		}
+		w.st.Stage, w.st.Note = StagePaused, e.File
+		w.flush()
+		return
+	}
+	resumed := false
+	if w.st.Stage == StagePaused && w.resume != "" {
+		w.st.Stage, w.st.Note, w.resume, resumed = w.resume, "", "", true
+	}
 	phase := w.st.Event.Phase
 	w.st.Event = e
-	if wait := StatusEvery - w.now().Sub(w.last); e.Phase == phase && wait > 0 {
+	if e.File != "" && (e.Phase == "download" || e.Phase == "remove") {
+		w.st.Recent = append(w.st.Recent, Activity{Phase: e.Phase, File: e.File, Err: e.Err})
+		if n := len(w.st.Recent) - RecentItems; n > 0 {
+			w.st.Recent = append(w.st.Recent[:0:0], w.st.Recent[n:]...)
+		}
+	}
+	if wait := StatusEvery - w.now().Sub(w.last); e.Phase == phase && wait > 0 && !resumed {
 		if !w.pending {
 			w.pending = true
 			w.after(wait, w.trailing)
@@ -165,6 +232,34 @@ func (w *statusWriter) event(e Event) {
 		return
 	}
 	w.flush()
+}
+
+// stage records a new stage (and plan, if p isn't nil) and writes it now.
+func (w *statusWriter) stage(stage, note string, p *PlanInfo) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.done {
+		return
+	}
+	w.st.Stage, w.st.Note = stage, note
+	// An explicit stage wins over a pause event's automatic resume: after
+	// PublishStage(StagePaused), events from downloads still in flight
+	// don't unpause it; only the next PublishStage does.
+	w.resume = ""
+	if stage == StageRunning && w.st.Running.IsZero() {
+		w.st.Running = w.now()
+	}
+	if p != nil {
+		w.st.Plan = p
+	}
+	w.flush()
+}
+
+// snapshot is a copy of the current status.
+func (w *statusWriter) snapshot() Status {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.st.Clone()
 }
 
 func (w *statusWriter) trailing() {
@@ -184,7 +279,7 @@ func (w *statusWriter) finish(r *Result, err error) {
 	}
 	w.done = true
 	close(w.stop)
-	w.st.Finished = true
+	w.st.Finished, w.st.Stage, w.st.Note = true, StageDone, ""
 	if r != nil {
 		rc := *r
 		w.st.Result = &rc
@@ -202,5 +297,14 @@ func (w *statusWriter) flush() {
 	b, err := json.Marshal(w.st)
 	if err == nil {
 		_ = w.write(w.path, b) // best effort: progress display only
+	}
+}
+
+// PublishStage publishes a stage change with a note, e.g. StagePaused with
+// why, then StageRunning when it carries on (for the pause hooks of B1-T08;
+// a resumed run keeps its Running time). No-op in a dry run.
+func (s *Session) PublishStage(stage, note string) {
+	if s.status != nil {
+		s.status.stage(stage, note, nil)
 	}
 }

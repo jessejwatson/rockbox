@@ -39,6 +39,7 @@ type Event struct {
 	Total      int
 	Bytes      int64
 	TotalBytes int64
+	Err        string `json:",omitempty"` // a download that failed (File)
 }
 
 // Deps are injectable dependencies.
@@ -182,6 +183,24 @@ func (s *Session) Close() {
 	s.unlock()
 }
 
+// publishPlan publishes the plan (stage planned).
+func (s *Session) publishPlan() {
+	if s.status == nil {
+		return
+	}
+	in := s.Plan.Info(func(id string) string { return s.State.Songs[id].Path }, &s.Result)
+	s.status.stage(StagePlanned, "", &in)
+}
+
+// Status is what the session publishes (see Status); ok is false in a dry
+// run, which publishes nothing.
+func (s *Session) Status() (st Status, ok bool) {
+	if s.status == nil {
+		return Status{}, false
+	}
+	return s.status.snapshot(), true
+}
+
 // finishStatus marks the published status finished (first call wins).
 func (s *Session) finishStatus(r *Result, err error) {
 	if s.status != nil {
@@ -225,6 +244,7 @@ func (s *Session) Prepare(ctx context.Context) error {
 		s.dropFill(p)
 	}
 	s.Plan = p
+	s.publishPlan()
 	s.Log.Info("plan", "wanted", len(p.Wanted), "add", len(p.Add), "replace", len(p.Replace), "remove", len(p.Remove),
 		"state_songs", len(s.State.Songs), "why", p.Why())
 	if !p.Fits() {
@@ -332,6 +352,9 @@ func (s *Session) pruneDirs(rel string) {
 
 // Execute applies the plan, and publishes its result (see Status).
 func (s *Session) Execute(ctx context.Context) (*Result, error) {
+	if s.status != nil && !s.DryRun {
+		s.status.stage(StageRunning, "", nil)
+	}
 	r, err := s.execute(ctx)
 	s.finishStatus(r, err)
 	return r, err
@@ -432,8 +455,10 @@ func (s *Session) download(ctx context.Context, jobs []*Item) error {
 				n, err := s.fetch(ctx, it)
 				s.mu.Lock()
 				done++
+				ev := Event{Phase: "download", File: it.Path, Done: done, Total: len(jobs)}
 				if err != nil {
 					if ctx.Err() == nil {
+						ev.Err = err.Error()
 						s.Result.Failed++
 						s.Log.Error("download failed", "id", it.Song.ID, "path", it.Path, "err", err)
 					}
@@ -442,7 +467,8 @@ func (s *Session) download(ctx context.Context, jobs []*Item) error {
 					s.Result.Bytes += n
 					s.saveState(false)
 				}
-				s.Progress(Event{Phase: "download", File: it.Path, Done: done, Total: len(jobs), Bytes: bytes, TotalBytes: total})
+				ev.Bytes, ev.TotalBytes = bytes, total
+				s.Progress(ev)
 				s.mu.Unlock()
 			}
 		}()

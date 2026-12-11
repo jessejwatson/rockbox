@@ -173,7 +173,7 @@ func syncCmd(args []string) error {
 	defer closeLog()
 	ctx, stop := signalCtx()
 	defer stop()
-	res, err := syncOnce(ctx, cfg, mount, qsync.Deps{Log: log, Progress: cliProgress()}, *dry, *yes, cfg.Agent.Notify)
+	res, err := syncOnce(ctx, cfg, mount, qsync.Deps{Log: log, Progress: cliProgress(os.Stdout)}, *dry, *yes, cfg.Agent.Notify, true)
 	fmt.Println()
 	if err != nil {
 		return err
@@ -184,26 +184,45 @@ func syncCmd(args []string) error {
 	return nil
 }
 
-func cliProgress() func(qsync.Event) {
+// cliProgress prints a sync's events, at most 5 a second.
+func cliProgress(w io.Writer) func(qsync.Event) {
 	last := time.Time{}
 	return func(e qsync.Event) {
-		if time.Since(last) < 200*time.Millisecond && e.Phase != "done" {
+		if time.Since(last) < 200*time.Millisecond && e.Phase != "done" && e.Phase != qsync.PhasePaused {
 			return
 		}
 		last = time.Now()
-		switch e.Phase {
-		case "download":
-			fmt.Printf("\r\033[Kdownload %d/%d  %s  %s", e.Done, e.Total, qsync.HumanBytes(e.Bytes), e.File)
-		case "upload", "plan", "playlists":
-			fmt.Printf("\r\033[K%s…", e.Phase)
-		default:
-			fmt.Printf("\r\033[K%s %d/%d %s", e.Phase, e.Done, e.Total, e.File)
-		}
+		printEvent(w, e)
 	}
 }
 
-// syncOnce runs one full sync; confirm=false asks on stdin.
-func syncOnce(ctx context.Context, cfg *config.Config, mount string, deps qsync.Deps, dry, yes, notify bool) (*qsync.Result, error) {
+// printEvent prints one progress line (over the previous one).
+func printEvent(w io.Writer, e qsync.Event) {
+	switch e.Phase {
+	case qsync.PhasePaused:
+		if e.File == "" {
+			fmt.Fprint(w, "\r\033[KPaused")
+		} else {
+			fmt.Fprintf(w, "\r\033[KPaused for %s", e.File)
+		}
+	case "download":
+		fmt.Fprintf(w, "\r\033[Kdownload %d/%d  %s  %s", e.Done, e.Total, qsync.HumanBytes(e.Bytes), e.File)
+	case "upload", "plan", "playlists":
+		fmt.Fprintf(w, "\r\033[K%s…", e.Phase)
+	default:
+		fmt.Fprintf(w, "\r\033[K%s %d/%d %s", e.Phase, e.Done, e.Total, e.File)
+	}
+}
+
+// planHeader is what `quaver sync` prints once the plan is ready.
+func planHeader(w io.Writer, mount string, in *qsync.PlanInfo) {
+	fmt.Fprintf(w, "\r\033[K%s: uploaded %d scrobbles, starred %d, unstarred %d\n%s", mount, in.Scrobbles, in.Starred, in.Unstarred, in.Summary())
+}
+
+// syncOnce runs one full sync; yes=false asks on stdin. If another sync
+// holds the card, follow prints its plan and progress until it ends (the
+// error is still ErrLocked); without follow it only says who holds it.
+func syncOnce(ctx context.Context, cfg *config.Config, mount string, deps qsync.Deps, dry, yes, notify, follow bool) (*qsync.Result, error) {
 	dev, err := config.LoadDevice(mount)
 	if err != nil {
 		return nil, err
@@ -214,7 +233,11 @@ func syncOnce(ctx context.Context, cfg *config.Config, mount string, deps qsync.
 	}
 	s, err := qsync.Open(ctx, mount, c, deps, dry)
 	if errors.Is(err, device.ErrLocked) {
-		printBackground(os.Stdout, dev.ID, mount)
+		if follow {
+			followBackground(ctx, os.Stdout, dev.ID, mount, 500*time.Millisecond)
+		} else {
+			printBackground(os.Stdout, dev.ID, mount)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -267,6 +290,63 @@ func printBackground(w io.Writer, deviceID, mount string) {
 	}
 }
 
+// followBackground prints the plan and live progress of the sync that holds
+// the card, the way `quaver sync` prints its own, until it ends (or ctx is
+// done). A holder that doesn't publish its progress is only described.
+func followBackground(ctx context.Context, w io.Writer, deviceID, mount string, every time.Duration) {
+	st, _ := qsync.ReadStatus(deviceID)
+	if st == nil || !st.Live(time.Now()) {
+		printBackground(w, deviceID, mount)
+		return
+	}
+	fmt.Fprintf(w, "%s: a background sync is running (pid %d, started %s); following it (ctrl-c stops watching, not the sync).\n",
+		mount, st.PID, st.Started.Local().Format(time.Kitchen))
+	planned, last := false, qsync.Event{}
+	for {
+		if !planned && st.Plan != nil {
+			planHeader(w, mount, st.Plan)
+			planned = true
+		}
+		if st.Stage == qsync.StagePaused {
+			if p := (qsync.Event{Phase: qsync.PhasePaused, File: st.Note}); p != last {
+				printEvent(w, p)
+				last = p
+			}
+		} else if st.Event != last {
+			printEvent(w, st.Event) // the polling already paces it
+			last = st.Event
+		}
+		switch {
+		case st.Finished && st.Err != "":
+			fmt.Fprintf(w, "\nThe background sync stopped: %s\n", st.Err)
+			return
+		case st.Finished:
+			if st.Result != nil {
+				fmt.Fprintf(w, "\nThe background sync is done: %s\n", st.Result)
+			}
+			return
+		case !st.Live(time.Now()):
+			fmt.Fprintln(w, "\nThe background sync stopped without finishing (see the log).")
+			return
+		}
+		select {
+		case <-ctx.Done():
+			fmt.Fprintln(w)
+			return
+		case <-time.After(every):
+		}
+		next, err := qsync.ReadStatus(deviceID)
+		if err != nil || next == nil {
+			if device.ReadLock(mount) == nil {
+				fmt.Fprintln(w, "\nThe background sync has ended.")
+				return
+			}
+			continue // unreadable for now: try again
+		}
+		st = next
+	}
+}
+
 func agentCmd() error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -298,7 +378,7 @@ func agentCmd() error {
 				log.Info("auto_sync is off; not syncing", "mount", mount)
 				return
 			}
-			res, err := syncOnce(ctx, cfg, mount, qsync.Deps{Log: log}, false, true, cfg.Agent.Notify)
+			res, err := syncOnce(ctx, cfg, mount, qsync.Deps{Log: log}, false, true, cfg.Agent.Notify, false)
 			if err != nil {
 				log.Error("sync failed", "mount", mount, "err", err)
 				return

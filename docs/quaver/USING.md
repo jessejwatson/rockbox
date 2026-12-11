@@ -197,16 +197,32 @@ syncs once each time it's plugged in (if `auto_sync` is on), then notifies you
 and ejects the card if you asked it to. Turn it off with
 `brew services stop quaver-beta` (or `quaver`).
 
-To watch a background sync, run `quaver` and open the card. You see the same progress
-as a sync you started yourself: the phase, the count, the bytes and the current file.
-When it finishes you see its result; press `r` to sync again. Leaving the screen
-doesn't stop the sync. `quaver sync` on the same card prints the background sync's
-progress line and exits with the usual error.
+To watch a background sync, run `quaver` and open the card. You see the same screen
+as for a sync you started yourself:
+
+- **The plan:** what will be added, replaced and removed, the download size and the free
+  space after it, why songs are fetched, and where they come from (library, playlists,
+  favourites, fill). Under the plan are the first few paths of each section.
+- **Progress:** the bar, the phase with its count and bytes, the current file, and the
+  last few items handled. Failures are marked ✗.
+- **The result:** what was added, replaced and removed, and any failures.
+
+A sync that is waiting, for example while a firmware update is installed, shows
+"Paused for firmware update" in place of the progress bar, here and in `quaver sync`.
+It carries on where it was.
+
+The key line at the bottom shows that it's a background sync. Leaving the screen doesn't
+stop the sync. When it finishes, press `r` to sync again.
+
+`quaver sync` on the same card prints the background sync's plan, then its progress line
+by line, the same as for its own sync, until it finishes. Then it exits with the usual
+"another sync is running" error. Ctrl-C stops watching, not the sync.
 
 A sync holding the card that doesn't report its progress (an older quaver, or another
 computer) is shown with its pid, computer and start time. Quaver waits for it to finish,
-then offers to sync. Every sync writes its progress to `sync-<device id>.json` in the
-log folder. It isn't written to the card.
+then offers to sync. Every sync writes its stage, plan, progress and recent items to
+`sync-<device id>.json` in the log folder: at most twice a second, and under 32 KB
+however big the plan. It isn't written to the card.
 
 ### Firmware updates
 
