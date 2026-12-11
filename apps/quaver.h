@@ -50,10 +50,10 @@
 #define QUAVER_DEFAULT_VIEWERS "quaver_line_viewers_dark.16x16"
 
 /* Line Dark palette, the compiled defaults (docs/quaver/DESIGN.md) */
-#define QUAVER_DARK_BG      LCD_RGBPACK(0x11, 0x11, 0x13)
-#define QUAVER_DARK_FG      LCD_RGBPACK(0xf2, 0xf2, 0xf4)
-#define QUAVER_DARK_SEL     LCD_RGBPACK(0x24, 0x30, 0x4e) /* accent on dark */
-#define QUAVER_DARK_SEP     LCD_RGBPACK(0x2a, 0x2a, 0x2e)
+#define QUAVER_DARK_BG      LCD_RGBPACK(0x0f, 0x0f, 0x10)
+#define QUAVER_DARK_FG      LCD_RGBPACK(0xf2, 0xf2, 0xee)
+#define QUAVER_DARK_SEL     LCD_RGBPACK(0xff, 0x6a, 0x2b) /* accent */
+#define QUAVER_DARK_SEP     LCD_RGBPACK(0x2c, 0x2c, 0x2f)
 
 /* Root menu: Now Playing, Music (database), Playlists, Shortcuts, Settings.
  * Files, Plugins and System live in Settings > Advanced. */
