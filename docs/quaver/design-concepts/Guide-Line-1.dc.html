@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guide · Line · Foundations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#666}a:hover{color:#333}
+</style>
+</helmet>
+<div style="width: 1123px; height: 794px; box-sizing: border-box; padding: 48px 56px; background: #FFFFFF; color: #151515; font-family: Inter, sans-serif; font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 22px">
+  <div style="display: flex; justify-content: space-between; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">
+    <span>MP3 PLAYER UI GUIDE · CONCEPT 01 · LINE</span><span>1 / 2</span>
+  </div>
+  <div style="display: flex; align-items: flex-end; gap: 28px">
+    <h1 style="margin: 0; font: 700 64px/1 'Space Grotesk', sans-serif; letter-spacing: -0.03em">Line</h1>
+    <p style="margin: 0 0 6px; font-size: 16px; color: #3F3F3B; max-width: 620px; text-wrap: pretty">Pure typography. One list, one highlight, nothing else on screen. Every screen reads as a sentence: where you are, what is selected, what OK will do.</p>
+  </div>
+  <div style="display: grid; grid-template-columns: 250px minmax(0, 1fr) 270px; gap: 36px; flex: 1; min-height: 0">
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">CONTROLS</h2>
+      <div><div style="font-weight: 600">Wheel</div><div style="color: #5F5F5A">Moves the highlight. On Now Playing it sets volume.</div></div><div><div style="font-weight: 600">OK</div><div style="color: #5F5F5A">Opens the item. Play / pause on Now Playing.</div></div><div><div style="font-weight: 600">BACK</div><div style="color: #5F5F5A">Up one level. Hold to jump to Now Playing.</div></div><div><div style="font-weight: 600">Spin fast</div><div style="color: #5F5F5A">Shows a jump letter to skip through A–Z.</div></div>
+      <h2 style="margin: 10px 0 0; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">RULES</h2>
+      <ul style="margin: 0; padding-left: 18px"><li style="margin-bottom: 6px">One accent highlight per screen, never two.</li><li style="margin-bottom: 6px">Six rows visible; the list scrolls, the highlight stays put.</li><li style="margin-bottom: 6px">No icons in lists — words only.</li></ul>
+    </section>
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">COLOUR</h2>
+      <table style="border-collapse: collapse; width: 100%; font-size: 13px">
+        <thead><tr><th style="text-align: left; padding: 0 8px 6px 0; border-bottom: 1px solid #151515; font-weight: 600">Token</th><th style="text-align: left; padding: 0 8px 6px; border-bottom: 1px solid #151515; font-weight: 600">Light</th><th style="text-align: left; padding: 0 0 6px 8px; border-bottom: 1px solid #151515; font-weight: 600">Dark</th></tr></thead>
+        <tbody>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Background</div><div style="font-size: 12px; color: #5F5F5A">Screen fill</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #F4F4F1; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#F4F4F1</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #0F0F10; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#0F0F10</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Text</div><div style="font-size: 12px; color: #5F5F5A">Titles, list rows</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #121212; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#121212</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #F2F2EE; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#F2F2EE</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Secondary</div><div style="font-size: 12px; color: #5F5F5A">Artist, times, labels</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #66665F; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#66665F</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #9A9A94; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#9A9A94</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Divider</div><div style="font-size: 12px; color: #5F5F5A">Progress track</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #DADAD4; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#DADAD4</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #2C2C2F; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#2C2C2F</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Accent</div><div style="font-size: 12px; color: #5F5F5A">Highlight bar, jump letter; text on it #111111</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #FF6A2B; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#FF6A2B</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #FF6A2B; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#FF6A2B</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Device body</div><div style="font-size: 12px; color: #5F5F5A">Shell around the screen</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #DCDCD6; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#DCDCD6</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #26262A; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#26262A</span></span></td></tr>
+        </tbody>
+      </table>
+      <p style="margin: 4px 0 0; font-size: 12px; color: #5F5F5A">Theme follows the system setting; dark is also used when the backlight dims.</p>
+    </section>
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">TYPE</h2>
+      <div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #E2E2DD"><div style="font: 600 26px/1.1 'Space Grotesk', sans-serif; letter-spacing: -0.01em">Slow Water</div><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #5F5F5A">Space Grotesk 600 · 18–64px · titles, jump letter</div></div><div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #E2E2DD"><div style="font: 400 15px Inter, sans-serif">Albums</div><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #5F5F5A">Inter 400/600 · 12–15px · lists, meta</div></div><div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #E2E2DD"><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em">NOW PLAYING</div><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #5F5F5A">JetBrains Mono 500 · 10–11px · status, times</div></div>
+      <h2 style="margin: 10px 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">LAYOUT</h2>
+      <div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Screen</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">260 × 260</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Screen padding</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">14</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>List row</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">34 high</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Highlight radius</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">8</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Album art</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">100 × 100</span></div></div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1123,"height":794}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

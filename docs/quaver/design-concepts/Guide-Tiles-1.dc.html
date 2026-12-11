@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guide · Tiles · Foundations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#666}a:hover{color:#333}
+</style>
+</helmet>
+<div style="width: 1123px; height: 794px; box-sizing: border-box; padding: 48px 56px; background: #FFFFFF; color: #151515; font-family: Inter, sans-serif; font-size: 13px; line-height: 1.45; display: flex; flex-direction: column; gap: 22px">
+  <div style="display: flex; justify-content: space-between; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">
+    <span>MP3 PLAYER UI GUIDE · CONCEPT 03 · TILES</span><span>1 / 2</span>
+  </div>
+  <div style="display: flex; align-items: flex-end; gap: 28px">
+    <h1 style="margin: 0; font: 700 64px/1 'Space Grotesk', sans-serif; letter-spacing: -0.03em">Tiles</h1>
+    <p style="margin: 0 0 6px; font-size: 16px; color: #3F3F3B; max-width: 620px; text-wrap: pretty">One big tile at a time. Each section owns a colour, so you know where you are before you read a word.</p>
+  </div>
+  <div style="display: grid; grid-template-columns: 250px minmax(0, 1fr) 270px; gap: 36px; flex: 1; min-height: 0">
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">CONTROLS</h2>
+      <div><div style="font-weight: 600">Wheel</div><div style="color: #5F5F5A">Slides tiles left and right, one notch per tile.</div></div><div><div style="font-weight: 600">OK</div><div style="color: #5F5F5A">Opens the tile. Hold for quick settings.</div></div><div><div style="font-weight: 600">BACK</div><div style="color: #5F5F5A">Up one level; the section colour carries through.</div></div><div><div style="font-weight: 600">Hold OK</div><div style="color: #5F5F5A">Opens quick settings from anywhere.</div></div>
+      <h2 style="margin: 10px 0 0; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">RULES</h2>
+      <ul style="margin: 0; padding-left: 18px"><li style="margin-bottom: 6px">One colour per section, used for its tile, progress and status dot.</li><li style="margin-bottom: 6px">Neighbouring tiles always peek in at the sides.</li><li style="margin-bottom: 6px">Time is the biggest thing on Now Playing.</li></ul>
+    </section>
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">COLOUR</h2>
+      <table style="border-collapse: collapse; width: 100%; font-size: 13px">
+        <thead><tr><th style="text-align: left; padding: 0 8px 6px 0; border-bottom: 1px solid #151515; font-weight: 600">Token</th><th style="text-align: left; padding: 0 8px 6px; border-bottom: 1px solid #151515; font-weight: 600">Light</th><th style="text-align: left; padding: 0 0 6px 8px; border-bottom: 1px solid #151515; font-weight: 600">Dark</th></tr></thead>
+        <tbody>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Background</div><div style="font-size: 12px; color: #5F5F5A">Screen fill</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #F6F5F2; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#F6F5F2</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #101010; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#101010</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Text</div><div style="font-size: 12px; color: #5F5F5A">Titles, time</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #141414; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#141414</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #F5F5F2; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#F5F5F2</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Secondary</div><div style="font-size: 12px; color: #5F5F5A">Artist, labels</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #66645F; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#66645F</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #A3A19C; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#A3A19C</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Surface</div><div style="font-size: 12px; color: #5F5F5A">Off tiles, empty segments</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #E7E5E0; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#E7E5E0</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #232323; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#232323</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Albums</div><div style="font-size: 12px; color: #5F5F5A">Section colour; text #FFFFFF</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #3D5AFE; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#3D5AFE</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #3D5AFE; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#3D5AFE</span></span></td></tr>
+        <tr><td style="padding: 7px 8px 7px 0; border-bottom: 1px solid #E2E2DD"><div style="font-weight: 600">Artists / Songs</div><div style="font-size: 12px; color: #5F5F5A">Other section colours (same both modes)</div></td><td style="padding: 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #FF7A1A; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#FF7A1A</span></span></td><td style="padding: 7px 0 7px 8px; border-bottom: 1px solid #E2E2DD"><span style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 22px; height: 22px; border-radius: 6px; background: #1DB36B; border: 1px solid #C9C9C4"></span><span style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #151515">#1DB36B</span></span></td></tr>
+        </tbody>
+      </table>
+      <p style="margin: 4px 0 0; font-size: 12px; color: #5F5F5A">Theme follows the system setting; dark is also used when the backlight dims.</p>
+    </section>
+    <section style="display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">TYPE</h2>
+      <div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #E2E2DD"><div style="font: 600 26px/1.1 'Space Grotesk', sans-serif; letter-spacing: -0.01em">1:48</div><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #5F5F5A">Space Grotesk 600/700 · 26–56px · tile names, time</div></div><div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #E2E2DD"><div style="font: 400 15px Inter, sans-serif">Shuffle</div><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #5F5F5A">Inter 400/600 · 12–14px · settings, meta</div></div><div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #E2E2DD"><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em">LIBRARY</div><div style="font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; letter-spacing: 0; color: #5F5F5A">JetBrains Mono 500 · 10–12px · status, counts</div></div>
+      <h2 style="margin: 10px 0 4px; font: 500 11px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: #5F5F5A">LAYOUT</h2>
+      <div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Screen</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">260 × 260</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Active tile</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">168 × 168, radius 20</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Peek tiles</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">140 × 140, 30 visible</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Progress</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">20 segments</span></div><div style="display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #E2E2DD"><span>Settings grid</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">2 × 2, gap 8</span></div></div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1123,"height":794}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

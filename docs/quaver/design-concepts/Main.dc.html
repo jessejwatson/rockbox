@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Concept 01 · Line</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#666}a:hover{color:#333}
+button{cursor:pointer;font-family:inherit}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; padding: 64px 48px; background: {{page}}; color: {{pageFg}}; font-family: Inter, sans-serif; display: flex; flex-direction: column; gap: 40px">
+  <header style="display: flex; align-items: baseline; gap: 18px">
+    <span style="font: 500 13px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: {{pageMute}}">CONCEPT 01</span>
+    <h1 style="margin: 0; font: 600 40px 'Space Grotesk', sans-serif; letter-spacing: -0.02em">Line</h1>
+    <p style="margin: 0; font-size: 16px; color: {{pageMute}}">Pure typography. One list, one highlight, nothing else on screen.</p>
+  </header>
+
+  <div style="display: flex; gap: 48px; align-items: center">
+    <!-- Device -->
+    <div style="width: 300px; height: 528px; box-sizing: border-box; padding: 20px; border-radius: 40px; background: {{body}}; display: flex; flex-direction: column; align-items: center; gap: 32px; position: relative; flex-shrink: 0">
+      <!-- Screen: Now Playing -->
+      <div style="width: 260px; height: 260px; border-radius: 12px; background: {{bg}}; color: {{fg}}; box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+        <div style="display: flex; justify-content: space-between; align-items: center; height: 16px; font: 500 10px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: {{mute}}">
+          <span>NOW PLAYING</span>
+          <svg width="22" height="11" viewBox="0 0 22 11" aria-hidden="true"><rect x="0.5" y="0.5" width="18" height="10" rx="2.5" fill="none" stroke="currentColor"/><rect x="2.5" y="2.5" width="11" height="6" rx="1" fill="currentColor"/><rect x="19.5" y="3.5" width="2" height="4" rx="1" fill="currentColor"/></svg>
+        </div>
+        <div style="display: flex; gap: 14px">
+          <div style="width: 100px; height: 100px; flex-shrink: 0; border-radius: 6px; background: {{accent}}; position: relative; overflow: hidden">
+            <div style="position: absolute; width: 64px; height: 64px; border-radius: 50%; background: #111111; left: 44px; top: 18px"></div>
+            <div style="position: absolute; left: 12px; right: 12px; bottom: 14px; height: 2px; background: #111111"></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 2px">
+            <div style="font: 600 18px/1.15 'Space Grotesk', sans-serif; letter-spacing: -0.01em">Slow Water</div>
+            <div style="font-size: 13px; color: {{mute}}">Harbour Lights</div>
+            <div style="font-size: 12px; color: {{mute}}">Tidal Rooms</div>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; margin-top: auto">
+          <div style="height: 3px; border-radius: 2px; background: {{line}}; position: relative">
+            <div style="position: absolute; left: 0; top: 0; bottom: 0; width: 42%; border-radius: 2px; background: {{fg}}"></div>
+          </div>
+          <div style="display: flex; justify-content: space-between; font: 500 11px 'JetBrains Mono', monospace; color: {{mute}}">
+            <span>1:48</span><span>−2:31</span>
+          </div>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: {{mute}}">
+          <span>4 of 12</span>
+          <span style="display: flex; gap: 10px; align-items: center">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11V10a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
+          </span>
+        </div>
+      </div>
+      <!-- Wheel -->
+      <div style="width: 196px; height: 196px; border-radius: 50%; background: {{wheel}}; display: flex; align-items: center; justify-content: center; position: relative">
+        <button aria-label="OK" style="width: 78px; height: 78px; border-radius: 50%; border: none; background: {{ok}}; color: {{devMute}}; font: 600 13px Inter, sans-serif; letter-spacing: 0.06em">OK</button>
+      </div>
+      <button aria-label="Back" style="position: absolute; left: 16px; bottom: 16px; width: 46px; height: 46px; border-radius: 50%; border: none; background: {{ok}}; color: {{devMute}}; display: flex; align-items: center; justify-content: center">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      </button>
+    </div>
+
+    <!-- Screen: Menu -->
+    <figure style="margin: 0; display: flex; flex-direction: column; gap: 14px; flex-shrink: 0">
+      <div style="width: 260px; height: 260px; border-radius: 12px; background: {{bg}}; color: {{fg}}; box-sizing: border-box; padding: 14px 10px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; box-shadow: 0 0 0 10px {{body}}">
+        <div style="display: flex; justify-content: space-between; align-items: center; height: 16px; padding: 0 4px; font: 500 10px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: {{mute}}">
+          <span>MUSIC</span><span>14:02</span>
+        </div>
+        <div style="display: flex; flex-direction: column">
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Now Playing</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Artists</div>
+          <div style="height: 34px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; font-size: 15px; font-weight: 600; border-radius: 8px; background: {{accent}}; color: #111111">
+            <span>Albums</span>
+            <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 1.5 6 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Songs</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Playlists</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px; color: {{mute}}">Settings</div>
+        </div>
+      </div>
+      <figcaption style="font: 500 12px 'JetBrains Mono', monospace; color: {{pageMute}}; padding-top: 10px">MAIN MENU</figcaption>
+    </figure>
+
+    <!-- Screen: Fast scroll -->
+    <figure style="margin: 0; display: flex; flex-direction: column; gap: 14px; flex-shrink: 0">
+      <div style="width: 260px; height: 260px; border-radius: 12px; background: {{bg}}; color: {{fg}}; box-sizing: border-box; padding: 14px 10px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; position: relative; box-shadow: 0 0 0 10px {{body}}">
+        <div style="display: flex; justify-content: space-between; align-items: center; height: 16px; padding: 0 4px; font: 500 10px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: {{mute}}">
+          <span>ARTISTS</span><span>132</span>
+        </div>
+        <div style="display: flex; flex-direction: column; color: {{mute}}">
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Maple Run</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Marlow</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Meridian Choir</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Mira Sol</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Mothlight</div>
+          <div style="height: 34px; display: flex; align-items: center; padding: 0 10px; font-size: 15px">Mount Ida</div>
+        </div>
+        <div style="position: absolute; left: 80px; top: 80px; width: 100px; height: 100px; border-radius: 16px; background: {{accent}}; color: #111111; display: flex; align-items: center; justify-content: center; font: 600 64px 'Space Grotesk', sans-serif">M</div>
+      </div>
+      <figcaption style="font: 500 12px 'JetBrains Mono', monospace; color: {{pageMute}}; padding-top: 10px">FAST SPIN · JUMP LETTER</figcaption>
+    </figure>
+
+    <!-- Notes -->
+    <div style="display: flex; flex-direction: column; gap: 18px; font-size: 14px; line-height: 1.45; min-width: 0">
+      <div style="font: 500 12px 'JetBrains Mono', monospace; letter-spacing: 0.08em; color: {{pageMute}}">CONTROLS</div>
+      <div><strong style="font-weight: 600">Wheel</strong><br><span style="color: {{pageMute}}">Moves the highlight. On Now Playing it sets volume.</span></div>
+      <div><strong style="font-weight: 600">OK</strong><br><span style="color: {{pageMute}}">Opens the item. Play / pause on Now Playing.</span></div>
+      <div><strong style="font-weight: 600">BACK</strong><br><span style="color: {{pageMute}}">Up one level. Hold to jump to Now Playing.</span></div>
+      <div><strong style="font-weight: 600">Spin fast</strong><br><span style="color: {{pageMute}}">A letter appears so long lists skip ahead A–Z.</span></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"accent":{"editor":"color","default":"#FF6A2B","options":["#FF6A2B","#F5D90A","#7DD3FC","#B4F05A"]},"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const d = this.props.dark ?? false;
+    return {
+      accent: this.props.accent ?? '#FF6A2B',
+      page: d ? '#141415' : '#FAFAF8',
+      pageFg: d ? '#F2F2EE' : '#151515',
+      pageMute: d ? '#A3A39D' : '#64645F',
+      body: d ? '#26262A' : '#DCDCD6',
+      wheel: d ? '#323237' : '#EAEAE5',
+      ok: d ? '#3E3E44' : '#F6F6F3',
+      devMute: d ? '#C4C4BE' : '#55554F',
+      bg: d ? '#0F0F10' : '#F4F4F1',
+      fg: d ? '#F2F2EE' : '#121212',
+      mute: d ? '#9A9A94' : '#66665F',
+      line: d ? '#2C2C2F' : '#DADAD4'
+    };
+  }
+}
+</script>
+</body>
+</html>
