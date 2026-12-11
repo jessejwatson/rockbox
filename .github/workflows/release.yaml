@@ -9,7 +9,10 @@
 #
 # Each release gets quaver-<v>-erosq.zip, quaver-companion-<v>.tar.gz and SHA256SUMS
 # (tools/quaver-release.sh), then the Homebrew tap is updated (tools/quaver-tap-update.sh,
-# needs secrets.HOMEBREW_TAP_TOKEN) and old betas are pruned (the 10 newest are kept).
+# needs secrets.HOMEBREW_TAP_TOKEN) and old betas are pruned (the 10 highest versions are kept).
+# The tap job is serialised across all branches (concurrency group per channel) and the
+# script never pushes a version that isn't newer than the tap's, so overlapping beta runs
+# can't move `brew upgrade` backwards.
 # SPDX-License-Identifier: GPL-2.0-or-later
 name: release
 
@@ -36,6 +39,11 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      publish: ${{ steps.v.outputs.publish }}
+      version: ${{ steps.v.outputs.version }}
+      channel: ${{ steps.v.outputs.channel }}
+      companion_sha: ${{ steps.sums.outputs.companion_sha }}
     steps:
       - uses: actions/checkout@v4
 
@@ -161,42 +169,32 @@ jobs:
           V: ${{ steps.v.outputs.version }}
           CHANNEL: ${{ steps.v.outputs.channel }}
         run: |
-          assets="dist/quaver-$V-erosq.zip dist/quaver-companion-$V.tar.gz dist/SHA256SUMS"
+          assets=("dist/quaver-$V-erosq.zip" "dist/quaver-companion-$V.tar.gz" dist/SHA256SUMS)
           if gh release view "$TAG" >/dev/null 2>&1; then
             # re-run of the same run number or tag: replace the assets
-            gh release upload "$TAG" $assets --clobber
+            gh release upload "$TAG" "${assets[@]}" --clobber
           elif [ "$CHANNEL" = beta ]; then
             subject=$(git log -1 --format=%s "$GITHUB_SHA")
+            # shellcheck disable=SC2016 # the backticks are Markdown
             notes=$(printf 'Beta build from branch `%s` at %s: %s\n\nNot a stable release. Install the firmware by extracting the zip to the card root, or run `brew upgrade quaver-beta`.' \
               "$GITHUB_REF_NAME" "${GITHUB_SHA:0:10}" "$subject")
-            gh release create "$TAG" $assets --prerelease --target "$GITHUB_SHA" \
+            gh release create "$TAG" "${assets[@]}" --prerelease --target "$GITHUB_SHA" \
               --title "Quaver $V (beta)" --notes "$notes"
           else
-            gh release create "$TAG" $assets --verify-tag --title "Quaver $V" --generate-notes
+            gh release create "$TAG" "${assets[@]}" --verify-tag --title "Quaver $V" --generate-notes
           fi
           gh release view "$TAG" --json url,isPrerelease,assets \
             -q '"\(.url) prerelease=\(.isPrerelease) assets=\([.assets[].name] | join(", "))"'
 
-      - name: Update Homebrew tap
+      - name: Companion checksum for the tap
+        id: sums
         if: steps.v.outputs.publish == 'true'
         env:
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           V: ${{ steps.v.outputs.version }}
-          CHANNEL: ${{ steps.v.outputs.channel }}
         run: |
-          if [ ! -x tools/quaver-tap-update.sh ]; then
-            echo "::warning::tools/quaver-tap-update.sh is missing on this commit, so the Homebrew tap was not updated."
-            exit 0
-          fi
           sha=$(awk -v f="quaver-companion-$V.tar.gz" '$2 == f {print $1}' dist/SHA256SUMS)
-          url_base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$V"
-          if [ -z "$TAP_TOKEN" ]; then
-            # still check that the formula renders; --dry-run touches nothing
-            tools/quaver-tap-update.sh "$CHANNEL" "$V" "$sha" "$url_base" --dry-run
-            echo "::warning::HOMEBREW_TAP_TOKEN is not set, so the Homebrew tap was not updated. The release itself is published. See docs/quaver/RELEASING.md."
-            exit 0
-          fi
-          tools/quaver-tap-update.sh "$CHANNEL" "$V" "$sha" "$url_base"
+          [ -n "$sha" ] || { echo "::error::quaver-companion-$V.tar.gz is not in SHA256SUMS"; exit 1; }
+          echo "companion_sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Prune old betas
         if: steps.v.outputs.publish != 'skip'
@@ -205,9 +203,12 @@ jobs:
           DRY_RUN: ${{ steps.v.outputs.publish == 'true' && '0' || '1' }}
         run: |
           # Published (non-draft) prereleases tagged v<X.Y.Z>-beta.<n> only; stable releases and drafts are never touched.
+          # Sorted by version, not creation time, so a late run of an older beta can't push the newest out of the feed.
           old=$(gh release list --limit 1000 --json tagName,isPrerelease,isDraft,createdAt \
             -q '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-beta\\.[0-9]+$")))]
-                | sort_by(.createdAt) | reverse | .['"$KEEP_BETAS"':][] | .tagName')
+                | sort_by(.tagName | capture("^v(?<a>[0-9]+)\\.(?<b>[0-9]+)\\.(?<c>[0-9]+)-beta\\.(?<n>[0-9]+)$")
+                          | [.a, .b, .c, .n] | map(tonumber))
+                | reverse | .['"$KEEP_BETAS"':][] | .tagName')
           if [ -z "$old" ]; then
             echo "Nothing to prune (keeping the $KEEP_BETAS newest betas)."
             exit 0
@@ -261,3 +262,50 @@ jobs:
           done
           echo "::error::Could not push the QUAVER_VERSION bump to $MAIN_BRANCH. Set it to $next by hand."
           exit 1
+
+  tap:
+    # Homebrew tap update, in its own job so it can be serialised across branches: one tap
+    # push per channel at a time, and never cancelled (cancel-in-progress: false). If several
+    # runs queue, GitHub keeps only the newest pending one, which is the one we want. A
+    # separate group per channel, so a queued stable update is never replaced by a beta.
+    # tools/quaver-tap-update.sh also refuses any version not newer than the tap's.
+    needs: release
+    if: needs.release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: quaver-homebrew-tap-${{ needs.release.outputs.channel }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tap script self-test
+        # older/equal/newer versions and a lost push race, against a local git repo
+        run: |
+          if [ -x tools/quaver-tap-update.sh ] && grep -q -- --self-test tools/quaver-tap-update.sh; then
+            tools/quaver-tap-update.sh --self-test
+          fi
+
+      - name: Update Homebrew tap
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          V: ${{ needs.release.outputs.version }}
+          CHANNEL: ${{ needs.release.outputs.channel }}
+          SHA: ${{ needs.release.outputs.companion_sha }}
+        run: |
+          if [ ! -x tools/quaver-tap-update.sh ]; then
+            echo "::warning::tools/quaver-tap-update.sh is missing on this commit, so the Homebrew tap was not updated."
+            exit 0
+          fi
+          url_base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$V"
+          if [ -z "$TAP_TOKEN" ]; then
+            # still check that the formula renders, and whether it would push; --dry-run changes nothing
+            tools/quaver-tap-update.sh "$CHANNEL" "$V" "$SHA" "$url_base" --dry-run
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set, so the Homebrew tap was not updated. The release itself is published. See docs/quaver/RELEASING.md."
+            exit 0
+          fi
+          out=$(tools/quaver-tap-update.sh "$CHANNEL" "$V" "$SHA" "$url_base")
+          echo "$out"
+          case "$out" in
+            *skipped:*) echo "::notice::Homebrew tap not updated: ${out##*skipped: }" ;;
+          esac
