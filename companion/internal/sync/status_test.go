@@ -308,3 +308,34 @@ func TestStatusPausedEvent(t *testing.T) {
 		t.Fatalf("resumed while preparing: %+v", st)
 	}
 }
+
+// B1-T08 calls PublishStage(StagePaused) as well as sending the pause
+// event, in either order: then in-flight download events don't unpause the
+// status (the installer waits for StagePaused); PublishStage(StageRunning) does.
+func TestPublishStagePauseIsSticky(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	for _, eventFirst := range []bool{true, false} {
+		clk := newClock()
+		w := newStatusWriter("dev", "/card", clk.now)
+		countWrites(w)
+		w.after = func(time.Duration, func()) {}
+		w.stage(StageRunning, "", nil)
+		w.event(Event{Phase: "download", File: "a", Done: 1})
+		pause := Event{Phase: PhasePaused, File: "firmware update"}
+		if eventFirst {
+			w.event(pause)
+			w.stage(StagePaused, "firmware update", nil)
+		} else {
+			w.stage(StagePaused, "firmware update", nil)
+			w.event(pause)
+		}
+		w.event(Event{Phase: "download", File: "b", Done: 2}) // finished while pausing
+		if st := w.snapshot(); st.Stage != StagePaused || st.Note != "firmware update" || st.Event.Done != 2 {
+			t.Fatalf("eventFirst=%v: unpaused by an in-flight download: %+v", eventFirst, st)
+		}
+		w.stage(StageRunning, "", nil)
+		if st := w.snapshot(); st.Stage != StageRunning || st.Note != "" {
+			t.Fatalf("eventFirst=%v: not resumed: %+v", eventFirst, st)
+		}
+	}
+}

@@ -242,6 +242,10 @@ func (w *statusWriter) stage(stage, note string, p *PlanInfo) {
 		return
 	}
 	w.st.Stage, w.st.Note = stage, note
+	// An explicit stage wins over a pause event's automatic resume: after
+	// PublishStage(StagePaused), events from downloads still in flight
+	// don't unpause it; only the next PublishStage does.
+	w.resume = ""
 	if stage == StageRunning && w.st.Running.IsZero() {
 		w.st.Running = w.now()
 	}
