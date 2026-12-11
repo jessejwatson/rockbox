@@ -38,10 +38,12 @@ make zip            # -> rockbox.zip containing .rockbox/ (theme, fonts, icons, 
 
 `.rockbox/rockbox.erosq` is the file the stock upstream bootloader loads.
 
-To make a release (zip, companion tarball and `SHA256SUMS` in `dist/`), use:
+Releases are built by GitHub Actions. Every push to a branch other than `master`/`main` publishes a beta, and a
+`vX.Y.Z` tag publishes a stable release. See [RELEASING.md](RELEASING.md). To build the same assets locally (zip,
+companion tarball and `SHA256SUMS` in `dist/`), run:
 
 ```sh
-tools/quaver-release.sh 0.1.0
+tools/quaver-release.sh 0.2.0
 ```
 
 ## 4. Simulator
@@ -79,7 +81,7 @@ Run these from the repository root. All of them should pass.
 ```sh
 # Firmware zip, companion tarball, SHA256SUMS. The script also checks that the zip holds
 # only .rockbox/ paths, plus quaver.version, both themes, the fonts, the icons and Quaver's tagnavi.config.
-tools/quaver-release.sh 0.1.0
+tools/quaver-release.sh 0.2.0
 
 # Companion unit tests (Go 1.24+, no network)
 (cd companion && go test ./...)
@@ -91,7 +93,7 @@ tools/quaver-release.sh 0.1.0
 # The same through the CLI, on any folder standing in for a card
 (cd companion && go build -o /tmp/quaver ./cmd/quaver)
 mkdir -p /tmp/card/.rockbox && echo "appearance: dark" > /tmp/card/.rockbox/config.cfg
-/tmp/quaver install /tmp/card --zip dist/quaver-0.1.0-erosq.zip --sums dist/SHA256SUMS
+/tmp/quaver install /tmp/card --zip dist/quaver-0.2.0-erosq.zip --sums dist/SHA256SUMS
 cat /tmp/card/.rockbox/config.cfg /tmp/card/.rockbox/quaver.version   # setting kept, new version
 
 # Simulator and screenshots (light and dark)

@@ -1,77 +1,189 @@
-# Quaver release: on a v* tag, build the erosqnative firmware zip and the
-# companion tarball with tools/quaver-release.sh and attach them, with
-# SHA256SUMS, to the GitHub release for the tag.
-# (plan.md asked for .forgejo/workflows; the remote is GitHub.)
-# The companion's update feed is this repo's
-# https://api.github.com/repos/<owner>/<repo>/releases/latest
+# Quaver releases (docs/quaver/RELEASING.md)
+#
+#   push to any branch except master/main -> beta prerelease v<QUAVER_VERSION>-beta.<run number>
+#   push of a tag vX.Y.Z                  -> stable release vX.Y.Z (must match QUAVER_VERSION)
+#   schedule / manual run                 -> only warms the toolchain cache and lists what pruning
+#                                            would delete (dry run); publishes nothing
+#
+# Each release gets quaver-<v>-erosq.zip, quaver-companion-<v>.tar.gz and SHA256SUMS
+# (tools/quaver-release.sh), then the Homebrew tap is updated (tools/quaver-tap-update.sh,
+# needs secrets.HOMEBREW_TAP_TOKEN) and old betas are pruned (the 10 newest are kept).
 # SPDX-License-Identifier: GPL-2.0-or-later
 name: release
 
 on:
   push:
+    branches-ignore: [master, main]
     tags: ["v*"]
+  schedule:
+    - cron: "17 3 * * 1"   # weekly, keeps the toolchain cache from being evicted (default branch only)
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Version to build (no upload), e.g. 0.1.0"
-        required: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
 
+env:
+  RBDEV_PREFIX: /home/runner/rbdev
+  KEEP_BETAS: "10"
+
 jobs:
   release:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 120
-    env:
-      RBDEV_PREFIX: ${{ github.workspace }}/../rbdev
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
+
+      - name: Version
+        id: v
+        run: |
+          base=$(tr -d ' \t\r\n' < QUAVER_VERSION)
+          echo "$base" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "::error::QUAVER_VERSION must be X.Y.Z, got '$base'"; exit 1; }
+          publish=true
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE" in
+            push:tag)
+              v="${GITHUB_REF_NAME#v}"
+              if ! echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+                echo "::notice::Tag $GITHUB_REF_NAME is not vX.Y.Z (beta tags are made by this workflow); nothing to do"
+                publish=skip
+              elif [ "$v" != "$base" ]; then
+                echo "::error::Tag $GITHUB_REF_NAME does not match QUAVER_VERSION ($base). Bump QUAVER_VERSION first."
+                exit 1
+              fi
+              channel=stable ;;
+            push:branch)
+              v="$base-beta.$GITHUB_RUN_NUMBER"
+              channel=beta ;;
+            *)
+              v="$base-beta.0"   # cache warm-up / dry run only
+              channel=beta
+              publish=false ;;
+          esac
+          {
+            echo "version=$v"
+            echo "tag=v$v"
+            echo "channel=$channel"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+          echo "Version $v ($channel), publish=$publish"
 
       - name: Host packages
+        if: steps.v.outputs.publish != 'skip'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential perl zip unzip wget texinfo bison flex \
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential perl zip unzip wget texinfo bison flex \
             libtool-bin libgmp-dev libmpfr-dev libmpc-dev
 
-      - name: Toolchain cache
+      - name: Restore toolchain
         id: tc
-        uses: actions/cache@v4
+        if: steps.v.outputs.publish != 'skip'
+        uses: actions/cache/restore@v4
         with:
           path: ${{ env.RBDEV_PREFIX }}
           key: rbdev-mipsel-${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}
 
-      - name: Build toolchain (mipsel-elf, cache miss only, about 20 min)
-        if: steps.tc.outputs.cache-hit != 'true'
+      - name: Build toolchain (cache miss only, about 20 minutes)
+        if: steps.v.outputs.publish != 'skip' && steps.tc.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$RBDEV_PREFIX"
-          cd tools && ./rockboxdev.sh --target=i --prefix="$RBDEV_PREFIX"
+          cd tools && MAKEFLAGS="-j$(nproc)" ./rockboxdev.sh --target=i --prefix="$RBDEV_PREFIX"
+          "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version | head -1
+
+      - name: Save toolchain
+        # saved straight away, so a later failure doesn't cost the next run 20 minutes
+        if: steps.v.outputs.publish != 'skip' && steps.tc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.RBDEV_PREFIX }}
+          key: ${{ steps.tc.outputs.cache-primary-key }}
+
+      - name: Set up Go
+        if: steps.v.outputs.publish == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+
+      - name: Companion checks
+        if: steps.v.outputs.publish == 'true'
+        working-directory: companion
+        run: |
+          go vet ./...
+          go test ./...
 
       - name: Build release assets
+        if: steps.v.outputs.publish == 'true'
         run: |
-          echo "$RBDEV_PREFIX/bin" >> "$GITHUB_PATH"
           export PATH="$RBDEV_PREFIX/bin:$PATH"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            V="${{ inputs.version }}"
-          else
-            V="${GITHUB_REF_NAME#v}"
-          fi
-          tools/quaver-release.sh "$V"
+          tools/quaver-release.sh "${{ steps.v.outputs.version }}"
+          cd dist && sha256sum -c SHA256SUMS
 
-      - name: Upload to the GitHub release
-        if: github.event_name == 'push'
+      - name: Publish GitHub release
+        if: steps.v.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+          V: ${{ steps.v.outputs.version }}
+          CHANNEL: ${{ steps.v.outputs.channel }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "Quaver ${GITHUB_REF_NAME#v}" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          assets="dist/quaver-$V-erosq.zip dist/quaver-companion-$V.tar.gz dist/SHA256SUMS"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # re-run of the same run number or tag: replace the assets
+            gh release upload "$TAG" $assets --clobber
+          elif [ "$CHANNEL" = beta ]; then
+            subject=$(git log -1 --format=%s "$GITHUB_SHA")
+            notes=$(printf 'Beta build from branch `%s` at %s: %s\n\nNot a stable release. Install the firmware by extracting the zip to the card root, or run `brew upgrade quaver-beta`.' \
+              "$GITHUB_REF_NAME" "${GITHUB_SHA:0:10}" "$subject")
+            gh release create "$TAG" $assets --prerelease --target "$GITHUB_SHA" \
+              --title "Quaver $V (beta)" --notes "$notes"
+          else
+            gh release create "$TAG" $assets --verify-tag --title "Quaver $V" --generate-notes
+          fi
+          gh release view "$TAG" --json url,isPrerelease,assets \
+            -q '"\(.url) prerelease=\(.isPrerelease) assets=\([.assets[].name] | join(", "))"'
 
-      - name: Keep assets (manual runs)
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: quaver-release
-          path: dist/*
+      - name: Update Homebrew tap
+        if: steps.v.outputs.publish == 'true'
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          V: ${{ steps.v.outputs.version }}
+          CHANNEL: ${{ steps.v.outputs.channel }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set, so the Homebrew tap was not updated. The release itself is published. See docs/quaver/RELEASING.md."
+            exit 0
+          fi
+          if [ ! -x tools/quaver-tap-update.sh ]; then
+            echo "::warning::tools/quaver-tap-update.sh is missing on this commit, so the Homebrew tap was not updated."
+            exit 0
+          fi
+          sha=$(awk -v f="quaver-companion-$V.tar.gz" '$2 == f {print $1}' dist/SHA256SUMS)
+          tools/quaver-tap-update.sh "$CHANNEL" "$V" "$sha" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$V"
+
+      - name: Prune old betas
+        if: steps.v.outputs.publish != 'skip'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ steps.v.outputs.publish == 'true' && '0' || '1' }}
+        run: |
+          # Published (non-draft) prereleases tagged v<X.Y.Z>-beta.<n> only; stable releases and drafts are never touched.
+          old=$(gh release list --limit 1000 --json tagName,isPrerelease,isDraft,createdAt \
+            -q '[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-beta\\.[0-9]+$")))]
+                | sort_by(.createdAt) | reverse | .['"$KEEP_BETAS"':][] | .tagName')
+          if [ -z "$old" ]; then
+            echo "Nothing to prune (keeping the $KEEP_BETAS newest betas)."
+            exit 0
+          fi
+          for t in $old; do
+            if [ "$DRY_RUN" = 1 ]; then
+              echo "would delete $t"
+            else
+              echo "deleting $t"
+              gh release delete "$t" --cleanup-tag --yes
+            fi
+          done
