@@ -17483,3 +17483,20 @@
     erosqnative: "Mode"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_JUMP_LETTER
+  desc: quaver: show the first letter large while the wheel spins a list fast
+  user: core
+  <source>
+    *: none
+    erosqnative: "Jump Letter"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Jump Letter"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Jump Letter"
+  </voice>
+</phrase>

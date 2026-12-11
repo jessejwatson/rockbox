@@ -56,6 +56,19 @@ These are the answers to the assumptions in plan.md §1, checked against this so
 - **Simulator settings:** the SDL simulator writes `config.cfg` only on a clean shutdown, and closing the window
   doesn't count. So `tools/quaver-screenshots.sh` writes each theme's `config.cfg` itself for the tours. Theme
   switching is shown in one live session (`first-boot`, `appearance`, `switched` shots).
+- **Controls (UTL-T05):** the H2's centre button is `BUTTON_PLAY`, so "OK" in the designs is PLAY: OK = `PLAY|REL`,
+  hold OK = `PLAY|REPEAT`. Before UTL-T05, hold OK in lists was the list/tree hotkey (off by default, so it did
+  nothing), and on Now Playing it was already the Quickscreen. The wheel on Now Playing ran the WPS hotkey (*View
+  Playlist*). Hold BACK → Now Playing (`ACTION_TREE_WPS`) was already mapped for lists, the tree and every menu
+  (the main menu falls through to the tree and list contexts), but not inside a setting's value screen.
+  - erosqnative has no `HAVE_WHEEL_ACCELERATION`, and a wheel step is a plain `SCROLL_FWD`/`SCROLL_BACK` event (no
+    REPEAT), so "spinning fast" is measured: 4 steps in a row, each within 1/12 s of the last.
+  - The Quickscreen's bottom item always steps backwards (`gui_quickscreen_do_button()`, `previous = true`), so the
+    sleep timer sits at the top, where a press adds 15 minutes, and the on/off EQ at the bottom.
+  - A `struct viewport` on the stack must be zeroed before `viewport_set_fullscreen()`: `lcd_init_viewport()`
+    dereferences a non-NULL `vp->buffer`.
+  - Fonts reach the release zip only when a theme names them (`wpsbuild.pl`), so firmware code can't count on a font
+    no theme uses. The jump letter falls back to the UI font.
 
 ## Companion (from Jim, B1-T02)
 

@@ -101,6 +101,28 @@ void quaver_init(void);
 /* Write QUAVER_DEFAULT_SHORTCUTS if the shortcuts file doesn't exist */
 void quaver_default_shortcuts(const char *path);
 
+/* Controls (docs/quaver/USING.md, "Controls") */
+
+/* Quickscreen sleep timer setting callback: starts (minutes) or stops (0)
+ * the sleep timer */
+void quaver_sleep_changed(int minutes);
+
+/* Fast-spin jump letter: while the wheel spins a long list fast, the
+ * selected item's first letter is shown large in the middle of the screen,
+ * on the theme's selector colour, until the wheel has been still for
+ * QUAVER_JUMP_LETTER_HIDE. apps/gui/list.c calls quaver_jump_letter_step()
+ * after every wheel step and quaver_jump_letter_timeout() before waiting
+ * for a button. */
+#define QUAVER_JUMP_LETTER_FONT  FONT_DIR "/25-Inter-SemiBold.fnt"
+#define QUAVER_JUMP_LETTER_SIZE  72        /* px, the square */
+#define QUAVER_JUMP_LETTER_ITEMS 30        /* only in lists at least this long */
+#define QUAVER_JUMP_LETTER_FAST  (HZ / 12) /* steps closer than this are fast */
+#define QUAVER_JUMP_LETTER_STEPS 4         /* this many fast steps in a row */
+#define QUAVER_JUMP_LETTER_HIDE  (HZ / 2)
+struct gui_synclist;
+void quaver_jump_letter_step(struct gui_synclist *lists);
+int quaver_jump_letter_timeout(struct gui_synclist *lists, int timeout);
+
 #endif /* QUAVER */
 
 #endif /* _QUAVER_H_ */

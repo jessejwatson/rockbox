@@ -6,7 +6,8 @@
  *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
  *                     \/            \/     \/    \/            \/
  *
- * Quaver: default shortcuts and the Appearance (light/dark/auto) setting.
+ * Quaver: default shortcuts, the Appearance (light/dark/auto) setting and
+ * the controls from the designs (Quickscreen sleep timer, jump letter).
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -26,6 +27,15 @@
 #include "appevents.h"
 #include "rbpaths.h"
 #include "timefuncs.h"
+#include "powermgmt.h"
+#include "font.h"
+#include "screens.h"
+#include "screen_access.h"
+#include "viewport.h"
+#include "rbunicode.h"
+#include "gui/list.h"
+#include "lang.h"
+#include "string-extra.h"
 #include "quaver.h"
 
 /* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
@@ -119,6 +129,128 @@ static void quaver_action_update(unsigned short id, void *data)
 void quaver_init(void)
 {
     add_event(GUI_EVENT_ACTIONUPDATE, quaver_action_update);
+    /* The Quickscreen's sleep timer shows the timer, which doesn't survive
+     * a restart: Off, or the startup timer if one was started */
+    global_settings.quaver_sleep =
+        get_sleep_timer_active() ? global_settings.sleeptimer_duration : 0;
+}
+
+void quaver_sleep_changed(int minutes)
+{
+    set_sleeptimer_duration(minutes);
+}
+
+/* Fast-spin jump letter (see quaver.h) */
+static long jl_last_step;   /* tick of the last wheel step */
+static int jl_fast_steps;   /* fast steps in a row */
+static long jl_hide_tick;   /* when to hide it; 0 = not shown */
+static int jl_font = -2;   /* -2: not loaded yet, -1: failed (UI font) */
+
+/* The first character of s, as a capital if it's a letter */
+static void first_letter(const char *s, char *out, size_t size)
+{
+    int len;
+
+    while (*s == ' ')
+        s++;
+    len = utf8seek((const unsigned char *)s, 1);
+    if (len <= 0 || (size_t)len >= size)
+    {
+        strmemccpy(out, "#", size);
+        return;
+    }
+    memcpy(out, s, len);
+    out[len] = '\0';
+    if (out[0] >= 'a' && out[0] <= 'z')
+        out[0] -= 'a' - 'A';
+}
+
+static void jump_letter_draw(struct gui_synclist *lists)
+{
+    struct screen *display = &screens[SCREEN_MAIN];
+    struct viewport vp, *last;
+    char buf[MAX_PATH], letter[8];
+    const char *name;
+    const int size = QUAVER_JUMP_LETTER_SIZE, r = size / 5;
+    int w, h, y;
+
+    if (!lists->callback_get_item_name)
+        return;
+    name = lists->callback_get_item_name(lists->selected_item, lists->data,
+                                         buf, sizeof(buf));
+    if (!name)
+        return;
+    first_letter(P2STR((const unsigned char *)name), letter, sizeof(letter));
+
+    if (jl_font == -2) /* once; font_load() counts references per file */
+        jl_font = font_load(QUAVER_JUMP_LETTER_FONT);
+
+    memset(&vp, 0, sizeof(vp)); /* no buffer: the default framebuffer */
+    viewport_set_fullscreen(&vp, SCREEN_MAIN);
+    vp.x = (display->lcdwidth - size) / 2;
+    vp.y = (display->lcdheight - size) / 2;
+    vp.width = size;
+    vp.height = size;
+    vp.font = jl_font >= 0 ? jl_font : FONT_UI;
+    last = display->set_viewport(&vp);
+
+    /* a rounded square in the selector colour (corners left alone) */
+    display->set_drawmode(DRMODE_SOLID);
+    display->set_foreground(global_settings.lss_color);
+    for (y = 0; y < size; y++)
+    {
+        /* rows within r of the top or bottom: dy from the corner's centre */
+        int dy = y < r ? r - y : (y > size - 1 - r ? y - (size - 1 - r) : 0);
+        int dx = 0; /* largest dx with dx^2 + dy^2 <= r^2 */
+        while ((dx + 1) * (dx + 1) + dy * dy <= r * r)
+            dx++;
+        display->hline(r - dx, size - 1 - r + dx, y);
+    }
+    display->set_foreground(global_settings.lst_color);
+    display->set_background(global_settings.lss_color);
+    display->getstringsize((const unsigned char *)letter, &w, &h);
+    display->putsxy((size - w) / 2, (size - h) / 2, (const unsigned char *)letter);
+    display->update_viewport();
+    display->set_viewport(last);
+}
+
+void quaver_jump_letter_step(struct gui_synclist *lists)
+{
+    long now = current_tick;
+
+    if (!global_settings.quaver_jump_letter
+        || lists->nb_items < QUAVER_JUMP_LETTER_ITEMS)
+        return;
+
+    if (now - jl_last_step <= QUAVER_JUMP_LETTER_FAST)
+        jl_fast_steps++;
+    else
+        jl_fast_steps = 0;
+    jl_last_step = now;
+
+    /* once shown, follow every step until the wheel stops */
+    if (jl_fast_steps < QUAVER_JUMP_LETTER_STEPS && !jl_hide_tick)
+        return;
+    jump_letter_draw(lists);
+    jl_hide_tick = now + QUAVER_JUMP_LETTER_HIDE;
+}
+
+int quaver_jump_letter_timeout(struct gui_synclist *lists, int timeout)
+{
+    long left;
+
+    if (!jl_hide_tick)
+        return timeout;
+    left = jl_hide_tick - current_tick;
+    if (left <= 0)
+    {
+        jl_hide_tick = 0;
+        gui_synclist_draw(lists); /* the list again, without the letter */
+        return timeout;
+    }
+    if (timeout == TIMEOUT_BLOCK || timeout > left)
+        timeout = left;
+    return timeout;
 }
 
 void quaver_default_shortcuts(const char *path)

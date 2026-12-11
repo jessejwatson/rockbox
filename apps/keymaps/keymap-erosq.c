@@ -63,8 +63,16 @@ static const struct button_mapping button_context_wps[]  = {
     { ACTION_WPS_SKIPNEXT,    BUTTON_NEXT|BUTTON_REL,        BUTTON_NEXT },
     { ACTION_WPS_SKIPPREV,    BUTTON_PREV|BUTTON_REL,        BUTTON_PREV },
     { ACTION_WPS_QUICKSCREEN, BUTTON_PLAY|BUTTON_REPEAT,     BUTTON_PLAY },
+#ifdef QUAVER
+    /* quaver: the wheel sets the volume on Now Playing (the designs).
+     * Upstream it ran the WPS hotkey (View Playlist by default), which
+     * stays in the hold-MENU context menu as "Playing Next". */
+    { ACTION_WPS_VOLDOWN,     BUTTON_SCROLL_BACK,            BUTTON_NONE },
+    { ACTION_WPS_VOLUP,       BUTTON_SCROLL_FWD,             BUTTON_NONE },
+#else
     { ACTION_WPS_HOTKEY,      BUTTON_SCROLL_BACK,            BUTTON_NONE },
     { ACTION_WPS_HOTKEY,      BUTTON_SCROLL_FWD,             BUTTON_NONE },
+#endif
     { ACTION_WPS_VOLDOWN,     BUTTON_VOL_DOWN,               BUTTON_NONE },
     { ACTION_WPS_VOLDOWN,     BUTTON_VOL_DOWN|BUTTON_REPEAT, BUTTON_NONE },
     { ACTION_WPS_VOLUP,       BUTTON_VOL_UP,                 BUTTON_NONE },
@@ -95,6 +103,11 @@ static const struct button_mapping button_context_list[]  = {
  *    ACTION_LISTTREE_PGDOWN, optional
  */
     { ACTION_TREE_WPS,       BUTTON_BACK|BUTTON_REPEAT,      BUTTON_BACK }, // back returns to WPS from many contexts
+#ifdef QUAVER
+    /* quaver: hold OK opens the Quickscreen in every list, as hold OK
+     * (PLAY) does on Now Playing. Upstream it was the list hotkey. */
+    { ACTION_STD_QUICKSCREEN, BUTTON_PLAY|BUTTON_REPEAT,     BUTTON_PLAY },
+#endif
 
 #ifdef HAVE_VOLUME_IN_LIST
     { ACTION_LIST_VOLUP,   BUTTON_VOL_UP,                 BUTTON_NONE },
@@ -110,7 +123,13 @@ static const struct button_mapping button_context_tree[]  = {
     { ACTION_TREE_WPS,        BUTTON_OPTION|BUTTON_REL,         BUTTON_OPTION },
     { ACTION_TREE_STOP,       BUTTON_POWER|BUTTON_REL,          BUTTON_POWER },
 */
+#ifdef QUAVER
+    /* quaver: hold OK is the Quickscreen (button_context_list); the file
+     * browser hotkey (off by default) is dropped */
+    { ACTION_STD_QUICKSCREEN, BUTTON_PLAY|BUTTON_REPEAT,        BUTTON_PLAY },
+#else
     { ACTION_TREE_HOTKEY,     BUTTON_PLAY|BUTTON_REPEAT,        BUTTON_PLAY },
+#endif
     { ACTION_STD_MENU,        BUTTON_MENU|BUTTON_REL,                      BUTTON_MENU },
 
     LAST_ITEM_IN_LIST__NEXTLIST(CONTEXT_LIST),
