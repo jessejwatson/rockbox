@@ -20,10 +20,10 @@ tint() { # src dst colour
     echo "icons/$2"
 }
 
-# Line icons: icons/quaver_<style>_<mode>.16x16.bmp and quaver_<style>_viewers_<mode>.16x16.bmp
+# Line icons, in Line's secondary text colour: icons/quaver_<style>_<mode>.16x16.bmp and quaver_<style>_viewers_<mode>.16x16.bmp
 # (docs/quaver/DESIGN.md "Naming contract"). Orbit and Tiles reuse these until
 # they get their own (wps/WPSLIST).
-tint tango_icons.16x16.bmp         quaver_line_light.16x16.bmp         "#6E6E73"
-tint tango_icons_viewers.16x16.bmp quaver_line_viewers_light.16x16.bmp "#6E6E73"
-tint tango_icons.16x16.bmp         quaver_line_dark.16x16.bmp          "#9A9AA0"
-tint tango_icons_viewers.16x16.bmp quaver_line_viewers_dark.16x16.bmp  "#9A9AA0"
+tint tango_icons.16x16.bmp         quaver_line_light.16x16.bmp         "#66665F"
+tint tango_icons_viewers.16x16.bmp quaver_line_viewers_light.16x16.bmp "#66665F"
+tint tango_icons.16x16.bmp         quaver_line_dark.16x16.bmp          "#9A9A94"
+tint tango_icons_viewers.16x16.bmp quaver_line_viewers_dark.16x16.bmp  "#9A9A94"

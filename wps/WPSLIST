@@ -323,11 +323,11 @@ selector type.320x240x(16|24|32): bar (color)
 statusbar: top
 backdrop: -
 ui viewport: -
-foreground color: 1C1C1E
-background color: F7F7F5
-line selector start color: D9E3F3
-line selector end color: D9E3F3
-line selector text color: 1C1C1E
+foreground color: 121212
+background color: F4F4F1
+line selector start color: FF6A2B
+line selector end color: FF6A2B
+line selector text color: 111111
 filetype colours: -
 </main>
 
@@ -350,11 +350,11 @@ selector type.320x240x(16|24|32): bar (color)
 statusbar: top
 backdrop: -
 ui viewport: -
-foreground color: F2F2F4
-background color: 111113
-line selector start color: 24304E
-line selector end color: 24304E
-line selector text color: F2F2F4
+foreground color: F2F2EE
+background color: 0F0F10
+line selector start color: FF6A2B
+line selector end color: FF6A2B
+line selector text color: 111111
 filetype colours: -
 </main>
 

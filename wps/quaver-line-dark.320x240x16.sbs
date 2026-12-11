@@ -1,30 +1,24 @@
-# Quaver Dark - status bar and list area (320x240)
-# Part of Quaver, GPL-2.0-or-later. Colours: docs/quaver/DESIGN.md
-# wps/quaver-line-dark.* is generated from quaver-line-light.* by tools/quaver-skins.sh
+# Quaver Line Dark - status bar and lists (320x240)
+# Part of Quaver, GPL-2.0-or-later. Design: docs/quaver/design-concepts (Line)
+# Colours and layout: docs/quaver/DESIGN.md. The dark skin is generated from
+# this file by tools/quaver-skins.sh.
 #
-%Fl(2,15-Inter.fnt)
-%xl(P,playstate.bmp,0,0,3)
+# Fonts: 2 = header (Inter Medium, capitals, tracked)
+%Fl(2,13-Inter-MediumCaps.fnt)
+%xl(S,select.bmp,0,0)
 #
-# Lists and menus: everything under the bar, with side margins
-%Vi(-,8,26,304,-,1)
+# Lists: six 34 px rows under the header, drawn by the skin (no icons)
+%Vi(-,12,30,296,204,1)
+%Lb(r,296,34)
 #
-# Bar background
-%V(0,0,-,24,2)%Vb(111113)%Vf(9A9AA0)
+# Header: section title left, clock right
+%V(16,8,288,17,2)%Vb(0F0F10)%Vf(9A9A94)
+%al%?Lt<%Lt|>%ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
 #
-# Play state, left (nothing when stopped)
-%V(8,6,12,12,-)%Vb(111113)
-%?mp<|%xd(Pb)|%xd(Pc)|%xd(Pb)|%xd(Pb)>
+# List row, part 1: the accent highlight (rounded, with a chevron)
+%Vl(r,0,0,296,34,1)%Vb(0F0F10)
+%?Lc<%xd(S)|>
 #
-# Clock, centre (the H2 has an RTC)
-%V(100,4,120,17,2)%Vb(111113)%Vf(F2F2F4)
-%ac%?cc<%?St(time format)<%cH|%cl>:%cM|>
-#
-# Battery percentage and icon, right
-%V(228,4,52,17,2)%Vb(111113)%Vf(9A9AA0)
-%ar%bl%%
-%V(286,7,26,11,-)%Vb(111113)%Vf(9A9AA0)
-%dr(0,0,22,11,9A9AA0)
-%dr(1,1,20,9,111113)
-%dr(22,3,2,5,9A9AA0)
-%?bp<%Vf(5B8CFF)|>
-%bl(2,2,18,7,-,noborder)
+# List row, part 2: the text, on the accent when selected
+%Vl(r,12,7,256,20,1)%Vb(0F0F10)%Vf(F2F2EE)%Vg(FF6A2B,FF6A2B,111111)
+%?Lc<%Vs(gradient)%s%LT|%LT>

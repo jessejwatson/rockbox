@@ -2,6 +2,8 @@
 # Quaver: rebuild the Inter .fnt files in fonts/ with tools/convttf.c.
 # Needs a C compiler, FreeType (pkg-config freetype2) and the Inter OTF
 # files (Debian/Ubuntu: fonts-inter, macOS: brew install --cask font-inter).
+# The Line theme's capitals font also needs python3 with fontTools
+# (Debian/Ubuntu: python3-fonttools, or pip install fonttools).
 #
 # Usage: tools/quaver-fonts.sh [inter-font-dir]
 # SPDX-License-Identifier: GPL-2.0-or-later
@@ -17,10 +19,33 @@ cc -O2 -o "$TMP/convttf" "$ROOT/tools/convttf.c" $(pkg-config --cflags --libs fr
 
 # -p: pixel size, -l 8250: up to U+203A (Latin, Greek, Cyrillic, punctuation)
 # Output names use the line height, as Rockbox fonts do.
-mk() { # size weight name
-    "$TMP/convttf" -p "$1" -l 8250 -o "$ROOT/fonts/$3.fnt" "$INTER/Inter-$2.otf" >/dev/null
+mk() { # size weight name [convttf options]
+    src="$INTER/Inter-$2.otf"
+    [ -f "$TMP/Inter-$2.otf" ] && src="$TMP/Inter-$2.otf"
+    "$TMP/convttf" -p "$1" -l 8250 ${4:-} -o "$ROOT/fonts/$3.fnt" "$src" >/dev/null
     echo "fonts/$3.fnt"
 }
+
+# Line theme header: Inter Medium with every lowercase letter mapped to its
+# capital, so list titles from the firmware ("Music") show as "MUSIC" (the
+# skin language can't change case). Written as Inter-MediumCaps.otf.
+python3 -I - "$INTER/Inter-Medium.otf" "$TMP/Inter-MediumCaps.otf" <<'PY'
+import sys
+from fontTools.ttLib import TTFont
+f = TTFont(sys.argv[1])
+for t in f["cmap"].tables:
+    if t.isUnicode():
+        m = t.cmap
+        for cp in list(m):
+            u = chr(cp).upper()
+            if len(u) == 1 and ord(u) != cp and ord(u) in m:
+                m[cp] = m[ord(u)]
+f.save(sys.argv[2])
+PY
 mk 14 Regular  15-Inter           # secondary text, status bar
 mk 18 Regular  19-Inter           # lists (UI font)
 mk 24 SemiBold 25-Inter-SemiBold  # titles (Now Playing)
+# Line theme (sizes are the design's x1.23, from its 260 px screen to 320 px)
+mk 12 MediumCaps 13-Inter-MediumCaps "-c 1"  # header: section title, clock (tracked)
+mk 16 Regular    17-Inter                    # Now Playing artist
+mk 22 SemiBold   23-Inter-SemiBold           # Now Playing title

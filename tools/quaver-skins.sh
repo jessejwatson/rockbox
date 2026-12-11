@@ -11,7 +11,10 @@ cd "$(dirname "$0")/../wps"
 
 swap() { # style: sed program, light colour -> dark colour
     case "$1" in
-        line) echo 's/Quaver Line Light/Quaver Line Dark/;s/Quaver Light/Quaver Dark/;s/F7F7F5/111113/g;s/1C1C1E/F2F2F4/g;s/6E6E73/9A9AA0/g;s/2F6FEB/5B8CFF/g;s/E4E4E2/2A2A2E/g' ;;
+        # Line (docs/quaver/design-concepts/Main.dc.html, renderVals()): background,
+        # text, secondary, divider. The accent FF6A2B and the text on it (111111)
+        # are the same in both modes.
+        line) echo 's/Quaver Line Light/Quaver Line Dark/;s/F4F4F1/0F0F10/g;s/121212/F2F2EE/g;s/66665F/9A9A94/g;s/DADAD4/2C2C2F/g' ;;
         *)    echo "" ;;
     esac
 }

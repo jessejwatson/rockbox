@@ -1,37 +1,57 @@
-# Quaver Light - Now Playing (320x240)
-# Part of Quaver, GPL-2.0-or-later. Colours: docs/quaver/DESIGN.md
-# wps/quaver-line-dark.* is generated from quaver-line-light.* by tools/quaver-skins.sh
+# Quaver Line Light - Now Playing (320x240)
+# Part of Quaver, GPL-2.0-or-later. Design: docs/quaver/design-concepts (Line)
+# The dark skin is generated from this file by tools/quaver-skins.sh.
 #
-# Keep the status bar (drawn by the .sbs)
-%we
-%Fl(2,15-Inter.fnt)
-%Fl(3,25-Inter-SemiBold.fnt)
+# Own header instead of the status bar
+%wd
+%Fl(2,13-Inter-MediumCaps.fnt)
+%Fl(3,23-Inter-SemiBold.fnt)
+%Fl(4,17-Inter.fnt)
+%Fl(5,15-Inter.fnt)
 %xl(N,noart.bmp,0,0)
-%Cl(0,0,144,144,c,c)
+%xl(B,battery.bmp,0,0)
+%xl(I,modes.bmp,0,0,2)
+%Cl(0,0,116,116,c,c)
 #
-# Album art (about 60% of the height) or the fallback tile
+# Background
+%V(0,0,-,-,-)%Vb(F4F4F1)
+#
+# Header: NOW PLAYING, battery right
+%V(16,8,240,17,2)%Vb(F4F4F1)%Vf(66665F)
+now playing
+%V(278,10,26,13,-)%Vb(F4F4F1)
+%xd(B)
+%V(281,13,16,7,-)%Vb(F4F4F1)%Vf(66665F)
+%bl(0,0,16,7,-,noborder)
+#
+# Album art or the fallback tile. Real art keeps square corners: skin
+# images blend with the viewport colour, so no mask can round it.
 %?C<%Vd(a)|%Vd(n)>
-%Vl(a,12,32,144,144,-)%Vb(F7F7F5)
+%Vl(a,16,34,116,116,-)%Vb(F4F4F1)
 %Cd
-%Vl(n,12,32,144,144,-)%Vb(F7F7F5)
+%Vl(n,16,34,116,116,-)%Vb(F4F4F1)
 %xd(N)
 #
 # Title, artist, album
-%V(168,34,144,30,3)%Vb(F7F7F5)%Vf(1C1C1E)
+%V(148,34,156,27,3)%Vb(F4F4F1)%Vf(121212)
 %s%?it<%it|%fn>
-%V(168,68,144,18,2)%Vb(F7F7F5)%Vf(6E6E73)
+%V(148,64,156,20,4)%Vb(F4F4F1)%Vf(66665F)
 %s%?ia<%ia|%?iA<%iA|>>
-%V(168,88,144,18,2)%Vb(F7F7F5)%Vf(6E6E73)
+%V(148,86,156,18,5)%Vb(F4F4F1)%Vf(66665F)
 %s%?id<%id|>
 #
-# Next track
-%V(168,150,144,18,2)%Vb(F7F7F5)%Vf(6E6E73)
-%s%?It<Next: %It|>
-#
-# Progress: track, then the elapsed part in the accent colour
-%V(12,194,296,4,-)%Vb(E4E4E2)%Vf(2F6FEB)
-%pb(0,0,296,4,-,noborder)
+# Progress: divider track, elapsed part in the text colour
+%V(16,182,288,4,-)%Vb(DADAD4)%Vf(121212)
+%pb(0,0,288,4,-,noborder)
 #
 # Elapsed and remaining time
-%V(12,204,296,18,2)%Vb(F7F7F5)%Vf(6E6E73)
-%al%pc%ar-%pr
+%V(16,192,288,18,5)%Vb(F4F4F1)%Vf(66665F)
+%al%pc%ar–%pr
+#
+# Position in the playlist, shuffle and repeat when on
+%V(16,216,220,18,5)%Vb(F4F4F1)%Vf(66665F)
+%pp of %pe
+%V(266,217,16,16,-)%Vb(F4F4F1)
+%?ps<%xd(Ia)|>
+%V(288,217,16,16,-)%Vb(F4F4F1)
+%?mm<|%xd(Ib)|%xd(Ib)|%xd(Ib)|%xd(Ib)>
