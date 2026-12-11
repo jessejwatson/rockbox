@@ -19,9 +19,10 @@
 #   TAP_TOKEN    GitHub token with contents:write on the tap (required unless --dry-run)
 #   TAP_REPO     tap repository (default jessejwatson/homebrew-tap)
 #   TAP_REMOTE   clone URL override, for testing (default https://github.com/$TAP_REPO.git)
-#   UPDATE_FEED  firmware feed baked into the binary
-#                (default https://api.github.com/repos/jessejwatson/rockbox/releases/latest)
-#   HOMEPAGE     formula homepage (default https://github.com/jessejwatson/rockbox)
+#   UPDATE_FEED  firmware feed baked into the binary (default
+#                https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest,
+#                with GITHUB_REPOSITORY defaulting to jessejwatson/rockbox)
+#   HOMEPAGE     formula homepage (default https://github.com/$GITHUB_REPOSITORY)
 #   GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL  commit author (default quaver-release-bot)
 #
 # Exit status: 0 pushed or unchanged, 1 failure, 2 usage error.
@@ -58,8 +59,9 @@ safe_url='^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+$'
 [[ $url_base =~ $safe_url ]] || { echo "url_base must be an https URL: '$url_base'" >&2; exit 2; }
 
 repo=${TAP_REPO:-jessejwatson/homebrew-tap}
-feed=${UPDATE_FEED:-https://api.github.com/repos/jessejwatson/rockbox/releases/latest}
-homepage=${HOMEPAGE:-https://github.com/jessejwatson/rockbox}
+src_repo=${GITHUB_REPOSITORY:-jessejwatson/rockbox}
+feed=${UPDATE_FEED:-https://api.github.com/repos/$src_repo/releases/latest}
+homepage=${HOMEPAGE:-https://github.com/$src_repo}
 for v in "$feed" "$homepage"; do
 	[[ $v =~ $safe_url ]] || { echo "not an https URL: '$v'" >&2; exit 2; }
 done
