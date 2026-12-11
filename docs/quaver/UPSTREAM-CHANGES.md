@@ -58,6 +58,7 @@ self-contained.
 | `apps/tagcache.c` | 2 | With database auto-update on, build a missing database at boot, so no "Initialize Now" is needed |
 | `apps/tagcache.c` | 2 | **Bug fix:** on filtered searches, `get_next()` overwrote the matching track's index with the unique-tag entry's index. That made numeric tags in formats read -2 on album and artist levels, which broke "Album (Year)" and Recently Added sorting. Upstream candidate. |
 | `apps/gui/usb_screen.c` | 2 | Themed "Connected / Syncing from your computer" text instead of the USB logo |
+| `apps/gui/skin_engine/skin_tokens.c` | UTL-T09 | **Bug fix:** `%px`, `%?px`, `%if(%px,…)` and the playlist percentage (`%pX`) computed `limit * elapsed_ms / length` in an `unsigned long`, which wraps on 32-bit players. At limit 1000 that's 71.6 minutes into a track, for a 200-way `%?px` 5.96 hours, and for the plain percentage 11.9 hours. Progress-driven skins then showed garbage (Orbit's ring broke) late in long tracks. The 64-bit simulator never showed it. Now computed in 64 bits (`scale_ms()`). Upstream candidate. |
 | `tools/buildzip.pl` | 1 | Install `quaver-tagnavi.config` as `tagnavi.config`; write `.rockbox/quaver.version` (`QUAVER_VERSION` or `tools/quaver-version.txt`, plus the git short hash) |
 | `tools/buildzip.pl` | 2 | Also install `*.version` files |
 | `tools/buildzip.pl` | UTL-T05 | In the Quaver block, also copy `fonts/48-Inter-SemiBold-Caps.fnt` (the jump letter's font, which no theme names) to `.rockbox/fonts/`, so `make zip` and `make install` include it |
