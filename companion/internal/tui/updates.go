@@ -9,6 +9,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"quaver/internal/config"
 	"quaver/internal/device"
 	"quaver/internal/firmware"
 )
@@ -51,7 +52,7 @@ func (u *updates) init(m *Model) tea.Cmd {
 	u.busy = "Checking for the latest release…"
 	env := m.env
 	return func() tea.Msg {
-		rel, err := firmware.Latest(context.Background(), env.HTTP, env.Cfg.UpdateFeed)
+		rel, err := firmware.ForChannel(context.Background(), env.HTTP, env.Cfg.UpdateFeed, env.Cfg.EffectiveChannel())
 		return latestMsg{rel, err}
 	}
 }
@@ -114,16 +115,22 @@ func (u *updates) update(m *Model, msg tea.Msg) tea.Cmd {
 
 func (u *updates) view(m *Model) string {
 	var b strings.Builder
-	b.WriteString(sText.Render("  Companion: "+m.env.Version) + sDim.Render("  (update with: brew upgrade quaver)") + "\n")
+	ch := m.env.Cfg.EffectiveChannel()
+	formula := "quaver"
+	if config.BuildChannel() == config.ChannelBeta {
+		formula = "quaver-beta"
+	}
+	b.WriteString(sText.Render("  Companion: "+m.env.Version) + sDim.Render("  (update with: brew upgrade "+formula+")") + "\n")
+	b.WriteString(sText.Render("  Channel: "+ch) + sDim.Render("  (set channel: stable|beta in ~/.config/quaver/config.yaml)") + "\n")
 	if u.mount != "" {
 		cur := u.current
 		if cur == "" {
 			cur = "not installed or unknown"
 		}
-		b.WriteString(sText.Render("  Card ("+filepath.Base(u.mount)+") firmware: "+cur) + "\n")
+		b.WriteString(sText.Render("  Installed firmware ("+filepath.Base(u.mount)+"): "+cur) + "\n")
 	}
 	if u.rel != nil {
-		line := "  Latest release: " + u.rel.Tag
+		line := "  Available firmware: " + strings.TrimPrefix(u.rel.Tag, "v")
 		if u.mount != "" {
 			switch {
 			case u.current == "":

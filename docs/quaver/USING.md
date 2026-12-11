@@ -78,12 +78,17 @@ favourites back to the server.
 
 ### Install
 
-macOS (Apple Silicon or Intel) and Linux, through Homebrew:
+macOS (Apple Silicon or Intel) and Linux, through Homebrew. There are two
+formulas; install one of them, not both:
 
 ```sh
-brew install <owner>/<tap>/quaver
-brew services start quaver     # optional: sync whenever the card is plugged in
+brew install jessejwatson/tap/quaver-beta   # beta: newest companion and firmware, including prereleases
+brew install jessejwatson/tap/quaver        # stable releases only
+brew services start quaver-beta             # optional: sync whenever the card is plugged in
 ```
+
+Update the companion with `brew upgrade quaver-beta` (or `brew upgrade quaver`).
+To switch, `brew uninstall` one and `brew install` the other.
 
 To build it yourself instead, you need Go:
 
@@ -150,20 +155,27 @@ removed to make room.
 
 ### Background sync
 
-`brew services start quaver` runs `quaver agent`. It watches for the card and
+`brew services start quaver-beta` (or `quaver`) runs `quaver agent`. It watches for the card and
 syncs once each time it's plugged in (if `auto_sync` is on), then notifies you
 and ejects the card if you asked it to. Turn it off with
-`brew services stop quaver`.
+`brew services stop quaver-beta` (or `quaver`).
 
 ### Firmware updates
 
-The **Updates** screen compares the card's firmware with the latest release
-and installs it. You can also run `quaver install /path/to/card`. It checks
+To update the firmware on the H2, plug the card in and run
+`quaver install /Volumes/<card>` (on Linux, the card's mount point), or open
+the **Updates** screen. Both show the channel, the firmware installed on the
+card (`.rockbox/quaver.version`) and the newest firmware available, then
+install it. The channel decides what "newest" means: `quaver-beta` installs
+the newest release including betas (so 0.2.0-beta.10 after 0.2.0-beta.9),
+and `quaver` installs stable releases only. `quaver version` shows the
+channel. Installing checks
 the download against `SHA256SUMS` and only overwrites the files in the
 release, so your settings, database and bookmarks are kept. A library sync
 never changes the firmware.
 
-Update the companion itself with `brew upgrade quaver`.
+Update the companion itself with `brew upgrade quaver-beta` (or
+`brew upgrade quaver`).
 
 ### Card format
 
@@ -195,8 +207,9 @@ agent:
   watch_paths: []     # extra folders where cards get mounted
 ```
 
-`update_feed` is set when the companion is built and normally doesn't need
-changing.
+`update_feed` and the default channel are set when the companion is built and
+normally don't need changing. To override the channel, add `channel: beta` or
+`channel: stable` to `config.yaml`.
 
 ### Troubleshooting
 

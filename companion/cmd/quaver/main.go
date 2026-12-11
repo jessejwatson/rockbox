@@ -62,7 +62,11 @@ func run(args []string) error {
 		}
 		return tui.Run(&tui.Env{Cfg: cfg, Version: Version})
 	case "version", "--version", "-v":
-		fmt.Println("quaver", Version)
+		ch := config.BuildChannel()
+		if cfg, err := config.Load(); err == nil {
+			ch = cfg.EffectiveChannel()
+		}
+		fmt.Printf("quaver %s (channel %s)\n", Version, ch)
 		return nil
 	case "status":
 		return status()
@@ -326,12 +330,13 @@ func installCmd(args []string) error {
 			return err
 		}
 		hc := &http.Client{Timeout: 10 * time.Minute}
-		rel, err := firmware.Latest(ctx, hc, cfg.UpdateFeed)
+		ch := cfg.EffectiveChannel()
+		rel, err := firmware.ForChannel(ctx, hc, cfg.UpdateFeed, ch)
 		if err != nil {
 			return err
 		}
 		cur := device.FirmwareVersion(mount)
-		fmt.Printf("Latest firmware: %s (card has %s)\n", rel.Tag, or(cur, "none"))
+		fmt.Printf("Channel: %s\nInstalled firmware: %s\nAvailable firmware: %s\n", ch, or(cur, "none"), strings.TrimPrefix(rel.Tag, "v"))
 		dir, err := os.MkdirTemp("", "quaver-fw")
 		if err != nil {
 			return err

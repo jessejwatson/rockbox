@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Homebrew formula TEMPLATE for the Quaver companion. The real formula lives in
-# the Homebrew tap. For each release, copy this file to the tap as
-# Formula/quaver.rb and replace the @PLACEHOLDERS@:
+# Homebrew formula TEMPLATE for the Quaver companion (stable channel). The
+# real formula lives in the tap (jessejwatson/homebrew-tap) as
+# Formula/quaver.rb. tools/quaver-tap-update.sh renders it and pushes it;
+# the @PLACEHOLDERS@ are:
 #
 #   @VERSION@      release version without the leading "v", e.g. 1.0.0
 #   @URL_BASE@     release download base, e.g.
 #                  https://github.com/<owner>/<repo>/releases/download/v1.0.0
 #   @SHA256@       sha256 of quaver-companion-@VERSION@.tar.gz (from SHA256SUMS)
-#   @UPDATE_FEED@  default firmware update feed, e.g.
+#   @UPDATE_FEED@  firmware update feed, e.g.
 #                  https://api.github.com/repos/<owner>/<repo>/releases/latest
+#   @HOMEPAGE@     project page, e.g. https://github.com/<owner>/<repo>
 #
 # The tarball is the companion/ folder only (go.mod at its root), so Homebrew
 # doesn't download the whole Rockbox tree. Building from source avoids
 # Gatekeeper quarantine problems on macOS.
 class Quaver < Formula
   desc "Sync a Navidrome library to a Quaver (Rockbox) music player"
-  homepage "@URL_BASE@"
+  homepage "@HOMEPAGE@"
   url "@URL_BASE@/quaver-companion-@VERSION@.tar.gz"
   version "@VERSION@"
   sha256 "@SHA256@"
@@ -24,13 +26,15 @@ class Quaver < Formula
 
   depends_on "go" => :build
 
+  conflicts_with "quaver-beta", because: "both install the `quaver` binary"
+
   def install
     ldflags = %W[
       -s -w
       -X main.Version=#{version}
       -X quaver/internal/config.DefaultUpdateFeed=@UPDATE_FEED@
     ]
-    system "go", "build", *std_go_args(ldflags:), "./cmd/quaver"
+    system "go", "build", *std_go_args(output: bin/"quaver", ldflags:), "./cmd/quaver"
   end
 
   def caveats
@@ -49,6 +53,6 @@ class Quaver < Formula
   end
 
   test do
-    assert_match version.to_s, shell_output("#{bin}/quaver version")
+    assert_match "quaver #{version} (channel stable)", shell_output("#{bin}/quaver version")
   end
 end
