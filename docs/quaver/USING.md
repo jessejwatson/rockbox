@@ -10,8 +10,8 @@ companion app.
 Home has three items: **Player**, **Library** and **Settings**.
 
 **Player** opens Now Playing. After you turn the player off and on, it carries on where you left off: it starts
-in Now Playing at the same song and position (*Settings → General Settings → Startup/Shutdown → Start Screen*,
-default *Resume Playback*). With nothing to resume (a new card, or a playlist that finished or was cleared),
+in Now Playing at the same song and position (*Settings → Behaviour → Resume on Power On*, on by default; off
+starts in Home). With nothing to resume (a new card, or a playlist that finished or was cleared),
 **Player** opens the Library instead.
 
 **Library** is the database, plus your playlists and favourites:
@@ -30,23 +30,44 @@ default *Resume Playback*). With nothing to resume (a new card, or a playlist th
 
 The database only scans `/Music` and `/Playlists`, and it updates itself at boot after a sync.
 
-**Settings** starts with **Appearance**. The upstream Rockbox settings follow. **Settings → Advanced** has the file
-browser, plugins, system info, recent bookmarks, **Shortcuts** and the full upstream settings list. Shortcuts starts
-with *Favourites*, *Playlists folder* and *Music folder*. Long-press an item to add your own.
+### Settings
+
+**Settings** has only what you need day to day; everything else is in **Advanced**:
+
+| Menu | Has |
+|------|-----|
+| **Appearance** | *Light / Dark*, *Theme* (see below) |
+| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Date & Time*, *Jump Letter* (see [Controls](#controls)) |
+| **Sound** | *Volume Limit*, *EQ Preset*, *Balance*, *ReplayGain* (off, track or album gain), *Crossfade* |
+| **About** | Quaver and Rockbox versions, the model, storage used and free, battery |
+| **Advanced** | The complete Rockbox Settings menu, unchanged (Sound, Playback, General and Theme Settings, Time & Date, Main Menu, Manage Settings), then the *Files* browser, *Plugins*, *Recent Bookmarks*, **Shortcuts** and *System* |
+
+Each item is the ordinary Rockbox setting under a plainer name, so changing it in *Behaviour* or *Sound* is the same
+as changing it in *Advanced*, and it's kept when you turn the player off.
+
+**EQ Preset:** *Flat* turns the equalizer off; *Bass*, *Treble* and *Vocal* set its bands (bass up to +6 dB, treble
+up to +6 dB, or the voice range up 3 dB with the lows down) and turn it on; *Custom* turns it on as you last left it
+and opens the full equalizer. Picking a preset replaces the band gains, so save your own first (*Custom → Save EQ
+Preset*) if you've tuned them.
+
+**Shortcuts** (in *Advanced*) starts with *Favourites*, *Playlists folder* and *Music folder*. Long-press an item to
+add your own.
 
 ### Appearance
 
-*Settings → Appearance* has the theme choices, and *Jump Letter* (see [Controls](#controls)):
+*Settings → Appearance*:
 
+- **Light / Dark:** **Dark** (the default), **Light** or **Scheduled**. With Scheduled, two more items appear: the
+  player uses the light version from *Light from* (default 07:00) and the dark version from *Dark from* (default
+  19:00), using its clock. Set the clock in *Settings → Behaviour → Date & Time*. The switch happens within half a
+  minute of the boundary, while you use the player. (In `config.cfg` Scheduled is still `appearance: auto`.)
 - **Theme:** the style, **Line** (the default), **Orbit** or **Tiles**.
-- **Mode:** **Dark** (the default), **Light** or **Auto**. With Auto, the player uses the light version from *Light
-  from* (default 07:00) and the dark version from *Dark from* (default 19:00), using its clock. Set the clock in
-  *Settings → Time & Date*. The switch happens within half a minute of the boundary, while you use the player.
 
-A new card starts in **Line Dark**. Changing Theme or Mode applies the new look at once.
+A new card starts in **Line Dark**. Changing Theme or Light / Dark applies the new look at once.
 
 Each combination is an ordinary Rockbox theme (`/.rockbox/themes/quaver-<style>-<mode>.cfg`, for example
-`quaver-line-dark.cfg`), so *Theme Settings* works as usual. Changing Theme or Mode loads a Quaver theme again.
+`quaver-line-dark.cfg`), so *Advanced → Theme Settings* works as usual. Changing Theme or Light / Dark loads a Quaver
+theme again.
 
 ### Controls
 
@@ -70,7 +91,7 @@ hold MENU on it in the Settings menus and choose a Quickscreen position.
 
 Hold BACK doesn't work inside a setting's value list (for example *Volume*): press BACK once to leave the setting,
 then hold it. The jump letter only shows in lists of 30 items or more, on the theme's highlight colour (in Tiles, the Albums blue
-on every tile). Turn it off in *Settings → Appearance →
+on every tile). Turn it off in *Settings → Behaviour →
 Jump Letter*.
 
 Earlier versions (and upstream Rockbox) opened the playlist when you turned the wheel on Now Playing (*View
@@ -83,7 +104,7 @@ Favourites*. Remove songs from it in the playlist viewer. The next sync stars or
 
 ### Play history and scrobbles
 
-*Settings → Playback Settings → Logging* (`play log`) is on by default. The player writes each song you play to
+*Settings → Advanced → Playback Settings → Logging* (`play log`) is on by default. The player writes each song you play to
 `/.rockbox/playback.log`, and the companion sends these to the server as scrobbles at the next sync.
 
 ### USB
@@ -103,7 +124,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | # | Check | How | Pass |
 |---|-------|-----|------|
 | 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see **Line Dark** and the Quaver Home (Player, Library, Settings) with no setup. *Player* opens the Library. | |
-| 2 | Appearance switching | *Settings → Appearance → Mode*: Light, then Dark. *Theme*: Orbit, Tiles, then Line again. Each change applies at once. With *Mode* Auto, set *Dark from* to just after the current time and wait about a minute. | |
+| 2 | Appearance switching | *Settings → Appearance → Light / Dark*: Light, then Dark. *Theme*: Orbit, Tiles, then Line again. Each change applies at once. With *Light / Dark* Scheduled, set *Dark from* to just after the current time and wait about a minute. | |
 | 3 | Database builds after a sync | Sync with the companion, eject, boot. *Library → Artists* lists the synced artists without *Initialize Now*. | |
 | 4 | Recently Added matches Navidrome | Compare *Library → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
 | 5 | Album art | Play a synced album. Now Playing shows its cover. An album without art shows the note tile. | |
@@ -113,11 +134,12 @@ Run through this after installing a new release on a real player. Restart the pl
 | 9 | Update keeps settings | Change a setting (for example Dark), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
 | 10 | USB screen | Plug into a computer. The themed "Connected" screen appears and the card mounts. | |
 | 11 | Hold BACK | From *Library → Artists*, Home, *Settings* and the file browser, hold BACK: Now Playing opens. | |
-| 12 | Hold OK | In a list and on Now Playing, hold OK: quick settings with Sleep Timer, Shuffle, Repeat and Enable EQ. Set Sleep Timer to 15 min; *Settings → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. Hold MENU still opens the context menu. | |
+| 12 | Hold OK | In a list and on Now Playing, hold OK: quick settings with Sleep Timer, Shuffle, Repeat and Enable EQ. Set Sleep Timer to 15 min; *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. Hold MENU still opens the context menu. | |
 | 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |
 | 14 | Jump letter | In *Library → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
 | 15 | Orbit arcs | Restart the player after installing. *Theme*: Orbit, Dark then Light. **Lists:** in *Library → Artists* (and a folder with one or two items), select the first item, the second, one in the middle, the second-last and the last, then scroll past the end so it wraps. The thin arc down the left side is unbroken each time, including where the missing neighbours above the first item and below the last would sit. **Now Playing:** play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/list-arc-dark.png` and `ring-progress-dark.png`. | |
 | 16 | Resume after power-on | Play a song for a minute, hold power to turn off, turn on. Now Playing opens at the same song and position. | |
+| 17 | Settings are kept | In *Settings → Behaviour* and *Sound*, change Screen Timeout, Auto Power Off, Volume Limit, EQ Preset (Bass) and Crossfade. Turn off and on: each shows the new value, and *Advanced* shows the same values. | |
 
 ## Companion
 

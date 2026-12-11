@@ -506,39 +506,168 @@ MENUITEM_FUNCTION(main_menu_config_item, 0, ID2P(LANG_MAIN_MENU),
                   main_menu_config, NULL, Icon_Rockbox);
 
 #ifdef QUAVER
-/* quaver: the root screens dropped from the Quaver root menu */
+/* quaver: Settings = Appearance / Behaviour / Sound / About / Advanced
+ * (USA-T02). Each item is a stock or Quaver setting shown under a plain
+ * name; nothing is duplicated. Advanced holds the complete stock Settings
+ * menu, unchanged, and the root screens Home doesn't have. */
+
+/* --- Appearance: Light / Dark (+ the schedule), Colours, Theme --- */
+MENUITEM_SETTING(quaver_theme_item, &global_settings.quaver_theme, NULL);
+MENUITEM_SETTING(quaver_appearance_item, &global_settings.quaver_appearance, NULL);
+#if CONFIG_RTC
+/* the schedule's times only while Light / Dark is Scheduled; the menu
+   asks again after every setting, so they appear as soon as it's picked */
+static int quaver_schedule_callback(int action,
+                                    const struct menu_item_ex *this_item,
+                                    struct gui_synclist *this_list)
+{
+    (void)this_item; (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM
+        && global_settings.quaver_appearance != QUAVER_APPEARANCE_AUTO)
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_SETTING(quaver_light_from_item, &global_settings.quaver_light_from,
+                 quaver_schedule_callback);
+MENUITEM_SETTING(quaver_dark_from_item, &global_settings.quaver_dark_from,
+                 quaver_schedule_callback);
+#endif
+/* Colours: a placeholder, hidden until the accent setting exists (USA-T03) */
+static int quaver_hidden_callback(int action,
+                                  const struct menu_item_ex *this_item,
+                                  struct gui_synclist *this_list)
+{
+    (void)this_item; (void)this_list;
+    return action == ACTION_REQUEST_MENUITEM ? ACTION_EXIT_MENUITEM : action;
+}
+static int quaver_colours(void)
+{
+    return 0;
+}
+MENUITEM_FUNCTION(quaver_colours_item, 0, ID2P(LANG_QUAVER_COLOURS),
+                  quaver_colours, quaver_hidden_callback, Icon_NOICON);
+MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL, Icon_Wps,
+          &quaver_appearance_item,
+#if CONFIG_RTC
+          &quaver_light_from_item, &quaver_dark_from_item,
+#endif
+          &quaver_colours_item, &quaver_theme_item);
+
+/* --- Behaviour --- */
+/* Resume on Power On: "start in screen" is Resume Playback (on) or Home
+   (off). Any other start screen, set in Advanced, shows as off. */
+static int quaver_resume_on_power_on(void)
+{
+    bool on = global_settings.start_in_screen == QUAVER_START_WPS;
+    bool was = on;
+    if (set_bool_options(str(LANG_QUAVER_RESUME_ON_POWER_ON), &on,
+                         STR(LANG_ON), STR(LANG_OFF), NULL))
+        return MENU_ATTACHED_USB;
+    if (on != was)
+    {
+        global_settings.start_in_screen = on ? QUAVER_START_WPS : QUAVER_START_ROOT;
+        settings_save();
+    }
+    return 0;
+}
+MENUITEM_FUNCTION(quaver_resume_item, MENU_FUNC_CHECK_RETVAL,
+                  ID2P(LANG_QUAVER_RESUME_ON_POWER_ON), quaver_resume_on_power_on,
+                  NULL, Icon_NOICON);
+/* stock settings under plainer names (see quaver_setting_screen) */
+#ifdef HAVE_BACKLIGHT_BRIGHTNESS
+static const struct quaver_named_setting quaver_brightness =
+    { &global_settings.brightness, LANG_QUAVER_SCREEN_BRIGHTNESS, NULL };
+MENUITEM_FUNCTION_W_PARAM(quaver_brightness_item, 0, ID2P(LANG_QUAVER_SCREEN_BRIGHTNESS),
+                          quaver_setting_screen, (void*)&quaver_brightness,
+                          NULL, Icon_NOICON);
+#endif
+static const struct quaver_named_setting quaver_backlight =
+    { &global_settings.backlight_timeout, LANG_QUAVER_SCREEN_TIMEOUT, NULL };
+MENUITEM_FUNCTION_W_PARAM(quaver_backlight_item, 0, ID2P(LANG_QUAVER_SCREEN_TIMEOUT),
+                          quaver_setting_screen, (void*)&quaver_backlight,
+                          NULL, Icon_NOICON);
+static const struct quaver_named_setting quaver_poweroff =
+    { &global_settings.poweroff, LANG_QUAVER_AUTO_POWER_OFF, NULL };
+MENUITEM_FUNCTION_W_PARAM(quaver_poweroff_item, 0, ID2P(LANG_QUAVER_AUTO_POWER_OFF),
+                          quaver_setting_screen, (void*)&quaver_poweroff,
+                          NULL, Icon_NOICON);
+MENUITEM_SETTING(quaver_sleep_item, &global_settings.quaver_sleep, NULL);
+/* fast-spin jump letter on/off (UTL-T05) */
+MENUITEM_SETTING(quaver_jump_letter_item, &global_settings.quaver_jump_letter, NULL);
+#if CONFIG_RTC
+MENUITEM_FUNCTION(quaver_timedate_item, MENU_FUNC_CHECK_RETVAL,
+                  ID2P(LANG_QUAVER_DATE_TIME), time_screen, NULL, Icon_Menu_setting);
+#endif
+MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
+          &quaver_resume_item,
+#ifdef HAVE_BACKLIGHT_BRIGHTNESS
+          &quaver_brightness_item,
+#endif
+          &quaver_backlight_item, &quaver_poweroff_item, &quaver_sleep_item,
+#if CONFIG_RTC
+          &quaver_timedate_item,
+#endif
+          &quaver_jump_letter_item);
+
+/* --- About: version, model, storage, battery --- */
+static int quaver_about(void)
+{
+    struct simplelist_info info;
+    char version[64] = "";
+    char used[16], free_s[16];
+    unsigned long size = 0, free = 0;
+
+    int fd = open(ROCKBOX_DIR "/quaver.version", O_RDONLY);
+    if (fd >= 0)
+    {
+        int n = read_line(fd, version, sizeof version);
+        close(fd);
+        if (n < 0)
+            version[0] = '\0';
+    }
+
+    simplelist_info_init(&info, str(LANG_QUAVER_ABOUT), 0, NULL);
+    simplelist_reset_lines();
+    simplelist_addline("%s %s", QUAVER_NAME, version[0] ? version : "-");
+    simplelist_addline("Rockbox %s", rbversion);
+    simplelist_addline("%s: %s", str(LANG_QUAVER_MODEL), MODEL_NAME);
+    volume_size(IF_MV(0,) &size, &free);
+    output_dyn_value(used, sizeof used, size - free, kibyte_units, 3, true);
+    output_dyn_value(free_s, sizeof free_s, free, kibyte_units, 3, true);
+    simplelist_addline("%s: %s used, %s free", str(LANG_QUAVER_STORAGE), used, free_s);
+    if (battery_level() >= 0)
+        simplelist_addline(str(LANG_BATTERY_TIME),
+                           battery_level(), battery_time() / 60, battery_time() % 60);
+    return simplelist_show_list(&info) ? MENU_ATTACHED_USB : 0;
+}
+MENUITEM_FUNCTION(quaver_about_item, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_QUAVER_ABOUT),
+                  quaver_about, NULL, Icon_NOICON);
+
+/* --- Advanced: the stock Settings menu, then the root screens --- */
 MENUITEM_RETURNVALUE(quaver_files, ID2P(LANG_DIR_BROWSER), GO_TO_FILEBROWSER,
                      NULL, Icon_file_view_menu);
 MENUITEM_RETURNVALUE(quaver_plugins, ID2P(LANG_PLUGINS), GO_TO_BROWSEPLUGINS,
                      NULL, Icon_Plugin);
-MENUITEM_RETURNVALUE(quaver_system, ID2P(LANG_SYSTEM), GO_TO_SYSTEM_SCREEN,
-                     NULL, Icon_System_menu);
 MENUITEM_RETURNVALUE(quaver_bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
                      GO_TO_RECENTBMARKS, NULL, Icon_Bookmark);
-MAKE_MENU(quaver_advanced, "Advanced", NULL, Icon_Submenu,
-          &quaver_files, &quaver_plugins, &quaver_system, &quaver_bookmarks,
-          &main_menu_config_item);
-
-/* quaver: Appearance: Theme (line / orbit / tiles), Mode (light / dark /
- * auto) and the Auto times */
-MENUITEM_SETTING(quaver_theme_item, &global_settings.quaver_theme, NULL);
-MENUITEM_SETTING(quaver_appearance_item, &global_settings.quaver_appearance, NULL);
-/* quaver: fast-spin jump letter on/off (UTL-T05) */
-MENUITEM_SETTING(quaver_jump_letter_item, &global_settings.quaver_jump_letter, NULL);
+MENUITEM_RETURNVALUE(quaver_shortcuts, ID2P(LANG_SHORTCUTS), GO_TO_SHORTCUTMENU,
+                     NULL, Icon_Bookmark);
+MENUITEM_RETURNVALUE(quaver_system, ID2P(LANG_SYSTEM), GO_TO_SYSTEM_SCREEN,
+                     NULL, Icon_System_menu);
+MAKE_MENU(quaver_advanced, ID2P(LANG_QUAVER_ADVANCED), NULL, Icon_Submenu,
+          /* the stock Settings menu (the !QUAVER main_menu_ below) */
+          &sound_settings, &playback_settings, &settings_menu_item, &theme_menu,
+#ifdef HAVE_RECORDING
+          &recording_settings,
+#endif
 #if CONFIG_RTC
-MENUITEM_SETTING(quaver_light_from_item, &global_settings.quaver_light_from, NULL);
-MENUITEM_SETTING(quaver_dark_from_item, &global_settings.quaver_dark_from, NULL);
-MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL,
-          Icon_Wps, &quaver_theme_item, &quaver_appearance_item,
-          &quaver_light_from_item, &quaver_dark_from_item,
-          &quaver_jump_letter_item);
-#else
-MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL,
-          Icon_Wps, &quaver_theme_item, &quaver_appearance_item,
-          &quaver_jump_letter_item);
+          &timedate_item,
 #endif
-#define QUAVER_APPEARANCE_MENU &quaver_appearance_menu
-#endif
+          &main_menu_config_item, &manage_settings,
+          /* the root screens */
+          &quaver_files, &quaver_plugins, &quaver_bookmarks, &quaver_shortcuts,
+          &quaver_system);
+#endif /* QUAVER */
 
 /***********************************/
 /*    MAIN MENU                    */
@@ -546,8 +675,10 @@ MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL,
 MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
         Icon_Submenu_Entered,
 #ifdef QUAVER
-        QUAVER_APPEARANCE_MENU, /* quaver */
-#endif
+        /* quaver: Appearance / Behaviour / Sound / About / Advanced */
+        &quaver_appearance_menu, &quaver_behaviour_menu, &quaver_sound_menu,
+        &quaver_about_item, &quaver_advanced);
+#else
         &sound_settings,
         &playback_settings,
         &settings_menu_item, &theme_menu,
@@ -557,12 +688,9 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
 #if CONFIG_RTC
         &timedate_item,
 #endif
-#ifdef QUAVER
-        &manage_settings, &quaver_advanced, /* quaver */
-#else
         &main_menu_config_item,
         &manage_settings,
-#endif
         );
+#endif /* QUAVER */
 /*    MAIN MENU                    */
 /***********************************/

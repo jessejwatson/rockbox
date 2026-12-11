@@ -38,6 +38,7 @@
 #include "string-extra.h"
 #include "misc.h"
 #include "quaver.h"
+#include "menu.h"
 
 /* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
 static int applied = -1;
@@ -284,4 +285,17 @@ void quaver_default_shortcuts(const char *path)
         return;
     write(fd, text, sizeof(text) - 1);
     close(fd);
+}
+
+/* Settings menus (USA-T02): open a stock setting under a plainer name */
+int quaver_setting_screen(void *param)
+{
+    const struct quaver_named_setting *n = param;
+    const struct settings_list *setting = find_setting(n->var);
+    if (!setting)
+        return 0;
+    do_setting_screen(setting, ID2P(n->lang_id), NULL);
+    if (n->apply)
+        n->apply();
+    return 0;
 }

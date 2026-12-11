@@ -964,6 +964,7 @@ struct user_settings
     /* quaver: the Quickscreen's sleep timer, minutes (0 = off). Starts or
      * stops the timer when changed; reset at boot (apps/quaver.c). */
     int quaver_sleep;
+    int quaver_eq_preset; /* quaver: enum quaver_eq_preset (USA-T02) */
 #endif
 };
 
