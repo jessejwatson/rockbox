@@ -28,9 +28,20 @@
 #include "timefuncs.h"
 #include "quaver.h"
 
-/* Theme last applied by Appearance: 0 light, 1 dark, -1 unknown */
+/* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
 static int applied = -1;
 static long next_check;
+
+static const char * const styles[QUAVER_THEME_COUNT] = { "line", "orbit", "tiles" };
+
+/* "quaver-<style>-<mode>" for the current Theme setting */
+static void theme_name(char *buf, size_t size, int dark)
+{
+    int style = global_settings.quaver_theme;
+    if (style < 0 || style >= QUAVER_THEME_COUNT)
+        style = QUAVER_THEME_LINE;
+    snprintf(buf, size, "quaver-%s-%s", styles[style], dark ? "dark" : "light");
+}
 
 static int wanted_dark(void)
 {
@@ -56,14 +67,14 @@ static int wanted_dark(void)
 
 void quaver_appearance_apply(bool force)
 {
-    char path[MAX_PATH];
+    char name[32], path[MAX_PATH];
     int dark = wanted_dark();
 
     if (!force && dark == applied)
         return;
     applied = dark;
-    snprintf(path, sizeof(path), THEME_DIR "/%s.cfg",
-             dark ? QUAVER_THEME_DARK : QUAVER_THEME_LIGHT);
+    theme_name(name, sizeof(name), dark);
+    snprintf(path, sizeof(path), THEME_DIR "/%s.cfg", name);
     if (file_exists(path))
         settings_load_config(path, true);
 }
@@ -86,9 +97,12 @@ void quaver_appearance_tick(void)
     if (applied < 0)
     {
         /* first check since boot: trust the saved theme if it is ours */
-        if (!strcmp(global_settings.wps_file, QUAVER_THEME_DARK))
+        char name[32];
+        theme_name(name, sizeof(name), 1);
+        if (!strcmp(global_settings.wps_file, name))
             applied = 1;
-        else if (!strcmp(global_settings.wps_file, QUAVER_THEME_LIGHT))
+        theme_name(name, sizeof(name), 0);
+        if (!strcmp(global_settings.wps_file, name))
             applied = 0;
     }
     quaver_appearance_apply(false);

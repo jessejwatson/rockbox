@@ -36,15 +36,24 @@
 
 #define QUAVER_NAME "Quaver"
 
-/* Theme names, as built by wps/WPSLIST into /.rockbox/themes/<name>.cfg */
-#define QUAVER_THEME_LIGHT "quaver-light"
-#define QUAVER_THEME_DARK  "quaver-dark"
+/* Themes (docs/quaver/DESIGN.md, "Naming contract"): one per style and
+ * mode, built by wps/WPSLIST into /.rockbox/themes/quaver-<style>-<mode>.cfg
+ * with skins wps/quaver-<style>-<mode>.320x240x16.{sbs,wps}, bitmaps in
+ * wps/quaver-<style>-<mode>/ and icons
+ * icons/quaver_<style>_<mode>.16x16.bmp, icons/quaver_<style>_viewers_<mode>.16x16.bmp
+ * style = line|orbit|tiles (enum quaver_theme), mode = light|dark */
+#define QUAVER_THEME_STYLES "line,orbit,tiles" /* cfg values, enum order */
 
-/* Light palette (docs/quaver/DESIGN.md) */
-#define QUAVER_LIGHT_BG     LCD_RGBPACK(0xf7, 0xf7, 0xf5)
-#define QUAVER_LIGHT_FG     LCD_RGBPACK(0x1c, 0x1c, 0x1e)
-#define QUAVER_LIGHT_SEL    LCD_RGBPACK(0xd9, 0xe3, 0xf3) /* accent 15% */
-#define QUAVER_LIGHT_SEP    LCD_RGBPACK(0xe4, 0xe4, 0xe2)
+/* Compiled-in default theme (a card without config.cfg): Line Dark */
+#define QUAVER_DEFAULT_THEME   "quaver-line-dark"
+#define QUAVER_DEFAULT_ICONS   "quaver_line_dark.16x16"
+#define QUAVER_DEFAULT_VIEWERS "quaver_line_viewers_dark.16x16"
+
+/* Line Dark palette, the compiled defaults (docs/quaver/DESIGN.md) */
+#define QUAVER_DARK_BG      LCD_RGBPACK(0x11, 0x11, 0x13)
+#define QUAVER_DARK_FG      LCD_RGBPACK(0xf2, 0xf2, 0xf4)
+#define QUAVER_DARK_SEL     LCD_RGBPACK(0x24, 0x30, 0x4e) /* accent on dark */
+#define QUAVER_DARK_SEP     LCD_RGBPACK(0x2a, 0x2a, 0x2e)
 
 /* Root menu: Now Playing, Music (database), Playlists, Shortcuts, Settings.
  * Files, Plugins and System live in Settings > Advanced. */
@@ -59,7 +68,15 @@
     "[shortcut]\ntype: browse\ndata: /Playlists/\nname: Playlists folder\n\n" \
     "[shortcut]\ntype: browse\ndata: /Music/\nname: Music folder\n"
 
-/* Appearance (light / dark / auto), apps/quaver.c */
+/* Theme style (Settings > Appearance > Theme), apps/quaver.c */
+enum quaver_theme {
+    QUAVER_THEME_LINE = 0,
+    QUAVER_THEME_ORBIT,
+    QUAVER_THEME_TILES,
+    QUAVER_THEME_COUNT
+};
+
+/* Appearance mode (light / dark / auto), apps/quaver.c */
 enum quaver_appearance {
     QUAVER_APPEARANCE_LIGHT = 0,
     QUAVER_APPEARANCE_DARK,
@@ -69,13 +86,13 @@ enum quaver_appearance {
     QUAVER_APPEARANCE_COUNT
 };
 
-/* Load the theme for the appearance setting. With force=false only loads
- * it if the wanted mode differs from the one last applied (used by the
- * Auto mode's periodic check). */
+/* Load themes/quaver-<style>-<mode>.cfg for the Theme and Appearance
+ * settings. With force=false only loads it if the wanted mode differs from
+ * the one last applied (used by the Auto mode's periodic check). */
 void quaver_appearance_apply(bool force);
 /* Called on UI actions (checks at most every 30 s) to drive Auto. */
 void quaver_appearance_tick(void);
-/* Settings callback */
+/* Settings callback (Theme, Appearance, Light from, Dark from) */
 void quaver_appearance_changed(int value);
 
 /* Register the Auto appearance check; called once from main.c */

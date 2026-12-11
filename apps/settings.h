@@ -953,7 +953,9 @@ struct user_settings
 #endif
 #endif
 #ifdef QUAVER
-    /* quaver: Appearance (light/dark/auto), times in minutes after midnight */
+    /* quaver: Theme style (line/orbit/tiles), Appearance mode
+     * (light/dark/auto), times in minutes after midnight */
+    int quaver_theme;
     int quaver_appearance;
     int quaver_light_from;
     int quaver_dark_from;

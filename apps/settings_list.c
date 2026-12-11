@@ -445,7 +445,7 @@ static const char* quaver_time_formatter(char *buffer, size_t buffer_size,
 
 #define DEFAULT_BACKDROP    BACKDROP_DIR "/cabbiev2.bmp"
 
-/* quaver: boot straight into the Quaver Light theme without a config.cfg */
+/* quaver: boot straight into the Quaver Line Dark theme without a config.cfg */
 #ifdef QUAVER
 #undef DEFAULT_WPSNAME
 #undef DEFAULT_SBSNAME
@@ -459,17 +459,17 @@ static const char* quaver_time_formatter(char *buffer, size_t buffer_size,
 #undef DEFAULT_THEME_SELECTOR_TEXT
 #undef DEFAULT_THEME_SEPARATOR
 #undef DEFAULT_BACKDROP
-#define DEFAULT_WPSNAME  QUAVER_THEME_LIGHT
-#define DEFAULT_SBSNAME  QUAVER_THEME_LIGHT
+#define DEFAULT_WPSNAME  QUAVER_DEFAULT_THEME
+#define DEFAULT_SBSNAME  QUAVER_DEFAULT_THEME
 #define DEFAULT_FONTNAME "19-Inter"
-#define DEFAULT_ICONSET "quaver_icons_light.16x16"
-#define DEFAULT_VIEWERS_ICONSET "quaver_icons_viewers_light.16x16"
-#define DEFAULT_THEME_FOREGROUND QUAVER_LIGHT_FG
-#define DEFAULT_THEME_BACKGROUND QUAVER_LIGHT_BG
-#define DEFAULT_THEME_SELECTOR_START QUAVER_LIGHT_SEL
-#define DEFAULT_THEME_SELECTOR_END QUAVER_LIGHT_SEL
-#define DEFAULT_THEME_SELECTOR_TEXT QUAVER_LIGHT_FG
-#define DEFAULT_THEME_SEPARATOR  QUAVER_LIGHT_SEP
+#define DEFAULT_ICONSET QUAVER_DEFAULT_ICONS
+#define DEFAULT_VIEWERS_ICONSET QUAVER_DEFAULT_VIEWERS
+#define DEFAULT_THEME_FOREGROUND QUAVER_DARK_FG
+#define DEFAULT_THEME_BACKGROUND QUAVER_DARK_BG
+#define DEFAULT_THEME_SELECTOR_START QUAVER_DARK_SEL
+#define DEFAULT_THEME_SELECTOR_END QUAVER_DARK_SEL
+#define DEFAULT_THEME_SELECTOR_TEXT QUAVER_DARK_FG
+#define DEFAULT_THEME_SEPARATOR  QUAVER_DARK_SEP
 #define DEFAULT_BACKDROP "-"
 #endif
 
@@ -2603,9 +2603,14 @@ const struct settings_list settings[] = {
                   root_menu_load_from_cfg, root_menu_write_to_cfg,
                   root_menu_is_changed, root_menu_set_default),
 #ifdef QUAVER
-    /* quaver: Appearance, loads themes/quaver-{light,dark}.cfg */
-    CHOICE_SETTING(0, quaver_appearance, LANG_QUAVER_APPEARANCE,
-                   QUAVER_APPEARANCE_LIGHT, "appearance",
+    /* quaver: Theme and Appearance, load themes/quaver-<style>-<mode>.cfg */
+    CHOICE_SETTING(0, quaver_theme, LANG_QUAVER_THEME,
+                   QUAVER_THEME_LINE, "appearance theme", QUAVER_THEME_STYLES,
+                   quaver_appearance_changed, QUAVER_THEME_COUNT,
+                   ID2P(LANG_QUAVER_THEME_LINE), ID2P(LANG_QUAVER_THEME_ORBIT),
+                   ID2P(LANG_QUAVER_THEME_TILES)),
+    CHOICE_SETTING(0, quaver_appearance, LANG_QUAVER_MODE,
+                   QUAVER_APPEARANCE_DARK /* default Dark */, "appearance",
 #if CONFIG_RTC
                    "light,dark,auto", quaver_appearance_changed, 3,
                    ID2P(LANG_QUAVER_LIGHT), ID2P(LANG_QUAVER_DARK),

@@ -30,10 +30,15 @@ self-contained.
 |------|-------|--------|
 | `firmware/export/config/erosqnative.h` | 1 | `#define QUAVER` |
 | `apps/SOURCES` | 1 | Build `quaver.c` when `QUAVER` |
-| `apps/settings_list.c` | 1 | Default theme (Quaver Light, Inter, Quaver icons, palette, no backdrop); solid selector bar; runtime data, database auto-update and `play log` on; scan paths `/Music:/Playlists` |
+| `apps/settings_list.c` | 1 | Default theme (Quaver Light, from UTL-T01 Line Dark; Inter, Quaver icons, palette, no backdrop); solid selector bar; runtime data, database auto-update and `play log` on; scan paths `/Music:/Playlists` |
 | `apps/settings_list.c` | 2 | Scrollbar off by default |
 | `apps/settings_list.c` | 3 | `appearance`, `appearance light from`, `appearance dark from` settings with an `HH:MM` formatter |
 | `apps/settings.h` | 3 | `quaver_appearance`, `quaver_light_from`, `quaver_dark_from` in `user_settings` |
+| `apps/settings_list.c` | UTL-T01 | Compiled theme defaults are now **Line Dark** (`quaver-line-dark`, `QUAVER_DARK_*`, Line icons). New `appearance theme` setting (line/orbit/tiles, default line). `appearance` defaults to **dark** and is labelled *Mode*. |
+| `apps/settings.h` | UTL-T01 | `quaver_theme` in `user_settings` |
+| `apps/menus/main_menu.c` | UTL-T01 | *Settings → Appearance* is now a menu on every target: Theme, Mode (+ Light from / Dark from with an RTC) |
+| `apps/lang/english.lang` | UTL-T01 | `LANG_QUAVER_THEME`, `_THEME_LINE`, `_THEME_ORBIT`, `_THEME_TILES`, `LANG_QUAVER_MODE` (appended, `*: none` for other targets) |
+| `wps/WPSLIST` | UTL-T01 | Six `quaver-<style>-<mode>` entries replace `quaver-light`/`quaver-dark`. Orbit and Tiles reuse the Line skins and icons for now. |
 | `apps/root_menu.c` | 1 | Title "Quaver"; default root menu order `QUAVER_ROOT_MENU`; root screens reachable from Settings → Advanced |
 | `apps/root_menu.c` | 2 | Database entry titled "Music" |
 | `apps/menus/main_menu.c` | 1 | Settings → Advanced (Files, Plugins, System, Recent Bookmarks, upstream Settings list) |

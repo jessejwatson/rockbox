@@ -519,18 +519,21 @@ MAKE_MENU(quaver_advanced, "Advanced", NULL, Icon_Submenu,
           &quaver_files, &quaver_plugins, &quaver_system, &quaver_bookmarks,
           &main_menu_config_item);
 
-/* quaver: Appearance (light / dark / auto) */
+/* quaver: Appearance: Theme (line / orbit / tiles), Mode (light / dark /
+ * auto) and the Auto times */
+MENUITEM_SETTING(quaver_theme_item, &global_settings.quaver_theme, NULL);
 MENUITEM_SETTING(quaver_appearance_item, &global_settings.quaver_appearance, NULL);
 #if CONFIG_RTC
 MENUITEM_SETTING(quaver_light_from_item, &global_settings.quaver_light_from, NULL);
 MENUITEM_SETTING(quaver_dark_from_item, &global_settings.quaver_dark_from, NULL);
 MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL,
-          Icon_Wps, &quaver_appearance_item,
+          Icon_Wps, &quaver_theme_item, &quaver_appearance_item,
           &quaver_light_from_item, &quaver_dark_from_item);
-#define QUAVER_APPEARANCE_MENU &quaver_appearance_menu
 #else
-#define QUAVER_APPEARANCE_MENU &quaver_appearance_item
+MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL,
+          Icon_Wps, &quaver_theme_item, &quaver_appearance_item);
 #endif
+#define QUAVER_APPEARANCE_MENU &quaver_appearance_menu
 #endif
 
 /***********************************/

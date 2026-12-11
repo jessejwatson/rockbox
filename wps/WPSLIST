@@ -298,9 +298,15 @@ ui viewport: -
 
 </theme>
 
-# quaver: Quaver Light (320x240 only), docs/quaver/DESIGN.md
+# quaver: the Quaver themes (320x240 only), docs/quaver/DESIGN.md "Naming contract".
+# One entry per style and mode: quaver-<style>-<mode>, style = line|orbit|tiles,
+# mode = light|dark. The skins are wps/quaver-<style>-<mode>.320x240x16.{sbs,wps}
+# with bitmaps in wps/quaver-<style>-<mode>/, and the icons are
+# icons/quaver_<style>_<mode>.16x16.bmp and icons/quaver_<style>_viewers_<mode>.16x16.bmp.
+# Orbit and Tiles are placeholders until UTL-T03/T04: they reuse the Line skins
+# and icons (their bitmap folders are copies made by tools/quaver-theme-bitmaps.sh).
 <theme>
-Name: quaver-light
+Name: quaver-line-light
 Authors: Quaver contributors
 WPS: yes
 SBS: yes
@@ -308,11 +314,11 @@ FMS: no
 WRS: no
 
 <main>
-wps.320x240x(16|24|32): quaver-light.320x240x16.wps
-sbs.320x240x(16|24|32): quaver-light.320x240x16.sbs
+wps.320x240x(16|24|32): quaver-line-light.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-light.320x240x16.sbs
 Font.320x240x(16|24|32): 19-Inter.fnt
-iconset.320x240x(16|24|32): icons/quaver_icons_light.16x16.bmp
-viewers iconset.320x240x(16|24|32): icons/quaver_icons_viewers_light.16x16.bmp
+iconset.320x240x(16|24|32): icons/quaver_line_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_light.16x16.bmp
 selector type.320x240x(16|24|32): bar (color)
 statusbar: top
 backdrop: -
@@ -326,10 +332,8 @@ filetype colours: -
 </main>
 
 </theme>
-
-# quaver: Quaver Dark (320x240 only), docs/quaver/DESIGN.md
 <theme>
-Name: quaver-dark
+Name: quaver-line-dark
 Authors: Quaver contributors
 WPS: yes
 SBS: yes
@@ -337,11 +341,123 @@ FMS: no
 WRS: no
 
 <main>
-wps.320x240x(16|24|32): quaver-dark.320x240x16.wps
-sbs.320x240x(16|24|32): quaver-dark.320x240x16.sbs
+wps.320x240x(16|24|32): quaver-line-dark.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-dark.320x240x16.sbs
 Font.320x240x(16|24|32): 19-Inter.fnt
-iconset.320x240x(16|24|32): icons/quaver_icons_dark.16x16.bmp
-viewers iconset.320x240x(16|24|32): icons/quaver_icons_viewers_dark.16x16.bmp
+iconset.320x240x(16|24|32): icons/quaver_line_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F2F2F4
+background color: 111113
+line selector start color: 24304E
+line selector end color: 24304E
+line selector text color: F2F2F4
+filetype colours: -
+</main>
+
+</theme>
+# placeholder: Line light skins and icons
+<theme>
+Name: quaver-orbit-light
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-light.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-light.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 1C1C1E
+background color: F7F7F5
+line selector start color: D9E3F3
+line selector end color: D9E3F3
+line selector text color: 1C1C1E
+filetype colours: -
+</main>
+
+</theme>
+# placeholder: Line dark skins and icons
+<theme>
+Name: quaver-orbit-dark
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-dark.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-dark.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F2F2F4
+background color: 111113
+line selector start color: 24304E
+line selector end color: 24304E
+line selector text color: F2F2F4
+filetype colours: -
+</main>
+
+</theme>
+# placeholder: Line light skins and icons
+<theme>
+Name: quaver-tiles-light
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-light.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-light.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 1C1C1E
+background color: F7F7F5
+line selector start color: D9E3F3
+line selector end color: D9E3F3
+line selector text color: 1C1C1E
+filetype colours: -
+</main>
+
+</theme>
+# placeholder: Line dark skins and icons
+<theme>
+Name: quaver-tiles-dark
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-dark.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-dark.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_dark.16x16.bmp
 selector type.320x240x(16|24|32): bar (color)
 statusbar: top
 backdrop: -

@@ -36,7 +36,7 @@ explains how to start the original firmware instead.
    hidden in Finder; press ⌘⇧. to show it.)
 3. Eject the card, put it in the player and power on.
 
-On a card without settings, Quaver starts straight in the **Quaver Light** theme with the Quaver menus. You don't
+On a card without settings, Quaver starts straight in the **Line Dark** theme with the Quaver menus. You don't
 need to copy a `config.cfg`.
 
 Alternatively, `quaver install /path/to/card` from the companion downloads, checks and installs the latest release

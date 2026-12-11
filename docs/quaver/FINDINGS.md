@@ -40,6 +40,23 @@ These are the answers to the assumptions in plan.md §1, checked against this so
 - **Forge:** the plan says Forgejo, but the remote is **GitHub**, so the workflow is `.github/workflows/release.yaml`
   (GitHub Actions + `gh release upload`).
 
+- **Theme picker (UTL-T01):** each theme needs its own bitmap folder (`wps/quaver-<style>-<mode>/`), even a placeholder
+  that reuses another theme's skins. `wpsbuild.pl` installs the skins as `<theme name>.<ext>` and copies the bitmaps
+  they name from `wps/<theme name>/`. The skins themselves can be shared, so the Orbit and Tiles `WPSLIST` entries
+  point at the Line skins.
+- **Renamed themes on updated cards:** `config.cfg` only stores settings that differ from their defaults
+  (`SETTINGS_SAVE_CHANGED`).
+  - A card updated from 0.1.x that was left on the defaults (Light) has no theme or Appearance lines saved, so it
+    boots into the new compiled defaults: **Line Dark**.
+  - A card switched to Dark or Auto keeps `appearance:` and its old `wps: …/quaver-dark.wps`, colours and icons.
+    It goes on showing the old theme (its files are still on the card, because updates only overwrite) until the user
+    changes Theme or Mode.
+  - The old `themes/quaver-light.cfg`, `quaver-dark.cfg` and `wps/quaver-light*`/`quaver-dark*` files are harmless
+    leftovers, and the companion could delete them later.
+- **Simulator settings:** the SDL simulator writes `config.cfg` only on a clean shutdown, and closing the window
+  doesn't count. So `tools/quaver-screenshots.sh` writes each theme's `config.cfg` itself for the tours. Theme
+  switching is shown in one live session (`first-boot`, `appearance`, `switched` shots).
+
 ## Companion (from Jim, B1-T02)
 
 - **Scrobbles:** the core play log has no listened/skipped flag, so the companion counts a play when
