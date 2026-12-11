@@ -86,9 +86,14 @@ Favourites*. Remove songs from it in the playlist viewer. The next sync stars or
 When you plug the player into a computer, it shows **Connected / Syncing from your computer** and the card appears as
 a disk. Eject it on the computer before unplugging.
 
+After a firmware update over USB, **restart the player** (hold power to switch it off, then on). Until then it keeps
+running the old firmware, and the theme it loaded at start-up stays in memory. Rockbox only re-reads theme files at
+start-up or when you change the theme. So a theme fix in the update doesn't show yet.
+
 ## Device checklist
 
-Run through this after installing a new release on a real player. ✅ means it passed.
+Run through this after installing a new release on a real player. Restart the player first (see [USB](#usb)).
+✅ means it passed.
 
 | # | Check | How | Pass |
 |---|-------|-----|------|
@@ -106,6 +111,7 @@ Run through this after installing a new release on a real player. ✅ means it p
 | 12 | Hold OK | In a list and on Now Playing, hold OK: quick settings with Sleep Timer, Shuffle, Repeat and Enable EQ. Set Sleep Timer to 15 min; *Settings → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. Hold MENU still opens the context menu. | |
 | 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |
 | 14 | Jump letter | In *Music → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
+| 15 | Orbit ring | Restart the player after installing. *Theme*: Orbit, Dark then Light. Play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/ring-progress-dark.png`. | |
 
 ## Companion
 
@@ -239,7 +245,8 @@ and `quaver` installs stable releases only. `quaver version` shows the
 channel. Installing checks
 the download against `SHA256SUMS` and only overwrites the files in the
 release, so your settings, database and bookmarks are kept. A library sync
-never changes the firmware.
+never changes the firmware. Restart the player after installing: until then
+it runs the old firmware and keeps the theme it loaded at start-up.
 
 You can install firmware while a sync is running on the card (for example
 the background agent's). The firmware is downloaded and checked first. The

@@ -20,6 +20,13 @@
 # WINDOW steps of it. Separate %px per tile (as before) could mix two
 # positions in one refresh and leave the knob or arc cut at tile borders.
 #
+# Every progress test uses 200 steps (%?px with 200 branches, and %if with
+# scale "20"), never 1000: the firmware computes limit * elapsed (ms) in an
+# unsigned long, which is 32 bits on the player. At 1000 that wraps 71.6
+# minutes into a track, at 200 after 5.96 hours. The simulator is 64-bit and
+# never wraps, so only the player showed the breaks this caused (tiles on a
+# wrapped %if fell back to the start of the track while %?px was right).
+#
 # Python 3 standard library only, plus ImageMagick (convert or magick) to
 # read the Line icon strips. Usage: tools/quaver-orbit-rings.py
 # Usually run through tools/quaver-orbit-rings.sh (fonts and icons too).
@@ -336,11 +343,12 @@ def progress_line(tiles):
 
     %?px<b0|...|b199> takes branch k for per mille 5k .. 5k+4, the same
     state the frames were drawn for. Each tile first gets a fallback,
-    "%?if(%px,>,m,100)<B|A>", chosen so it shows the tile's frame for every
-    state at least WINDOW steps away from its changes; branch k then sets
-    the tiles whose frame or fallback isn't constant within WINDOW steps of
-    k (later %xd win). 1000 (the very end) isn't a branch: a last %if sets
-    the few tiles that differ there."""
+    "%?if(%px,>,i,20)<B|A>" (B from branch i on; scale "20" is stored x10,
+    so %px counts 1..201 like the branches), chosen so it shows the tile's
+    frame for every state at least WINDOW steps away from its changes;
+    branch k then sets the tiles whose frame or fallback isn't constant
+    within WINDOW steps of k (later %xd win). 1000 (the very end) isn't a
+    branch: a last %if sets the few tiles that differ there."""
     states = [k * P_STEP for k in range(P_STATES + 1)]   # .. 1000
     fb, branches = [], [[] for _ in range(P_STATES)]
     end = []
@@ -358,8 +366,8 @@ def progress_line(tiles):
         if a == b or i == 0 or i > P_STATES:
             fb.append('%%xd(%s,%d)' % (label, a if i > P_STATES else b))
         else:
-            fb.append('%%?if(%%px,>,%d,100)<%%xd(%s,%d)|%%xd(%s,%d)>' %
-                      (states[i], label, b, label, a))
+            fb.append('%%?if(%%px,>,%d,20)<%%xd(%s,%d)|%%xd(%s,%d)>' %
+                      (i, label, b, label, a))
         for k in range(P_STATES):
             near = range(max(0, k - WINDOW), min(len(states), k + WINDOW + 1))
             if len({f[j] for j in near} | {fbv[j] for j in near}) > 1:
@@ -369,7 +377,7 @@ def progress_line(tiles):
     s = ''.join(fb)
     s += '%?px<' + '|'.join(''.join(b) for b in branches) + '>'
     if end:
-        s += '%%?if(%%px,>,1000,100)<%s|>' % ''.join(end)
+        s += '%%?if(%%px,>,%d,20)<%s|>' % (P_STATES, ''.join(end))
     return s
 
 
