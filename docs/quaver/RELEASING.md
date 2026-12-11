@@ -39,14 +39,25 @@ The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
 6. Updates the Homebrew tap with `tools/quaver-tap-update.sh <beta|stable> <version> <tarball sha256> <url_base>`.
    The script renders `packaging/homebrew/quaver-beta.rb` (betas) or `quaver.rb` (stables) and pushes it as
    `Formula/quaver-beta.rb` or `Formula/quaver.rb` to the tap (`jessejwatson/homebrew-tap` by default, override with
-   `TAP_REPO`). If the formula is unchanged, it does nothing. If the `HOMEBREW_TAP_TOKEN` secret isn't set, the step
-   runs the script with `--dry-run` (renders the formula and prints it, without touching the tap), shows a warning,
-   and the release is still published.
-7. Prunes betas: it keeps the **10 newest** beta prereleases and deletes older ones together with their tags. Stable
+   `TAP_REPO`). The tap never goes backwards: the script reads the version in the tap's formula and only pushes if
+   the new version is strictly newer by semver (`0.2.0-beta.10` > `0.2.0-beta.9`, `0.2.0` > `0.2.0-beta.N`).
+   Otherwise it logs `skipped: … is not newer` (a notice on the run) and succeeds. If its push loses a race with
+   another run, it fetches the tap again and re-checks, up to 5 times. If the `HOMEBREW_TAP_TOKEN` secret isn't set,
+   the step runs the script with `--dry-run` (prints the formula and whether it would push or skip, without touching
+   the tap), shows a warning, and the release is still published.
+   The tap update runs in its own job, `tap`, in a concurrency group per channel (`quaver-homebrew-tap-beta`,
+   `quaver-homebrew-tap-stable`) shared by all branches and never cancelled while running. So tap pushes from
+   overlapping runs on different branches take turns. If several wait, GitHub keeps only the newest waiting one.
+7. Prunes betas: it keeps the **10 highest-versioned** beta prereleases (by version, not by date, so a late run of an
+   older beta can't push the newest out of the firmware feed) and deletes the rest together with their tags. Stable
    releases, drafts and other prereleases are never touched.
 8. Stable releases only: bumps `QUAVER_VERSION` on `quaver` to the next patch (see [Versions](#versions)).
 
-Runs on the same branch or tag cancel each other (`concurrency`), so only the newest push on a branch is built.
+Runs on the same branch or tag cancel each other (`concurrency`), so only the newest push on a branch is built. Runs
+on different branches build in parallel; only their tap updates are serialised (step 6).
+
+To test the tap script: `tools/quaver-tap-update.sh --self-test` (version order, older/equal/newer, a lost push race,
+against a local git repo; no network or token).
 Tags that the workflow creates for betas don't start new runs (GitHub doesn't trigger workflows from its own token).
 
 ## Secret

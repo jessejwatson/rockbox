@@ -5,6 +5,7 @@
 # the tap.
 #
 #   tools/quaver-tap-update.sh <beta|stable> <version> <sha256> <url_base> [--dry-run]
+#   tools/quaver-tap-update.sh --self-test
 #
 #   beta|stable  which formula: packaging/homebrew/quaver-beta.rb -> Formula/quaver-beta.rb,
 #                or packaging/homebrew/quaver.rb -> Formula/quaver.rb
@@ -13,7 +14,15 @@
 #   url_base     release download dir, e.g.
 #                https://github.com/jessejwatson/rockbox/releases/download/v0.2.0-beta.1
 #                (the formula downloads <url_base>/quaver-companion-<version>.tar.gz)
-#   --dry-run    print the rendered formula and change nothing (no token needed)
+#   --dry-run    print the rendered formula and change nothing (no token needed);
+#                if the tap can be cloned, also say whether it would push or skip
+#   --self-test  run the version-order and tap tests against a local git repo
+#
+# The tap never goes backwards: the formula is pushed only when <version> is
+# strictly newer (semver: beta.10 > beta.9, 1.0.0 > 1.0.0-beta.N) than the
+# version already in Formula/<name>.rb. Older or equal versions are skipped
+# with a log line. A push that loses a race (non-fast-forward) is retried
+# from the tap's new state, up to 5 times.
 #
 # Environment:
 #   TAP_TOKEN    GitHub token with contents:write on the tap (required unless --dry-run)
@@ -25,13 +34,125 @@
 #   HOMEPAGE     formula homepage (default https://github.com/$GITHUB_REPOSITORY)
 #   GIT_AUTHOR_NAME / GIT_AUTHOR_EMAIL  commit author (default quaver-release-bot)
 #
-# Exit status: 0 pushed or unchanged, 1 failure, 2 usage error.
+# Exit status: 0 pushed or skipped (not newer), 1 failure, 2 usage error.
 set -euo pipefail
+
+# semver_cmp A B: prints -1, 0 or 1. A leading v and build metadata (+...)
+# are ignored; prerelease identifiers compare per semver section 11
+# (numeric ones numerically, so beta.10 > beta.9; a release > its betas).
+semver_cmp() {
+	local a=${1#v} b=${2#v}
+	a=${a%%+*} b=${b%%+*}
+	local ac=${a%%-*} bc=${b%%-*} ap="" bp=""
+	[[ $a == *-* ]] && ap=${a#*-}
+	[[ $b == *-* ]] && bp=${b#*-}
+	local IFS=.
+	local -a x y u w
+	read -r -a x <<<"$ac"
+	read -r -a y <<<"$bc"
+	local i p q
+	for i in 0 1 2; do
+		p=$((10#${x[i]:-0})) q=$((10#${y[i]:-0}))
+		((p < q)) && { echo -1; return; }
+		((p > q)) && { echo 1; return; }
+	done
+	if [ -z "$ap" ] && [ -z "$bp" ]; then echo 0; return; fi
+	if [ -z "$ap" ]; then echo 1; return; fi
+	if [ -z "$bp" ]; then echo -1; return; fi
+	read -r -a u <<<"$ap"
+	read -r -a w <<<"$bp"
+	local n=${#u[@]} s t
+	((${#w[@]} < n)) && n=${#w[@]}
+	for ((i = 0; i < n; i++)); do
+		s=${u[i]} t=${w[i]}
+		if [[ $s =~ ^[0-9]+$ && $t =~ ^[0-9]+$ ]]; then
+			((10#$s < 10#$t)) && { echo -1; return; }
+			((10#$s > 10#$t)) && { echo 1; return; }
+		elif [[ $s =~ ^[0-9]+$ ]]; then echo -1; return
+		elif [[ $t =~ ^[0-9]+$ ]]; then echo 1; return
+		elif [[ $s < $t ]]; then echo -1; return
+		elif [[ $s > $t ]]; then echo 1; return
+		fi
+	done
+	((${#u[@]} < ${#w[@]})) && { echo -1; return; }
+	((${#u[@]} > ${#w[@]})) && { echo 1; return; }
+	echo 0
+}
+
+# formula_version FILE: the `version "..."` in a formula, or nothing.
+formula_version() {
+	[ -f "$1" ] || return 0
+	sed -n 's/^  version "\([^"]*\)".*/\1/p' "$1" | head -1
+}
+
+# --self-test: version order, and the tap update against a local bare repo.
+self_test() {
+	local fail=0 me=$0 t c out v sha url
+	t=$(mktemp -d)
+	check() { # want got what
+		if [ "$1" = "$2" ]; then echo "ok   $3"; else echo "FAIL $3: got '$2', want '$1'"; fail=1; fi
+	}
+	tapver() { git -C "$t/tap.git" show "HEAD:Formula/$1.rb" | sed -n 's/^  version "\(.*\)"/\1/p'; }
+	for c in "0.2.0-beta.10 0.2.0-beta.9 1" "0.2.0-beta.9 0.2.0-beta.10 -1" "0.2.0-beta.15 0.2.0-beta.18 -1" \
+		"0.2.0-beta.18 0.2.0-beta.18 0" "0.2.0 0.2.0-beta.20 1" "0.2.0-beta.1 0.2.0 -1" "0.2.1-beta.1 0.2.0 1" \
+		"0.10.0 0.9.0 1" "1.0.0 1.0.0 0" "v0.2.0-beta.2+abc 0.2.0-beta.2 0" "0.2.0-alpha.1 0.2.0-beta.1 -1" \
+		"0.2.0-beta 0.2.0-beta.1 -1" "0.2.0-1 0.2.0-beta -1"; do
+		# shellcheck disable=SC2086
+		set -- $c
+		check "$3" "$(semver_cmp "$1" "$2")" "semver_cmp $1 $2"
+	done
+	# a local bare tap with quaver-beta at 0.2.0-beta.18
+	git init -q --bare "$t/tap.git"
+	git clone -q "$t/tap.git" "$t/seed" 2>/dev/null
+	mkdir -p "$t/seed/Formula"
+	printf 'class QuaverBeta < Formula\n  version "0.2.0-beta.18"\nend\n' >"$t/seed/Formula/quaver-beta.rb"
+	git -C "$t/seed" add -A
+	git -C "$t/seed" -c user.name=t -c user.email=t@t commit -q -m seed
+	git -C "$t/seed" push -q origin HEAD 2>/dev/null
+	sha=$(printf '%064d' 0) url=https://example.invalid/releases/download/v
+	export TAP_REMOTE="$t/tap.git" TAP_TOKEN=test QUAVER_TAP_RETRY_SLEEP=0
+	for v in 0.2.0-beta.15 0.2.0-beta.18; do
+		out=$("$me" beta "$v" "$sha" "$url$v" --dry-run 2>&1 | tail -1)
+		check "would skip: Formula/quaver-beta.rb has 0.2.0-beta.18, $v is not newer" "$out" "dry-run, older/equal $v"
+		out=$("$me" beta "$v" "$sha" "$url$v" 2>&1 | tail -1)
+		check "skipped: Formula/quaver-beta.rb has 0.2.0-beta.18, $v is not newer" "$out" "push, older/equal $v"
+	done
+	check 0.2.0-beta.18 "$(tapver quaver-beta)" "tap unchanged after older/equal"
+	out=$("$me" beta 0.2.0-beta.20 "$sha" "${url}0.2.0-beta.20" --dry-run 2>&1 | tail -1)
+	check "would push: Formula/quaver-beta.rb 0.2.0-beta.18 -> 0.2.0-beta.20" "$out" "dry-run, newer 0.2.0-beta.20"
+	check 0.2.0-beta.18 "$(tapver quaver-beta)" "dry-run changed nothing"
+	out=$("$me" beta 0.2.0-beta.20 "$sha" "${url}0.2.0-beta.20" 2>&1 | tail -1)
+	check "pushed: Formula/quaver-beta.rb 0.2.0-beta.20" "$out" "push, newer 0.2.0-beta.20"
+	check 0.2.0-beta.20 "$(tapver quaver-beta)" "tap at 0.2.0-beta.20"
+	out=$("$me" beta 0.2.0-beta.19 "$sha" "${url}0.2.0-beta.19" 2>&1 | tail -1)
+	check "skipped: Formula/quaver-beta.rb has 0.2.0-beta.20, 0.2.0-beta.19 is not newer" "$out" "late older run after a newer one"
+	check 0.2.0-beta.20 "$(tapver quaver-beta)" "tap stays at 0.2.0-beta.20"
+	# stable: a new formula, then an older stable is refused
+	out=$("$me" stable 0.2.0 "$sha" "${url}0.2.0" 2>&1 | tail -1)
+	check "pushed: Formula/quaver.rb 0.2.0" "$out" "stable 0.2.0, new formula"
+	out=$("$me" stable 0.1.9 "$sha" "${url}0.1.9" 2>&1 | tail -1)
+	check "skipped: Formula/quaver.rb has 0.2.0, 0.1.9 is not newer" "$out" "stable 0.1.9 after 0.2.0"
+	# a race: another run pushes between our clone and our push
+	out=$(QUAVER_TAP_TEST_RACE=0.2.0-beta.21 "$me" beta 0.2.0-beta.22 "$sha" "${url}0.2.0-beta.22" 2>&1)
+	check "pushed: Formula/quaver-beta.rb 0.2.0-beta.22" "$(tail -1 <<<"$out")" "race lost, retried, newer still pushed"
+	grep -q "retrying (1)" <<<"$out" || { echo "FAIL race: no retry logged"; fail=1; }
+	out=$(QUAVER_TAP_TEST_RACE=0.2.0-beta.30 "$me" beta 0.2.0-beta.23 "$sha" "${url}0.2.0-beta.23" 2>&1 | tail -1)
+	check "skipped: Formula/quaver-beta.rb has 0.2.0-beta.30, 0.2.0-beta.23 is not newer" "$out" "race lost to a newer version: skipped"
+	check 0.2.0-beta.30 "$(tapver quaver-beta)" "tap stays at the racer's 0.2.0-beta.30"
+	rm -rf "$t"
+	if [ "$fail" -eq 0 ]; then echo "all tap-update tests passed"; fi
+	return "$fail"
+}
 
 usage() {
 	sed -n '7,16p' "$0" | sed 's/^# \{0,1\}//' >&2
 	exit 2
 }
+
+if [ "${1:-}" = "--self-test" ]; then
+	self_test
+	exit $?
+fi
 
 dry_run=0
 args=()
@@ -91,10 +212,10 @@ fi
 
 if [ "$dry_run" -eq 1 ]; then
 	printf '%s\n' "$formula"
-	exit 0
 fi
-
-[ -n "${TAP_TOKEN:-}" ] || { echo "TAP_TOKEN is not set" >&2; exit 1; }
+if [ "$dry_run" -eq 0 ]; then
+	[ -n "${TAP_TOKEN:-}" ] || { echo "TAP_TOKEN is not set" >&2; exit 1; }
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -109,26 +230,59 @@ esac
 EOF
 chmod 700 "$work/askpass"
 export GIT_ASKPASS="$work/askpass" GIT_TERMINAL_PROMPT=0
-export TAP_TOKEN
+export TAP_TOKEN=${TAP_TOKEN:-}
 
 remote=${TAP_REMOTE:-https://github.com/$repo.git}
-git clone --quiet --depth 1 "$remote" "$work/tap"
-mkdir -p "$work/tap/Formula"
-dest="$work/tap/Formula/$name.rb"
-printf '%s\n' "$formula" >"$dest.new"
-if [ -f "$dest" ] && cmp -s "$dest" "$dest.new"; then
-	rm "$dest.new"
-	echo "unchanged: $repo Formula/$name.rb is already $version"
-	exit 0
+if ! git clone --quiet --depth 1 "$remote" "$work/tap" 2>"$work/clone.err"; then
+	if [ "$dry_run" -eq 1 ]; then
+		echo "(could not clone $repo, so no version check: $(head -1 "$work/clone.err"))"
+		exit 0
+	fi
+	cat "$work/clone.err" >&2
+	exit 1
 fi
-mv "$dest.new" "$dest"
-
 cd "$work/tap"
 export GIT_AUTHOR_NAME=${GIT_AUTHOR_NAME:-quaver-release-bot}
 export GIT_AUTHOR_EMAIL=${GIT_AUTHOR_EMAIL:-quaver-release-bot@users.noreply.github.com}
 export GIT_COMMITTER_NAME=${GIT_COMMITTER_NAME:-$GIT_AUTHOR_NAME}
 export GIT_COMMITTER_EMAIL=${GIT_COMMITTER_EMAIL:-$GIT_AUTHOR_EMAIL}
-git add "Formula/$name.rb"
-git commit --quiet -m "$name $version"
-git push --quiet origin HEAD
-echo "pushed: $repo Formula/$name.rb $version"
+dest="Formula/$name.rb"
+
+for attempt in 1 2 3 4 5; do
+	cur=$(formula_version "$dest")
+	if [ -n "$cur" ] && [ "$(semver_cmp "$version" "$cur")" -le 0 ]; then
+		if [ "$dry_run" -eq 1 ]; then
+			echo "would skip: $dest has $cur, $version is not newer"
+		else
+			echo "skipped: $dest has $cur, $version is not newer"
+		fi
+		exit 0
+	fi
+	if [ "$dry_run" -eq 1 ]; then
+		echo "would push: $dest ${cur:-(none)} -> $version"
+		exit 0
+	fi
+	mkdir -p Formula
+	printf '%s\n' "$formula" >"$dest"
+	git add "$dest"
+	git commit --quiet -m "$name $version"
+	if [ -n "${QUAVER_TAP_TEST_RACE:-}" ] && [ "$attempt" -eq 1 ]; then
+		# --self-test only: another run pushes QUAVER_TAP_TEST_RACE first
+		git clone -q "$remote" "$work/other" 2>/dev/null
+		mkdir -p "$work/other/Formula"
+		printf 'class X < Formula\n  version "%s"\nend\n' "$QUAVER_TAP_TEST_RACE" >"$work/other/$dest"
+		git -C "$work/other" add -A
+		git -C "$work/other" commit -q -m race
+		git -C "$work/other" push -q origin HEAD 2>/dev/null
+	fi
+	if git push --quiet origin HEAD 2>"$work/push.err"; then
+		echo "pushed: $dest $version"
+		exit 0
+	fi
+	echo "push rejected (another run updated the tap?), retrying ($attempt): $(head -1 "$work/push.err")"
+	sleep "${QUAVER_TAP_RETRY_SLEEP:-$attempt}"
+	git fetch --quiet --depth 1 origin
+	git reset --quiet --hard FETCH_HEAD
+done
+echo "could not push $dest after 5 attempts" >&2
+exit 1
