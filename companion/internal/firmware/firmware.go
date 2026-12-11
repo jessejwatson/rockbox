@@ -62,22 +62,55 @@ func (d releaseDoc) release() (*Release, error) {
 	return r, nil
 }
 
+// HTTPError is a non-200 answer from the update feed.
+type HTTPError struct {
+	URL     string
+	Status  int
+	Message string // GitHub's "message" field, if any (e.g. rate limits)
+}
+
+func (e *HTTPError) Error() string {
+	s := fmt.Sprintf("update feed %s: HTTP %d", e.URL, e.Status)
+	if e.Message != "" {
+		s += ": " + e.Message
+	}
+	return s
+}
+
+// githubToken is sent to api.github.com when set: it raises the API rate
+// limit (60 requests an hour per address without it).
+func githubToken() string {
+	for _, k := range []string{"QUAVER_GITHUB_TOKEN", "GITHUB_TOKEN", "HOMEBREW_GITHUB_API_TOKEN"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func getJSON(ctx context.Context, hc *http.Client, url string, v any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
+	if tok := githubToken(); tok != "" && req.URL.Host == "api.github.com" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
 	resp, err := hc.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("update feed: HTTP %d", resp.StatusCode)
+		var body struct {
+			Message string `json:"message"`
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&body)
+		return &HTTPError{URL: url, Status: resp.StatusCode, Message: body.Message}
 	}
 	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
-		return fmt.Errorf("update feed: %w", err)
+		return fmt.Errorf("update feed %s: %w", url, err)
 	}
 	return nil
 }
@@ -103,8 +136,22 @@ func Latest(ctx context.Context, hc *http.Client, feed string) (*Release, error)
 // prerelease or not, that has the firmware zip and SHA256SUMS.
 func ForChannel(ctx context.Context, hc *http.Client, feed, channel string) (*Release, error) {
 	if channel != config.ChannelBeta {
-		return Latest(ctx, hc, feed)
+		rel, err := Latest(ctx, hc, feed)
+		var he *HTTPError
+		if errors.As(err, &he) && he.Status == http.StatusNotFound {
+			// GitHub answers 404 when there is no stable release yet.
+			if pre, perr := newest(ctx, hc, feed); perr == nil {
+				return nil, fmt.Errorf("no stable release yet (the newest release is the prerelease %s): "+
+					"use the beta channel (channel: beta in %s, or brew install quaver-beta)", pre.Tag, config.Path())
+			}
+		}
+		return rel, err
 	}
+	return newest(ctx, hc, feed)
+}
+
+// newest is the newest non-draft release with firmware, prerelease or not.
+func newest(ctx context.Context, hc *http.Client, feed string) (*Release, error) {
 	if feed == "" {
 		return nil, errNoFeed
 	}

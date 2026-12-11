@@ -139,7 +139,7 @@ cd companion && go build -o quaver ./cmd/quaver
 quaver                      full-screen terminal UI
 quaver sync [--device PATH] [--dry-run] [--yes]
 quaver agent                background watcher (run by brew services)
-quaver install PATH         copy or update firmware onto a mounted card
+quaver install PATH [--force]  copy or update firmware onto a mounted card
 quaver status               list detected devices and the last sync
 quaver version
 ```
@@ -203,7 +203,10 @@ To update the firmware on the H2, plug the card in and run
 `quaver install /Volumes/<card>` (on Linux, the card's mount point), or open
 the **Updates** screen. Both show the channel, the firmware installed on the
 card (`.rockbox/quaver.version`) and the newest firmware available, then
-install it. The channel decides what "newest" means: `quaver-beta` installs
+install it. `quaver install` also prints the companion binary it ran from, where
+the channel and update feed came from, and the release it chose. If the card
+already has that release or a newer one, it says there is nothing to do; add
+`--force` to reinstall anyway. The channel decides what "newest" means: `quaver-beta` installs
 the newest release including betas (so 0.2.0-beta.10 after 0.2.0-beta.9),
 and `quaver` installs stable releases only. `quaver version` shows the
 channel. Installing checks
@@ -245,10 +248,22 @@ agent:
 ```
 
 `update_feed` and the default channel are set when the companion is built and
-normally don't need changing. To override the channel, add `channel: beta` or
-`channel: stable` to `config.yaml`.
+normally don't need changing, so the companion doesn't write them to
+`config.yaml`. An `update_feed` saved by an older companion is rewritten to the
+`…/releases/latest` form on load (any GitHub release, tag or draft URL of the
+same repo). To override the channel, add `channel: beta` or `channel: stable` to
+`config.yaml`.
 
 ### Troubleshooting
+
+- **Firmware doesn't update to the newest beta**: run `quaver install /Volumes/<card>` and read the first lines.
+  - `Companion:` should be the Homebrew binary (`…/Cellar/quaver-beta/…` or `/opt/homebrew/bin/quaver`). An
+    older `quaver` earlier in `PATH` (check `which -a quaver`) runs older code.
+  - `Channel:` should be `beta` for `quaver-beta`. "(config.yaml)" means a `channel:` line in `config.yaml`
+    overrides it.
+  - "no stable release yet": the stable channel has nothing to install until the first stable release; use the
+    beta channel.
+  - "HTTP 403 … rate limit": GitHub allows 60 unauthenticated API calls an hour. Wait, or set `GITHUB_TOKEN`.
 
 - **"server rejected the username, password or API key"**: edit the server in **Servers** and enter the password
   or API key again.

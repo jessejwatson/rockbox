@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -36,7 +37,7 @@ Usage:
   quaver                      full-screen terminal UI
   quaver sync [--device PATH] [--dry-run] [--yes]
   quaver agent                background watcher (run by brew services)
-  quaver install PATH [--zip FILE --sums FILE]
+  quaver install PATH [--force] [--zip FILE --sums FILE]
                               copy or update firmware onto a mounted card
   quaver status               list detected devices and the last sync
   quaver version
@@ -294,11 +295,30 @@ func agentCmd() error {
 	return err
 }
 
+// installOut is where quaver install reports (tests capture it).
+var installOut io.Writer = os.Stdout
+
+// installReport is what quaver install decided from, printed every time so
+// a failed or skipped update can be diagnosed from its output alone.
+type installReport struct {
+	channel, channelFrom, feed, feedFrom, installed, chosen string
+}
+
+func (r installReport) print(w io.Writer) {
+	exe, _ := os.Executable()
+	fmt.Fprintf(w, "Companion: %s (%s)\n", Version, or(exe, "?"))
+	fmt.Fprintf(w, "Channel: %s (%s)\n", r.channel, r.channelFrom)
+	fmt.Fprintf(w, "Update feed: %s (%s)\n", or(r.feed, "none"), r.feedFrom)
+	fmt.Fprintf(w, "Installed firmware: %s\n", or(r.installed, "none"))
+	fmt.Fprintf(w, "Chosen release: %s\n", or(r.chosen, "none"))
+}
+
 func installCmd(args []string) error {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	zipPath := fs.String("zip", "", "install from a local quaver-*-erosq.zip instead of the update feed")
 	sums := fs.String("sums", "", "SHA256SUMS file for --zip (default: next to the zip)")
 	version := fs.String("version", "", "version to record if the zip has no quaver.version")
+	force := fs.Bool("force", false, "install even if the card already has this release or a newer one")
 	// accept PATH before or after the flags
 	var mount string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -311,7 +331,7 @@ func installCmd(args []string) error {
 		mount = fs.Arg(0)
 	}
 	if mount == "" {
-		return errors.New("usage: quaver install PATH [--zip FILE --sums FILE]")
+		return errors.New("usage: quaver install PATH [--force] [--zip FILE --sums FILE]")
 	}
 	if fi, err := os.Stat(mount); err != nil || !fi.IsDir() {
 		return fmt.Errorf("%s is not a mounted card", mount)
@@ -329,14 +349,24 @@ func installCmd(args []string) error {
 		if err != nil {
 			return err
 		}
+		rep := installReport{
+			channel: cfg.EffectiveChannel(), channelFrom: cfg.ChannelSource(),
+			feed: cfg.UpdateFeed, feedFrom: cfg.FeedNote,
+			installed: device.FirmwareVersion(mount),
+		}
 		hc := &http.Client{Timeout: 10 * time.Minute}
-		ch := cfg.EffectiveChannel()
-		rel, err := firmware.ForChannel(ctx, hc, cfg.UpdateFeed, ch)
+		rel, err := firmware.ForChannel(ctx, hc, cfg.UpdateFeed, rep.channel)
 		if err != nil {
+			rep.print(installOut)
 			return err
 		}
-		cur := device.FirmwareVersion(mount)
-		fmt.Printf("Channel: %s\nInstalled firmware: %s\nAvailable firmware: %s\n", ch, or(cur, "none"), strings.TrimPrefix(rel.Tag, "v"))
+		rep.chosen = strings.TrimPrefix(rel.Tag, "v") + " (" + rel.ZipName + ")"
+		rep.print(installOut)
+		if rep.installed != "" && firmware.Compare(rep.installed, rel.Tag) >= 0 && !*force {
+			fmt.Fprintf(installOut, "Nothing to do: the card already has %s, and the newest %s release is %s. Use --force to reinstall.\n",
+				rep.installed, rep.channel, strings.TrimPrefix(rel.Tag, "v"))
+			return nil
+		}
 		dir, err := os.MkdirTemp("", "quaver-fw")
 		if err != nil {
 			return err
@@ -364,6 +394,6 @@ func installCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Installed %s (%d files). Your settings, database and bookmarks were kept.\n", device.FirmwareVersion(mount), n)
+	fmt.Fprintf(installOut, "Installed %s (%d files). Your settings, database and bookmarks were kept.\n", device.FirmwareVersion(mount), n)
 	return nil
 }
