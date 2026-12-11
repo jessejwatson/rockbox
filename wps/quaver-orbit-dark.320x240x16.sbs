@@ -6,8 +6,11 @@
 %Fl(3,23-InterDisplay-SemiBold.fnt)
 %Fl(4,15-Inter.fnt)
 %xl(A,arc.bmp,0,0)
-%xl(N,node.bmp,0,0,44)
-%xl(S,nodesel.bmp,0,0,44)
+%xl(S,nodesel.bmp,0,0,45)
+%xl(Nm2,nodem2.bmp,0,0,45)
+%xl(Nm1,nodem1.bmp,0,0,45)
+%xl(Np1,nodep1.bmp,0,0,45)
+%xl(Np2,nodep2.bmp,0,0,45)
 #
 # Lists: one item fills the list area, so the selection stays on the
 # ring at 9 o'clock and %LT/%LI(offset) draw its neighbours around it.
@@ -27,7 +30,9 @@
 %?bp<%Vf(39E3C6)|>
 %bl(2,2,18,7,-,noborder)
 #
-# Ring
+# Ring. The node viewports below overlap it and are cleared on redraw,
+# so every node bitmap carries its piece of the arc, and a missing
+# neighbour (top or bottom of a list) shows that piece alone.
 %Vl(i,0,0,64,216,-)%Vb(080C10)
 %xd(A)
 #
@@ -41,24 +46,24 @@
 #
 # Neighbour -2
 %Vl(i,20,12,32,32,-)%Vb(080C10)
-%?LT(-2,nowrap)<%xd(N,%LI(-2,nowrap),2)|>
+%?LT(-2,nowrap)<%xd(Nm2,%LI(-2,nowrap),2)|%xd(Nm2,45)>
 %Vl(i,64,18,248,20,1)%Vb(080C10)%Vf(8C929C)
 %?LT(-2,nowrap)<%LT(-2,nowrap)|>
 #
 # Neighbour -1
 %Vl(i,35,52,32,32,-)%Vb(080C10)
-%?LT(-1,nowrap)<%xd(N,%LI(-1,nowrap),2)|>
+%?LT(-1,nowrap)<%xd(Nm1,%LI(-1,nowrap),2)|%xd(Nm1,45)>
 %Vl(i,79,58,233,20,1)%Vb(080C10)%Vf(EFF3F7)
 %?LT(-1,nowrap)<%LT(-1,nowrap)|>
 #
 # Neighbour +1
 %Vl(i,35,132,32,32,-)%Vb(080C10)
-%?LT(1,nowrap)<%xd(N,%LI(1,nowrap),2)|>
+%?LT(1,nowrap)<%xd(Np1,%LI(1,nowrap),2)|%xd(Np1,45)>
 %Vl(i,79,138,233,20,1)%Vb(080C10)%Vf(EFF3F7)
 %?LT(1,nowrap)<%LT(1,nowrap)|>
 #
 # Neighbour +2
 %Vl(i,20,172,32,32,-)%Vb(080C10)
-%?LT(2,nowrap)<%xd(N,%LI(2,nowrap),2)|>
+%?LT(2,nowrap)<%xd(Np2,%LI(2,nowrap),2)|%xd(Np2,45)>
 %Vl(i,64,178,248,20,1)%Vb(080C10)%Vf(8C929C)
 %?LT(2,nowrap)<%LT(2,nowrap)|>

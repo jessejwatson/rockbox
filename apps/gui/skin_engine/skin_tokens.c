@@ -405,6 +405,21 @@ static const char* get_filename_token(struct wps_token *token, char* filename,
     return NULL;
 }
 
+#ifdef QUAVER
+/* quaver: limit * ms / total in 64 bits. In an unsigned long (32 bits on
+ * the player) limit * elapsed wraps: %px at limit 1000 after 71.6 minutes,
+ * a 200-branch %?px after 5.96 hours, %px's percentage after 11.9 hours.
+ * Progress shown from then on was garbage (the simulator, 64-bit, was
+ * fine). UTL-T09; a candidate for upstream. */
+static unsigned long scale_ms(unsigned long limit, unsigned long ms,
+                              unsigned long total)
+{
+    return (unsigned long)((unsigned long long)limit * ms / total);
+}
+#else
+#define scale_ms(limit, ms, total) ((limit) * (ms) / (total))
+#endif
+
 /* All tokens which only need the info to return a value go in here */
 const char *get_id3_token(struct wps_token *token, struct mp3entry *id3,
                           char *filename, char *buf, int buf_size, int limit, int *intval)
@@ -505,9 +520,9 @@ const char *get_id3_token(struct wps_token *token, struct mp3entry *id3,
                 {
                     if (limit == TOKEN_VALUE_ONLY)
                         limit = 100; /* make it a percentage */
-                    *intval = limit * elapsed / length + 1;
+                    *intval = scale_ms(limit, elapsed, length) + 1;
                 }
-                snprintf(buf, buf_size, "%lu", 100 * elapsed / length);
+                snprintf(buf, buf_size, "%lu", scale_ms(100, elapsed, length));
                 return buf;
 
             case SKIN_TOKEN_PLAYLIST_ELAPSED_PERCENT:
@@ -523,8 +538,8 @@ const char *get_id3_token(struct wps_token *token, struct mp3entry *id3,
                    time-weighted figure), so it behaves like any percent tag;
                    %?pX<...> is true whenever the tag applies (a sized playlist). */
                 if (intval && limit == TOKEN_VALUE_ONLY)
-                    *intval = 100 * pl_elapsed / pl_total;
-                snprintf(buf, buf_size, "%lu", 100 * pl_elapsed / pl_total);
+                    *intval = scale_ms(100, pl_elapsed, pl_total);
+                snprintf(buf, buf_size, "%lu", scale_ms(100, pl_elapsed, pl_total));
                 return buf;
             }
 

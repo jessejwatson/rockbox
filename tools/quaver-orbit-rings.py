@@ -20,6 +20,13 @@
 # WINDOW steps of it. Separate %px per tile (as before) could mix two
 # positions in one refresh and leave the knob or arc cut at tile borders.
 #
+# Every progress test uses 200 steps (%?px with 200 branches, and %if with
+# scale "20"), never 1000: the firmware computes limit * elapsed (ms) in an
+# unsigned long, which is 32 bits on the player. At 1000 that wraps 71.6
+# minutes into a track, at 200 after 5.96 hours. The simulator is 64-bit and
+# never wraps, so only the player showed the breaks this caused (tiles on a
+# wrapped %if fell back to the start of the track while %?px was right).
+#
 # Python 3 standard library only, plus ImageMagick (convert or magick) to
 # read the Line icon strips. Usage: tools/quaver-orbit-rings.py
 # Usually run through tools/quaver-orbit-rings.sh (fonts and icons too).
@@ -130,11 +137,16 @@ def icon_alphas():
     return out
 
 
-def node_strip(size, fill, ink, bg, icons):
-    """Frame 0: an empty node. Frame k: icon k-1 on the node."""
+def node_strip(size, fill, ink, under, icons, x0, y0):
+    """Frame 1: an empty node. Frame k+1: icon k on the node. Last frame:
+    no node, only what's under it. under(x, y) is the list background at
+    list-area coordinates (the arc); the node sits at x0, y0. The frames
+    cover the node's whole viewport, so drawing one (or clearing the
+    viewport for one) never leaves a gap in the arc."""
     r = size / 2.0
     disc = render(size, size, lambda x, y:
-                  fill if (x - r) ** 2 + (y - r) ** 2 <= r * r else bg)
+                  fill if (x - x0 - r) ** 2 + (y - y0 - r) ** 2 <= r * r
+                  else under(x, y), x0, y0)
     frames = [disc]
     o = (size - 16) // 2
     for a in icons:
@@ -143,6 +155,7 @@ def node_strip(size, fill, ink, bg, icons):
             for i in range(16):
                 f[o + j][o + i] = mix(f[o + j][o + i], ink, a[j][i])
         frames.append(f)
+    frames.append(render(size, size, under, x0, y0))
     return frames
 
 
@@ -159,13 +172,31 @@ def arc_x(dy):
     return ARC_CX + math.sqrt(ARC_R ** 2 - dy ** 2)
 
 
-def arc_image(c):
+def arc_fn(c):
+    """The list background at list-area coordinates: the arc on bg."""
     bg, line = rgb(c['bg']), rgb(c['line'])
 
     def fn(x, y):
         d = math.hypot(x - ARC_CX, y - ARC_CY)
         return line if abs(d - ARC_R) <= 1.0 else bg
-    return render(64, 216, fn)
+    return fn
+
+
+def arc_image(c):
+    return render(64, 216, arc_fn(c))
+
+
+def node_spots():
+    """(label, file, x, y, size, list offset) of the nodes: the selection at
+    9 o'clock and its neighbours. Each spot has its own strip, drawn over
+    its own piece of the arc."""
+    spots = [('S', 'nodesel.bmp', int(round(arc_x(0))) - 20, int(ARC_CY) - 20, 40, 0)]
+    for k in (-2, -1, 1, 2):
+        dy = k * ROW_DY
+        name = ('m%d' if k < 0 else 'p%d') % abs(k)
+        spots.append(('N' + name, 'node%s.bmp' % name,
+                      int(round(arc_x(dy))) - 16, int(round(ARC_CY + dy)) - 16, 32, k))
+    return spots
 
 
 # ---------------------------------------------------------------- now playing
@@ -336,11 +367,12 @@ def progress_line(tiles):
 
     %?px<b0|...|b199> takes branch k for per mille 5k .. 5k+4, the same
     state the frames were drawn for. Each tile first gets a fallback,
-    "%?if(%px,>,m,100)<B|A>", chosen so it shows the tile's frame for every
-    state at least WINDOW steps away from its changes; branch k then sets
-    the tiles whose frame or fallback isn't constant within WINDOW steps of
-    k (later %xd win). 1000 (the very end) isn't a branch: a last %if sets
-    the few tiles that differ there."""
+    "%?if(%px,>,i,20)<B|A>" (B from branch i on; scale "20" is stored x10,
+    so %px counts 1..201 like the branches), chosen so it shows the tile's
+    frame for every state at least WINDOW steps away from its changes;
+    branch k then sets the tiles whose frame or fallback isn't constant
+    within WINDOW steps of k (later %xd win). 1000 (the very end) isn't a
+    branch: a last %if sets the few tiles that differ there."""
     states = [k * P_STEP for k in range(P_STATES + 1)]   # .. 1000
     fb, branches = [], [[] for _ in range(P_STATES)]
     end = []
@@ -358,8 +390,8 @@ def progress_line(tiles):
         if a == b or i == 0 or i > P_STATES:
             fb.append('%%xd(%s,%d)' % (label, a if i > P_STATES else b))
         else:
-            fb.append('%%?if(%%px,>,%d,100)<%%xd(%s,%d)|%%xd(%s,%d)>' %
-                      (states[i], label, b, label, a))
+            fb.append('%%?if(%%px,>,%d,20)<%%xd(%s,%d)|%%xd(%s,%d)>' %
+                      (i, label, b, label, a))
         for k in range(P_STATES):
             near = range(max(0, k - WINDOW), min(len(states), k + WINDOW + 1))
             if len({f[j] for j in near} | {fbv[j] for j in near}) > 1:
@@ -369,7 +401,7 @@ def progress_line(tiles):
     s = ''.join(fb)
     s += '%?px<' + '|'.join(''.join(b) for b in branches) + '>'
     if end:
-        s += '%%?if(%%px,>,1000,100)<%s|>' % ''.join(end)
+        s += '%%?if(%%px,>,%d,20)<%s|>' % (P_STATES, ''.join(end))
     return s
 
 
@@ -409,9 +441,7 @@ def sbs(mode, c):
 %Fl(3,{disp})
 %Fl(4,{text})
 %xl(A,arc.bmp,0,0)
-%xl(N,node.bmp,0,0,{nn})
-%xl(S,nodesel.bmp,0,0,{nn})
-#
+{nodes}#
 # Lists: one item fills the list area, so the selection stays on the
 # ring at 9 o'clock and %LT/%LI(offset) draw its neighbours around it.
 %Vi(-,0,{uiy},320,216,1)
@@ -423,12 +453,15 @@ def sbs(mode, c):
 %s%?Lt<%Lt|>
 %V(214,5,64,15,2)%Vb({bg})%Vf({fg})
 %ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
-""".format(mono=FONT_MONO, disp=FONT_DISP, text=FONT_TEXT, nn=len(ICONS) + 1,
-           uiy=UI_Y, **c)
+""".format(mono=FONT_MONO, disp=FONT_DISP, text=FONT_TEXT, uiy=UI_Y,
+           nodes=''.join('%%xl(%s,%s,0,0,%d)\n' % (lab, f, len(ICONS) + 2)
+                         for lab, f, _, _, _, _ in node_spots()), **c)
     s += battery(c)
     s += """\
 #
-# Ring
+# Ring. The node viewports below overlap it and are cleared on redraw,
+# so every node bitmap carries its piece of the arc, and a missing
+# neighbour (top or bottom of a list) shows that piece alone.
 %Vl(i,0,0,64,216,-)%Vb({bg})
 %xd(A)
 #
@@ -439,17 +472,19 @@ def sbs(mode, c):
 %s%LT
 %Vl(i,90,110,222,16,4)%Vb({bg})%Vf({mute})
 %LN · OK to open
-""".format(sx=int(round(arc_x(0))) - 20, sy=int(ARC_CY) - 20, **c)
+""".format(sx=node_spots()[0][2], sy=node_spots()[0][3], **c)
+    labels = {sp[5]: sp[0] for sp in node_spots()}
     for k, nx, ny, tx, ty in rows:
         col = c['fg'] if abs(k) == 1 else c['mute']
         s += """\
 #
 # Neighbour {k:+d}
 %Vl(i,{nx},{ny},32,32,-)%Vb({bg})
-%?LT({k},nowrap)<%xd(N,%LI({k},nowrap),2)|>
+%?LT({k},nowrap)<%xd({lab},%LI({k},nowrap),2)|%xd({lab},{arc})>
 %Vl(i,{tx},{ty},{tw},20,1)%Vb({bg})%Vf({col})
 %?LT({k},nowrap)<%LT({k},nowrap)|>
-""".format(k=k, nx=nx, ny=ny, tx=tx, ty=ty, tw=312 - tx, col=col, **c)
+""".format(k=k, nx=nx, ny=ny, tx=tx, ty=ty, tw=312 - tx, col=col,
+           lab=labels[k], arc=len(ICONS) + 2, **c)
     return s
 
 
@@ -545,10 +580,10 @@ def main():
         os.makedirs(d)
         cc = {k: rgb(v) for k, v in c.items()}
         write_bmp(os.path.join(d, 'arc.bmp'), 64, [arc_image(c)])
-        write_bmp(os.path.join(d, 'node.bmp'), 32,
-                  node_strip(32, cc['surf'], cc['mute'], cc['bg'], ICONS))
-        write_bmp(os.path.join(d, 'nodesel.bmp'), 40,
-                  node_strip(40, cc['acc'], cc['ink'], cc['bg'], ICONS))
+        under = arc_fn(c)
+        for lab, f, x, y, size, k in node_spots():
+            fill, ink = (cc['acc'], cc['ink']) if k == 0 else (cc['surf'], cc['mute'])
+            write_bmp(os.path.join(d, f), size, node_strip(size, fill, ink, under, ICONS, x, y))
         write_bmp(os.path.join(d, 'hub.bmp'), 36, hub_strip(c))
         tiles = []
         for n, rect in enumerate(rects):
