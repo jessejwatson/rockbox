@@ -213,6 +213,9 @@ func syncOnce(ctx context.Context, cfg *config.Config, mount string, deps qsync.
 		return nil, err
 	}
 	s, err := qsync.Open(ctx, mount, c, deps, dry)
+	if errors.Is(err, device.ErrLocked) {
+		printBackground(os.Stdout, dev.ID, mount)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -247,6 +250,21 @@ func syncOnce(ctx context.Context, cfg *config.Config, mount string, deps qsync.
 	res, err := s.Execute(ctx)
 	s.Finish(notify, res, err)
 	return res, err
+}
+
+// printBackground says what the sync that holds the card's lock is doing.
+func printBackground(w io.Writer, deviceID, mount string) {
+	st, _ := qsync.ReadStatus(deviceID)
+	li := device.ReadLock(mount)
+	switch {
+	case st != nil && st.Live(time.Now()):
+		fmt.Fprintf(w, "%s: a background sync is running (pid %d, started %s): %s\n",
+			mount, st.PID, st.Started.Local().Format(time.Kitchen), st.ProgressLine())
+		fmt.Fprintln(w, "Watch it with `quaver` (open the card), or wait for it to finish.")
+	case li != nil:
+		fmt.Fprintf(w, "%s: another sync holds the card (pid %d on %s since %s) and doesn't report progress.\n",
+			mount, li.PID, li.Host, li.Time.Local().Format(time.Kitchen))
+	}
 }
 
 func agentCmd() error {

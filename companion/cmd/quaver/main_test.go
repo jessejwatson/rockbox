@@ -2,12 +2,16 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"quaver/internal/config"
+	"quaver/internal/device"
+	qsync "quaver/internal/sync"
 )
 
 func TestCommands(t *testing.T) {
@@ -35,5 +39,31 @@ func TestCommands(t *testing.T) {
 	}
 	if err := run([]string{"install"}); err == nil {
 		t.Fatal("install without path accepted")
+	}
+}
+
+// B1-T06: `quaver sync` on a card another sync holds says what it's doing.
+func TestPrintBackground(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	card := t.TempDir()
+	unlock, err := device.Lock(card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	var b strings.Builder
+	printBackground(&b, "dev", card)
+	if !strings.Contains(b.String(), "doesn't report progress") {
+		t.Fatal(b.String())
+	}
+	host, _ := os.Hostname()
+	st := qsync.Status{DeviceID: "dev", PID: os.Getpid(), Host: host, Started: time.Now(), Updated: time.Now(),
+		Event: qsync.Event{Phase: "download", Done: 2, Total: 9, File: "Music/a.flac"}}
+	j, _ := json.Marshal(st)
+	os.WriteFile(qsync.StatusPath("dev"), j, 0o644)
+	b.Reset()
+	printBackground(&b, "dev", card)
+	if !strings.Contains(b.String(), "a background sync is running") || !strings.Contains(b.String(), "download 2/9") {
+		t.Fatal(b.String())
 	}
 }
