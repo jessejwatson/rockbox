@@ -55,9 +55,12 @@
 #define QUAVER_DARK_SEL     LCD_RGBPACK(0xff, 0x6a, 0x2b) /* accent */
 #define QUAVER_DARK_SEP     LCD_RGBPACK(0x2c, 0x2c, 0x2f)
 
-/* Root menu: Now Playing, Music (database), Playlists, Shortcuts, Settings.
- * Files, Plugins and System live in Settings > Advanced. */
-#define QUAVER_ROOT_MENU "wps, database, playlists, shortcuts, settings"
+/* Home (root menu): Player, Library (database), Settings. Playlists and
+ * Favourites are in the Library (apps/quaver-tagnavi.config); Files,
+ * Plugins, System and Shortcuts live in Settings > Advanced. */
+#define QUAVER_ROOT_MENU "wps, database, settings"
+#define QUAVER_PLAYER_NAME  "Player"
+#define QUAVER_LIBRARY_NAME "Library"
 
 /* Database: only the folders the companion manages */
 #define QUAVER_SCAN_PATHS "/Music:/Playlists"

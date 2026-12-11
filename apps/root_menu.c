@@ -370,7 +370,17 @@ static int wpsscrn(void* param)
                 global_status.resume_offset);
             ret_val = gui_wps_show();
         }
+#ifdef QUAVER
+        else /* quaver: the playlist can't be resumed: open the Library */
+            ret_val = GO_TO_DBBROWSER;
+#endif
     }
+#ifdef QUAVER
+    /* quaver: Player with nothing to resume (fresh install, empty or
+       finished playlist) opens the Library instead of an empty screen */
+    else
+        ret_val = GO_TO_DBBROWSER;
+#else
     else if (!file_exists(PLAYLIST_CONTROL_FILE))
         splash(HZ*2, ID2P(LANG_NOTHING_TO_RESUME));
     else if (yesno_pop(ID2P(LANG_REPLAY_FINISHED_PLAYLIST)) &&
@@ -379,6 +389,7 @@ static int wpsscrn(void* param)
         playlist_start(0, 0, 0);
         ret_val = gui_wps_show();
     }
+#endif
 
     if (ret_val == GO_TO_PLAYLIST_VIEWER
         || ret_val == GO_TO_PLUGIN
@@ -419,6 +430,7 @@ static int miscscrn(void * param)
         case GO_TO_BROWSEPLUGINS:
         case GO_TO_SYSTEM_SCREEN:
         case GO_TO_RECENTBMARKS:
+        case GO_TO_SHORTCUTMENU: /* quaver: Shortcuts left Home */
 #endif
         case GO_TO_PLUGIN:
         case GO_TO_PLAYLIST_VIEWER:
@@ -524,7 +536,7 @@ MENUITEM_RETURNVALUE(file_browser, ID2P(LANG_DIR_BROWSER), GO_TO_FILEBROWSER,
 #ifdef HAVE_TAGCACHE
 MENUITEM_RETURNVALUE(db_browser,
 #ifdef QUAVER
-                        "Music", /* quaver: branding */
+                        QUAVER_LIBRARY_NAME, /* quaver: Home = Player / Library / Settings */
 #else
                         ID2P(LANG_TAGCACHE),
 #endif
@@ -537,6 +549,9 @@ static char *get_wps_item_name(int selected_item, void * data,
                                char *buffer, size_t buffer_len)
 {
     (void)selected_item; (void)data; (void)buffer; (void)buffer_len;
+#ifdef QUAVER
+    return QUAVER_PLAYER_NAME; /* quaver: Home = Player / Library / Settings */
+#endif
     if (audio_status())
         return ID2P(LANG_NOW_PLAYING);
     return ID2P(LANG_RESUME_PLAYBACK);
