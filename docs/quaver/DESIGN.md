@@ -11,44 +11,83 @@ their own themes land (UTL-T03 and UTL-T04).
 
 ## Palette (Line)
 
-| Role                     | Light     | Dark      |
-|--------------------------|-----------|-----------|
-| Background               | `#F7F7F5` | `#111113` |
-| Primary text             | `#1C1C1E` | `#F2F2F4` |
-| Secondary text, icons    | `#6E6E73` | `#9A9AA0` |
-| Accent (progress, charge)| `#2F6FEB` | `#5B8CFF` |
-| Selection bar            | `#D9E3F3` | `#24304E` |
-| Separator, progress track| `#E4E4E2` | `#2A2A2E` |
+From the Line design ([design-concepts/Main.dc.html](design-concepts/Main.dc.html), `renderVals()`): pure
+typography, one list, one highlight, nothing else on screen.
+
+| Role                                   | Light     | Dark      |
+|----------------------------------------|-----------|-----------|
+| Background                             | `#F4F4F1` | `#0F0F10` |
+| Text: titles, list rows                | `#121212` | `#F2F2EE` |
+| Secondary: header, artist, times, icons| `#66665F` | `#9A9A94` |
+| Divider: progress track                | `#DADAD4` | `#2C2C2F` |
+| Accent: highlight bar, fallback art    | `#FF6A2B` | `#FF6A2B` |
+| Text on the accent                     | `#111111` | `#111111` |
 
 The dark values are also compiled in (`apps/quaver.h`, `QUAVER_DARK_*`), so a card without `config.cfg` boots
 straight into Line Dark.
 
 ## Type
 
-Inter (SIL OFL 1.1, `fonts/Inter-OFL.txt`) converted with `tools/convttf.c` by `tools/quaver-fonts.sh`:
+Inter (SIL OFL 1.1, `fonts/Inter-OFL.txt`) converted with `tools/convttf.c` by `tools/quaver-fonts.sh`. The design's
+sizes are for a 260 px screen; Line scales them by 320/260 ≈ 1.23. Inter stands in for the design's Space Grotesk
+(titles) and JetBrains Mono (header, times).
 
-| Font                     | Used for                                  |
-|--------------------------|-------------------------------------------|
-| `19-Inter.fnt`           | UI font: lists, menus                     |
-| `15-Inter.fnt`           | Status bar, artist/album, times           |
-| `25-Inter-SemiBold.fnt`  | Track title on Now Playing                |
+| Font                        | Used for                                                    |
+|-----------------------------|-------------------------------------------------------------|
+| `19-Inter.fnt`              | UI font: list rows (design: Inter 15 px)                    |
+| `13-Inter-MediumCaps.fnt`   | Header: section title and clock (design: mono 10 px, capitals, tracked) |
+| `23-Inter-SemiBold.fnt`     | Now Playing title (design: Space Grotesk 600, 18 px)        |
+| `17-Inter.fnt`              | Now Playing artist (13 px)                                  |
+| `15-Inter.fnt`              | Now Playing album, times, "4 of 12" (11–12 px)              |
+| `25-Inter-SemiBold.fnt`     | not used by Line (kept for the other styles)                |
 
-## Layout
+`13-Inter-MediumCaps` is Inter Medium with every lowercase letter mapped to its capital and 1 px of tracking. The
+skin language can't change case, so this is how list titles from the firmware ("Music") show as "MUSIC".
 
-- **Status bar** (`.sbs`, 24 px): play state on the left, clock in the centre (the H2 has an RTC), battery
-  percentage and icon on the right. Lists sit below it with 8 px side margins.
-- **Lists**: no scrollbar (`scrollbar: off` is the compiled default), a flat selection bar in the selection colour.
-- **Now Playing** (`.wps`): 144 px album art (or a fallback accent tile with a quaver note) on the left, title, artist
-  and album on the right, "Next:" below, then a thin progress bar and the elapsed and remaining times.
-- **USB**: the main screen shows "Connected / Syncing from your computer" in the theme font instead of the USB logo
-  (`apps/gui/usb_screen.c`).
+## Layout (Line)
+
+- **Header** (`.sbs`, top 30 px): the section title (`%Lt`) on the left and the clock on the right, in the secondary
+  colour.
+- **Lists**: drawn by the skin (`%Lb`), 296 px wide with 12 px side margins, six 34 px rows, words only (no icons).
+  The selected row sits on a rounded accent bar (radius 10, chevron on the right, `select.bmp`) with `#111111` text.
+  The text uses the line gradient style (`%Vs(gradient)`, start = end = accent), so it sits on the bar without a
+  background box.
+- **Now Playing** (`.wps`, its own header instead of the status bar): "NOW PLAYING" and a battery outline with the
+  level inside, 116 px album art (or the design's accent tile, `noart.bmp`) on the left, title, artist and album on
+  the right; at the bottom a 4 px progress bar (divider track, text-coloured fill), elapsed and remaining time, the
+  playlist position ("1 of 3") and the shuffle and repeat icons when they're on.
+- **USB**: "Connected / Syncing from your computer" in the theme font (`apps/gui/usb_screen.c`), under the header.
+- **Settings and other lists** use the same list style.
+
+### Not doable in the skin language
+
+| Design | Why | Line does |
+|--------|-----|-----------|
+| Fast-spin jump letter | Skins can't see wheel speed or show an overlay on lists | nothing |
+| Wheel sets volume on Now Playing | Key mapping is firmware (keymap), not skin | the normal Now Playing keys |
+| Semibold (600) text on the highlight | A list row's font is fixed per viewport, and a second viewport would clear the first | regular weight |
+| Rounded corners on real album art | Skin images blend with the viewport colour, not what's beneath (`DRMODE_SOLID`), so no mask can round the art | square art; the fallback tile is rounded |
+| Item count in the list header ("ARTISTS 132") | No skin tag for a list's length | the clock, as on the main menu |
+| "Settings" in the secondary colour on the main menu | Skins can't style one particular item | all rows in the text colour |
+| Chevron only on items that open something | Skins can't tell a folder from a track | the chevron on every highlighted row |
+| Space Grotesk and JetBrains Mono | Quaver ships only Inter | Inter at matching sizes |
+
+### Line next to the design
+
+The design (left, 260 px) and the simulator (right, 320×240):
+
+| | Light | Dark |
+|---|---|---|
+| Main menu | ![](screenshots/line/compare/main-menu-light.png) | ![](screenshots/line/compare/main-menu-dark.png) |
+| A list | ![](screenshots/line/compare/list-light.png) | ![](screenshots/line/compare/list-dark.png) |
+| Now Playing | ![](screenshots/line/compare/now-playing-light.png) | ![](screenshots/line/compare/now-playing-dark.png) |
 
 ## Icons
 
 `icons/quaver_line_{light,dark}.16x16.bmp` and the matching `quaver_line_viewers_{light,dark}` strips are generated
 from the public-domain Tango 16×16 strips by `tools/quaver-icons.sh`. Strokes keep their alpha and light fills fade
-out, and everything takes the secondary text colour. The result is anti-aliased monochrome line art in Rockbox's
-standard icon order, so every menu keeps its icon.
+out, and everything takes Line's secondary text colour. Line's skinned lists show no icons; the strips are for
+screens that draw Rockbox's standard list instead, such as plugins.
 
 ## Naming contract
 
@@ -80,13 +119,14 @@ default to Theme **Line** and Mode **Dark**.
 
 | File | Made by |
 |------|---------|
-| `wps/quaver-line-light.320x240x16.{wps,sbs}` | by hand |
+| `wps/quaver-line-light.320x240x16.{wps,sbs}` | by hand, from the Line design |
 | `wps/quaver-line-dark.320x240x16.{wps,sbs}` | `tools/quaver-skins.sh` (colour swap of the light files) |
-| `wps/quaver-<style>-<mode>/*.bmp` (all six) | `tools/quaver-theme-bitmaps.sh` |
+| `wps/quaver-<style>-<mode>/*.bmp` (all six) | `tools/quaver-theme-bitmaps.sh` (needs `rsvg-convert`) |
 | `wps/WPSLIST` (six `quaver-<style>-<mode>` entries) | by hand, becomes `themes/quaver-*.cfg` |
 | `fonts/*Inter*.fnt` | `tools/quaver-fonts.sh` |
 | `icons/quaver_line_*` | `tools/quaver-icons.sh` |
 | `docs/quaver/screenshots/<style>/<mode>/*.png` | `tools/quaver-screenshots.sh build-sim` |
+| `docs/quaver/screenshots/line/compare/*.png` | design render next to the simulator screenshot |
 
 Edit the light skins, then run `tools/quaver-skins.sh` to regenerate the dark ones.
 
