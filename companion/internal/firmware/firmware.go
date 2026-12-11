@@ -35,36 +35,20 @@ type Release struct {
 
 var zipRe = regexp.MustCompile(`^quaver-.*-erosq\.zip$`)
 
-// Latest reads a Forgejo/Gitea/GitHub "latest release" JSON document.
-func Latest(ctx context.Context, hc *http.Client, feed string) (*Release, error) {
-	if feed == "" {
-		return nil, errors.New("no update_feed configured (set it in ~/.config/quaver/config.yaml)")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feed, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	resp, err := hc.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("update feed: HTTP %d", resp.StatusCode)
-	}
-	var doc struct {
-		TagName string `json:"tag_name"`
-		Assets  []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
-		return nil, fmt.Errorf("update feed: %w", err)
-	}
-	r := &Release{Tag: doc.TagName}
-	for _, a := range doc.Assets {
+// releaseDoc is one release in the GitHub/Forgejo/Gitea releases API.
+type releaseDoc struct {
+	TagName    string `json:"tag_name"`
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
+	Assets     []struct {
+		Name string `json:"name"`
+		URL  string `json:"browser_download_url"`
+	} `json:"assets"`
+}
+
+func (d releaseDoc) release() (*Release, error) {
+	r := &Release{Tag: d.TagName}
+	for _, a := range d.Assets {
 		switch {
 		case zipRe.MatchString(a.Name):
 			r.ZipName, r.ZipURL = a.Name, a.URL
@@ -76,6 +60,79 @@ func Latest(ctx context.Context, hc *http.Client, feed string) (*Release, error)
 		return nil, fmt.Errorf("release %s has no quaver-*-erosq.zip or SHA256SUMS asset", r.Tag)
 	}
 	return r, nil
+}
+
+func getJSON(ctx context.Context, hc *http.Client, url string, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("update feed: HTTP %d", resp.StatusCode)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+		return fmt.Errorf("update feed: %w", err)
+	}
+	return nil
+}
+
+var errNoFeed = errors.New("no update_feed configured (set it in ~/.config/quaver/config.yaml)")
+
+// Latest reads a Forgejo/Gitea/GitHub "latest release" JSON document (the
+// stable channel: GitHub's /releases/latest skips drafts and prereleases).
+func Latest(ctx context.Context, hc *http.Client, feed string) (*Release, error) {
+	if feed == "" {
+		return nil, errNoFeed
+	}
+	var doc releaseDoc
+	if err := getJSON(ctx, hc, feed, &doc); err != nil {
+		return nil, err
+	}
+	return doc.release()
+}
+
+// ForChannel returns the release to install for channel ("stable" or
+// "beta"). Beta lists the repo's releases (derived from a feed ending in
+// /releases/latest) and takes the newest non-draft one by semver,
+// prerelease or not, that has the firmware zip and SHA256SUMS.
+func ForChannel(ctx context.Context, hc *http.Client, feed, channel string) (*Release, error) {
+	if channel != config.ChannelBeta {
+		return Latest(ctx, hc, feed)
+	}
+	if feed == "" {
+		return nil, errNoFeed
+	}
+	base, ok := strings.CutSuffix(strings.TrimRight(feed, "/"), "/releases/latest")
+	if !ok {
+		return nil, fmt.Errorf("the beta channel needs update_feed to end in /releases/latest (got %s)", feed)
+	}
+	var docs []releaseDoc
+	if err := getJSON(ctx, hc, base+"/releases?per_page=30", &docs); err != nil {
+		return nil, err
+	}
+	var best *Release
+	for _, d := range docs {
+		if d.Draft || !semverRe.MatchString(d.TagName) {
+			continue
+		}
+		r, err := d.release()
+		if err != nil {
+			continue // assets still uploading, or not a firmware release
+		}
+		if best == nil || Compare(r.Tag, best.Tag) > 0 {
+			best = r
+		}
+	}
+	if best == nil {
+		return nil, errors.New("no beta or stable release with firmware found")
+	}
+	return best, nil
 }
 
 func fetch(ctx context.Context, hc *http.Client, url, dest string) error {
@@ -252,25 +309,74 @@ func copyFile(src, dst string) error {
 
 // Compare compares versions like "1.2.3+abc" or "v1.2.3"; returns -1, 0 or 1.
 func Compare(a, b string) int {
-	pa, pb := parse(a), parse(b)
+	ca, pa := parse(a)
+	cb, pb := parse(b)
 	for i := 0; i < 3; i++ {
-		if pa[i] != pb[i] {
-			if pa[i] < pb[i] {
+		if ca[i] != cb[i] {
+			if ca[i] < cb[i] {
 				return -1
 			}
 			return 1
 		}
 	}
-	return 0
+	return comparePre(pa, pb)
 }
 
-func parse(v string) [3]int {
+// semverRe loosely matches a release tag: v?MAJOR.MINOR[.PATCH][-pre][+build].
+var semverRe = regexp.MustCompile(`^v?\d+\.\d+(\.\d+)?(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
+
+func parse(v string) (core [3]int, pre []string) {
 	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
 	v, _, _ = strings.Cut(v, "+")
-	v, _, _ = strings.Cut(v, "-")
-	var out [3]int
-	for i, p := range strings.SplitN(v, ".", 3) {
-		out[i], _ = strconv.Atoi(p)
+	v, p, hasPre := strings.Cut(v, "-")
+	for i, s := range strings.SplitN(v, ".", 3) {
+		core[i], _ = strconv.Atoi(s)
 	}
-	return out
+	if hasPre {
+		pre = strings.Split(p, ".")
+	}
+	return core, pre
+}
+
+// comparePre orders prerelease identifiers per semver §11: a release (no
+// prerelease) is newer than any prerelease; numeric identifiers compare
+// numerically (beta.10 > beta.9) and sort before alphanumeric ones.
+func comparePre(a, b []string) int {
+	switch {
+	case len(a) == 0 && len(b) == 0:
+		return 0
+	case len(a) == 0:
+		return 1
+	case len(b) == 0:
+		return -1
+	}
+	for i := 0; i < len(a) && i < len(b); i++ {
+		na, ea := strconv.Atoi(a[i])
+		nb, eb := strconv.Atoi(b[i])
+		var c int
+		switch {
+		case ea == nil && eb == nil:
+			c = cmpInt(na, nb)
+		case ea == nil:
+			c = -1
+		case eb == nil:
+			c = 1
+		default:
+			c = strings.Compare(a[i], b[i])
+		}
+		if c != 0 {
+			return c
+		}
+	}
+	return cmpInt(len(a), len(b))
+}
+
+func cmpInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
 }

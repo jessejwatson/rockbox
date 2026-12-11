@@ -18,6 +18,16 @@ import (
 // DefaultUpdateFeed is set at build time with -ldflags "-X quaver/internal/config.DefaultUpdateFeed=...".
 var DefaultUpdateFeed = ""
 
+// Update channels.
+const (
+	ChannelStable = "stable"
+	ChannelBeta   = "beta"
+)
+
+// DefaultChannel is set at build time with -ldflags "-X quaver/internal/config.DefaultChannel=beta"
+// (the quaver-beta formula). Empty means stable.
+var DefaultChannel = ""
+
 // Server is a Navidrome / Subsonic server profile. Credentials live in the keychain.
 type Server struct {
 	Name     string `yaml:"name"`
@@ -36,7 +46,28 @@ type Agent struct {
 type Config struct {
 	Servers    []Server `yaml:"servers"`
 	UpdateFeed string   `yaml:"update_feed"`
-	Agent      Agent    `yaml:"agent"`
+	// Channel is the firmware update channel: stable or beta. Empty means
+	// the build's default (see EffectiveChannel).
+	Channel string `yaml:"channel,omitempty"`
+	Agent   Agent  `yaml:"agent"`
+}
+
+// BuildChannel is the channel this binary was built for.
+func BuildChannel() string {
+	if DefaultChannel == ChannelBeta {
+		return ChannelBeta
+	}
+	return ChannelStable
+}
+
+// EffectiveChannel is the configured channel, or the build's default when
+// unset or unrecognised.
+func (c *Config) EffectiveChannel() string {
+	switch c.Channel {
+	case ChannelStable, ChannelBeta:
+		return c.Channel
+	}
+	return BuildChannel()
 }
 
 // Dir returns the config directory (QUAVER_CONFIG_DIR overrides).

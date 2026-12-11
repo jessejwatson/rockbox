@@ -55,3 +55,21 @@ func TestConfigLoadSave(t *testing.T) {
 		t.Fatal("server not found")
 	}
 }
+
+func TestConfigChannel(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "config.yaml")
+	// an existing (pre-channel) config keeps working and gets the build default
+	os.WriteFile(p, []byte("update_feed: https://api.github.com/repos/o/r/releases/latest\n"), 0o644)
+	c, err := LoadFrom(p)
+	if err != nil || c.Channel != "" || c.EffectiveChannel() != ChannelStable {
+		t.Fatalf("%+v %v", c, err)
+	}
+	c.Channel = ChannelBeta
+	if err := c.SaveTo(p); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ = LoadFrom(p); c.EffectiveChannel() != ChannelBeta {
+		t.Fatalf("channel not saved: %+v", c)
+	}
+}
