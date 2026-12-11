@@ -25,9 +25,11 @@ The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
 1. Works out the version from `QUAVER_VERSION` (base `X.Y.Z`). A beta is `X.Y.Z-beta.<github.run_number>`. The run
    number grows with every run of the workflow on any branch, so beta numbers are unique and increasing. A tag must
    equal `vX.Y.Z` with the same `X.Y.Z` as `QUAVER_VERSION`, or the run fails.
-2. Restores the mipsel-elf toolchain from the Actions cache. On a miss, it builds the toolchain with
-   `tools/rockboxdev.sh --target=i` (about 20 minutes) and saves it straight away. The cache key is the hash of
-   `tools/rockboxdev.sh` and `tools/toolchain-patches/`.
+2. Restores the mipsel-elf toolchain from the Actions cache and checks that `mipsel-elf-gcc` runs. On a miss, or a
+   broken cache, it builds the toolchain with `tools/rockboxdev.sh --target=i` (about 20 minutes, up to 3 attempts,
+   because mirror downloads sometimes fail) and saves it straight away. Only a working compiler is ever cached. The
+   cache key is `rbdev-mipsel-v2-…` plus the hash of `tools/rockboxdev.sh` and `tools/toolchain-patches/`. Change `v2`
+   in the workflow to throw every cached toolchain away.
 3. Runs `go vet ./...` and `go test ./...` in `companion/`.
 4. Runs `tools/quaver-release.sh <version>`, which builds `erosqnative`, checks the zip contents and writes `dist/`,
    then checks `SHA256SUMS`.

@@ -86,18 +86,47 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.RBDEV_PREFIX }}
-          key: rbdev-mipsel-${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}
+          # bump the "v2" to throw away every cached toolchain
+          key: rbdev-mipsel-v2-${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}
+
+      - name: Check toolchain
+        id: tcok
+        if: steps.v.outputs.publish != 'skip'
+        run: |
+          if "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version >/dev/null 2>&1; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version | head -1
+          else
+            if [ "${{ steps.tc.outputs.cache-hit }}" = true ]; then
+              echo "::warning::The cached toolchain has no working mipsel-elf-gcc; rebuilding it."
+            fi
+            rm -rf "$RBDEV_PREFIX"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build toolchain (cache miss only, about 20 minutes)
-        if: steps.v.outputs.publish != 'skip' && steps.tc.outputs.cache-hit != 'true'
+        if: steps.v.outputs.publish != 'skip' && steps.tcok.outputs.ok != 'true'
         run: |
-          mkdir -p "$RBDEV_PREFIX"
-          cd tools && MAKEFLAGS="-j$(nproc)" ./rockboxdev.sh --target=i --prefix="$RBDEV_PREFIX"
-          "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version | head -1
+          set -euo pipefail
+          # rockboxdev.sh can exit 0 after a failed download, so check for the compiler and retry
+          for attempt in 1 2 3; do
+            mkdir -p "$RBDEV_PREFIX"
+            (cd tools && MAKEFLAGS="-j$(nproc)" ./rockboxdev.sh --target=i --prefix="$RBDEV_PREFIX") || true
+            if "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version >/dev/null 2>&1; then
+              "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version | head -1
+              exit 0
+            fi
+            echo "::warning::Toolchain build attempt $attempt produced no mipsel-elf-gcc (often a mirror download failure); retrying."
+            rm -rf "$RBDEV_PREFIX" /tmp/rbdev-build
+            sleep 30
+          done
+          echo "::error::Could not build the mipsel-elf toolchain after 3 attempts."
+          exit 1
 
       - name: Save toolchain
-        # saved straight away, so a later failure doesn't cost the next run 20 minutes
-        if: steps.v.outputs.publish != 'skip' && steps.tc.outputs.cache-hit != 'true'
+        # saved straight away, so a later failure doesn't cost the next run 20 minutes;
+        # only reached when the build step above produced a working compiler
+        if: steps.v.outputs.publish != 'skip' && steps.tcok.outputs.ok != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.RBDEV_PREFIX }}
