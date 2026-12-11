@@ -959,6 +959,11 @@ struct user_settings
     int quaver_appearance;
     int quaver_light_from;
     int quaver_dark_from;
+    /* quaver: big first-letter overlay while the wheel spins a list fast */
+    bool quaver_jump_letter;
+    /* quaver: the Quickscreen's sleep timer, minutes (0 = off). Starts or
+     * stops the timer when changed; reset at boot (apps/quaver.c). */
+    int quaver_sleep;
 #endif
 };
 

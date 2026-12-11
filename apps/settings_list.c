@@ -2477,7 +2477,7 @@ const struct settings_list settings[] = {
 
 #ifdef HAVE_QUICKSCREEN
    CUSTOM_SETTING(0, qs_items[QUICKSCREEN_TOP], LANG_TOP_QS_ITEM,
-                  NULL, "qs top",
+                  QV(NULL, &global_settings.quaver_sleep) /* quaver: sleep timer (top steps up) */, "qs top",
                   qs_load_from_cfg, qs_write_to_cfg,
                   qs_is_changed, qs_set_default),
    CUSTOM_SETTING(0, qs_items[QUICKSCREEN_LEFT], LANG_LEFT_QS_ITEM,
@@ -2489,7 +2489,7 @@ const struct settings_list settings[] = {
                   qs_load_from_cfg, qs_write_to_cfg,
                   qs_is_changed, qs_set_default),
    CUSTOM_SETTING(0, qs_items[QUICKSCREEN_BOTTOM], LANG_BOTTOM_QS_ITEM,
-                  NULL, "qs bottom",
+                  QV(NULL, &global_settings.eq_enabled) /* quaver: EQ on/off */, "qs bottom",
                   qs_load_from_cfg, qs_write_to_cfg,
                   qs_is_changed, qs_set_default),
    OFFON_SETTING(0, shortcuts_replaces_qs, LANG_USE_SHORTCUTS_INSTEAD_OF_QS,
@@ -2625,6 +2625,13 @@ const struct settings_list settings[] = {
                    "light,dark", quaver_appearance_changed, 2,
                    ID2P(LANG_QUAVER_LIGHT), ID2P(LANG_QUAVER_DARK)),
 #endif
+    /* quaver: controls (docs/quaver/USING.md, "Controls") */
+    OFFON_SETTING(0, quaver_jump_letter, LANG_QUAVER_JUMP_LETTER, true,
+                  "jump letter", NULL),
+    INT_SETTING(F_TIME_SETTING|F_CB_ONLY_IF_CHANGED, quaver_sleep,
+                LANG_SLEEP_TIMER, 0, "quaver sleep timer", UNIT_MIN, 0, 120, 15,
+                formatter_time_unit_0_is_off, getlang_time_unit_0_is_off,
+                quaver_sleep_changed),
 #endif /* QUAVER */
 
 #if defined(DX50) || defined(DX90)

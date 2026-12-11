@@ -71,8 +71,9 @@ kill %2 %1
 
 ## 5. Regenerating assets
 
-- **Fonts:** `tools/quaver-fonts.sh` rebuilds `fonts/15-Inter.fnt`, `fonts/19-Inter.fnt` and
-  `fonts/25-Inter-SemiBold.fnt` from Inter (OFL) with `tools/convttf.c` (4-bit anti-aliased).
+- **Fonts:** `tools/quaver-fonts.sh` rebuilds `fonts/15-Inter.fnt`, `fonts/19-Inter.fnt`,
+  `fonts/25-Inter-SemiBold.fnt` and the jump letter's `fonts/48-Inter-SemiBold-Caps.fnt` from Inter (OFL) with
+  `tools/convttf.c` (4-bit anti-aliased).
 - **Orbit theme:** `tools/quaver-orbit-rings.sh` rebuilds Orbit's fonts (`fonts/14-JetBrainsMono-Medium.fnt` from
   JetBrains Mono, `fonts/23-InterDisplay-SemiBold.fnt` and `fonts/58-InterDisplay-Medium.fnt` from Inter Display, all
   OFL; licences in `fonts/JetBrainsMono-OFL.txt` and `fonts/Inter-OFL.txt`) and its icons, then runs

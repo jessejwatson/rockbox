@@ -31,7 +31,7 @@ browser, plugins, system info, recent bookmarks and the full upstream settings l
 
 ### Appearance
 
-*Settings → Appearance* has two choices:
+*Settings → Appearance* has the theme choices, and *Jump Letter* (see [Controls](#controls)):
 
 - **Theme:** the style, **Line** (the default), **Orbit** or **Tiles**.
 - **Mode:** **Dark** (the default), **Light** or **Auto**. With Auto, the player uses the light version from *Light
@@ -42,6 +42,34 @@ A new card starts in **Line Dark**. Changing Theme or Mode applies the new look 
 
 Each combination is an ordinary Rockbox theme (`/.rockbox/themes/quaver-<style>-<mode>.cfg`, for example
 `quaver-line-dark.cfg`), so *Theme Settings* works as usual. Changing Theme or Mode loads a Quaver theme again.
+
+### Controls
+
+The same in every theme, from the designs:
+
+| Control | In lists and menus | On Now Playing |
+|---------|--------------------|----------------|
+| Wheel | Moves the highlight. Spin fast in a long list and the first letter of the item you're on shows large in the middle of the screen, so you can see where you are in A–Z. It goes about half a second after you stop. | **Sets the volume** |
+| OK | Opens the item | Play / pause |
+| Hold OK | **Quick settings** (the Quickscreen) | Quick settings |
+| BACK | Up one level | Back to the list you came from |
+| Hold BACK | **Jumps to Now Playing** (resumes the last song if nothing is playing) | |
+| Hold MENU | Context menu for the item | Context menu (*Playing Next*, *Add to playlist*, …) |
+| Prev / Next | | Previous / next song; hold to seek |
+| Volume keys | Volume | Volume |
+
+**Quick settings** (hold OK): **Sleep Timer** at the top (Prev; each press adds 15 minutes up to 2 hours, then Off),
+**Shuffle** on the left and **Repeat** on the right (the wheel), and **Enable EQ** at the bottom (Next). BACK closes
+it. Sleep Timer starts or stops the timer at once and shows Off again after a restart. To put another setting there,
+hold MENU on it in the Settings menus and choose a Quickscreen position.
+
+Hold BACK doesn't work inside a setting's value list (for example *Volume*): press BACK once to leave the setting,
+then hold it. The jump letter only shows in lists of 30 items or more, on the theme's highlight colour (in Tiles, the Albums blue
+on every tile). Turn it off in *Settings → Appearance →
+Jump Letter*.
+
+Earlier versions (and upstream Rockbox) opened the playlist when you turned the wheel on Now Playing (*View
+Playlist*, the hotkey). It's still in the hold-MENU context menu as *Playing Next*.
 
 ### Favourites
 
@@ -74,6 +102,10 @@ Run through this after installing a new release on a real player. ✅ means it p
 | 8 | Scrobbles | Play a few songs to the end, sync. They appear in Navidrome's play history. | |
 | 9 | Update keeps settings | Change a setting (for example Dark), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
 | 10 | USB screen | Plug into a computer. The themed "Connected" screen appears and the card mounts. | |
+| 11 | Hold BACK | From *Music → Artists*, the main menu, *Settings* and the file browser, hold BACK: Now Playing opens. | |
+| 12 | Hold OK | In a list and on Now Playing, hold OK: quick settings with Sleep Timer, Shuffle, Repeat and Enable EQ. Set Sleep Timer to 15 min; *Settings → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. Hold MENU still opens the context menu. | |
+| 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |
+| 14 | Jump letter | In *Music → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
 
 ## Companion
 

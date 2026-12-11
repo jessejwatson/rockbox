@@ -39,6 +39,7 @@
 #include "viewport.h"
 #include "appevents.h"
 #include "statusbar-skinned.h"
+#include "quaver.h" /* quaver: jump letter */
 
 /* The minimum number of pending button events in queue before starting
  * to limit list drawing interval.
@@ -700,6 +701,9 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
             if (button_queue_count() < FRAMEDROP_TRIGGER)
 #endif
                 gui_synclist_draw(lists);
+#ifdef QUAVER
+            quaver_jump_letter_step(lists); /* quaver: fast-spin jump letter */
+#endif
             yield();
             *actionptr = ACTION_STD_PREV;
             return true;
@@ -713,6 +717,9 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
             if (button_queue_count() < FRAMEDROP_TRIGGER)
 #endif
                 gui_synclist_draw(lists);
+#ifdef QUAVER
+            quaver_jump_letter_step(lists); /* quaver: fast-spin jump letter */
+#endif
             yield();
             *actionptr = ACTION_STD_NEXT;
             return true;
@@ -806,6 +813,10 @@ int list_do_action_timeout(struct gui_synclist *lists, int timeout)
         if(timeout > delay || timeout == TIMEOUT_BLOCK)
             timeout = delay;
     }
+#ifdef QUAVER
+    /* quaver: wake up to hide the jump letter */
+    timeout = quaver_jump_letter_timeout(lists, timeout);
+#endif
     return timeout;
 }
 

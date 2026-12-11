@@ -15,7 +15,7 @@ self-contained.
 
 | File | What |
 |------|------|
-| `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic |
+| `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic, Quickscreen sleep timer, fast-spin jump letter |
 | `apps/quaver-tagnavi.config` | Quaver database views, installed as `/.rockbox/tagnavi.config` |
 | `tools/quaver-version.txt` | Version written into `.rockbox/quaver.version` |
 | `tools/quaver-*.sh`, `tools/quaver-testmedia.py` | Font, icon, skin, bitmap, screenshot, test-media and release scripts |
@@ -38,8 +38,14 @@ self-contained.
 | `apps/settings_list.c` | UTL-T01 | Compiled theme defaults are now **Line Dark** (`quaver-line-dark`, `QUAVER_DARK_*`, Line icons). New `appearance theme` setting (line/orbit/tiles, default line). `appearance` defaults to **dark** and is labelled *Mode*. |
 | `apps/settings.h` | UTL-T01 | `quaver_theme` in `user_settings` |
 | `apps/menus/main_menu.c` | UTL-T01 | *Settings → Appearance* is now a menu on every target: Theme, Mode (+ Light from / Dark from with an RTC) |
+| `apps/menus/main_menu.c` | UTL-T05 | *Jump Letter* (`quaver_jump_letter`) as the last *Settings → Appearance* item |
 | `apps/lang/english.lang` | UTL-T01 | `LANG_QUAVER_THEME`, `_THEME_LINE`, `_THEME_ORBIT`, `_THEME_TILES`, `LANG_QUAVER_MODE` (appended, `*: none` for other targets) |
 | `wps/WPSLIST` | UTL-T01 | Six `quaver-<style>-<mode>` entries replace `quaver-light`/`quaver-dark`. Orbit and Tiles reuse the Line skins and icons for now. |
+| `apps/keymaps/keymap-erosq.c` | UTL-T05 | Hold OK (PLAY\|REPEAT) → `ACTION_STD_QUICKSCREEN` in lists, the tree and menus (was the list/tree hotkey, off by default); the wheel on Now Playing → `ACTION_WPS_VOLUP`/`VOLDOWN` (was `ACTION_WPS_HOTKEY`, View Playlist). Hold BACK → Now Playing was already mapped. |
+| `apps/gui/list.c` | UTL-T05 | Two hooks for the fast-spin jump letter: `quaver_jump_letter_step()` after each wheel step, `quaver_jump_letter_timeout()` in `list_do_action_timeout()` (wakes the list loop to hide it). The logic and drawing are in `apps/quaver.c`. |
+| `apps/settings_list.c` | UTL-T05 | `jump letter` (on) and `quaver sleep timer` (0–120 min, starts/stops the sleep timer) settings; Quickscreen defaults top = sleep timer, bottom = EQ on/off (left Shuffle and right Repeat are upstream's) |
+| `apps/settings.h` | UTL-T05 | `quaver_jump_letter`, `quaver_sleep` in `user_settings` |
+| `apps/lang/english.lang` | UTL-T05 | `LANG_QUAVER_JUMP_LETTER` (appended, `*: none` for other targets) |
 | `apps/root_menu.c` | 1 | Title "Quaver"; default root menu order `QUAVER_ROOT_MENU`; root screens reachable from Settings → Advanced |
 | `apps/root_menu.c` | 2 | Database entry titled "Music" |
 | `apps/menus/main_menu.c` | 1 | Settings → Advanced (Files, Plugins, System, Recent Bookmarks, upstream Settings list) |
@@ -54,11 +60,16 @@ self-contained.
 | `apps/gui/usb_screen.c` | 2 | Themed "Connected / Syncing from your computer" text instead of the USB logo |
 | `tools/buildzip.pl` | 1 | Install `quaver-tagnavi.config` as `tagnavi.config`; write `.rockbox/quaver.version` (`QUAVER_VERSION` or `tools/quaver-version.txt`, plus the git short hash) |
 | `tools/buildzip.pl` | 2 | Also install `*.version` files |
+| `tools/buildzip.pl` | UTL-T05 | In the Quaver block, also copy `fonts/48-Inter-SemiBold-Caps.fnt` (the jump letter's font, which no theme names) to `.rockbox/fonts/`, so `make zip` and `make install` include it |
 | `tools/buildzip.pl` | 10 | Match the model name with `=~ /erosqnative/` (the `-m` value arrives quoted, so `eq` never matched) |
 | `wps/wpsbuild.pl` | 1 | Copy a theme's prebuilt `.fnt` (the anti-aliased Inter files) as is, instead of converting a `.bdf` |
 | `wps/WPSLIST` | 2 | `quaver-light` and `quaver-dark` theme entries (320×240 only) |
 
 ## Known upstream limitations (not changed)
+
+- **Hold BACK inside a setting's value list** (`apps/gui/option_select.c`, for example *Volume*) does nothing: the
+  value screen doesn't handle `ACTION_TREE_WPS`, and leaving it for Now Playing would have to travel back up through
+  the menu code. Press BACK once, then hold.
 
 - In a level with a format (for example Artists → album), **`[All tracks]`** lists the tracks with that level's format,
   so they show as "Album (Year)" rather than titles. This is upstream behaviour in `tagtree.c` `retrieve_entries()`.

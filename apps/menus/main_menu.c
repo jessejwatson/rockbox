@@ -523,15 +523,19 @@ MAKE_MENU(quaver_advanced, "Advanced", NULL, Icon_Submenu,
  * auto) and the Auto times */
 MENUITEM_SETTING(quaver_theme_item, &global_settings.quaver_theme, NULL);
 MENUITEM_SETTING(quaver_appearance_item, &global_settings.quaver_appearance, NULL);
+/* quaver: fast-spin jump letter on/off (UTL-T05) */
+MENUITEM_SETTING(quaver_jump_letter_item, &global_settings.quaver_jump_letter, NULL);
 #if CONFIG_RTC
 MENUITEM_SETTING(quaver_light_from_item, &global_settings.quaver_light_from, NULL);
 MENUITEM_SETTING(quaver_dark_from_item, &global_settings.quaver_dark_from, NULL);
 MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL,
           Icon_Wps, &quaver_theme_item, &quaver_appearance_item,
-          &quaver_light_from_item, &quaver_dark_from_item);
+          &quaver_light_from_item, &quaver_dark_from_item,
+          &quaver_jump_letter_item);
 #else
 MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL,
-          Icon_Wps, &quaver_theme_item, &quaver_appearance_item);
+          Icon_Wps, &quaver_theme_item, &quaver_appearance_item,
+          &quaver_jump_letter_item);
 #endif
 #define QUAVER_APPEARANCE_MENU &quaver_appearance_menu
 #endif

@@ -583,6 +583,10 @@ sub buildzip {
     if ($modelname =~ /erosqnative/) { # quaver: -m arrives quoted
         # quaver: Quaver's database views replace the upstream ones
         copy("$ROOT/apps/quaver-tagnavi.config", "$temp_dir/tagnavi.config");
+        # quaver: the fast-spin jump letter's font (apps/quaver.c); no theme
+        # names it, so wpsbuild.pl wouldn't copy it
+        mkdir "$temp_dir/fonts", 0777;
+        copy("$ROOT/fonts/48-Inter-SemiBold-Caps.fnt", "$temp_dir/fonts/");
     } else {
         copy("$ROOT/apps/tagnavi.config", "$temp_dir/");
     }
