@@ -148,6 +148,7 @@ func (u *updates) view(m *Model) string {
 	}
 	if u.err != nil {
 		b.WriteString("\n" + sErr.Render("  "+u.err.Error()) + "\n")
+		b.WriteString(sDim.Render("  Update feed: "+m.env.Cfg.UpdateFeed+" ("+m.env.Cfg.FeedNote+"), channel from "+m.env.Cfg.ChannelSource()) + "\n")
 	}
 	if u.result != "" {
 		b.WriteString("\n" + sAccent.Render("  ✓ "+u.result) + "\n")

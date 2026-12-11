@@ -127,6 +127,11 @@ func TestComparePrerelease(t *testing.T) {
 		{"0.2.0-1", "0.2.0-beta", -1},
 		{"0.2.0-beta.2+abc", "0.2.0-beta.2+def", 0},
 		{"0.1.9", "0.2.0-beta.1", -1},
+		// card versions carry build metadata; tags don't
+		{"0.1.0+62f4940aab", "v0.2.0-beta.20", -1},
+		{"0.2.0-beta.20+0fee5c9", "v0.2.0-beta.20", 0},
+		{"0.2.0-beta.9+abc", "v0.2.0-beta.20", -1},
+		{"0.2.0-beta.21+abc", "v0.2.0-beta.20", 1},
 	}
 	for _, c := range cases {
 		if got := Compare(c.a, c.b); got != c.want {
@@ -149,5 +154,36 @@ func TestEffectiveChannel(t *testing.T) {
 		if got := (&config.Config{Channel: c.cfg}).EffectiveChannel(); got != c.want {
 			t.Errorf("build %q cfg %q: got %s want %s", c.build, c.cfg, got, c.want)
 		}
+	}
+}
+
+// No stable release yet (everything is a prerelease, the only other one a
+// draft): GitHub's /releases/latest is a 404. Say so, and name the newest
+// prerelease, instead of a bare "HTTP 404".
+func TestChannelStableWithoutStableRelease(t *testing.T) {
+	feed := fakeGitHub(t, []map[string]any{
+		{"tag_name": "v0.1.0-test1", "draft": true},
+		{"tag_name": "v0.2.0-beta.20", "prerelease": true},
+		{"tag_name": "v0.2.0-beta.9", "prerelease": true},
+	})
+	_, err := ForChannel(context.Background(), http.DefaultClient, feed, config.ChannelStable)
+	if err == nil || !strings.Contains(err.Error(), "no stable release yet") || !strings.Contains(err.Error(), "v0.2.0-beta.20") {
+		t.Fatalf("err = %v", err)
+	}
+	rel, err := ForChannel(context.Background(), http.DefaultClient, feed, config.ChannelBeta)
+	if err != nil || rel.Tag != "v0.2.0-beta.20" {
+		t.Fatalf("beta = %+v, %v", rel, err)
+	}
+}
+
+func TestFeedErrorShowsGitHubMessage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(`{"message":"API rate limit exceeded for 1.2.3.4."}`))
+	}))
+	t.Cleanup(srv.Close)
+	_, err := ForChannel(context.Background(), http.DefaultClient, srv.URL+"/repos/o/r/releases/latest", config.ChannelBeta)
+	if err == nil || !strings.Contains(err.Error(), "HTTP 403") || !strings.Contains(err.Error(), "rate limit") || !strings.Contains(err.Error(), srv.URL) {
+		t.Fatalf("err = %v", err)
 	}
 }

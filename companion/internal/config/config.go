@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -44,12 +45,53 @@ type Agent struct {
 
 // Config is the computer-wide config.
 type Config struct {
-	Servers    []Server `yaml:"servers"`
-	UpdateFeed string   `yaml:"update_feed"`
+	Servers []Server `yaml:"servers"`
+	// UpdateFeed is only written when it differs from the build's default
+	// (DefaultUpdateFeed), so a newer build's default applies to configs
+	// saved by older builds.
+	UpdateFeed string `yaml:"update_feed,omitempty"`
 	// Channel is the firmware update channel: stable or beta. Empty means
 	// the build's default (see EffectiveChannel).
 	Channel string `yaml:"channel,omitempty"`
 	Agent   Agent  `yaml:"agent"`
+
+	// FeedNote says how UpdateFeed was chosen (for diagnostics), e.g.
+	// "build default" or "config.yaml (migrated from …)". Not saved.
+	FeedNote string `yaml:"-"`
+}
+
+// ChannelSource says where EffectiveChannel comes from (for diagnostics).
+func (c *Config) ChannelSource() string {
+	switch c.Channel {
+	case ChannelStable, ChannelBeta:
+		return "config.yaml"
+	}
+	return "build default"
+}
+
+// githubReleasesRe matches a GitHub(-style) releases URL in any of the forms
+// older builds and hand-edited configs used: the API's /releases,
+// /releases/latest, /releases/tags/<tag> or /releases/<id> (a draft), and
+// the web page's /releases, /releases/latest or /releases/tag/<tag>.
+var githubReleasesRe = regexp.MustCompile(`^(https?://[^/]+)/(repos/)?([^/]+)/([^/]+)/releases(/latest|/tags?/[^/]+|/\d+)?/?$`)
+
+// NormalizeFeed turns any GitHub releases URL into the API's
+// .../repos/<owner>/<repo>/releases/latest, which both channels need (beta
+// derives the release list from it). Other feeds are returned unchanged.
+func NormalizeFeed(feed string) string {
+	f := strings.TrimSpace(feed)
+	m := githubReleasesRe.FindStringSubmatch(f)
+	if m == nil {
+		return f
+	}
+	host, owner, repo := m[1], m[3], m[4]
+	if m[2] == "" { // a web URL: github.com/<o>/<r>/releases...
+		if !strings.HasSuffix(host, "://github.com") {
+			return f
+		}
+		host = strings.Replace(host, "://github.com", "://api.github.com", 1)
+	}
+	return host + "/repos/" + owner + "/" + repo + "/releases/latest"
 }
 
 // BuildChannel is the channel this binary was built for.
@@ -99,7 +141,7 @@ func Path() string { return filepath.Join(Dir(), "config.yaml") }
 
 // Defaults returns a config with default values.
 func Defaults() *Config {
-	return &Config{UpdateFeed: DefaultUpdateFeed, Agent: Agent{AutoSync: true, Notify: true}}
+	return &Config{UpdateFeed: DefaultUpdateFeed, FeedNote: "build default", Agent: Agent{AutoSync: true, Notify: true}}
 }
 
 // Load reads the computer config; a missing file yields defaults.
@@ -115,11 +157,18 @@ func LoadFrom(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.UpdateFeed = ""
 	if err := yaml.Unmarshal(b, c); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if c.UpdateFeed == "" {
-		c.UpdateFeed = DefaultUpdateFeed
+	switch saved := strings.TrimSpace(c.UpdateFeed); {
+	case saved == "" || saved == DefaultUpdateFeed:
+		c.UpdateFeed, c.FeedNote = DefaultUpdateFeed, "build default"
+	default:
+		c.UpdateFeed, c.FeedNote = NormalizeFeed(saved), "config.yaml"
+		if c.UpdateFeed != saved {
+			c.FeedNote = "config.yaml, migrated from " + saved
+		}
 	}
 	return c, nil
 }
@@ -127,8 +176,15 @@ func LoadFrom(path string) (*Config, error) {
 // Save writes the computer config.
 func (c *Config) Save() error { return c.SaveTo(Path()) }
 
-// SaveTo writes the computer config to path.
-func (c *Config) SaveTo(path string) error { return writeYAML(path, c) }
+// SaveTo writes the computer config to path. The update feed is left out
+// when it is the build's default.
+func (c *Config) SaveTo(path string) error {
+	out := *c
+	if NormalizeFeed(out.UpdateFeed) == NormalizeFeed(DefaultUpdateFeed) {
+		out.UpdateFeed = ""
+	}
+	return writeYAML(path, &out)
+}
 
 // FindServer returns the profile matching url (and username if non-empty).
 func (c *Config) FindServer(url, username string) *Server {
