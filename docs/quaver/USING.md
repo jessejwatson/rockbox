@@ -241,6 +241,30 @@ the download against `SHA256SUMS` and only overwrites the files in the
 release, so your settings, database and bookmarks are kept. A library sync
 never changes the firmware.
 
+You can install firmware while a sync is running on the card (for example
+the background agent's). The firmware is downloaded and checked first. The
+installer then asks the sync to pause and shows *Pausing the sync…*. The sync
+pauses between files, never in the middle of one: it lets the downloads in
+progress finish and saves `.quaver/state.json`. Its progress shows
+*Paused for firmware update*. The firmware is installed, and the sync then
+carries on where it stopped. Firmware only goes into `.rockbox/`, and the sync
+only writes `.quaver/`, `Music/` and `Playlists/`, so neither touches the
+other's files.
+
+- The pause request is `pause-<device id>.json` in the log folder. It's
+  removed when the install ends, whether it worked, failed, or you pressed
+  Ctrl-C.
+- If the installer crashes, the sync ignores its request once that process
+  is gone, or after 10 minutes.
+- If the sync doesn't pause within 60 seconds, nothing is installed. A sync
+  waiting for you to confirm its plan only pauses once it starts.
+- A sync that can't be asked to pause gives a message saying why, and
+  nothing is installed. That's an older companion, a sync on another computer,
+  or a stuck lock. Wait for it to finish, then install again.
+- A sync set to eject the card when done never ejects during an install. If
+  it is already ejecting, the install stops and asks you to plug the card in
+  again.
+
 Update the companion itself with `brew upgrade quaver-beta` (or
 `brew upgrade quaver`).
 
@@ -301,5 +325,9 @@ same repo). To override the channel, add `channel: beta` or `channel: stable` to
 - **"another sync is running on this card"**: another sync holds `.quaver/sync.lock`
   (usually the background agent). Open the card in `quaver` to watch it. A lock older than an
   hour, or one left by a process that's no longer running on this computer, is ignored.
+  A firmware install doesn't need to wait: it pauses the sync (see [Firmware updates](#firmware-updates)).
+- **"another sync is using this card and can't be paused"**: the sync holding the card is from an
+  older companion, on another computer, or stuck. Nothing was installed. Wait for it to finish (or
+  remove a stale `.quaver/sync.lock`), then install again.
 - **Not enough space**: lower fill `max_gb`, turn on transcoding, or select
   fewer libraries or playlists.

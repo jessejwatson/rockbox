@@ -83,7 +83,7 @@ func TestInstallRealRelease(t *testing.T) {
 	if want == "" || got != want || !strings.Contains(got, "+") {
 		t.Errorf("quaver.version = %q, want the zip's %q", got, want)
 	}
-	if ents, _ := os.ReadDir(filepath.Join(card, ".quaver", "tmp", "fw")); len(ents) != 0 {
-		t.Error(".quaver/tmp/fw left behind")
+	if _, err := os.Stat(filepath.Join(card, ".quaver")); !os.IsNotExist(err) {
+		t.Error("install wrote to .quaver/ (the sync's folder)")
 	}
 }

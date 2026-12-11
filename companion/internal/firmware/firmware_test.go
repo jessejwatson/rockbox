@@ -70,8 +70,8 @@ func TestInstallKeepsUserFiles(t *testing.T) {
 		read(filepath.Join(rb, "quaver.version")) != "1.1.0+bbb\n" {
 		t.Fatal("wrong card contents")
 	}
-	if _, err := os.Stat(filepath.Join(card, ".quaver", "tmp", "fw")); !os.IsNotExist(err) {
-		t.Fatal("tmp left")
+	if _, err := os.Stat(filepath.Join(card, ".quaver")); !os.IsNotExist(err) {
+		t.Fatal("install wrote to .quaver/ (the sync's folder)")
 	}
 }
 

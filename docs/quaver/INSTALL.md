@@ -53,6 +53,8 @@ builds by itself on the next boot. You don't need *Initialize Now*.
 Use the companion (**Updates** screen, or `quaver install /path/to/card`), or extract a newer release zip over the card
 root. Both overwrite only the files in the zip, so your settings (`config.cfg`), database (`*.tcd`), bookmarks and
 playback logs are kept. `.rockbox/quaver.version` shows the installed version (`<version>+<git hash>`).
+The companion can update the firmware while it's syncing the card. The sync pauses between files for the install, then
+carries on (see [USING.md](USING.md#firmware-updates)).
 
 ## Going back to upstream Rockbox
 
