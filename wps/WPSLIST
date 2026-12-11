@@ -297,3 +297,61 @@ ui viewport: -
 </remote>
 
 </theme>
+
+# quaver: Quaver Light (320x240 only), docs/quaver/DESIGN.md
+<theme>
+Name: quaver-light
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-light.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-light.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_icons_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_icons_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 1C1C1E
+background color: F7F7F5
+line selector start color: D9E3F3
+line selector end color: D9E3F3
+line selector text color: 1C1C1E
+filetype colours: -
+</main>
+
+</theme>
+
+# quaver: Quaver Dark (320x240 only), docs/quaver/DESIGN.md
+<theme>
+Name: quaver-dark
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-dark.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-dark.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_icons_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_icons_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F2F2F4
+background color: 111113
+line selector start color: 24304E
+line selector end color: 24304E
+line selector text color: F2F2F4
+filetype colours: -
+</main>
+
+</theme>

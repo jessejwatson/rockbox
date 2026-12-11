@@ -1927,6 +1927,9 @@ static bool get_next(struct tagcache_search *tcs, bool is_numeric, char *buf, lo
 #if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE)
     long flag = 0;
 #endif
+#ifdef QUAVER
+    bool relative = false;
+#endif
 
     if (tcs->idxfd[tcs->type] < 0 && !is_numeric
 #ifdef HAVE_TC_RAMCACHE
@@ -1965,6 +1968,9 @@ static bool get_next(struct tagcache_search *tcs, bool is_numeric, char *buf, lo
         tcs->position = seeklist->seek;
         tcs->idx_id = seeklist->idx_id;
         tcs->list_position++;
+#ifdef QUAVER
+        relative = true;
+#endif
     }
     else
     {
@@ -2015,6 +2021,10 @@ static bool get_next(struct tagcache_search *tcs, bool is_numeric, char *buf, lo
             /* don't return ep->tag_data directly as it may move */
             tcs->result_len = strlcpy(buf, ep->tag_data, bufsz) + 1;
             tcs->result = buf;
+#ifdef QUAVER
+            /* quaver: keep the matching track's index (see below) */
+            if (!relative)
+#endif
             tcs->idx_id = ep->idx_id;
             tcs->ramresult = false; /* was true before we copied to buf too */
 
@@ -2064,6 +2074,13 @@ static bool get_next(struct tagcache_search *tcs, bool is_numeric, char *buf, lo
 
     tcs->result = buf;
     tcs->result_len = entry.tag_length + 1;
+#ifdef QUAVER
+    /* quaver: on a filtered search the seek list already holds the index
+     * of a matching track. A unique tag's entry (album, artist...) has no
+     * valid one, so numeric tags in formats (year, mtime) read -2 and
+     * "Album (Year)" / Recently Added sorting broke. */
+    if (!relative)
+#endif
     tcs->idx_id = entry.idx_id;
     tcs->ramresult = false;
 
@@ -5363,6 +5380,22 @@ static void tagcache_thread(void)
                 check_done = false;
                 /* fallthrough */
             case SYS_TIMEOUT:
+#ifdef QUAVER
+                /* quaver: with auto-update on, also build a missing
+                 * database, so a freshly synced card needs no
+                 * "Initialize Now" */
+                if (!check_done && !tc_stat.ready
+                    && global_settings.tagcache_autoupdate)
+                {
+                    tagcache_build();
+#ifdef HAVE_TC_RAMCACHE
+                    if (global_settings.tagcache_ram)
+                        load_ramcache();
+#endif
+                    check_done = true;
+                    break;
+                }
+#endif
                 if (check_done || !tc_stat.ready)
                     break ;
 

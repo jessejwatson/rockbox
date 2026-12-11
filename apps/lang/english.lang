@@ -17313,3 +17313,88 @@
     *: "Equalizer optimizer"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_APPEARANCE
+  desc: quaver: Appearance setting (light/dark/auto)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Appearance"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Appearance"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Appearance"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_LIGHT
+  desc: quaver: Appearance option
+  user: core
+  <source>
+    *: none
+    erosqnative: "Light"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Light"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Light"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DARK
+  desc: quaver: Appearance option
+  user: core
+  <source>
+    *: none
+    erosqnative: "Dark"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Dark"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Dark"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_LIGHT_FROM
+  desc: quaver: time Auto switches to light
+  user: core
+  <source>
+    *: none
+    erosqnative: "Light from"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Light from"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Light from"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DARK_FROM
+  desc: quaver: time Auto switches to dark
+  user: core
+  <source>
+    *: none
+    erosqnative: "Dark from"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Dark from"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Dark from"
+  </voice>
+</phrase>

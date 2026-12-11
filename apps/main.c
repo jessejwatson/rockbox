@@ -46,6 +46,7 @@
 #endif
 #include "audio.h"
 #include "settings.h"
+#include "quaver.h" /* quaver */
 #include "backlight.h"
 #include "status.h"
 #include "debug_menu.h"
@@ -469,6 +470,9 @@ static void init(void)
     filetype_init();
     playlist_init();
     shortcuts_init();
+#ifdef QUAVER
+    quaver_init(); /* quaver: Appearance auto switching */
+#endif
     audio_init();
     talk_announce_voice_invalid(); /* notify user w/ voice prompt if voice file invalid */
     settings_apply_skins();
@@ -783,6 +787,9 @@ static void init(void)
     filetype_init();
 
     shortcuts_init();
+#ifdef QUAVER
+    quaver_init(); /* quaver: Appearance auto switching */
+#endif
 
     CHART(">audio_init");
     audio_init();

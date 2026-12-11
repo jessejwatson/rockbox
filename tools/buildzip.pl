@@ -235,7 +235,8 @@ sub make_install {
     @files = readdir(DIR);
     closedir(DIR);
 
-    foreach my $file (grep (/[a-zA-Z]+\.(txt|config|ignore|sh)/,@files)) {
+    # quaver: also install quaver.version
+    foreach my $file (grep (/[a-zA-Z]+\.(txt|config|ignore|sh|version)/,@files)) {
         glob_install("$src/$file", "$userdir/");
     }
     return 1;
@@ -579,7 +580,12 @@ sub buildzip {
 
     glob_unlink("$temp_dir/rocks/*.lua"); # Clean up unwanted *.lua files (e.g. actions.lua, buttons.lua)
 
-    copy("$ROOT/apps/tagnavi.config", "$temp_dir/");
+    if ($modelname =~ /erosqnative/) { # quaver: -m arrives quoted
+        # quaver: Quaver's database views replace the upstream ones
+        copy("$ROOT/apps/quaver-tagnavi.config", "$temp_dir/tagnavi.config");
+    } else {
+        copy("$ROOT/apps/tagnavi.config", "$temp_dir/");
+    }
     copy("$ROOT/apps/plugins/disktidy.config", "$temp_dir/rocks/apps/");
 
     if(-e "$temp_dir/rocks/viewers/open_plugins.rock") {
@@ -681,6 +687,25 @@ sub buildzip {
 
     # and the info file
     copy("rockbox-info.txt", "$temp_dir/rockbox-info.txt");
+
+    # quaver: version file, "<semver>+<git short hash>". QUAVER_VERSION
+    # (set by tools/quaver-release.sh) overrides tools/quaver-version.txt
+    if ($modelname =~ /erosqnative/) { # quaver: -m arrives quoted
+        my $qv = $ENV{'QUAVER_VERSION'};
+        if (!$qv && open(my $vf, "<", "$ROOT/tools/quaver-version.txt")) {
+            $qv = <$vf>;
+            close($vf);
+        }
+        $qv = "0.0.0" unless $qv;
+        chomp($qv);
+        my $hash = `git -C "$ROOT" rev-parse --short HEAD 2>/dev/null`;
+        chomp($hash);
+        $hash = "unknown" unless $hash;
+        if (open(my $out, ">", "$temp_dir/quaver.version")) {
+            print $out "$qv+$hash\n";
+            close($out);
+        }
+    }
 
     # copy the already built lng files
     glob_copy('apps/lang/*.lng', "$temp_dir/langs/");

@@ -184,8 +184,13 @@ sub copythemefont
     #copy the font specified by the theme
     my $o = $_[0];
 
-    $o =~ s/\.fnt/\.bdf/;
     mkdir "$tempdir/fonts";
+    # quaver: ship ready-made (anti-aliased) .fnt files as they are
+    if (-e "$ROOT/fonts/$o") {
+        system("cp \"$ROOT/fonts/$o\" \"$tempdir/fonts/$o\"");
+        return;
+    }
+    $o =~ s/\.fnt/\.bdf/;
     system("$ROOT/tools/convbdf -f -o \"$tempdir/fonts/$_[0]\" \"$ROOT/fonts/$o\" ");
 }
 

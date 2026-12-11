@@ -48,6 +48,8 @@
 #include "wps.h"
 #include "skin_buffer.h"
 #include "disk.h"
+#include "root_menu.h" /* quaver: Settings > Advanced */
+#include "quaver.h"
 
 static const struct browse_folder_info config = {ROCKBOX_DIR, SHOW_CFG};
 static int show_info(void);
@@ -503,11 +505,42 @@ static int main_menu_config(void)
 MENUITEM_FUNCTION(main_menu_config_item, 0, ID2P(LANG_MAIN_MENU),
                   main_menu_config, NULL, Icon_Rockbox);
 
+#ifdef QUAVER
+/* quaver: the root screens dropped from the Quaver root menu */
+MENUITEM_RETURNVALUE(quaver_files, ID2P(LANG_DIR_BROWSER), GO_TO_FILEBROWSER,
+                     NULL, Icon_file_view_menu);
+MENUITEM_RETURNVALUE(quaver_plugins, ID2P(LANG_PLUGINS), GO_TO_BROWSEPLUGINS,
+                     NULL, Icon_Plugin);
+MENUITEM_RETURNVALUE(quaver_system, ID2P(LANG_SYSTEM), GO_TO_SYSTEM_SCREEN,
+                     NULL, Icon_System_menu);
+MENUITEM_RETURNVALUE(quaver_bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
+                     GO_TO_RECENTBMARKS, NULL, Icon_Bookmark);
+MAKE_MENU(quaver_advanced, "Advanced", NULL, Icon_Submenu,
+          &quaver_files, &quaver_plugins, &quaver_system, &quaver_bookmarks,
+          &main_menu_config_item);
+
+/* quaver: Appearance (light / dark / auto) */
+MENUITEM_SETTING(quaver_appearance_item, &global_settings.quaver_appearance, NULL);
+#if CONFIG_RTC
+MENUITEM_SETTING(quaver_light_from_item, &global_settings.quaver_light_from, NULL);
+MENUITEM_SETTING(quaver_dark_from_item, &global_settings.quaver_dark_from, NULL);
+MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL,
+          Icon_Wps, &quaver_appearance_item,
+          &quaver_light_from_item, &quaver_dark_from_item);
+#define QUAVER_APPEARANCE_MENU &quaver_appearance_menu
+#else
+#define QUAVER_APPEARANCE_MENU &quaver_appearance_item
+#endif
+#endif
+
 /***********************************/
 /*    MAIN MENU                    */
 
 MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
         Icon_Submenu_Entered,
+#ifdef QUAVER
+        QUAVER_APPEARANCE_MENU, /* quaver */
+#endif
         &sound_settings,
         &playback_settings,
         &settings_menu_item, &theme_menu,
@@ -517,8 +550,12 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
 #if CONFIG_RTC
         &timedate_item,
 #endif
+#ifdef QUAVER
+        &manage_settings, &quaver_advanced, /* quaver */
+#else
         &main_menu_config_item,
         &manage_settings,
+#endif
         );
 /*    MAIN MENU                    */
 /***********************************/

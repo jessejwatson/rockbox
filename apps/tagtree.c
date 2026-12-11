@@ -375,6 +375,7 @@ static int get_tag(int *tag)
         TAG_MATCH("~>", menu_shuffle_songs) \
         TAG_MATCH("==>", menu_load) \
         TAG_MATCH("year", tag_year) \
+        TAG_MATCH("mtime", tag_mtime) /* quaver: Recently Added by file date */ \
         TAG_MATCH("album", tag_album) \
         TAG_MATCH("genre", tag_genre) \
         TAG_MATCH("title", tag_title) \
@@ -2013,7 +2014,9 @@ entry_skip_formatter:
 
     if (strip)
     {
-        dptr = get_entries(c);
+        /* quaver: skip the special rows ([All tracks]...), whose names are
+         * language ids, not strings: %strip on an album level crashed */
+        dptr = get_entries(c) + c->special_entry_count;
         for (i = c->special_entry_count; i < current_entry_count; i++, dptr++)
         {
             int len = strlen(dptr->name);

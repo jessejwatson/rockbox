@@ -344,3 +344,6 @@ __pycache__
 # dev
 .claude
 .jsm-hq
+
+# quaver: release assets from tools/quaver-release.sh
+/dist

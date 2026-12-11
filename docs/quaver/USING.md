@@ -1,0 +1,211 @@
+# Using Quaver
+
+See [INSTALL.md](INSTALL.md) to put Quaver on a card. This page covers the player first, then the
+companion app.
+
+## On the player
+
+### Menus
+
+The main menu has **Resume Playback** (or Now Playing), **Music**, **Playlists**, **Shortcuts** and **Settings**.
+
+**Music** is the database:
+
+| View | Shows |
+|------|-------|
+| Shuffle All | Every song, shuffled |
+| Recently Added | Albums, newest first (by the date the companion gives each file, which matches the server) |
+| Artists | Album artists, then their albums oldest first as "Album (Year)", then tracks |
+| Albums | Every album A–Z as "Artist - Album" |
+| Songs | Every song as "Title - Artist" |
+| Most Played / Recently Played | The top 100, from the player's own play counts |
+| Genres | Genre, then album artist, then album |
+
+The database only scans `/Music` and `/Playlists`, and it updates itself at boot after a sync.
+
+**Playlists** opens the playlist catalogue in `/Playlists`, including `Favourites.m3u8`. **Shortcuts** starts with
+*Favourites*, *Playlists folder* and *Music folder*. Long-press an item to add your own.
+
+**Settings** starts with **Appearance**. The upstream Rockbox settings follow. **Settings → Advanced** has the file
+browser, plugins, system info, recent bookmarks and the full upstream settings list.
+
+### Appearance
+
+*Settings → Appearance → Appearance* chooses **Light**, **Dark** or **Auto**. With Auto, the player uses the light
+theme from *Light from* (default 07:00) and the dark theme from *Dark from* (default 19:00), using its clock. Set the
+clock in *Settings → Time & Date*. The switch happens within half a minute of the boundary, while you use the player.
+
+The themes are ordinary Rockbox themes (`/.rockbox/themes/quaver-light.cfg` and `quaver-dark.cfg`), so *Theme
+Settings* works as usual. Choosing an Appearance mode loads the Quaver theme again.
+
+### Favourites
+
+`Playlists/Favourites.m3u8` is your favourites list. Add the playing song with the context menu: *Add to playlist →
+Favourites*. Remove songs from it in the playlist viewer. The next sync stars or unstars them on the server.
+
+### Play history and scrobbles
+
+*Settings → Playback Settings → Logging* (`play log`) is on by default. The player writes each song you play to
+`/.rockbox/playback.log`, and the companion sends these to the server as scrobbles at the next sync.
+
+### USB
+
+When you plug the player into a computer, it shows **Connected / Syncing from your computer** and the card appears as
+a disk. Eject it on the computer before unplugging.
+
+## Device checklist
+
+Run through this after installing a new release on a real player. ✅ means it passed.
+
+| # | Check | How | Pass |
+|---|-------|-----|------|
+| 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see Quaver Light and the Quaver main menu with no setup. | |
+| 2 | Appearance switching | *Settings → Appearance*: Dark, then Light. With Auto, set *Dark from* to just after the current time and wait about a minute. | |
+| 3 | Database builds after a sync | Sync with the companion, eject, boot. *Music → Artists* lists the synced artists without *Initialize Now*. | |
+| 4 | Recently Added matches Navidrome | Compare *Music → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
+| 5 | Album art | Play a synced album. Now Playing shows its cover. An album without art shows the note tile. | |
+| 6 | Playlists play | *Playlists → a synced playlist → Play*. | |
+| 7 | Favourites reach Navidrome | Add a song to *Favourites* on the player, sync. The song is starred in Navidrome. | |
+| 8 | Scrobbles | Play a few songs to the end, sync. They appear in Navidrome's play history. | |
+| 9 | Update keeps settings | Change a setting (for example Dark), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
+| 10 | USB screen | Plug into a computer. The themed "Connected" screen appears and the card mounts. | |
+
+## Companion
+
+The companion is the `quaver` command on your computer. It copies music from a
+Navidrome (Subsonic) server onto the player's card, and sends plays and
+favourites back to the server.
+
+### Install
+
+macOS (Apple Silicon or Intel) and Linux, through Homebrew:
+
+```sh
+brew install <owner>/<tap>/quaver
+brew services start quaver     # optional: sync whenever the card is plugged in
+```
+
+To build it yourself instead, you need Go:
+
+```sh
+cd companion && go build -o quaver ./cmd/quaver
+```
+
+### Commands
+
+```
+quaver                      full-screen terminal UI
+quaver sync [--device PATH] [--dry-run] [--yes]
+quaver agent                background watcher (run by brew services)
+quaver install PATH         copy or update firmware onto a mounted card
+quaver status               list detected devices and the last sync
+quaver version
+```
+
+### First run
+
+1. Run `quaver`. Open **Servers**, add your server URL, username and password
+   (or API key), then test and save. The password or API key goes in the OS
+   keychain (service `quaver`), never on the card. When you edit a server later, leave the password blank to keep the saved one.
+2. Plug in the card. A card with `.rockbox/` but no `.quaver/` shows up as a
+   new card. Choose **Set up a new card** to install or update the firmware and
+   create `.quaver/device.yaml`.
+3. In **Device settings**, choose the server, libraries, playlists, favourites,
+   transcoding, fill, lyrics, art size, reserve space and eject when done.
+4. Choose **Sync**. It shows the plan (adds, removes, sizes) and asks before it
+   changes anything.
+
+Use `quaver sync --dry-run` to see the plan from the command line without
+changing anything.
+
+### What a sync does
+
+- **Uploads first.** It sends songs you listened to (from the player's
+  playback logs) to the server as scrobbles, then merges favourites both ways.
+  If you changed the same song on both sides, the server wins.
+- **Copies music** to `Music/<Album Artist>/<Album> (<Year>)/`, with
+  `cover.jpg` in each album folder and `.lrc` lyrics if you turned them on.
+  Each file's date is set to when it was added to Navidrome, so the player's
+  Recently Added matches the server.
+- **Writes playlists** to `Playlists/*.m3u8`, including `Favourites.m3u8`.
+- **Removes** music and playlists it manages that you no longer selected. It
+  never touches files it didn't put there.
+- **Checks space first.** If everything won't fit, it drops fill albums first.
+  If it still won't fit, it stops before changing anything.
+
+A sync can be interrupted (unplugging the card, Ctrl-C) and the next run picks
+up where it stopped. Only one sync runs at a time per card.
+
+### Favourites on the player
+
+`Playlists/Favourites.m3u8` on the card is your favourites list. Add or remove
+songs on the player, and the next sync stars or unstars them on the server.
+
+### Fill
+
+Fill tops up the card with whole albums from your selected libraries, either
+the most recently added or a random pick, up to `max_gb`. Fill albums are
+swapped for new ones on each sync. Songs you selected yourself are never
+removed to make room.
+
+### Background sync
+
+`brew services start quaver` runs `quaver agent`. It watches for the card and
+syncs once each time it's plugged in (if `auto_sync` is on), then notifies you
+and ejects the card if you asked it to. Turn it off with
+`brew services stop quaver`.
+
+### Firmware updates
+
+The **Updates** screen compares the card's firmware with the latest release
+and installs it. You can also run `quaver install /path/to/card`. It checks
+the download against `SHA256SUMS` and only overwrites the files in the
+release, so your settings, database and bookmarks are kept. A library sync
+never changes the firmware.
+
+Update the companion itself with `brew upgrade quaver`.
+
+### Card format
+
+Rockbox needs the card formatted as FAT32. If the card is exFAT or NTFS, the
+companion warns you and shows the command to reformat it. It never formats
+anything itself.
+
+### Files
+
+| What | Where |
+| --- | --- |
+| Computer settings | `~/.config/quaver/config.yaml` |
+| Passwords and API keys | OS keychain, service `quaver` |
+| Card settings | `.quaver/device.yaml` on the card |
+| Sync state | `.quaver/state.json` on the card |
+| Logs (macOS) | `~/Library/Logs/quaver/` |
+| Logs (Linux) | `~/.local/state/quaver/` |
+
+Example `config.yaml`:
+
+```yaml
+servers:
+  - name: Home
+    url: https://music.example.com
+    username: jesse
+agent:
+  auto_sync: true
+  notify: true
+  watch_paths: []     # extra folders where cards get mounted
+```
+
+`update_feed` is set when the companion is built and normally doesn't need
+changing.
+
+### Troubleshooting
+
+- **"server rejected the username, password or API key"**: edit the server in **Servers** and enter the password
+  or API key again.
+- **Card not detected**: the companion looks in `/Volumes` (macOS) and
+  `/run/media/$USER`, `/media/$USER` and `/media` (Linux). Add other mount
+  folders to `watch_paths`, or pass `--device PATH`.
+- **"another sync is running on this card"**: another sync holds `.quaver/sync.lock`. A lock
+  older than an hour is ignored.
+- **Not enough space**: lower fill `max_gb`, turn on transcoding, or select
+  fewer libraries or playlists.
