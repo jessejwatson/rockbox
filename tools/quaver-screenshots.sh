@@ -147,3 +147,6 @@ for style in line orbit tiles; do
         kill "$SIM"; wait "$SIM" 2>/dev/null || true
     done
 done
+
+echo "screenshots in $OUT"
+exit 0
