@@ -27,3 +27,9 @@ tint tango_icons.16x16.bmp         quaver_line_light.16x16.bmp         "#66665F"
 tint tango_icons_viewers.16x16.bmp quaver_line_viewers_light.16x16.bmp "#66665F"
 tint tango_icons.16x16.bmp         quaver_line_dark.16x16.bmp          "#9A9A94"
 tint tango_icons_viewers.16x16.bmp quaver_line_viewers_dark.16x16.bmp  "#9A9A94"
+# Tiles icons, in Tiles' secondary text colour (for screens that draw
+# Rockbox's standard list, such as plugins; Tiles' own tiles use wps bitmaps)
+tint tango_icons.16x16.bmp         quaver_tiles_light.16x16.bmp         "#66645F"
+tint tango_icons_viewers.16x16.bmp quaver_tiles_viewers_light.16x16.bmp "#66645F"
+tint tango_icons.16x16.bmp         quaver_tiles_dark.16x16.bmp          "#A3A19C"
+tint tango_icons_viewers.16x16.bmp quaver_tiles_viewers_dark.16x16.bmp  "#A3A19C"

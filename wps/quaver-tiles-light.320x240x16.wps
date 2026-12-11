@@ -1,0 +1,57 @@
+# Quaver Tiles Light - Now Playing (320x240)
+# Part of Quaver, GPL-2.0-or-later. Design: docs/quaver/design-concepts/Tiles.dc.html
+# The dark skin is generated from this file by tools/quaver-skins.sh.
+#
+# Own header instead of the status bar. Time is the biggest thing on screen.
+%wd
+%Fl(2,13-Inter-MediumCaps.fnt)
+%Fl(3,29-Inter-Bold.fnt)
+%Fl(4,17-Inter.fnt)
+%Fl(5,64-Inter-SemiBold-Digits.fnt)
+%Fl(6,25-Inter-SemiBold.fnt)
+%Fl(7,15-Inter.fnt)
+%xl(D,dot.bmp,0,0)
+%xl(B,battery.bmp,0,0)
+%xl(S,segon.bmp,0,0)
+%xl(O,segoff.bmp,0,0)
+#
+%V(0,0,-,-,-)%Vb(F6F5F2)
+# the length's position (see Time below)
+%?ss(4,1,%pc)<%Vd(l)|%Vd(s)>
+#
+# Header: section dot, NOW PLAYING · position, battery
+%V(20,12,10,10,-)%Vb(F6F5F2)
+%xd(D)
+%V(36,8,230,17,2)%Vb(F6F5F2)%Vf(66645F)
+now playing · %pp/%pe
+%V(274,10,26,13,-)%Vb(F6F5F2)
+%xd(B)
+%V(277,13,16,7,-)%Vb(F6F5F2)%Vf(66645F)
+%bl(0,0,16,7,-,noborder)
+#
+# Title and artist
+%V(20,34,280,30,3)%Vb(F6F5F2)%Vf(141414)
+%s%?it<%it|%fn>
+%V(20,68,280,20,4)%Vb(F6F5F2)%Vf(66645F)
+%s%?ia<%ia|%?iA<%iA|>>
+#
+# Time: elapsed (big), then the length. Digits are all the same width, so
+# the length goes after M:SS (s), or further right for MM:SS and longer (l).
+# The big time's viewport ends where the length starts: its refresh every
+# second would clear an overlapping viewport.
+%Vl(s,20,116,120,66,5)%Vb(F6F5F2)%Vf(141414)
+%pc
+%Vl(s,140,148,160,26,6)%Vb(F6F5F2)%Vf(66645F)
+/ %pt
+%Vl(l,20,116,152,66,5)%Vb(F6F5F2)%Vf(141414)
+%pc
+%Vl(l,172,148,128,26,6)%Vb(F6F5F2)%Vf(66645F)
+/ %pt
+#
+# Progress: 20 segments in the section colour
+%V(22,192,276,10,-)%Vb(F6F5F2)
+%pb(0,0,276,10,image,S,backdrop,O)
+#
+# Next track
+%V(20,212,280,18,7)%Vb(F6F5F2)%Vf(66645F)
+%s%?It<Next · %It|>
