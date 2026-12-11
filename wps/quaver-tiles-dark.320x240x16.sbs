@@ -23,9 +23,12 @@
 %Vi(-,16,34,288,176,1)
 %Lb(t,288,176)
 #
-# Header: section title left, clock right
-%V(16,8,288,17,2)%Vb(101010)%Vf(A3A19C)
-%al%?Lt<%Lt|>%ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
+# Header: section title left (scrolls when it's long, so it never runs
+# under the clock), clock right
+%V(16,8,232,17,2)%Vb(101010)%Vf(A3A19C)
+%s%?Lt<%Lt|>
+%V(256,8,48,17,2)%Vb(101010)%Vf(A3A19C)
+%ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
 #
 # The previous and next items peek in at the sides
 %V(0,49,40,146,-)%Vb(101010)
