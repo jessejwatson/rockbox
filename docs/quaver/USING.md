@@ -175,6 +175,8 @@ quaver sync [--device PATH] [--dry-run] [--yes]
 quaver agent                background watcher (run by brew services)
 quaver install PATH [--force]  copy or update firmware onto a mounted card
 quaver status               list detected devices and the last sync
+quaver settings [--device PATH] [list|get|set|discard|export|import|save-profile|restore-profile]
+                            the player's own settings (see "Settings from your Mac")
 quaver version
 ```
 
@@ -303,6 +305,60 @@ other's files.
 Update the companion itself with `brew upgrade quaver-beta` (or
 `brew upgrade quaver`).
 
+### Settings from your Mac
+
+The companion can change the player's own settings: Theme, Mode, Volume, Shuffle and the rest. It can also save
+them to a file and load them onto another player.
+
+**How a change reaches the player.**
+- **Queued:** the companion never edits the player's `config.cfg`. It queues the change in
+  `.quaver/pending-settings.cfg` on the card.
+- **Applied:** the player applies queued changes **when you unplug it, or on its next start**, then deletes the file.
+- **Pending until then:** a queued change shows as *pending*.
+- **Result:** the player writes what it applied and anything it refused to `.quaver/settings-applied.json`. The
+  companion shows that the next time you plug the player in.
+- **Firmware support:** this needs Quaver firmware that reads the queued file. Older firmware ignores it, and
+  changes stay *pending*.
+
+**In the terminal UI.** On Home, select the player and press `p` for *Player settings*. It has the same sections
+and words as the player's own *Settings*:
+- **Appearance:** Theme, Mode, Light from, Dark from, Jump Letter.
+- **Sound Settings:** Volume, Bass, Treble, Balance, Channel Configuration, Enable EQ.
+- **Playback Settings:** Shuffle, Repeat, Play Selected First, Crossfade.
+
+Keys:
+- `←`/`→` change a setting (only valid choices are offered).
+- `w` or `ctrl+s` queues your changes for the player.
+- `x` drops the queued change on that row.
+- `s` saves a copy of the player's settings on this computer; `o` queues that copy back.
+
+**In a terminal:**
+
+```
+quaver settings                          list everything (pending changes are marked)
+quaver settings get theme
+quaver settings set theme orbit
+quaver settings set mode auto
+quaver settings set light-from 07:30     (times on the half hour)
+quaver settings set volume -20
+quaver settings set "start in screen" wps   (any Rockbox setting, by its config.cfg name)
+quaver settings discard [theme]          drop queued changes
+quaver settings export ~/h2.cfg          save the settings to a file
+quaver settings import ~/h2.cfg          queue them (on this or another player)
+quaver settings save-profile             keep a copy on this computer, for this player
+quaver settings restore-profile          queue that copy back (after re-formatting the card, say)
+```
+
+Plain names:
+- Appearance: `theme`, `mode`, `light-from`, `dark-from`, `jump-letter`.
+- Sound: `volume`, `bass`, `treble`, `balance`, `channels`, `eq`.
+- Playback: `shuffle`, `repeat`, `play-selected`, `crossfade`.
+
+Anything else uses the Rockbox name from `config.cfg`, in quotes when it has spaces. Values are checked before
+anything is written: a Quaver setting must be one of its choices, and a Rockbox setting must be one the player has,
+with a valid value. `import` takes an export or any Rockbox `.cfg`, such as a theme. It skips, and lists, names the
+player doesn't have and values it can't use. Add `--device PATH` when more than one player is plugged in.
+
 ### Card format
 
 Rockbox needs the card formatted as FAT32. If the card is exFAT or NTFS, the
@@ -317,6 +373,9 @@ anything itself.
 | Passwords and API keys | OS keychain, service `quaver` |
 | Card settings | `.quaver/device.yaml` on the card |
 | Sync state | `.quaver/state.json` on the card |
+| Player settings waiting to be applied | `.quaver/pending-settings.cfg` on the card |
+| What the player did with them | `.quaver/settings-applied.json` on the card |
+| Saved copies of player settings | `~/.config/quaver/profiles/<device id>.cfg` |
 | Logs (macOS) | `~/Library/Logs/quaver/` |
 | Logs (Linux) | `~/.local/state/quaver/` |
 | Progress of the running sync | `sync-<device id>.json` in the log folder |

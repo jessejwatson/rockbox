@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package devsettings
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"quaver/internal/config"
+)
+
+func write(t *testing.T, path, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestParseLikeFirmware(t *testing.T) {
+	in := "\xef\xbb\xbf# a comment\n" +
+		"  appearance theme: orbit  \n" +
+		"no colon here\n" +
+		"\n" +
+		"wps: /.rockbox/wps/quaver-orbit-dark.wps\n" +
+		"   # indented comment\n" +
+		"volume:-20\r\n" +
+		"appearance theme: tiles\n"
+	f, err := Parse(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := File{{"appearance theme", "tiles"}, {"wps", "/.rockbox/wps/quaver-orbit-dark.wps"}, {"volume", "-20"}}
+	if !slices.Equal(f, want) {
+		t.Fatalf("got %q", f)
+	}
+}
+
+func TestRoundTrip(t *testing.T) {
+	f := File{{"appearance theme", "orbit"}, {"appearance", "auto"}, {"start directory", "/Music/a: b/"}}
+	g, err := Parse(strings.NewReader(string(f.Bytes("header", "two"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f, g) {
+		t.Fatalf("round trip: %q", g)
+	}
+	if !strings.HasPrefix(string(f.Bytes("header")), "# header\nappearance theme: orbit\n") {
+		t.Fatal(string(f.Bytes("header")))
+	}
+}
+
+func TestOverlayAndState(t *testing.T) {
+	card := t.TempDir()
+	write(t, ConfigPath(card), "appearance theme: line\nappearance: dark\nshuffle: off\n")
+	write(t, ResumePath(card), "IDX: 3\nvolume: -30\n")
+	write(t, PendingPath(card), "appearance theme: orbit\nrepeat: one\n")
+	s, err := Read(card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, p, ok := s.Value("appearance theme"); v != "orbit" || !p || !ok {
+		t.Fatal(v, p, ok)
+	}
+	if v, p, ok := s.Value("appearance"); v != "dark" || p || !ok {
+		t.Fatal(v, p, ok)
+	}
+	if v, _, _ := s.Value("volume"); v != "-30" {
+		t.Fatal("volume from .resume.cfg:", v)
+	}
+	if _, _, ok := s.Value("IDX"); ok {
+		t.Fatal("resume state read as a setting")
+	}
+	eff := s.Effective()
+	want := File{{"appearance theme", "orbit"}, {"appearance", "dark"}, {"shuffle", "off"}, {"volume", "-30"}, {"repeat", "one"}}
+	if !slices.Equal(eff, want) {
+		t.Fatalf("effective %q", eff)
+	}
+}
+
+func TestValidate(t *testing.T) {
+	ok := []struct{ name, in, out string }{
+		{"appearance theme", "Orbit", "orbit"},
+		{"appearance", "AUTO", "auto"},
+		{"appearance light from", "07:30", "450"},
+		{"appearance dark from", "1140", "1140"},
+		{"jump letter", "No", "off"},
+		{"jump letter", "true", "on"},
+		{"volume", "-20 dB", "-20"},
+		{"repeat", "One", "one"},
+		{"crossfade", "Always", "always"},
+		{"channels", "Swap Left & Right", "swap"},
+		{"foreground color", "3BE3C4", "3be3c4"},
+		{"start in screen", "WPS", "wps"},
+		{"quaver sleep timer", "30", "30"},
+		{"font", "/.rockbox/fonts/15-Inter.fnt", "/.rockbox/fonts/15-Inter.fnt"},
+	}
+	for _, c := range ok {
+		got, err := Validate(c.name, c.in)
+		if err != nil || got != c.out {
+			t.Errorf("%s %q: %q %v", c.name, c.in, got, err)
+		}
+	}
+	bad := []struct{ name, in string }{
+		{"appearance theme", "neon"},
+		{"appearance light from", "07:15"},
+		{"appearance light from", "24:00"},
+		{"appearance dark from", "1440"},
+		{"jump letter", "maybe"},
+		{"volume", "-3"},
+		{"volume", "0"},
+		{"balance", "loud"},
+		{"quaver sleep timer", "500"},
+		{"foreground color", "red"},
+		{"no such setting", "1"},
+		{"font", "a\nb"},
+		{"font", strings.Repeat("x", 200)},
+	}
+	for _, c := range bad {
+		if v, err := Validate(c.name, c.in); err == nil {
+			t.Errorf("%s %q accepted as %q", c.name, c.in, v)
+		}
+	}
+}
+
+// Every Settings screen item is a setting the firmware has, with the same
+// values (stock_gen.go comes from apps/settings_list.c).
+func TestItemsMatchFirmware(t *testing.T) {
+	if len(Stock()) < 150 {
+		t.Fatalf("stock list has %d settings", len(Stock()))
+	}
+	keys := map[string]bool{}
+	for _, it := range Items {
+		if keys[it.Key] {
+			t.Errorf("duplicate key %s", it.Key)
+		}
+		keys[it.Key] = true
+		s, ok := LookupSpec(it.Name)
+		if !ok {
+			t.Errorf("%s: firmware has no %q", it.Key, it.Name)
+			continue
+		}
+		if len(it.Choices) > 0 {
+			var vs []string
+			for _, c := range it.Choices {
+				vs = append(vs, c.Value)
+			}
+			sv := slices.Clone(s.Values)
+			slices.Sort(vs)
+			slices.Sort(sv)
+			if !slices.Equal(vs, sv) {
+				t.Errorf("%s: choices %v, firmware %v", it.Key, vs, s.Values)
+			}
+		}
+		if it.Quaver && s.Step > 0 && (s.Min != it.Min || s.Max != it.Max || s.Step != it.Step) {
+			t.Errorf("%s: range %d..%d/%d, firmware %d..%d/%d", it.Key, it.Min, it.Max, it.Step, s.Min, s.Max, s.Step)
+		}
+		if _, err := Validate(it.Name, it.Default); err != nil {
+			t.Errorf("%s: default: %v", it.Key, err)
+		}
+	}
+}
+
+func TestResolve(t *testing.T) {
+	for in, want := range map[string]string{"theme": "appearance theme", "Mode": "appearance",
+		"light-from": "appearance light from", "appearance theme": "appearance theme", "Shuffle": "shuffle", "eq enabled": "eq enabled"} {
+		if got, err := Resolve(in); err != nil || got != want {
+			t.Errorf("%s: %q %v", in, got, err)
+		}
+	}
+	if _, err := Resolve("accent"); err == nil {
+		t.Error("unknown name resolved")
+	}
+}
+
+func TestItemShowNext(t *testing.T) {
+	th, _ := LookupItem("theme")
+	if th.Show("orbit") != "Orbit" || th.Next("tiles", 1) != "line" || th.Next("line", -1) != "tiles" {
+		t.Fatal("theme")
+	}
+	lf, _ := LookupItem("light-from")
+	if lf.Show("450") != "07:30" || lf.Next("1410", 1) != "1410" || lf.Next("0", -1) != "0" || lf.Next("420", 1) != "450" {
+		t.Fatal("light from")
+	}
+	v, _ := LookupItem("volume")
+	if v.Show("-20") != "-20 dB" || v.Next("-20", 1) != "-18" {
+		t.Fatal("volume")
+	}
+}
+
+func TestQueueAndDiscard(t *testing.T) {
+	card := t.TempDir()
+	write(t, ConfigPath(card), "appearance theme: line\nshuffle: off\n")
+	if err := Queue(card, File{{"appearance theme", "Orbit"}, {"jump letter", "No"}}); err != nil {
+		t.Fatal(err)
+	}
+	// the player's own file is never touched
+	if b, _ := os.ReadFile(ConfigPath(card)); string(b) != "appearance theme: line\nshuffle: off\n" {
+		t.Fatal("config.cfg changed:", string(b))
+	}
+	p, _ := Load(PendingPath(card))
+	if !slices.Equal(p, File{{"appearance theme", "orbit"}, {"jump letter", "off"}}) {
+		t.Fatalf("pending %q", p)
+	}
+	// an invalid change writes nothing
+	if err := Queue(card, File{{"shuffle", "on"}, {"appearance", "purple"}}); err == nil {
+		t.Fatal("invalid accepted")
+	}
+	if p2, _ := Load(PendingPath(card)); !slices.Equal(p, p2) {
+		t.Fatalf("pending changed by a failed queue: %q", p2)
+	}
+	// setting it back to what the player has drops the change
+	if err := Queue(card, File{{"appearance theme", "line"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ = Load(PendingPath(card)); !slices.Equal(p, File{{"jump letter", "off"}}) {
+		t.Fatalf("pending %q", p)
+	}
+	if err := Discard(card, "jump letter"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(PendingPath(card)); !os.IsNotExist(err) {
+		t.Fatal("empty pending file left")
+	}
+	if err := Discard(card); err != nil {
+		t.Fatal("discard with nothing pending:", err)
+	}
+}
+
+func TestExportImport(t *testing.T) {
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	a, b := t.TempDir(), t.TempDir()
+	write(t, ConfigPath(a), "appearance theme: tiles\nappearance: light\nrepeat: one\n")
+	write(t, ResumePath(a), "volume: -24\n")
+	write(t, PendingPath(a), "shuffle: on\n")
+	out := filepath.Join(t.TempDir(), "h2.cfg")
+	n, err := Export(a, out, "Kitchen H2")
+	if err != nil || n != 5 {
+		t.Fatal(n, err)
+	}
+	got, _ := Load(out)
+	want := File{{"appearance theme", "tiles"}, {"appearance", "light"}, {"repeat", "one"}, {"volume", "-24"}, {"shuffle", "on"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("export %q", got)
+	}
+	q, skipped, err := Import(b, out)
+	if err != nil || q != 5 || len(skipped) != 0 {
+		t.Fatal(q, skipped, err)
+	}
+	if p, _ := Load(PendingPath(b)); !slices.Equal(p, want) {
+		t.Fatalf("imported pending %q", p)
+	}
+
+	// a stock Rockbox .cfg: unknown names and bad values are skipped
+	rb := filepath.Join(t.TempDir(), "theme.cfg")
+	write(t, rb, "# rockbox theme\nwps: /.rockbox/wps/cabbiev2.wps\nfont: /.rockbox/fonts/08-Rockfont.fnt\n"+
+		"foreground color: FFFFFF\nrecording format: wav\nappearance: neon\n")
+	q, skipped, err = Import(b, rb)
+	if err != nil || q != 3 || len(skipped) != 2 {
+		t.Fatal(q, skipped, err)
+	}
+	if skipped[0].Name != "recording format" || skipped[1].Name != "appearance" {
+		t.Fatalf("%+v", skipped)
+	}
+	if v, _ := Load(PendingPath(b)); func() string { x, _ := v.Get("foreground color"); return x }() != "ffffff" {
+		t.Fatal("colour not normalised")
+	}
+	empty := filepath.Join(t.TempDir(), "e.cfg")
+	write(t, empty, "# nothing\n")
+	if _, _, err := Import(b, empty); err == nil {
+		t.Fatal("empty import accepted")
+	}
+	if _, _, err := Import(b, filepath.Join(t.TempDir(), "missing.cfg")); err == nil {
+		t.Fatal("missing file accepted")
+	}
+}
+
+func TestProfile(t *testing.T) {
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	a, b := t.TempDir(), t.TempDir()
+	dev := config.NewDevice("Kitchen")
+	if _, _, err := RestoreProfile(b, dev); err == nil {
+		t.Fatal("restore with no profile")
+	}
+	write(t, ConfigPath(a), "appearance theme: orbit\n")
+	p, n, err := SaveProfile(a, dev)
+	if err != nil || n != 1 || !strings.HasPrefix(p, config.Dir()) {
+		t.Fatal(p, n, err)
+	}
+	if q, _, err := RestoreProfile(b, dev); err != nil || q != 1 {
+		t.Fatal(q, err)
+	}
+	if v, _ := Load(PendingPath(b)); !slices.Equal(v, File{{"appearance theme", "orbit"}}) {
+		t.Fatalf("%q", v)
+	}
+}
+
+func TestReadApplied(t *testing.T) {
+	card := t.TempDir()
+	if a, err := ReadApplied(card); a != nil || err != nil {
+		t.Fatal(a, err)
+	}
+	write(t, AppliedPath(card), `{"time":"2026-12-12T09:30:00Z","applied":["appearance theme","shuffle"],`+
+		`"rejected":[{"name":"volume","reason":"out of range"}]}`)
+	a, err := ReadApplied(card)
+	if err != nil || len(a.Applied) != 2 || a.Rejected[0].Reason != "out of range" ||
+		!a.Time.Equal(time.Date(2026, 12, 12, 9, 30, 0, 0, time.UTC)) {
+		t.Fatal(a, err)
+	}
+	if s := a.Summary(); !strings.Contains(s, "applied 2 settings") || !strings.Contains(s, "rejected 1") {
+		t.Fatal(s)
+	}
+	write(t, AppliedPath(card), `{"time":1765531800,"applied":["shuffle"],"rejected":[]}`)
+	if a, err = ReadApplied(card); err != nil || a.Time.Unix() != 1765531800 || strings.Contains(a.Summary(), "rejected") {
+		t.Fatal(a, err)
+	}
+	write(t, AppliedPath(card), `{"time":`)
+	if _, err := ReadApplied(card); err == nil {
+		t.Fatal("bad json accepted")
+	}
+}

@@ -114,7 +114,7 @@ func TestScreensRenderLightAndDark(t *testing.T) {
 			t.Fatalf("home view:\n%s", v)
 		}
 		screens := []screen{newServers(m), newServerForm(m, -1), newServerForm(m, 0), newSettings(m, f.card),
-			newSetup(m, f.fresh), newSyncScreen(m, f.card), newUpdates(m, f.card)}
+			newSetup(m, f.fresh), newSyncScreen(m, f.card), newUpdates(m, f.card), newPlayerSettings(m, f.card)}
 		for _, s := range screens {
 			m.stack = []screen{m.stack[0], s}
 			if out := m.View(); !strings.Contains(out, s.title()) {

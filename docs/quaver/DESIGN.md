@@ -355,6 +355,59 @@ checks at most every 30 seconds, on UI activity, and switches the theme when the
 `appearance dark from` in `config.cfg`. Loading a theme cfg sets the normal Rockbox theme settings (skins, font,
 icons, colours), so *Theme Settings* still works. Changing Theme or Mode loads a Quaver theme again.
 
+## Settings from the companion
+
+The companion (`quaver settings`, and *Player settings* in its terminal UI) changes the player's settings from the
+computer. This is the contract between the companion and the firmware (USA-T05 implements the firmware side).
+
+**The companion never writes `/.rockbox/config.cfg`.** The player keeps its settings in RAM and writes them back to
+that file, so an edit made over USB would be lost or overwritten. Instead:
+
+1. **Pending file.** The companion writes `/.quaver/pending-settings.cfg` in plain Rockbox `.cfg` syntax: one
+   `name: value` per line, `#` comments, names as in `config.cfg` (`appearance theme: orbit`). Values are written
+   the way the firmware writes them (`appearance light from: 450`, minutes; `jump letter: off`). Each name appears
+   once, and no line is longer than 127 characters (the firmware's line buffer). The file is replaced atomically
+   (temp file, then rename), and removed when nothing is pending.
+2. **Firmware applies it** on its next boot, or when USB is unplugged:
+   - It reads the file with the normal `.cfg` parser.
+   - It applies each setting it knows with a valid value, then saves the settings. A theme or mode change loads
+     the Quaver theme as if chosen in the menu.
+   - It deletes the pending file.
+3. **Result file.** The firmware writes `/.quaver/settings-applied.json`:
+
+   ```json
+   {"time": "2026-12-12T09:30:00Z", "applied": ["appearance theme", "shuffle"],
+    "rejected": [{"name": "volume", "reason": "out of range"}]}
+   ```
+
+   - `time` is RFC 3339; the companion also accepts Unix seconds.
+   - `applied` lists the names set.
+   - `rejected` lists names it didn't know, or values it refused, with a short reason for a person to read.
+   - Each apply replaces the file.
+
+**Reading.** The companion shows `config.cfg` with the sound settings the firmware keeps in `/.rockbox/.resume.cfg`
+(`volume`, `pitch`, `speed`), and the pending file over both. A row from the pending file is marked *pending* until
+the player applies it. After the next connect, Home and *Player settings* show the result file: applied count, time
+and each rejection.
+
+**Validation, before anything is written:**
+- **Quaver settings, exactly:**
+  - `appearance theme`: line, orbit or tiles.
+  - `appearance`: light, dark or auto.
+  - `appearance light from` / `appearance dark from`: 0–1410, in steps of 30.
+  - `jump letter`: on or off.
+  - `quaver sleep timer`: 0–120.
+- **Stock Rockbox settings by name**, with their values where the source lists them: choices, ranges and colours.
+  The list is `companion/internal/devsettings/stock_gen.go`. `tools/quaver-settings-list.py [build dir]` generates
+  it from `apps/settings_list.c`, run through the erosqnative build's preprocessor so its `#if`s match the H2.
+  Re-run it after changing settings, and `go test ./internal/devsettings` checks the companion's Settings screen
+  against it.
+- **Sound ranges:** the H2's sound ranges (Volume −74 to −2 dB in steps of 2, Bass and Treble ±24, Balance ±100)
+  come from `firmware/export/eros_qn_codec.h` and `audiohw.h`. They are kept in `devsettings/spec.go`.
+
+**Not covered.** The Sleep Timer (`quaver sleep timer`) is accepted but the firmware turns it off at boot, so it's
+not on the Settings screen. Resume state in `.resume.cfg` (`IDX`, `CRC`, ...) isn't a setting and is never written.
+
 ## Screenshots
 
 From the simulator (`tools/quaver-screenshots.sh build-sim`), in `screenshots/<style>/<mode>/`.

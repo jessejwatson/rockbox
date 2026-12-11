@@ -11,6 +11,7 @@ import (
 
 	"quaver/internal/config"
 	"quaver/internal/device"
+	"quaver/internal/devsettings"
 	qsync "quaver/internal/sync"
 )
 
@@ -19,6 +20,8 @@ type cardInfo struct {
 	Name     string
 	LastSync time.Time
 	Free     uint64
+	Pending  int // player settings queued, not applied yet
+	Rejected int // in the player's last settings-applied.json
 }
 
 type cardsMsg []cardInfo
@@ -32,7 +35,7 @@ func newHome(m *Model) *home { return &home{} }
 
 func (h *home) title() string { return "Home" }
 func (h *home) keys() string {
-	return "↑/↓ move · enter sync or set up · e device settings · u updates · s servers · r refresh"
+	return "↑/↓ move · enter sync or set up · e device settings · p player settings · u updates · s servers · r refresh"
 }
 
 func scanCards(m *Model) tea.Cmd {
@@ -52,6 +55,12 @@ func scanCards(m *Model) tea.Cmd {
 				fs = device.FreeSpace
 			}
 			ci.Free, _ = fs(c.Mount)
+			if st, err := devsettings.Read(c.Mount); err == nil {
+				ci.Pending = len(st.Pending)
+			}
+			if a, err := devsettings.ReadApplied(c.Mount); err == nil && a != nil {
+				ci.Rejected = len(a.Rejected)
+			}
 			out = append(out, ci)
 		}
 		return cardsMsg(out)
@@ -95,6 +104,10 @@ func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 			if card != nil && card.Managed {
 				return m.push(newSettings(m, card.Mount))
 			}
+		case "p":
+			if card != nil && card.Managed {
+				return m.push(newPlayerSettings(m, card.Mount))
+			}
 		case "enter":
 			switch {
 			case card != nil && card.Managed:
@@ -129,6 +142,12 @@ func (h *home) view(m *Model) string {
 				fw = "unknown firmware"
 			}
 			line = fmt.Sprintf("%-18s %s · %s · %s free · %s", c.Name, c.Mount, last, qsync.HumanBytes(int64(c.Free)), fw)
+			switch {
+			case c.Pending > 0:
+				line += fmt.Sprintf(" · %d player setting%s pending", c.Pending, map[bool]string{true: "", false: "s"}[c.Pending == 1])
+			case c.Rejected > 0:
+				line += fmt.Sprintf(" · player rejected %d setting%s (p)", c.Rejected, map[bool]string{true: "", false: "s"}[c.Rejected == 1])
+			}
 		} else {
 			line = fmt.Sprintf("%-18s %s · new card, press enter to set up", c.Name, c.Mount)
 		}

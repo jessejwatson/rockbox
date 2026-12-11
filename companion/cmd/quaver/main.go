@@ -38,6 +38,8 @@ Usage:
   quaver install PATH [--force] [--zip FILE --sums FILE]
                               copy or update firmware onto a mounted card
   quaver status               list detected devices and the last sync
+  quaver settings [--device PATH] [list|get|set|discard|export|import|...]
+                              the player's own settings (quaver settings help)
   quaver version
 `
 
@@ -75,6 +77,8 @@ func run(args []string) error {
 		return agentCmd()
 	case "install":
 		return installCmd(args)
+	case "settings":
+		return settingsCmd(args)
 	case "help", "-h", "--help":
 		fmt.Printf(usage, Version)
 		return nil
