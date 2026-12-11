@@ -47,7 +47,7 @@ self-contained.
 | `apps/settings.h` | UTL-T05 | `quaver_jump_letter`, `quaver_sleep` in `user_settings` |
 | `apps/lang/english.lang` | UTL-T05 | `LANG_QUAVER_JUMP_LETTER` (appended, `*: none` for other targets) |
 | `apps/root_menu.c` | 1 | Title "Quaver"; default root menu order `QUAVER_ROOT_MENU`; root screens reachable from Settings → Advanced |
-| `apps/root_menu.c` | 2 | Database entry titled "Music" |
+| `apps/root_menu.c` | 2 | Database entry titled "Music" (USA-T01: "Library") |
 | `apps/menus/main_menu.c` | 1 | Settings → Advanced (Files, Plugins, System, Recent Bookmarks, upstream Settings list) |
 | `apps/menus/main_menu.c` | 3 | Settings → Appearance as the first Settings item |
 | `apps/shortcuts.c` | 1 | Write default shortcuts on first boot |
@@ -65,6 +65,10 @@ self-contained.
 | `tools/buildzip.pl` | 10 | Match the model name with `=~ /erosqnative/` (the `-m` value arrives quoted, so `eq` never matched) |
 | `wps/wpsbuild.pl` | 1 | Copy a theme's prebuilt `.fnt` (the anti-aliased Inter files) as is, instead of converting a `.bdf` |
 | `wps/WPSLIST` | 2 | `quaver-light` and `quaver-dark` theme entries (320×240 only) |
+| `apps/root_menu.c` | USA-T01 | Home = Player / Library / Settings (`QUAVER_ROOT_MENU`); the root items are named "Player" and "Library"; Player with nothing to resume opens the Library (no "Nothing to resume" splash or replay prompt); `GO_TO_SHORTCUTMENU` passes through Settings menus |
+| `apps/settings_list.c` | USA-T01 | `start in screen` defaults to `wps` (Resume Playback), so a power cycle resumes in Now Playing |
+| `apps/tagtree.c` | USA-T01 | Two tagnavi row kinds for the Library: `%playlists` (the playlist catalogue) and `%playlist "<path>"` (one playlist, hidden while the file is missing). They load as root rows with custom actions `QUAVER_CUSTOMACTION_PLAYLISTS`/`_PLAYLIST`; `quaver_tagtree_open()` opens them |
+| `apps/tree.c` | USA-T01 | OK on those rows calls `quaver_tagtree_open()` inside the database browser (so BACK returns to the same Library row); no context menu on them |
 
 ## Known upstream limitations (not changed)
 

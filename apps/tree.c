@@ -75,6 +75,9 @@
 #include "appevents.h"
 
 #include "root_menu.h"
+#ifdef QUAVER
+#include "quaver.h"
+#endif
 
 static struct gui_synclist tree_lists;
 
@@ -803,6 +806,19 @@ static int dirbrowse(void)
                         return exit_to_new_screen(GO_TO_PREVIOUS);
                     }
                 }
+#if defined(HAVE_TAGCACHE) && defined(QUAVER)
+                /* quaver: Library → Playlists / Favourites open in place */
+                if (id3db && (customaction == QUAVER_CUSTOMACTION_PLAYLISTS
+                              || customaction == QUAVER_CUSTOMACTION_PLAYLIST))
+                {
+                    int ret = quaver_tagtree_open(&tc);
+                    if (ret == GO_TO_WPS || ret == GO_TO_ROOT)
+                        return exit_to_new_screen(ret);
+                    reload_dir = true;
+                    restore = true;
+                    break;
+                }
+#endif
 #ifdef HAVE_TAGCACHE
                 switch (id3db ? tagtree_enter(&tc, true) : ft_enter(&tc))
 #else
@@ -914,6 +930,12 @@ static int dirbrowse(void)
 
                 if (tc.browse->flags & BROWSE_NO_CONTEXT_MENU)
                     break;
+#if defined(HAVE_TAGCACHE) && defined(QUAVER)
+                /* quaver: no context menu on Library → Playlists / Favourites */
+                if (id3db && (customaction == QUAVER_CUSTOMACTION_PLAYLISTS
+                              || customaction == QUAVER_CUSTOMACTION_PLAYLIST))
+                    break;
+#endif
 
                 if(!numentries)
                     onplay_result = onplay(NULL, 0, curr_context, hotkey, customaction);

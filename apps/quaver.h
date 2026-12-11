@@ -62,6 +62,22 @@
 #define QUAVER_PLAYER_NAME  "Player"
 #define QUAVER_LIBRARY_NAME "Library"
 
+/* Library rows that aren't database views (apps/quaver-tagnavi.config):
+ *   "Playlists"  %playlists            the playlist catalogue (/Playlists)
+ *   "Favourites" %playlist "<path>"    one playlist's songs; hidden when the
+ *                                      file is missing
+ * apps/tagtree.c tags them with these custom actions, apps/tree.c opens
+ * them with quaver_tagtree_open() inside the database browser, so BACK
+ * returns to the same Library row. */
+#define QUAVER_CUSTOMACTION_PLAYLISTS 0x70
+#define QUAVER_CUSTOMACTION_PLAYLIST  0x71
+#ifdef HAVE_TAGCACHE
+struct tree_context;
+/* returns GO_TO_WPS (something plays), GO_TO_ROOT (USB, menu) or
+ * GO_TO_PREVIOUS (back to the Library) */
+int quaver_tagtree_open(struct tree_context *c);
+#endif
+
 /* Database: only the folders the companion manages */
 #define QUAVER_SCAN_PATHS "/Music:/Playlists"
 

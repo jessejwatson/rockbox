@@ -59,6 +59,12 @@
 #include "plugin.h"
 #include "language.h"
 #include "playlist_catalog.h"
+#ifdef QUAVER
+#include "quaver.h"
+#include "root_menu.h"
+#include "playlist_viewer.h"
+#include "file.h"
+#endif
 
 #define str_or_empty(x) (x ? x : "(NULL)")
 
@@ -122,6 +128,10 @@ enum variables {
     menu_reload,
     menu_edit,
     menu_shuffle_songs,
+#ifdef QUAVER
+    menu_quaver_playlists, /* quaver: Library → Playlists */
+    menu_quaver_playlist,  /* quaver: Library → Favourites */
+#endif
 };
 
 /* Capacity 10 000 entries (for example 10k different artists) */
@@ -363,6 +373,15 @@ static int get_token_str(char *buf, int size)
     return 0;
 }
 
+#ifdef QUAVER
+/* quaver: Library rows that open the playlist catalogue or one playlist */
+#define QUAVER_TAG_TABLE \
+        TAG_MATCH("%playlists", menu_quaver_playlists) \
+        TAG_MATCH("%playlist", menu_quaver_playlist)
+#else
+#define QUAVER_TAG_TABLE
+#endif
+
 static int get_tag(int *tag)
 {
     /* case insensitive matching ahead - these should all be lower case */
@@ -411,6 +430,7 @@ static int get_tag(int *tag)
         TAG_MATCH("%byfirstletter", menu_byfirstletter) \
         TAG_MATCH("%hide_special", var_hide_special) \
         TAG_MATCH("canonicalartist", tag_virt_canonicalartist) \
+        QUAVER_TAG_TABLE /* quaver: Library rows, empty upstream */ \
     /* END OF TAG_TABLE MACRO */
 
     /* build two separate arrays tag strings and symbol map*/
@@ -856,6 +876,15 @@ static bool parse_search(struct menu_entry *entry, const char *str)
     /* Parse entry type */
     if (get_tag(&entry->type) <= 0)
         return false;
+
+#ifdef QUAVER
+    /* quaver: "Playlists" %playlists, "Favourites" %playlist "<path>";
+       the path is kept in si.name */
+    if (entry->type == menu_quaver_playlists)
+        return true;
+    if (entry->type == menu_quaver_playlist)
+        return get_token_str(inst->name, sizeof inst->name) == 0;
+#endif
 
     if (entry->type == menu_load)
     {
@@ -2049,8 +2078,20 @@ static int load_root(struct tree_context *c)
     if (menu->itemcount > c->cache.max_entries)
             panicf("%s tree_cache too small", __func__);
 
+#ifdef QUAVER
+    int hidden = 0; /* quaver: rows hidden because their playlist is missing */
+#endif
     for (i = 0; i < menu->itemcount; i++)
     {
+#ifdef QUAVER
+        /* quaver: Favourites before the first sync with favourites on */
+        if (menu->items[i]->type == menu_quaver_playlist
+            && !file_exists(menu->items[i]->si.name))
+        {
+            hidden++;
+            continue;
+        }
+#endif
 
         dptr->name = (char*)menu->items[i]->name;
 
@@ -2082,16 +2123,65 @@ static int load_root(struct tree_context *c)
                 dptr->extraseek = i;
                 dptr->customaction = ONPLAY_CUSTOMACTION_FIRSTLETTER;
                 break;
+#ifdef QUAVER
+            case menu_quaver_playlists:
+            case menu_quaver_playlist:
+                /* opened by tree.c with quaver_tagtree_open(), never entered */
+                dptr->newtable = TABLE_ROOT;
+                dptr->extraseek = i;
+                dptr->customaction = menu->items[i]->type == menu_quaver_playlists ?
+                    QUAVER_CUSTOMACTION_PLAYLISTS : QUAVER_CUSTOMACTION_PLAYLIST;
+                break;
+#endif
         }
 
         dptr++;
     }
 
+#ifdef QUAVER
+    i -= hidden;
+#endif
     current_offset = 0;
     current_entry_count = i;
 
     return i;
 }
+
+#ifdef QUAVER
+/* quaver: open Library → Playlists or Favourites in place: the catalogue
+   and the playlist viewer browse inside this one (rockbox_browse keeps
+   the tree context), so BACK comes back to the same Library row. */
+int quaver_tagtree_open(struct tree_context *c)
+{
+    struct tagentry *dptr = tagtree_get_entry(c, c->selected_item);
+    if (!dptr || c->currtable != TABLE_ROOT || !menus[c->currextra])
+        return GO_TO_PREVIOUS;
+    const struct menu_entry *e = menus[c->currextra]->items[dptr->extraseek];
+
+    if (e->type == menu_quaver_playlists)
+        return catalog_view_playlists() ? GO_TO_WPS : GO_TO_PREVIOUS;
+
+    if (e->type == menu_quaver_playlist)
+    {
+        if (!file_exists(e->si.name)) /* deleted since the list loaded */
+        {
+            splash(HZ*2, "No favourites yet");
+            return GO_TO_PREVIOUS;
+        }
+        switch (playlist_viewer_ex(e->si.name, NULL))
+        {
+            case PLAYLIST_VIEWER_OK:       /* a song plays, or the WPS key */
+                return GO_TO_WPS;
+            case PLAYLIST_VIEWER_USB:
+            case PLAYLIST_VIEWER_MAINMENU:
+                return GO_TO_ROOT;
+            default:                       /* BACK */
+                return GO_TO_PREVIOUS;
+        }
+    }
+    return GO_TO_PREVIOUS;
+}
+#endif
 
 int tagtree_load(struct tree_context* c)
 {
