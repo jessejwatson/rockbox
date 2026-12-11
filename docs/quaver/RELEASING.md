@@ -32,8 +32,11 @@ The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
    branch, the short SHA and the commit subject. A stable release is a normal release on the tag, with generated notes.
    If anything in steps 1–4 fails, nothing is published.
 6. Updates the Homebrew tap with `tools/quaver-tap-update.sh <beta|stable> <version> <tarball sha256> <url_base>`.
-   Betas update `quaver-beta` and stables update `quaver`. If the `HOMEBREW_TAP_TOKEN` secret isn't set, this step
-   only shows a warning, and the release is still published.
+   The script renders `packaging/homebrew/quaver-beta.rb` (betas) or `quaver.rb` (stables) and pushes it as
+   `Formula/quaver-beta.rb` or `Formula/quaver.rb` to the tap (`jessejwatson/homebrew-tap` by default, override with
+   `TAP_REPO`). If the formula is unchanged, it does nothing. If the `HOMEBREW_TAP_TOKEN` secret isn't set, the step
+   runs the script with `--dry-run` (renders the formula and prints it, without touching the tap), shows a warning,
+   and the release is still published.
 7. Prunes betas: it keeps the **10 newest** beta prereleases and deletes older ones together with their tags. Stable
    releases, drafts and other prereleases are never touched.
 
@@ -44,7 +47,7 @@ Tags that the workflow creates for betas don't start new runs (GitHub doesn't tr
 
 | Secret | What | Needed for |
 |--------|------|------------|
-| `HOMEBREW_TAP_TOKEN` | A fine-grained personal access token with **Contents: read and write** on the Homebrew tap repository only | Step 6 (tap update). Optional; without it the tap isn't updated. |
+| `HOMEBREW_TAP_TOKEN` | A fine-grained personal access token with **Contents: read and write** on the tap repository (`jessejwatson/homebrew-tap`) only | Step 6 (tap update). Optional; without it the tap isn't updated. |
 
 Add it under the repo's *Settings → Secrets and variables → Actions → New repository secret*. The workflow's own
 `GITHUB_TOKEN` only has `contents: write` on this repository. That's enough to create releases and tags and to delete
@@ -54,7 +57,9 @@ old betas.
 
 - **Firmware:** download `quaver-<v>-erosq.zip` from the prerelease and extract it to the card root, or use the
   companion.
-- **Companion:** `brew install <tap>/quaver-beta`, then `brew upgrade quaver-beta` for each new beta. The `quaver` and
+- **Companion:** `brew install jessejwatson/tap/quaver-beta`, then `brew upgrade quaver-beta` for each new beta. A beta
+  companion updates firmware to the newest release by version, including betas. A stable companion uses
+  `/releases/latest`, which only returns stable releases. The `quaver` and
   `quaver-beta` formulas install the same command, so install only one of them.
 
 ## Cutting a stable release
