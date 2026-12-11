@@ -229,7 +229,7 @@ func syncOnce(ctx context.Context, cfg *config.Config, mount string, deps qsync.
 			fmt.Println("  + " + it.Path)
 		}
 		for _, it := range s.Plan.Replace {
-			fmt.Println("  ~ " + it.Path)
+			fmt.Println("  ~ " + it.Path + "  (" + it.Reason + ")")
 		}
 		for _, id := range s.Plan.Remove {
 			fmt.Println("  - " + s.State.Songs[id].Path)

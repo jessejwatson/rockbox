@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	gosync "sync"
+	"syscall"
 	"testing"
 
 	"quaver/internal/art"
@@ -347,5 +348,59 @@ func TestSecondSyncBlockedByLock(t *testing.T) {
 	defer un()
 	if _, err := e.sync(context.Background()); !errors.Is(err, device.ErrLocked) {
 		t.Fatal(err)
+	}
+}
+
+// fatRename acts like FAT drivers that refuse to rename over an existing
+// file (fusefat on Linux does; the real failure on a card is EEXIST).
+func fatRename(oldpath, newpath string) error {
+	if _, err := os.Stat(newpath); err == nil {
+		return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: syscall.EEXIST}
+	}
+	return os.Rename(oldpath, newpath)
+}
+
+// BRA-T04: on a card whose driver can't rename over a file, every save of
+// state.json after the first failed (only logged mid-sync), so the next sync
+// found the songs missing from state.json and planned them all again.
+func TestStateSavedWhenRenameCannotReplace(t *testing.T) {
+	config.Rename = fatRename
+	t.Cleanup(func() { config.Rename = os.Rename })
+	e := newEnv(t)
+	r := e.mustSync()
+	if r.Added != 4 || r.Failed != 0 {
+		t.Fatalf("first sync: %+v", r)
+	}
+	if n := len(e.state().Songs); n != 4 {
+		t.Fatalf("state.json has %d songs after the first sync, want 4", n)
+	}
+	assertPlansNothing(t, e)
+	// a replaced song's file is renamed over the old one too
+	e.srv.SongByID("s2").Size = 4100
+	if r := e.mustSync(); r.Replaced != 1 || r.Failed != 0 {
+		t.Fatalf("replace: %+v", r)
+	}
+}
+
+// After a sync, a dry run of the same card plans nothing. Run the package's
+// tests with TMPDIR on a FAT32 mount to check a real FAT driver.
+func TestSecondDryRunPlansNothing(t *testing.T) {
+	e := newEnv(t)
+	e.mustSync()
+	assertPlansNothing(t, e)
+}
+
+func assertPlansNothing(t *testing.T, e *env) {
+	t.Helper()
+	s, err := Open(context.Background(), e.card, e.srv.Client(), e.deps(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Prepare(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if p := s.Plan; len(p.Add)+len(p.Replace)+len(p.Remove) != 0 {
+		t.Fatalf("second plan is not empty:\n%s", p.Summary())
 	}
 }

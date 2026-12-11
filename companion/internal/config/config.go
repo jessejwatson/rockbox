@@ -6,7 +6,9 @@ package config
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -266,16 +268,34 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Chmod(tmp, perm)
+		// FAT has no permissions; some drivers (fusefat) don't implement chmod
+		_ = os.Chmod(tmp, perm)
 	}
 	if err == nil {
-		err = os.Rename(tmp, path)
+		err = RenameReplace(tmp, path)
 	}
 	if err != nil {
 		os.Remove(tmp)
 	}
 	return err
 }
+
+// RenameReplace renames oldpath to newpath, replacing newpath if it exists.
+// Some FAT drivers refuse to rename over an existing file (EEXIST); then
+// newpath is removed first, which gives up atomicity but not the data:
+// oldpath is only gone once the rename succeeds.
+func RenameReplace(oldpath, newpath string) error {
+	err := Rename(oldpath, newpath)
+	if err != nil && errors.Is(err, fs.ErrExist) {
+		if rerr := os.Remove(newpath); rerr == nil || errors.Is(rerr, fs.ErrNotExist) {
+			err = Rename(oldpath, newpath)
+		}
+	}
+	return err
+}
+
+// Rename is os.Rename; tests replace it to act like a FAT driver.
+var Rename = os.Rename
 
 // NewID returns a random UUIDv4 string.
 func NewID() string {
