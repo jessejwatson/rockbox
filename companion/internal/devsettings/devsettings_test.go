@@ -90,11 +90,20 @@ func TestValidate(t *testing.T) {
 		{"appearance light from", "07:30", "450"},
 		{"appearance dark from", "1140", "1140"},
 		{"jump letter", "No", "off"},
+		{"appearance", "Scheduled", "auto"},
 		{"jump letter", "true", "on"},
-		{"volume", "-20 dB", "-20"},
+		{"volume limit", "-20 dB", "-20"},
+		{"volume", "-20", "-20"},
+		{"replaygain type", "Album", "album"},
+		{"replaygain type", "track shuffle", "track shuffle"}, // the firmware takes it; the menu doesn't offer it
+		{"backlight timeout", "Always on", "on"},
+		{"backlight timeout", "off", "off"},
+		{"backlight timeout", "45", "45"},
+		{"idle poweroff", "Off", "0"},
+		{"brightness", "200", "200"},
 		{"repeat", "One", "one"},
 		{"crossfade", "Always", "always"},
-		{"channels", "Swap Left & Right", "swap"},
+		{"channels", "SWAP", "swap"},
 		{"foreground color", "3BE3C4", "3be3c4"},
 		{"start in screen", "WPS", "wps"},
 		{"quaver sleep timer", "30", "30"},
@@ -112,8 +121,12 @@ func TestValidate(t *testing.T) {
 		{"appearance light from", "24:00"},
 		{"appearance dark from", "1440"},
 		{"jump letter", "maybe"},
-		{"volume", "-3"},
-		{"volume", "0"},
+		{"volume limit", "-3"},
+		{"volume limit", "0"},
+		{"brightness", "0"},
+		{"idle poweroff", "61"},
+		{"replaygain type", "loud"},
+		{"appearance", "scheduled-ish"},
 		{"balance", "loud"},
 		{"quaver sleep timer", "500"},
 		{"foreground color", "red"},
@@ -145,16 +158,18 @@ func TestItemsMatchFirmware(t *testing.T) {
 			t.Errorf("%s: firmware has no %q", it.Key, it.Name)
 			continue
 		}
-		if len(it.Choices) > 0 {
-			var vs []string
-			for _, c := range it.Choices {
-				vs = append(vs, c.Value)
+		// the menu may offer fewer choices than the firmware takes, never others
+		for _, c := range it.Choices {
+			if _, err := Validate(it.Name, c.Value); err != nil {
+				t.Errorf("%s: choice %q: %v", it.Key, c.Value, err)
 			}
-			sv := slices.Clone(s.Values)
-			slices.Sort(vs)
-			slices.Sort(sv)
-			if !slices.Equal(vs, sv) {
-				t.Errorf("%s: choices %v, firmware %v", it.Key, vs, s.Values)
+			if s.Kind == KindChoice && !slices.Contains(s.Values, c.Value) {
+				t.Errorf("%s: choice %q not in firmware %v", it.Key, c.Value, s.Values)
+			}
+		}
+		if it.ShowWhen.Name != "" {
+			if _, err := Validate(it.ShowWhen.Name, it.ShowWhen.Value); err != nil {
+				t.Errorf("%s: ShowWhen: %v", it.Key, err)
 			}
 		}
 		if it.Quaver && s.Step > 0 && (s.Min != it.Min || s.Max != it.Max || s.Step != it.Step) {
@@ -167,7 +182,7 @@ func TestItemsMatchFirmware(t *testing.T) {
 }
 
 func TestResolve(t *testing.T) {
-	for in, want := range map[string]string{"theme": "appearance theme", "Mode": "appearance",
+	for in, want := range map[string]string{"theme": "appearance theme", "Light-Dark": "appearance", "screen-timeout": "backlight timeout",
 		"light-from": "appearance light from", "appearance theme": "appearance theme", "Shuffle": "shuffle", "eq enabled": "eq enabled"} {
 		if got, err := Resolve(in); err != nil || got != want {
 			t.Errorf("%s: %q %v", in, got, err)
@@ -187,9 +202,22 @@ func TestItemShowNext(t *testing.T) {
 	if lf.Show("450") != "07:30" || lf.Next("1410", 1) != "1410" || lf.Next("0", -1) != "0" || lf.Next("420", 1) != "450" {
 		t.Fatal("light from")
 	}
-	v, _ := LookupItem("volume")
+	v, _ := LookupItem("volume-limit")
 	if v.Show("-20") != "-20 dB" || v.Next("-20", 1) != "-18" {
-		t.Fatal("volume")
+		t.Fatal("volume limit")
+	}
+	ld, _ := LookupItem("light-dark")
+	if ld.Show("auto") != "Scheduled" {
+		t.Fatal("Scheduled is the label for auto")
+	}
+	ap, _ := LookupItem("auto-power-off")
+	if ap.Show("0") != "Off" || ap.Show("10") != "10 min" {
+		t.Fatal("auto power off")
+	}
+	// the times show only when Light/Dark is Scheduled
+	lf, _ = LookupItem("light-from")
+	if lf.Visible(func(string) string { return "dark" }) || !lf.Visible(func(string) string { return "auto" }) || !th.Visible(nil) {
+		t.Fatal("visibility")
 	}
 }
 

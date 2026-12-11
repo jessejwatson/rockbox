@@ -405,8 +405,20 @@ and each rejection.
 - **Sound ranges:** the H2's sound ranges (Volume −74 to −2 dB in steps of 2, Bass and Treble ±24, Balance ±100)
   come from `firmware/export/eros_qn_codec.h` and `audiohw.h`. They are kept in `devsettings/spec.go`.
 
-**Not covered.** The Sleep Timer (`quaver sleep timer`) is accepted but the firmware turns it off at boot, so it's
-not on the Settings screen. Resume state in `.resume.cfg` (`IDX`, `CRC`, ...) isn't a setting and is never written.
+**The Settings screen** mirrors the player's Settings menu (USA-T02): Appearance, Behaviour, Sound, About and
+Advanced, with the same labels. It is one table, `Items` in `companion/internal/devsettings/spec.go`. Each entry
+holds a label, a section, the cfg name, the choices or range, and an optional "show only when" condition: *Light
+from* and *Dark from* show when Light/Dark is Scheduled. Adding a setting, such as Colours in USA-T03, is one entry.
+The menu's labels map to the cfg values the firmware writes; for example *Scheduled* is `appearance: auto`. A
+Settings-screen choice list can offer fewer values than the firmware accepts (ReplayGain: Off, Track and Album). An
+import still keeps any value the firmware takes. Quaver settings and the H2's number ranges are exact.
+
+**Not covered.**
+- **Not persistent:** the player's Sleep timer resets to Off at boot (`quaver sleep timer`), and Date & time is the
+  RTC, not a `.cfg` setting, so neither is on the screen. The sleep timer name is still accepted from a `.cfg`, but
+  setting it does nothing lasting.
+- **Nothing to set:** About.
+- **Resume state:** `.resume.cfg` entries such as `IDX` and `CRC` aren't settings and are never written.
 
 ## Screenshots
 

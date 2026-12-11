@@ -57,12 +57,23 @@ func TestSettingsCommand(t *testing.T) {
 		t.Fatalf("%q", out)
 	}
 	out := must()
-	for _, want := range []string{"Kitchen", "Appearance", "Theme", "Orbit  (pending)", "Sound Settings",
-		"Playback Settings", "Advanced (Rockbox names)", "/.rockbox/wps/x.wps", "pending: the player applies"} {
+	for _, want := range []string{"Kitchen", "Appearance", "Light/Dark", "Theme", "Orbit  (pending)", "Behaviour",
+		"Screen timeout", "Sound", "ReplayGain", "Advanced (Rockbox names)", "shuffle", "/.rockbox/wps/x.wps",
+		"pending: the player applies"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("list has no %q:\n%s", want, out)
 		}
 	}
+	// the Scheduled times show only when Light/Dark is Scheduled
+	if strings.Contains(out, "Light from") {
+		t.Fatalf("times shown while not Scheduled:\n%s", out)
+	}
+	must("set", "light-dark", "Scheduled")
+	if out := must(); !strings.Contains(out, "Scheduled  (pending)") || !strings.Contains(out, "Light from") ||
+		strings.Contains(out, "appearance light from") {
+		t.Fatalf("Scheduled:\n%s", out)
+	}
+	must("discard", "light-dark")
 	if b, _ := os.ReadFile(cfgPath); !strings.HasPrefix(string(b), "appearance theme: line\n") {
 		t.Fatal("config.cfg changed")
 	}

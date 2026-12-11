@@ -322,9 +322,13 @@ them to a file and load them onto another player.
 
 **In the terminal UI.** On Home, select the player and press `p` for *Player settings*. It has the same sections
 and words as the player's own *Settings*:
-- **Appearance:** Theme, Mode, Light from, Dark from, Jump Letter.
-- **Sound Settings:** Volume, Bass, Treble, Balance, Channel Configuration, Enable EQ.
-- **Playback Settings:** Shuffle, Repeat, Play Selected First, Crossfade.
+- **Appearance:** Light/Dark (Light, Dark or Scheduled; *Light from* and *Dark from* show when it's Scheduled), Theme.
+- **Behaviour:** Screen brightness, Screen timeout, Auto power off, Jump letter.
+- **Sound:** Volume limit, Balance, ReplayGain, Crossfade.
+- **Advanced:** every other Rockbox setting, from a terminal (below).
+
+The player's Sleep timer and Date & time aren't here: they aren't saved settings (the sleep timer is off again after
+a restart, and the clock is set on the player).
 
 Keys:
 - `←`/`→` change a setting (only valid choices are offered).
@@ -338,9 +342,9 @@ Keys:
 quaver settings                          list everything (pending changes are marked)
 quaver settings get theme
 quaver settings set theme orbit
-quaver settings set mode auto
+quaver settings set light-dark scheduled
 quaver settings set light-from 07:30     (times on the half hour)
-quaver settings set volume -20
+quaver settings set volume-limit -20
 quaver settings set "start in screen" wps   (any Rockbox setting, by its config.cfg name)
 quaver settings discard [theme]          drop queued changes
 quaver settings export ~/h2.cfg          save the settings to a file
@@ -350,9 +354,9 @@ quaver settings restore-profile          queue that copy back (after re-formatti
 ```
 
 Plain names:
-- Appearance: `theme`, `mode`, `light-from`, `dark-from`, `jump-letter`.
-- Sound: `volume`, `bass`, `treble`, `balance`, `channels`, `eq`.
-- Playback: `shuffle`, `repeat`, `play-selected`, `crossfade`.
+- Appearance: `light-dark`, `light-from`, `dark-from`, `theme`.
+- Behaviour: `brightness`, `screen-timeout`, `auto-power-off`, `jump-letter`.
+- Sound: `volume-limit`, `balance`, `replaygain`, `crossfade`.
 
 Anything else uses the Rockbox name from `config.cfg`, in quotes when it has spaces. Values are checked before
 anything is written: a Quaver setting must be one of its choices, and a Rockbox setting must be one the player has,

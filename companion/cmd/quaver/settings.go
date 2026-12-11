@@ -26,9 +26,9 @@ const settingsUsage = `Usage: quaver settings [--device PATH] [command]
   save-profile            keep a copy of this player's settings on this computer
   restore-profile         queue that copy back onto the player
 
-NAME is a plain name (theme, mode, light-from, dark-from, jump-letter, volume,
-bass, treble, balance, channels, eq, shuffle, repeat, play-selected, crossfade)
-or, for anything else, the Rockbox setting name as in config.cfg ("start in
+NAME is a plain name (light-dark, light-from, dark-from, theme, brightness,
+screen-timeout, auto-power-off, jump-letter, volume-limit, balance, replaygain,
+crossfade) or, for anything else, the Rockbox setting name as in config.cfg ("start in
 screen"). Quote names and values with spaces.
 `
 
@@ -240,7 +240,20 @@ func settingsList(w io.Writer, mount string) error {
 	}
 	sec := ""
 	shown := map[string]bool{}
+	get := func(n string) string {
+		v, _, set := s.Value(n)
+		if !set {
+			if it, ok := devsettings.LookupItem(n); ok {
+				return it.Default
+			}
+		}
+		return v
+	}
 	for _, it := range devsettings.Items {
+		shown[it.Name] = true
+		if !it.Visible(get) {
+			continue
+		}
 		if it.Section != sec {
 			sec = it.Section
 			fmt.Fprintf(w, "\n%s\n", sec)

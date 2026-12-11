@@ -61,10 +61,13 @@ def preprocess(build):
 
 
 def defines(text):
-    """Object-like #defines, for names like off_on and the QUAVER_* values."""
+    """Object-like #defines and string constants (off_on, QUAVER_*)."""
     out = {}
     for m in re.finditer(r'^#define (\w+)[ \t]+(.+)$', text, re.M):
         out[m.group(1)] = m.group(2).strip()
+    # and string constants: static const char off_on[] = "off,on";
+    for m in re.finditer(r'^\s*static\s+const\s+char\s+(\w+)\s*\[\s*\]\s*=\s*("(?:[^"\\]|\\.)*")\s*;', text, re.M):
+        out[m.group(1)] = m.group(2)
     return out
 
 

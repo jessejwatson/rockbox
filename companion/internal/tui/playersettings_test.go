@@ -31,27 +31,33 @@ func TestPlayerSettingsScreen(t *testing.T) {
 		t.Fatalf("expected player settings, got %T (%s)", m.top(), m.err)
 	}
 	v := m.View()
-	// the player's sections and words
-	for _, want := range []string{"Appearance", "Theme", "Line", "Mode", "Dark", "Light from", "07:00",
-		"Jump Letter", "Sound Settings", "Volume", "-30 dB", "Playback Settings", "Shuffle", "Yes", "Advanced"} {
+	// the player's sections and words; the times are hidden until Scheduled
+	for _, want := range []string{"Appearance", "Light/Dark", "Dark", "Theme", "Line", "Behaviour",
+		"Screen brightness", "Screen timeout", "Auto power off", "Jump letter", "Sound", "Volume limit",
+		"Balance", "ReplayGain", "Crossfade", "Advanced"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("no %q in\n%s", want, v)
 		}
 	}
+	if strings.Contains(v, "Light from") {
+		t.Fatalf("times shown while not Scheduled:\n%s", v)
+	}
 
-	// Theme → Orbit: shown as an edit, nothing written yet
+	// Light/Dark: Dark → Scheduled, shown as an edit, nothing written yet;
+	// the times appear under it
 	press(t, m, "l")
-	if !strings.Contains(m.View(), "not queued") {
-		t.Fatal(m.View())
+	v = m.View()
+	if !strings.Contains(v, "Scheduled") || !strings.Contains(v, "not queued") || !strings.Contains(v, "Light from") {
+		t.Fatal(v)
 	}
 	if _, err := os.Stat(devsettings.PendingPath(f.card)); !os.IsNotExist(err) {
 		t.Fatal("written before w")
 	}
-	// Mode: one left from Dark is Light; Light from: two steps right
-	press(t, m, "j", "h", "j", "l", "l", "w")
+	// Light from: two steps right (07:00 → 08:00); Theme (row 3): Line → Orbit
+	press(t, m, "j", "l", "l", "j", "j", "l", "w")
 	p, _ := devsettings.Load(devsettings.PendingPath(f.card))
-	want := devsettings.File{{Name: "appearance theme", Value: "orbit"}, {Name: "appearance", Value: "light"},
-		{Name: "appearance light from", Value: "480"}}
+	want := devsettings.File{{Name: "appearance", Value: "auto"}, {Name: "appearance light from", Value: "480"},
+		{Name: "appearance theme", Value: "orbit"}}
 	if !slices.Equal(p, want) {
 		t.Fatalf("pending %q (%s)", p, m.err)
 	}
@@ -63,16 +69,20 @@ func TestPlayerSettingsScreen(t *testing.T) {
 		t.Fatalf("pending not shown:\n%s", v)
 	}
 
-	// x on Light from drops that change only
-	press(t, m, "x")
+	// x on Light from (row 1) drops that change only
+	press(t, m, "k", "k", "x")
 	p, _ = devsettings.Load(devsettings.PendingPath(f.card))
-	if len(p) != 2 || ps.cursor != 2 {
+	if len(p) != 2 || ps.cursor != 1 {
 		t.Fatalf("pending %q cursor %d", p, ps.cursor)
 	}
-	// changing a row back to the player's value is not an edit
-	press(t, m, "g", "l", "l") // Orbit → Tiles → Line? from pending Orbit: Tiles, then Line
-	if _, ok := ps.edits["appearance theme"]; !ok {
-		t.Fatal("Line over a pending Orbit should be an edit")
+	// an unqueued change of Light/Dark back to Dark hides the times again
+	press(t, m, "g", "h")
+	if v := m.View(); strings.Contains(v, "Light from") {
+		t.Fatalf("times shown after leaving Scheduled:\n%s", v)
+	}
+	press(t, m, "x") // drop the edit: Scheduled (pending) again
+	if _, ok := ps.edits["appearance"]; ok || !strings.Contains(m.View(), "Light from") {
+		t.Fatal("x didn't drop the edit")
 	}
 
 	// home shows the pending count

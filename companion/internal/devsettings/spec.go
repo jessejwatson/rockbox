@@ -35,55 +35,66 @@ type Choice struct{ Value, Label string }
 
 // Item is a setting on the companion's Settings screen and a plain name for
 // `quaver settings`. Sections, labels and choices are the player's own
-// (apps/menus/main_menu.c, apps/lang/english.lang).
+// Settings menu (USA-T02: Appearance, Behaviour, Sound, About, Advanced).
+// Only persistent .cfg settings are here: the player's Sleep timer and Date
+// & time aren't, and About has nothing to set. Everything else is Advanced,
+// by its Rockbox name. Adding an item (Colours, USA-T03) is one entry.
 type Item struct {
-	Key     string // plain name: theme, mode, ...
-	Name    string // config file name
-	Section string
-	Label   string
-	Choices []Choice
-	Min     int // KindInt items: range and step
-	Max     int
-	Step    int
-	Unit    string
-	Time    bool   // minutes after midnight, shown and typed as HH:MM
-	Default string // the firmware's default, when the file doesn't say
-	Quaver  bool   // a Quaver setting (validated exactly)
+	Key      string // plain name: theme, light-dark, ...
+	Name     string // config file name
+	Section  string
+	Label    string
+	Choices  []Choice // the choices the player's menu offers
+	Min      int      // number items: range and step
+	Max      int
+	Step     int
+	Unit     string
+	Zero     string // a number item's label for 0 ("Off")
+	Time     bool   // minutes after midnight, shown and typed as HH:MM
+	Default  string // the firmware's default, when the file doesn't say
+	Quaver   bool   // a Quaver setting: only these values are valid
+	ShowWhen Entry  // only shown when that setting has that value
 }
 
 var yesNo = []Choice{{"on", "Yes"}, {"off", "No"}}
 
 // Items is the Settings screen, in the player's order.
 var Items = []Item{
+	{Key: "light-dark", Name: "appearance", Section: "Appearance", Label: "Light/Dark", Quaver: true, Default: "dark",
+		Choices: []Choice{{"light", "Light"}, {"dark", "Dark"}, {"auto", "Scheduled"}}},
+	{Key: "light-from", Name: "appearance light from", Section: "Appearance", Label: "Light from", Quaver: true,
+		Time: true, Min: 0, Max: 23*60 + 30, Step: 30, Default: "420", ShowWhen: Entry{"appearance", "auto"}},
+	{Key: "dark-from", Name: "appearance dark from", Section: "Appearance", Label: "Dark from", Quaver: true,
+		Time: true, Min: 0, Max: 23*60 + 30, Step: 30, Default: "1140", ShowWhen: Entry{"appearance", "auto"}},
+	// Colours (USA-T03) goes here
 	{Key: "theme", Name: "appearance theme", Section: "Appearance", Label: "Theme", Quaver: true, Default: "line",
 		Choices: []Choice{{"line", "Line"}, {"orbit", "Orbit"}, {"tiles", "Tiles"}}},
-	{Key: "mode", Name: "appearance", Section: "Appearance", Label: "Mode", Quaver: true, Default: "dark",
-		Choices: []Choice{{"light", "Light"}, {"dark", "Dark"}, {"auto", "Auto"}}},
-	{Key: "light-from", Name: "appearance light from", Section: "Appearance", Label: "Light from", Quaver: true,
-		Time: true, Min: 0, Max: 23*60 + 30, Step: 30, Default: "420"},
-	{Key: "dark-from", Name: "appearance dark from", Section: "Appearance", Label: "Dark from", Quaver: true,
-		Time: true, Min: 0, Max: 23*60 + 30, Step: 30, Default: "1140"},
-	{Key: "jump-letter", Name: "jump letter", Section: "Appearance", Label: "Jump Letter", Quaver: true,
+
+	// brightness range: firmware/export/config/erosqnative.h
+	{Key: "brightness", Name: "brightness", Section: "Behaviour", Label: "Screen brightness", Min: 1, Max: 255, Step: 1, Default: "70"},
+	{Key: "screen-timeout", Name: "backlight timeout", Section: "Behaviour", Label: "Screen timeout", Default: "15",
+		Choices: []Choice{{"on", "Always on"}, {"10", "10 s"}, {"15", "15 s"}, {"30", "30 s"}, {"60", "1 min"},
+			{"120", "2 min"}, {"300", "5 min"}, {"600", "10 min"}}},
+	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour", Label: "Auto power off", Min: 0, Max: 60, Step: 1,
+		Unit: "min", Zero: "Off", Default: "10"},
+	{Key: "jump-letter", Name: "jump letter", Section: "Behaviour", Label: "Jump letter", Quaver: true,
 		Choices: yesNo, Default: "on"},
 
-	// ranges: firmware/export/eros_qn_codec.h (volume) and audiohw.h
-	{Key: "volume", Name: "volume", Section: "Sound Settings", Label: "Volume", Min: -74, Max: -2, Step: 2, Unit: "dB", Default: "-2"},
-	{Key: "bass", Name: "bass", Section: "Sound Settings", Label: "Bass", Min: -24, Max: 24, Step: 1, Unit: "dB", Default: "0"},
-	{Key: "treble", Name: "treble", Section: "Sound Settings", Label: "Treble", Min: -24, Max: 24, Step: 1, Unit: "dB", Default: "0"},
-	{Key: "balance", Name: "balance", Section: "Sound Settings", Label: "Balance", Min: -100, Max: 100, Step: 1, Unit: "%", Default: "0"},
-	{Key: "channels", Name: "channels", Section: "Sound Settings", Label: "Channel Configuration", Default: "stereo",
-		Choices: []Choice{{"stereo", "Stereo"}, {"mono", "Mono"}, {"custom", "Custom"}, {"mono left", "Mono Left"},
-			{"mono right", "Mono Right"}, {"karaoke", "Karaoke"}, {"swap", "Swap Left & Right"}}},
-	{Key: "eq", Name: "eq enabled", Section: "Sound Settings", Label: "Enable EQ", Choices: yesNo, Default: "off"},
-
-	{Key: "shuffle", Name: "shuffle", Section: "Playback Settings", Label: "Shuffle", Choices: yesNo, Default: "off"},
-	{Key: "repeat", Name: "repeat", Section: "Playback Settings", Label: "Repeat", Default: "all",
-		Choices: []Choice{{"off", "Off"}, {"all", "All"}, {"one", "One"}, {"shuffle", "Shuffle"}}},
-	{Key: "play-selected", Name: "play selected", Section: "Playback Settings", Label: "Play Selected First", Choices: yesNo, Default: "on"},
-	{Key: "crossfade", Name: "crossfade", Section: "Playback Settings", Label: "Crossfade", Default: "off",
+	// volume units and range: firmware/export/eros_qn_codec.h, audiohw.h
+	{Key: "volume-limit", Name: "volume limit", Section: "Sound", Label: "Volume limit", Min: -74, Max: -2, Step: 2, Unit: "dB", Default: "-2"},
+	{Key: "balance", Name: "balance", Section: "Sound", Label: "Balance", Min: -100, Max: 100, Step: 1, Unit: "%", Default: "0"},
+	{Key: "replaygain", Name: "replaygain type", Section: "Sound", Label: "ReplayGain", Default: "track shuffle",
+		Choices: []Choice{{"off", "Off"}, {"track", "Track"}, {"album", "Album"}}},
+	{Key: "crossfade", Name: "crossfade", Section: "Sound", Label: "Crossfade", Default: "off",
 		Choices: []Choice{{"off", "Off"}, {"auto track change", "Automatic Track Change Only"},
 			{"man track skip", "Manual Track Skip Only"}, {"shuffle", "Shuffle"},
 			{"shuffle or man track skip", "Shuffle or Manual Track Skip"}, {"always", "Always"}}},
+}
+
+// Visible says whether the player's menu shows an item, given a lookup of
+// current values.
+func (it Item) Visible(get func(name string) string) bool {
+	return it.ShowWhen.Name == "" || get(it.ShowWhen.Name) == it.ShowWhen.Value
 }
 
 // Stock returns the settings the firmware reads from a .cfg file.
@@ -140,7 +151,11 @@ func Validate(name, value string) (string, error) {
 		return "", fmt.Errorf("%s: the line is longer than the player reads (%d characters)", name, MaxLine)
 	}
 	if it, ok := LookupItem(name); ok && it.Name == name {
-		return validateItem(it, v)
+		c, err := validateItem(it, v)
+		if it.Quaver || len(it.Choices) == 0 || err == nil {
+			return c, err // Quaver settings and the H2's ranges are exact
+		}
+		// the menu offers fewer choices than the firmware takes
 	}
 	s, ok := LookupSpec(name)
 	if !ok {
@@ -216,6 +231,9 @@ func validateItem(it Item, v string) (string, error) {
 }
 
 func parseNumber(it Item, v string) (int, error) {
+	if it.Zero != "" && strings.EqualFold(v, it.Zero) {
+		return 0, nil
+	}
 	if it.Time {
 		if h, m, ok := strings.Cut(v, ":"); ok {
 			hh, err1 := strconv.Atoi(h)
@@ -251,6 +269,9 @@ func (it Item) Show(value string) string {
 		if n, err := strconv.Atoi(value); err == nil {
 			return fmt.Sprintf("%02d:%02d", n/60, n%60)
 		}
+	}
+	if it.Zero != "" && value == "0" {
+		return it.Zero
 	}
 	if it.Unit != "" && value != "" {
 		return value + " " + it.Unit

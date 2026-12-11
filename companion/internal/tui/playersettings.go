@@ -41,7 +41,24 @@ func (p *playerSettings) reload(m *Model) {
 		m.fail(err)
 	}
 	p.applied = a
-	p.n = len(devsettings.Items)
+	p.n = len(p.items())
+}
+
+// items are the rows the player's menu would show now (the Scheduled times
+// only when Light/Dark is Scheduled, counting unqueued edits).
+func (p *playerSettings) items() []devsettings.Item {
+	get := func(name string) string {
+		it, _ := devsettings.LookupItem(name)
+		v, _ := p.value(it)
+		return v
+	}
+	var out []devsettings.Item
+	for _, it := range devsettings.Items {
+		if it.Visible(get) {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 func (p *playerSettings) title() string { return "Player settings" }
@@ -68,10 +85,15 @@ func (p *playerSettings) value(it devsettings.Item) (v, mark string) {
 
 func (p *playerSettings) update(m *Model, msg tea.Msg) tea.Cmd {
 	km, ok := msg.(tea.KeyMsg)
+	items := p.items()
+	p.n = len(items)
 	if !ok || p.move(km) {
 		return nil
 	}
-	it := devsettings.Items[p.cursor]
+	if p.cursor >= len(items) {
+		return nil
+	}
+	it := items[p.cursor]
 	change := func(d int) {
 		v, _ := p.value(it)
 		p.edits[it.Name] = it.Next(v, d)
@@ -151,7 +173,10 @@ func (p *playerSettings) view(m *Model) string {
 		}
 	}
 	sec := ""
-	for i, it := range devsettings.Items {
+	items := p.items()
+	p.n = len(items)
+	p.cursor = min(p.cursor, max(p.n-1, 0))
+	for i, it := range items {
 		if it.Section != sec {
 			sec = it.Section
 			b.WriteString(sSection.Render(sec) + "\n")
