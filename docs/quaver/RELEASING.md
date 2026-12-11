@@ -59,8 +59,11 @@ old betas.
   companion.
 - **Companion:** `brew install jessejwatson/tap/quaver-beta`, then `brew upgrade quaver-beta` for each new beta. A beta
   companion updates firmware to the newest release by version, including betas. A stable companion uses
-  `/releases/latest`, which only returns stable releases. The `quaver` and
-  `quaver-beta` formulas install the same command, so install only one of them.
+  `/releases/latest`, which only returns stable releases. A newer stable release also wins over older betas.
+- `quaver` and `quaver-beta` conflict, because both install the `quaver` command. To switch, run
+  `brew uninstall quaver` and then `brew install jessejwatson/tap/quaver-beta`, or the other way round. To change only
+  which firmware updates the companion offers, set `channel: stable` or `channel: beta` in
+  `~/.config/quaver/config.yaml`.
 
 ## Cutting a stable release
 
