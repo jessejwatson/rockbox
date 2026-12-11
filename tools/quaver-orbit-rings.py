@@ -27,6 +27,10 @@
 # never wraps, so only the player showed the breaks this caused (tiles on a
 # wrapped %if fell back to the start of the track while %?px was right).
 #
+# Album art sits at the top of the ring's centre (the design has no art
+# slot), rounded by corner images from tools/quaver-art-corners.py (UTL-T10,
+# loaded as a module), with its no-art placeholder: artc-*.bmp, artnone.bmp.
+#
 # Python 3 standard library only, plus ImageMagick (convert or magick) to
 # read the Line icon strips. Usage: tools/quaver-orbit-rings.py
 # Usually run through tools/quaver-orbit-rings.sh (fonts and icons too).
@@ -40,6 +44,20 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _load_art_corners():
+    """tools/quaver-art-corners.py (UTL-T10): the album art corners and the
+    no-art placeholder, shared with Line and Tiles."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'quaver_art_corners', os.path.join(ROOT, 'tools', 'quaver-art-corners.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ART_CORNERS = _load_art_corners()
 
 # Colour tokens from renderVals() in Orbit.dc.html
 MODES = {
@@ -210,14 +228,19 @@ P_STEP = 5                         # progress resolution, per mille
 P_STATES = 1000 // P_STEP          # %?px<...> branches (0, 5, ... 995)
 WINDOW = 2                         # steps of slack around the %?px sample
 
-# Centre text boxes (x, y, w, h). Tiles must not touch them.
-BOX_HUB = (142, 60, 36, 36)
-BOX_TITLE = (92, 102, 136, 24)
-BOX_ARTIST = (90, 129, 140, 16)
-BOX_TIME = (96, 150, 128, 14)
+# Centre boxes (x, y, w, h). Tiles must not touch them. Album art sits at
+# the top of the ring's centre (the design has no art slot), the play
+# state is a small dot at the bottom.
+ART, ART_R = 64, 12                # album art box and its corner radius
+BOX_ART = (int(CX) - ART // 2, 52, ART, ART)
+BOX_TITLE = (92, 122, 136, 24)
+BOX_ARTIST = (90, 148, 140, 16)
+BOX_TIME = (96, 167, 128, 14)
+HUB = 16                           # play state dot
+BOX_HUB = (int(CX) - HUB // 2, 186, HUB, HUB)
 BOX_VOL = (100, 80, 120, 58)
 BOX_VOLLBL = (100, 144, 120, 14)
-BOXES = (BOX_HUB, BOX_TITLE, BOX_ARTIST, BOX_TIME, BOX_VOL, BOX_VOLLBL)
+BOXES = (BOX_ART, BOX_HUB, BOX_TITLE, BOX_ARTIST, BOX_TIME, BOX_VOL, BOX_VOLLBL)
 
 
 def polar(x, y):
@@ -498,7 +521,16 @@ def wps(mode, c, tiles):
 %Fl(4,{text})
 %Fl(5,{big})
 %xl(H,hub.bmp,0,0,5)
-""".format(mono=FONT_MONO, disp=FONT_DISP, text=FONT_TEXT, big=FONT_BIG)
+# Album art, rounded by four corner images (tools/quaver-art-corners.py,
+# docs/quaver/DESIGN.md "Rounded album art"), or the placeholder
+%xl(W,artc-tl.bmp,0,0)
+%xl(X,artc-tr.bmp,{o},0)
+%xl(Y,artc-bl.bmp,0,{o})
+%xl(Z,artc-br.bmp,{o},{o})
+%xl(N,artnone.bmp,0,0)
+%Cl(0,0,{a},{a},c,c)
+""".format(mono=FONT_MONO, disp=FONT_DISP, text=FONT_TEXT, big=FONT_BIG,
+           a=ART, o=ART - ART_R)
     ox, oy = int(CX - 112), int(CY - 112)
     for n, (rect, frames, pth, vth) in enumerate(tiles):
         s += '%%xl(T%02d,ring%02d.bmp,%d,%d,%d)\n' % (
@@ -522,8 +554,14 @@ def wps(mode, c, tiles):
     box = lambda b: '%d,%d,%d,%d' % b
     s += """\
 #
-# Centre: track, or the volume while it changes
-%?mv(2)<%Vd(v)|%Vd(c)>
+# Centre: art, track and play state, or the volume while it changes.
+# The art viewport's %Vb is the surface colour: bands around non-square
+# art are a rounded card. No viewport that refreshes overlaps it.
+%?mv(2)<%Vd(v)|%Vd(c)%?C<%Vd(a)|%Vd(n)>>
+%Vl(a,{art},-)%Vb({surf})
+%Cd%xd(W)%xd(X)%xd(Y)%xd(Z)
+%Vl(n,{art},-)%Vb({bg})
+%xd(N)
 %Vl(c,{hub},-)%Vb({bg})
 %xd(H,%mp)
 %Vl(c,{title},3)%Vb({bg})%Vf({fg})
@@ -532,26 +570,32 @@ def wps(mode, c, tiles):
 %ac%s%?ia<%ia|%?iA<%iA|>>
 %Vl(c,{time},2)%Vb({bg})%Vf({mute})
 %ac%pc / %pt
+# Hidden, the art viewport is cleared to its own %Vb (the surface): during
+# the volume this one paints the art box back to the page colour.
+%Vl(v,{art},-)%Vb({bg})
+
 %Vl(v,{vol},5)%Vb({bg})%Vf({fg})
 %ac%pv
 %Vl(v,{vollbl},2)%Vb({bg})%Vf({mute})
 %acVOLUME dB
-""".format(hub=box(BOX_HUB), title=box(BOX_TITLE), artist=box(BOX_ARTIST),
+""".format(art=box(BOX_ART), hub=box(BOX_HUB), title=box(BOX_TITLE), artist=box(BOX_ARTIST),
            time=box(BOX_TIME), vol=box(BOX_VOL), vollbl=box(BOX_VOLLBL), **c)
     return s
 
 
 def hub_strip(c):
-    """Play state, frames in %mp order: stop, play, pause, ffwd, rewind."""
+    """Play state, frames in %mp order: stop, play, pause, ffwd, rewind.
+    The 36 px design's glyphs, scaled to HUB px."""
     bg, acc = rgb(c['bg']), rgb(c['acc'])
-    r = 18.0
+    r = HUB / 2.0
+    k = 18.0 / r                       # design units per pixel
 
     def disc(inner):
         def fn(x, y):
             if (x - r) ** 2 + (y - r) ** 2 > r * r:
                 return bg
-            return bg if inner(x - r, y - r) else acc
-        return render(36, 36, fn)
+            return bg if inner((x - r) * k, (y - r) * k) else acc
+        return render(HUB, HUB, fn)
     stop = disc(lambda x, y: abs(x) <= 5 and abs(y) <= 5)
     play = disc(lambda x, y: x * x + y * y <= 36)
     pause = disc(lambda x, y: abs(y) <= 6 and 2 <= abs(x) <= 5)
@@ -584,7 +628,9 @@ def main():
         for lab, f, x, y, size, k in node_spots():
             fill, ink = (cc['acc'], cc['ink']) if k == 0 else (cc['surf'], cc['mute'])
             write_bmp(os.path.join(d, f), size, node_strip(size, fill, ink, under, ICONS, x, y))
-        write_bmp(os.path.join(d, 'hub.bmp'), 36, hub_strip(c))
+        write_bmp(os.path.join(d, 'hub.bmp'), HUB, hub_strip(c))
+        ART_CORNERS.corners(d, ART, ART_R, cc['bg'], cc['surf'])
+        ART_CORNERS.placeholder(d, ART, ART_R, cc['bg'], cc['acc'])
         tiles = []
         for n, rect in enumerate(rects):
             frames, pth, vth = tile_frames(c, rect)

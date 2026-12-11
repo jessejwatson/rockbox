@@ -9,6 +9,14 @@
 %Fl(4,15-Inter.fnt)
 %Fl(5,58-InterDisplay-Medium.fnt)
 %xl(H,hub.bmp,0,0,5)
+# Album art, rounded by four corner images (tools/quaver-art-corners.py,
+# docs/quaver/DESIGN.md "Rounded album art"), or the placeholder
+%xl(W,artc-tl.bmp,0,0)
+%xl(X,artc-tr.bmp,52,0)
+%xl(Y,artc-bl.bmp,0,52)
+%xl(Z,artc-br.bmp,52,52)
+%xl(N,artnone.bmp,0,0)
+%Cl(0,0,64,64,c,c)
 %xl(T00,ring00.bmp,65,12,7)
 %xl(T01,ring01.bmp,70,7,13)
 %xl(T02,ring02.bmp,84,4,14)
@@ -129,16 +137,26 @@
 %?bp<%Vf(39E3C6)|>
 %bl(2,2,18,7,-,noborder)
 #
-# Centre: track, or the volume while it changes
-%?mv(2)<%Vd(v)|%Vd(c)>
-%Vl(c,142,60,36,36,-)%Vb(080C10)
+# Centre: art, track and play state, or the volume while it changes.
+# The art viewport's %Vb is the surface colour: bands around non-square
+# art are a rounded card. No viewport that refreshes overlaps it.
+%?mv(2)<%Vd(v)|%Vd(c)%?C<%Vd(a)|%Vd(n)>>
+%Vl(a,128,52,64,64,-)%Vb(181C21)
+%Cd%xd(W)%xd(X)%xd(Y)%xd(Z)
+%Vl(n,128,52,64,64,-)%Vb(080C10)
+%xd(N)
+%Vl(c,152,186,16,16,-)%Vb(080C10)
 %xd(H,%mp)
-%Vl(c,92,102,136,24,3)%Vb(080C10)%Vf(EFF3F7)
+%Vl(c,92,122,136,24,3)%Vb(080C10)%Vf(EFF3F7)
 %ac%s%?it<%it|%fn>
-%Vl(c,90,129,140,16,4)%Vb(080C10)%Vf(8C929C)
+%Vl(c,90,148,140,16,4)%Vb(080C10)%Vf(8C929C)
 %ac%s%?ia<%ia|%?iA<%iA|>>
-%Vl(c,96,150,128,14,2)%Vb(080C10)%Vf(8C929C)
+%Vl(c,96,167,128,14,2)%Vb(080C10)%Vf(8C929C)
 %ac%pc / %pt
+# Hidden, the art viewport is cleared to its own %Vb (the surface): during
+# the volume this one paints the art box back to the page colour.
+%Vl(v,128,52,64,64,-)%Vb(080C10)
+
 %Vl(v,100,80,120,58,5)%Vb(080C10)%Vf(EFF3F7)
 %ac%pv
 %Vl(v,100,144,120,14,2)%Vb(080C10)%Vf(8C929C)
