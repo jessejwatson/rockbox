@@ -99,3 +99,23 @@ func TestEjectCommands(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+func TestReadLock(t *testing.T) {
+	card := t.TempDir()
+	if li := ReadLock(card); li != nil {
+		t.Fatalf("unlocked card: %+v", li)
+	}
+	unlock, err := Lock(card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if li := ReadLock(card); li == nil || li.PID != os.Getpid() || li.Time.IsZero() {
+		t.Fatalf("locked: %+v", li)
+	}
+	unlock()
+	os.MkdirAll(filepath.Dir(LockPath(card)), 0o755)
+	os.WriteFile(LockPath(card), []byte("garbage"), 0o644)
+	if li := ReadLock(card); li == nil || li.PID != 0 || li.Time.IsZero() {
+		t.Fatalf("unreadable lock: %+v", li)
+	}
+}

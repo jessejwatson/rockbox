@@ -2,9 +2,14 @@
 package tui
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	gosync "sync"
 	"testing"
 	"time"
 
@@ -12,6 +17,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"quaver/internal/config"
+	"quaver/internal/device"
 	"quaver/internal/fakesub"
 	"quaver/internal/keychain"
 	"quaver/internal/subsonic"
@@ -256,5 +262,228 @@ func TestEditServerBlankPasswordWithoutStoredRejected(t *testing.T) {
 	}
 	if f.env.Cfg.Servers[0].Name != "Home" {
 		t.Fatal("server saved without a credential")
+	}
+}
+
+// openSync opens the sync screen for the managed card from the home screen.
+func openSync(t *testing.T, m *Model) *syncScreen {
+	t.Helper()
+	drive(t, m, m.Init())
+	press(t, m, "enter")
+	ss, ok := m.top().(*syncScreen)
+	if !ok {
+		t.Fatalf("expected the sync screen, got %T", m.top())
+	}
+	return ss
+}
+
+// pollUntil feeds the screen's polls until cond holds.
+func pollUntil(t *testing.T, m *Model, ss *syncScreen, cond func() bool) {
+	t.Helper()
+	for i := 0; i < 400 && !cond(); i++ {
+		drive(t, m, ss.poll())
+	}
+	if !cond() {
+		t.Fatalf("condition not reached; stage %s\n%s", ss.stage, m.View())
+	}
+}
+
+// B1-T06: a sync running in another process (here: another session) is
+// shown live, then its result, instead of "another sync is running".
+func TestWatchBackgroundSync(t *testing.T) {
+	WatchEvery = 5 * time.Millisecond
+	f := newFixture(t)
+	release := make(chan bool)
+	f.srv.OnFile = func(string) bool { return <-release }
+	bg, err := qsync.Open(context.Background(), f.card, f.srv.Client(), f.env.Deps, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bg.Prepare(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan *qsync.Result)
+	go func() {
+		r, err := bg.Execute(context.Background())
+		bg.Finish(false, r, err)
+		bg.Close()
+		done <- r
+	}()
+	m := New(f.env)
+	ss := openSync(t, m)
+	if ss.stage != "watching" {
+		t.Fatalf("stage %q, want watching\n%s", ss.stage, m.View())
+	}
+	release <- true // let one download through
+	pollUntil(t, m, ss, func() bool { return ss.other != nil && ss.ev.Phase == "download" })
+	if v := m.View(); !strings.Contains(v, "Background sync running") || strings.Contains(v, "Sync stopped") {
+		t.Fatal(v)
+	}
+	go func() {
+		for {
+			select {
+			case release <- true:
+			case <-time.After(2 * time.Second):
+				return
+			}
+		}
+	}()
+	r := <-done
+	pollUntil(t, m, ss, func() bool { return ss.stage == "done" })
+	if ss.err != nil || ss.result == nil || ss.result.Added != r.Added || !ss.watched {
+		t.Fatalf("result %+v %v", ss.result, ss.err)
+	}
+	if v := m.View(); !strings.Contains(v, "Done") || strings.Contains(v, "Sync stopped") {
+		t.Fatal(v)
+	}
+	press(t, m, "r") // sync again: now it's ours
+	if ss.stage != "confirm" {
+		t.Fatalf("sync again: stage %q %v", ss.stage, ss.err)
+	}
+	press(t, m, "esc")
+}
+
+// A lock without a status (older quaver, another computer) shows who holds
+// it, waits, and offers to sync once it's released.
+func TestWatchLockWithoutStatus(t *testing.T) {
+	WatchEvery = 5 * time.Millisecond
+	f := newFixture(t)
+	unlock, err := device.Lock(f.card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(f.env)
+	ss := openSync(t, m)
+	drive(t, m, ss.poll())
+	v := m.View()
+	if ss.stage != "watching" || ss.other != nil || !strings.Contains(v, "Another sync is using this card") ||
+		!strings.Contains(v, fmt.Sprintf("pid %d", os.Getpid())) {
+		t.Fatalf("stage %q\n%s", ss.stage, v)
+	}
+	unlock()
+	pollUntil(t, m, ss, func() bool { return ss.stage == "released" })
+	press(t, m, "enter")
+	if ss.stage != "confirm" {
+		t.Fatalf("after release: stage %q %v", ss.stage, ss.err)
+	}
+	press(t, m, "esc")
+}
+
+// TestHelperBackgroundSync is the child process of
+// TestWatchSyncInAnotherProcess: a slow sync on $QUAVER_TEST_BG_CARD.
+func TestHelperBackgroundSync(t *testing.T) {
+	card := os.Getenv("QUAVER_TEST_BG_CARD")
+	if card == "" {
+		t.Skip("child process of TestWatchSyncInAnotherProcess")
+	}
+	s := fakesub.New()
+	defer s.Close()
+	var one gosync.Mutex // one file at a time, so the count visibly advances
+	s.OnFile = func(string) bool { one.Lock(); defer one.Unlock(); time.Sleep(500 * time.Millisecond); return true }
+	deps := qsync.Deps{FreeSpace: func(string) (uint64, error) { return 1 << 40, nil },
+		Notify: func(string, string) {}, Eject: func(string) error { return nil }}
+	sess, err := qsync.Open(context.Background(), card, s.Client(), deps, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	if err := sess.Prepare(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r, err := sess.Execute(context.Background())
+	sess.Finish(false, r, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The done-when of B1-T06: a slow sync in another process is watched live
+// from the TUI, progress advances, and the result is shown.
+func TestWatchSyncInAnotherProcess(t *testing.T) {
+	WatchEvery = 20 * time.Millisecond
+	f := newFixture(t)
+	child := exec.Command(os.Args[0], "-test.run=^TestHelperBackgroundSync$", "-test.v")
+	child.Env = append(os.Environ(), "QUAVER_TEST_BG_CARD="+f.card) // QUAVER_LOG_DIR is inherited
+	out := &strings.Builder{}
+	child.Stdout, child.Stderr = out, out
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- child.Wait() }()
+	deadline := time.Now().Add(10 * time.Second)
+	for device.ReadLock(f.card) == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("child never locked the card:\n" + out.String())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	m := New(f.env)
+	drive(t, m, m.Init())
+	// step by hand (drive would follow the polls to the end)
+	_, cmd := m.Update(key("enter"))
+	ss, ok := m.top().(*syncScreen)
+	if !ok {
+		t.Fatalf("expected the sync screen, got %T", m.top())
+	}
+	var pid int
+	done := map[int]bool{}
+	for i := 0; cmd != nil && ss.stage != "done" && i < 2000; i++ {
+		msg := cmd()
+		_, cmd = m.Update(msg)
+		v := m.View()
+		if strings.Contains(v, "Sync stopped") || strings.Contains(v, "another sync is running") {
+			t.Fatal(v)
+		}
+		if ss.stage == "watching" && ss.other != nil && ss.ev.Phase == "download" {
+			if !strings.Contains(v, "Background sync running") {
+				t.Fatal(v)
+			}
+			pid = ss.other.PID
+			done[ss.ev.Done] = true
+		}
+	}
+	if ss.stage != "done" {
+		t.Fatalf("never finished: stage %q\n%s", ss.stage, m.View())
+	}
+	if pid != child.Process.Pid {
+		t.Fatalf("status pid %d, child %d", pid, child.Process.Pid)
+	}
+	if len(done) < 2 {
+		t.Fatalf("progress didn't advance: saw done counts %v", done)
+	}
+	if err := <-exited; err != nil {
+		t.Fatalf("child: %v\n%s", err, out.String())
+	}
+	if ss.err != nil || ss.result == nil || ss.result.Added == 0 || strings.Contains(m.View(), "Sync stopped") {
+		t.Fatalf("result %+v %v\n%s", ss.result, ss.err, m.View())
+	}
+	t.Logf("watched from pid %d: %s", child.Process.Pid, ss.result)
+}
+
+// An old finished status isn't shown as the result of a sync that doesn't
+// publish one (an older quaver holding the lock).
+func TestWatchIgnoresOldStatus(t *testing.T) {
+	WatchEvery = 5 * time.Millisecond
+	f := newFixture(t)
+	d, _ := config.LoadDevice(f.card)
+	old := qsync.Status{DeviceID: d.ID, PID: 1, Started: time.Now().Add(-time.Hour), Updated: time.Now().Add(-time.Hour),
+		Finished: true, Result: &qsync.Result{Added: 42}}
+	j, _ := json.Marshal(old)
+	os.WriteFile(qsync.StatusPath(d.ID), j, 0o644)
+	unlock, err := device.Lock(f.card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(f.env)
+	ss := openSync(t, m)
+	drive(t, m, ss.poll())
+	if ss.stage != "watching" || ss.other != nil {
+		t.Fatalf("stage %q other %+v", ss.stage, ss.other)
+	}
+	unlock()
+	pollUntil(t, m, ss, func() bool { return ss.stage != "watching" })
+	if ss.stage != "released" || strings.Contains(m.View(), "added 42") {
+		t.Fatalf("stage %q\n%s", ss.stage, m.View())
 	}
 }

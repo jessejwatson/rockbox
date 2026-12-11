@@ -197,6 +197,17 @@ syncs once each time it's plugged in (if `auto_sync` is on), then notifies you
 and ejects the card if you asked it to. Turn it off with
 `brew services stop quaver-beta` (or `quaver`).
 
+To watch a background sync, run `quaver` and open the card. You see the same progress
+as a sync you started yourself: the phase, the count, the bytes and the current file.
+When it finishes you see its result; press `r` to sync again. Leaving the screen
+doesn't stop the sync. `quaver sync` on the same card prints the background sync's
+progress line and exits with the usual error.
+
+A sync holding the card that doesn't report its progress (an older quaver, or another
+computer) is shown with its pid, computer and start time. Quaver waits for it to finish,
+then offers to sync. Every sync writes its progress to `sync-<device id>.json` in the
+log folder. It isn't written to the card.
+
 ### Firmware updates
 
 To update the firmware on the H2, plug the card in and run
@@ -233,6 +244,7 @@ anything itself.
 | Sync state | `.quaver/state.json` on the card |
 | Logs (macOS) | `~/Library/Logs/quaver/` |
 | Logs (Linux) | `~/.local/state/quaver/` |
+| Progress of the running sync | `sync-<device id>.json` in the log folder |
 
 Example `config.yaml`:
 
@@ -270,7 +282,8 @@ same repo). To override the channel, add `channel: beta` or `channel: stable` to
 - **Card not detected**: the companion looks in `/Volumes` (macOS) and
   `/run/media/$USER`, `/media/$USER` and `/media` (Linux). Add other mount
   folders to `watch_paths`, or pass `--device PATH`.
-- **"another sync is running on this card"**: another sync holds `.quaver/sync.lock`. A lock
-  older than an hour is ignored.
+- **"another sync is running on this card"**: another sync holds `.quaver/sync.lock`
+  (usually the background agent). Open the card in `quaver` to watch it. A lock older than an
+  hour, or one left by a process that's no longer running on this computer, is ignored.
 - **Not enough space**: lower fill `max_gb`, turn on transcoding, or select
   fewer libraries or playlists.

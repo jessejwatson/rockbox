@@ -115,10 +115,26 @@ var ErrLocked = errors.New("another sync is running on this card")
 // StaleAfter is the age after which a lock is considered stale.
 var StaleAfter = time.Hour
 
-type lockInfo struct {
+// LockInfo is the content of the sync lock: who holds it and since when.
+type LockInfo struct {
 	PID  int       `json:"pid"`
 	Host string    `json:"host"`
 	Time time.Time `json:"time"`
+}
+
+// ReadLock returns the lock's holder, or nil if the card isn't locked.
+// A lock without readable content reports its file time.
+func ReadLock(mount string) *LockInfo {
+	p := LockPath(mount)
+	fi, err := os.Stat(p)
+	if err != nil {
+		return nil
+	}
+	var li LockInfo
+	if b, err := os.ReadFile(p); err != nil || json.Unmarshal(b, &li) != nil || li.Time.IsZero() {
+		li.Time = fi.ModTime()
+	}
+	return &li
 }
 
 // LockPath is .quaver/sync.lock.
@@ -131,7 +147,7 @@ func Lock(mount string) (unlock func(), err error) {
 		return nil, err
 	}
 	host, _ := os.Hostname()
-	info, _ := json.Marshal(lockInfo{os.Getpid(), host, time.Now().UTC()})
+	info, _ := json.Marshal(LockInfo{os.Getpid(), host, time.Now().UTC()})
 	for attempt := 0; attempt < 2; attempt++ {
 		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err == nil {
@@ -143,7 +159,7 @@ func Lock(mount string) (unlock func(), err error) {
 		if !os.IsExist(err) {
 			return nil, err
 		}
-		var li lockInfo
+		var li LockInfo
 		b, _ := os.ReadFile(p)
 		fi, serr := os.Stat(p)
 		if json.Unmarshal(b, &li) != nil || li.Time.IsZero() {

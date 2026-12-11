@@ -102,6 +102,7 @@ type Session struct {
 	Result Result
 
 	unlock   func()
+	status   *statusWriter // nil in a dry run
 	favSongs []subsonic.Song
 	started  time.Time
 	mu       gosync.Mutex
@@ -128,7 +129,7 @@ func ClientFor(cfg *config.Config, ks keychain.Store, dev *config.Device) (*subs
 }
 
 // Open locks the card (unless dry run), loads device.yaml and state.json and checks the server.
-func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryRun bool) (*Session, error) {
+func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryRun bool) (_ *Session, err error) {
 	deps.defaults()
 	s := &Session{Mount: mount, Client: c, DryRun: dryRun, Deps: deps, unlock: func() {}, started: deps.Now()}
 	dev, err := config.LoadDevice(mount)
@@ -142,10 +143,19 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 			return nil, err
 		}
 		s.unlock = un
+		// publish progress for other processes (see Status)
+		s.status = newStatusWriter(dev.ID, mount, s.Now)
+		s.status.start()
+		progress := s.Progress
+		s.Progress = func(e Event) {
+			s.status.event(e)
+			progress(e)
+		}
 	}
 	ok := false
 	defer func() {
 		if !ok {
+			s.finishStatus(nil, err)
 			s.unlock()
 		}
 	}()
@@ -165,8 +175,19 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 	return s, nil
 }
 
-// Close releases the lock.
-func (s *Session) Close() { s.unlock() }
+// Close releases the lock. A session closed without Finish (cancelled at
+// the plan, or a failed Prepare) is published as ended.
+func (s *Session) Close() {
+	s.finishStatus(nil, errors.New("ended before syncing"))
+	s.unlock()
+}
+
+// finishStatus marks the published status finished (first call wins).
+func (s *Session) finishStatus(r *Result, err error) {
+	if s.status != nil {
+		s.status.finish(r, err)
+	}
+}
 
 // Prepare uploads scrobbles and favourites, then builds the plan and checks space.
 func (s *Session) Prepare(ctx context.Context) error {
@@ -309,8 +330,14 @@ func (s *Session) pruneDirs(rel string) {
 	}
 }
 
-// Execute applies the plan.
+// Execute applies the plan, and publishes its result (see Status).
 func (s *Session) Execute(ctx context.Context) (*Result, error) {
+	r, err := s.execute(ctx)
+	s.finishStatus(r, err)
+	return r, err
+}
+
+func (s *Session) execute(ctx context.Context) (*Result, error) {
 	if s.DryRun {
 		return nil, errors.New("dry run: nothing executed")
 	}
@@ -653,6 +680,7 @@ func (s *Session) playlists() error {
 
 // Finish notifies and ejects if configured.
 func (s *Session) Finish(notify bool, res *Result, err error) {
+	s.finishStatus(res, err)
 	name := s.Dev.Name
 	if name == "" {
 		name = filepath.Base(s.Mount)
