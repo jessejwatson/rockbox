@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"quaver/internal/config"
+	"quaver/internal/device"
 	"quaver/internal/subsonic"
 )
 
@@ -23,6 +23,7 @@ type Item struct {
 	Ext     string
 	Profile string
 	EstSize int64
+	Reason  string // why it's in Add or Replace (see diff)
 }
 
 // Plan is the result of planning.
@@ -38,6 +39,7 @@ type Plan struct {
 	FillDropped int
 	Free        uint64
 	Reserve     uint64
+	Reasons     map[string]int // Add/Replace counts by Item.Reason
 }
 
 // ErrNoSpace is returned when the plan doesn't fit.
@@ -149,9 +151,38 @@ func (s *Session) assignPaths(wanted map[string]*Item) {
 	}
 }
 
+// Reasons a song is (re)downloaded, in the order diff checks them.
+const (
+	ReasonNew     = "not in state.json"
+	ReasonSize    = "size changed on the server"
+	ReasonSuffix  = "format changed on the server"
+	ReasonProfile = "transcode setting changed"
+	ReasonPath    = "path changed"
+	ReasonMissing = "file missing on the card"
+)
+
+// replaceReason says why a song already in state.json must be fetched again,
+// or "" if the copy on the card is up to date.
+func (s *Session) replaceReason(old device.SongState, it *Item) string {
+	switch {
+	case old.SrcSize != it.Song.Size:
+		return ReasonSize
+	case !strings.EqualFold(old.SrcSuffix, it.Song.Suffix):
+		return ReasonSuffix
+	case old.Profile != it.Profile:
+		return ReasonProfile
+	case old.Path != it.Path:
+		return ReasonPath
+	case !exists(s.abs(old.Path)):
+		return ReasonMissing
+	}
+	return ""
+}
+
 // diff fills Add, Replace and Remove.
 func (s *Session) diff(p *Plan) {
 	p.Add, p.Replace, p.Remove, p.AddBytes, p.RemoveBytes = nil, nil, nil, 0, 0
+	p.Reasons = map[string]int{}
 	ids := make([]string, 0, len(p.Wanted))
 	for id := range p.Wanted {
 		ids = append(ids, id)
@@ -160,11 +191,15 @@ func (s *Session) diff(p *Plan) {
 	for _, id := range ids {
 		it := p.Wanted[id]
 		old, ok := s.State.Songs[id]
-		switch {
-		case !ok:
+		if !ok {
+			it.Reason = ReasonNew
+			p.Reasons[it.Reason]++
 			p.Add = append(p.Add, it)
 			p.AddBytes += it.EstSize
-		case old.SrcSize != it.Song.Size || !strings.EqualFold(old.SrcSuffix, it.Song.Suffix) || old.Profile != it.Profile || old.Path != it.Path || !exists(filepath.Join(s.Mount, old.Path)):
+			continue
+		}
+		if it.Reason = s.replaceReason(old, it); it.Reason != "" {
+			p.Reasons[it.Reason]++
 			p.Replace = append(p.Replace, it)
 			p.AddBytes += it.EstSize
 			p.RemoveBytes += old.Size
@@ -290,7 +325,28 @@ func (p *Plan) Summary() string {
 	if p.FillDropped > 0 {
 		fmt.Fprintf(&b, "Dropped %d fill songs to make room\n", p.FillDropped)
 	}
+	if why := p.Why(); why != "" {
+		fmt.Fprintf(&b, "Why: %s\n", why)
+	}
 	return b.String()
+}
+
+// Why lists the reasons for the adds and replaces, most common first.
+func (p *Plan) Why() string {
+	type rc struct {
+		r string
+		n int
+	}
+	var l []rc
+	for r, n := range p.Reasons {
+		l = append(l, rc{r, n})
+	}
+	sort.Slice(l, func(i, j int) bool { return l[i].n > l[j].n || (l[i].n == l[j].n && l[i].r < l[j].r) })
+	parts := make([]string, len(l))
+	for i, x := range l {
+		parts[i] = fmt.Sprintf("%d %s", x.n, x.r)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // HumanBytes formats a byte count.

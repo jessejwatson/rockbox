@@ -204,6 +204,8 @@ func (s *Session) Prepare(ctx context.Context) error {
 		s.dropFill(p)
 	}
 	s.Plan = p
+	s.Log.Info("plan", "wanted", len(p.Wanted), "add", len(p.Add), "replace", len(p.Replace), "remove", len(p.Remove),
+		"state_songs", len(s.State.Songs), "why", p.Why())
 	if !p.Fits() {
 		return fmt.Errorf("%w: need %s more but only %s is free after the %d MB reserve. Deselect some music or lower reserve_mb",
 			ErrNoSpace, HumanBytes(p.Need()), HumanBytes(int64(p.Free)-int64(p.Reserve)), s.Dev.ReserveMB)
@@ -488,7 +490,7 @@ func (s *Session) fetch(ctx context.Context, it *Item) (int64, error) {
 	if err := os.MkdirAll(filepath.Dir(final), 0o755); err != nil {
 		return 0, err
 	}
-	if err := os.Rename(tmp, final); err != nil {
+	if err := config.RenameReplace(tmp, final); err != nil {
 		os.Remove(tmp)
 		return 0, err
 	}
