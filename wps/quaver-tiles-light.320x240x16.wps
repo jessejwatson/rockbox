@@ -14,6 +14,13 @@
 %xl(B,battery.bmp,0,0)
 %xl(S,segon.bmp,0,0)
 %xl(O,segoff.bmp,0,0)
+# Album art tile, rounded (tools/quaver-art-corners.py), or the placeholder
+%xl(W,artc-tl.bmp,0,0)
+%xl(X,artc-tr.bmp,68,0)
+%xl(Y,artc-bl.bmp,0,68)
+%xl(Z,artc-br.bmp,68,68)
+%xl(N,artnone.bmp,0,0)
+%Cl(0,0,78,78,c,c)
 #
 %V(0,0,-,-,-)%Vb(F6F5F2)
 # the length's position (see Time below)
@@ -29,11 +36,25 @@ now playing · %pp/%pe
 %V(277,13,16,7,-)%Vb(F6F5F2)%Vf(66645F)
 %bl(0,0,16,7,-,noborder)
 #
-# Title and artist
-%V(20,34,280,30,3)%Vb(F6F5F2)%Vf(141414)
+# Album art (top left) or the placeholder. The art is drawn first, then
+# the four corner images over it: page colour outside the curve, magenta
+# (skipped) inside (docs/quaver/DESIGN.md, "Rounded album art"). The
+# viewport is the surface colour, so the bands around non-square art are a
+# rounded card. It ends above the time (y 116): the time's refresh every
+# second would clear an overlapping viewport.
+%?C<%Vd(a)|%Vd(n)>
+%Vl(a,20,34,78,78,-)%Vb(E7E5E0)
+%Cd%xd(W)%xd(X)%xd(Y)%xd(Z)
+%Vl(n,20,34,78,78,-)%Vb(F6F5F2)
+%xd(N)
+#
+# Title, artist and album beside the art (each scrolls when it's long)
+%V(110,34,190,30,3)%Vb(F6F5F2)%Vf(141414)
 %s%?it<%it|%fn>
-%V(20,68,280,20,4)%Vb(F6F5F2)%Vf(66645F)
+%V(110,68,190,20,4)%Vb(F6F5F2)%Vf(66645F)
 %s%?ia<%ia|%?iA<%iA|>>
+%V(110,90,190,18,7)%Vb(F6F5F2)%Vf(66645F)
+%s%?id<%id|>
 #
 # Time: elapsed (big), then the length. Digits are all the same width, so
 # the length goes after M:SS (s, 108 px), further right for MM:SS (l, 141 px)
