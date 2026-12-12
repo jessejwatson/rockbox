@@ -57,7 +57,8 @@ type Item struct {
 	ShowWhen Entry  // only shown when that setting has that value
 }
 
-var yesNo = []Choice{{"on", "Yes"}, {"off", "No"}}
+// the player lists No first (stock on/off settings)
+var yesNo = []Choice{{"off", "No"}, {"on", "Yes"}}
 
 // Items is the Settings screen, in the player's order, with its labels
 // (agreed with Jim for USA-T02).
@@ -75,7 +76,7 @@ var Items = []Item{
 	// stock "start in screen": On = Now Playing (wps), Off = the menu (root);
 	// other start screens (Advanced) show as Off, as on the player
 	{Key: "resume", Name: "start in screen", Section: "Behaviour", Label: "Resume on Power On", Default: "wps",
-		Choices: []Choice{{"wps", "On"}, {"root", "Off"}}, Other: "Off"},
+		Choices: []Choice{{"root", "Off"}, {"wps", "On"}}, Other: "Off"},
 	// brightness range: firmware/export/config/erosqnative.h
 	{Key: "brightness", Name: "brightness", Section: "Behaviour", Label: "Screen Brightness", Min: 1, Max: 255, Step: 1, Default: "70"},
 	// the stock table (timeout_sec_common), in seconds
@@ -85,7 +86,7 @@ var Items = []Item{
 	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour", Label: "Auto Power Off", Min: 0, Max: 60, Step: 1,
 		Unit: "min", Zero: "Off", Default: "10"},
 	{Key: "jump-letter", Name: "jump letter", Section: "Behaviour", Label: "Jump Letter", Quaver: true,
-		Choices: yesNo, Default: "on"}, // OFFON_SETTING: the player shows Yes / No
+		Choices: yesNo, Default: "on"}, // OFFON_SETTING: the player shows No / Yes
 
 	// volume units and range: firmware/export/eros_qn_codec.h, audiohw.h
 	{Key: "volume-limit", Name: "volume limit", Section: "Sound", Label: "Volume Limit", Min: -74, Max: -2, Step: 2, Unit: "dB", Default: "-2"},

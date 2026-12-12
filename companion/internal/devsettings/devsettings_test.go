@@ -223,7 +223,7 @@ func TestItemShowNext(t *testing.T) {
 		t.Fatal("Scheduled is the label for auto")
 	}
 	rs, _ := LookupItem("resume")
-	if rs.Show("wps") != "On" || rs.Show("root") != "Off" || rs.Show("files") != "Off" || rs.Next("files", 1) != "root" {
+	if rs.Show("wps") != "On" || rs.Show("root") != "Off" || rs.Show("files") != "Off" || rs.Next("files", 1) != "wps" {
 		t.Fatal("resume on power on")
 	}
 	st, _ := LookupItem("screen-timeout")
