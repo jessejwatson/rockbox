@@ -289,17 +289,6 @@ MAKE_MENU(sound_settings, ID2P(LANG_SOUND_SETTINGS), NULL, Icon_Audio,
  * listener needs, with friendlier names. Everything else stays in
  * Settings > Advanced > Sound Settings, unchanged. */
 
-/* EQ presets as band gains in tenths of a dB, on the equalizer's ten bands
- * (32 Hz ... 16 kHz, the user's cutoffs and Q are kept), and a precut that
- * stops the boosted bands from clipping. Flat turns the equalizer off. */
-static const short quaver_eq_gains[QUAVER_EQ_CUSTOM][EQ_NUM_BANDS] = {
-    [QUAVER_EQ_FLAT]   = {   0,   0,   0,   0,  0,  0,  0,  0,  0,   0 },
-    [QUAVER_EQ_BASS]   = {  60,  50,  35,  15,  0,  0,  0,  0,  0,   0 },
-    [QUAVER_EQ_TREBLE] = {   0,   0,   0,   0,  0, 10, 25, 40, 50,  60 },
-    [QUAVER_EQ_VOCAL]  = { -20, -20, -10,   0, 20, 30, 30, 20,  0, -10 },
-};
-static const short quaver_eq_precut[QUAVER_EQ_CUSTOM] = { 0, 60, 60, 30 };
-
 static int quaver_eq_preset(void)
 {
     static const struct opt_items names[QUAVER_EQ_COUNT] = {
@@ -319,21 +308,14 @@ static int quaver_eq_preset(void)
     {
         if (preset != old)
         {
-            for (int i = 0; i < EQ_NUM_BANDS; i++)
-                global_settings.eq_band_settings[i].gain = quaver_eq_gains[preset][i];
-            global_settings.eq_precut = quaver_eq_precut[preset];
-            global_settings.eq_enabled = preset != QUAVER_EQ_FLAT;
-            global_settings.quaver_eq_preset = preset;
-            eq_enabled_option_callback(global_settings.eq_enabled); /* applies */
+            quaver_eq_apply_preset(preset);
             settings_save();
         }
         return 0;
     }
 
     /* Custom: the equalizer on, as it is, and the stock equalizer menu */
-    global_settings.quaver_eq_preset = QUAVER_EQ_CUSTOM;
-    global_settings.eq_enabled = true;
-    eq_enabled_option_callback(true);
+    quaver_eq_apply_preset(QUAVER_EQ_CUSTOM);
     settings_save();
     return do_menu(&equalizer_menu, NULL, NULL, false) == MENU_ATTACHED_USB ?
         MENU_ATTACHED_USB : 0;

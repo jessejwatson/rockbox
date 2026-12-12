@@ -50,6 +50,9 @@
 #include "disk.h"
 #include "root_menu.h" /* quaver: Settings > Advanced */
 #include "quaver.h"
+#ifdef QUAVER
+#include "shortcuts.h" /* quaver: Settings > Advanced > Shortcuts */
+#endif
 
 static const struct browse_folder_info config = {ROCKBOX_DIR, SHOW_CFG};
 static int show_info(void);
@@ -634,7 +637,9 @@ static int quaver_about(void)
     volume_size(IF_MV(0,) &size, &free);
     output_dyn_value(used, sizeof used, size - free, kibyte_units, 3, true);
     output_dyn_value(free_s, sizeof free_s, free, kibyte_units, 3, true);
-    simplelist_addline("%s: %s used, %s free", str(LANG_QUAVER_STORAGE), used, free_s);
+    char storage[48];
+    snprintf(storage, sizeof storage, str(LANG_QUAVER_USED_FREE), used, free_s);
+    simplelist_addline("%s: %s", str(LANG_QUAVER_STORAGE), storage);
     if (battery_level() >= 0)
         simplelist_addline(str(LANG_BATTERY_TIME),
                            battery_level(), battery_time() / 60, battery_time() % 60);
@@ -650,8 +655,19 @@ MENUITEM_RETURNVALUE(quaver_plugins, ID2P(LANG_PLUGINS), GO_TO_BROWSEPLUGINS,
                      NULL, Icon_Plugin);
 MENUITEM_RETURNVALUE(quaver_bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
                      GO_TO_RECENTBMARKS, NULL, Icon_Bookmark);
-MENUITEM_RETURNVALUE(quaver_shortcuts, ID2P(LANG_SHORTCUTS), GO_TO_SHORTCUTMENU,
-                     NULL, Icon_Bookmark);
+/* Shortcuts opens in place, so BACK returns here; what a shortcut opens
+   (a folder, Now Playing, a plugin) goes up to the root menu as before */
+static int quaver_shortcuts_screen(void)
+{
+    int ret = do_shortcut_menu(NULL);
+    if (ret == GO_TO_PREVIOUS)
+        return 0;
+    if (ret == GO_TO_PLUGIN) /* the root menu runs it under the Shortcuts key */
+        global_status.last_screen = GO_TO_SHORTCUTMENU;
+    return ret;
+}
+MENUITEM_FUNCTION(quaver_shortcuts, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_SHORTCUTS),
+                  quaver_shortcuts_screen, NULL, Icon_Bookmark);
 MENUITEM_RETURNVALUE(quaver_system, ID2P(LANG_SYSTEM), GO_TO_SYSTEM_SCREEN,
                      NULL, Icon_System_menu);
 MAKE_MENU(quaver_advanced, ID2P(LANG_QUAVER_ADVANCED), NULL, Icon_Submenu,

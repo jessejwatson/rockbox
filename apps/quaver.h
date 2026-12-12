@@ -123,6 +123,11 @@ enum quaver_eq_preset {
     QUAVER_EQ_CUSTOM,
     QUAVER_EQ_COUNT
 };
+/* Sets the equalizer for a preset (band gains, precut, on/off), records it
+ * in quaver_eq_preset and applies it; doesn't save. Custom only turns the
+ * equalizer on and keeps the bands. For the menu and for settings set from
+ * outside (the companion's pending settings, USA-T05). */
+void quaver_eq_apply_preset(int preset);
 
 enum quaver_appearance {
     QUAVER_APPEARANCE_LIGHT = 0,

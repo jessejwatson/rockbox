@@ -15,7 +15,7 @@ self-contained.
 
 | File | What |
 |------|------|
-| `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic, Quickscreen sleep timer, fast-spin jump letter |
+| `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic, Quickscreen sleep timer, fast-spin jump letter, `quaver_setting_screen()` (a stock setting under a plainer name), EQ presets (`quaver_eq_apply_preset()`) |
 | `apps/quaver-tagnavi.config` | Quaver database views, installed as `/.rockbox/tagnavi.config` |
 | `tools/quaver-version.txt` | Version written into `.rockbox/quaver.version` |
 | `tools/quaver-*.sh`, `tools/quaver-testmedia.py` | Font, icon, skin, bitmap, screenshot, test-media and release scripts |
@@ -69,6 +69,12 @@ self-contained.
 | `apps/settings_list.c` | USA-T01 | `start in screen` defaults to `wps` (Resume Playback), so a power cycle resumes in Now Playing |
 | `apps/tagtree.c` | USA-T01 | Two tagnavi row kinds for the Library: `%playlists` (the playlist catalogue) and `%playlist "<path>"` (one playlist, hidden while the file is missing). They load as root rows with custom actions `QUAVER_CUSTOMACTION_PLAYLISTS`/`_PLAYLIST`; `quaver_tagtree_open()` opens them |
 | `apps/tree.c` | USA-T01 | OK on those rows calls `quaver_tagtree_open()` inside the database browser (so BACK returns to the same Library row); no context menu on them |
+| `apps/menus/main_menu.c` | USA-T02 | Settings = Appearance / Behaviour / Sound / About / Advanced. Appearance: Light / Dark, Light from / Dark from (only while Scheduled), a hidden Colours placeholder, Theme. Behaviour: Resume on Power On (`start in screen` wps/root), Screen Brightness, Screen Timeout, Auto Power Off, Sleep Timer, Date & Time, Jump Letter. About screen. Advanced: the stock Settings menu (the `!QUAVER` `main_menu_`), then Files, Plugins, Recent Bookmarks, Shortcuts (opened in place) and System. Upstream's menu is unchanged without `QUAVER` |
+| `apps/menus/sound_menu.c` | USA-T02 | `quaver_sound_menu` (Volume Limit, EQ Preset, Balance, ReplayGain, Crossfade). The stock volume-limit screen is split out of `volume_limit_callback()` into `volume_limit_screen(title)`, same behaviour |
+| `apps/menus/exported_menus.h` | USA-T02 | Declares `quaver_sound_menu` |
+| `apps/settings_list.c` | USA-T02 | `appearance` shows `auto` as *Scheduled*; new `quaver eq preset` (flat/bass/treble/vocal/custom) |
+| `apps/settings.h` | USA-T02 | `quaver_eq_preset` in `user_settings` |
+| `apps/lang/english.lang` | USA-T02 | `LANG_QUAVER_MODE` reads "Light / Dark"; appended `LANG_QUAVER_SCHEDULED`, `_COLOURS`, `_BEHAVIOUR`, `_SOUND`, `_ABOUT`, `_ADVANCED`, `_RESUME_ON_POWER_ON`, `_SCREEN_BRIGHTNESS`, `_SCREEN_TIMEOUT`, `_AUTO_POWER_OFF`, `_DATE_TIME`, `_VOLUME_LIMIT`, `_EQ_PRESET`, `_EQ_FLAT`, `_EQ_VOCAL`, `_EQ_CUSTOM`, `_REPLAYGAIN`, `_CROSSFADE`, `_STORAGE`, `_USED_FREE`, `_MODEL` (`*: none` for other targets) |
 
 ## Known upstream limitations (not changed)
 
