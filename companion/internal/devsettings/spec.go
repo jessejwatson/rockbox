@@ -49,12 +49,13 @@ type Item struct {
 	Max      int
 	Step     int
 	Unit     string
-	Zero     string // a number item's label for 0 ("Off")
-	Other    string // a choice item's label for values it doesn't offer
-	Time     bool   // minutes after midnight, shown and typed as HH:MM
-	Default  string // the firmware's default, when the file doesn't say
-	Quaver   bool   // a Quaver setting: only these values are valid
-	ShowWhen Entry  // only shown when that setting has that value
+	Zero     string   // a number item's label for 0 ("Off")
+	Other    string   // a choice item's label for values it doesn't offer
+	Hidden   []Choice // values the firmware writes but the menu never offers: valid and shown, not stepped to
+	Time     bool     // minutes after midnight, shown and typed as HH:MM
+	Default  string   // the firmware's default, when the file doesn't say
+	Quaver   bool     // a Quaver setting: only these values are valid
+	ShowWhen Entry    // only shown when that setting has that value
 }
 
 // the player lists No first (stock on/off settings)
@@ -88,6 +89,11 @@ var Items = []Item{
 			{"1", "1 s"}, {"2", "2 s"}, {"3", "3 s"}, {"4", "4 s"}, {"5", "5 s"}, {"6", "6 s"}, {"7", "7 s"}, {"8", "8 s"}, {"9", "9 s"}, {"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"25", "25 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "1 min"}, {"90", "1.5 min"}, {"120", "2 min"}, {"180", "3 min"}, {"240", "4 min"}, {"300", "5 min"}, {"600", "10 min"}, {"900", "15 min"}, {"1200", "20 min"}, {"1500", "25 min"}, {"1800", "30 min"}, {"2700", "45 min"}, {"3600", "1 h"}, {"4500", "1¼ h"}, {"5400", "1½ h"}, {"6300", "1¾ h"}, {"7200", "2 h"}}},
 	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour", Label: "Auto Power Off", Min: 0, Max: 60, Step: 1,
 		Unit: "min", Zero: "Off", Default: "10"},
+	// USA-T08: "theme" (the default, never offered) follows the theme: Natural
+	// for Orbit and Tiles, Standard for Line; picking a value keeps it
+	{Key: "scrolling", Name: "scrolling", Section: "Behaviour", Label: "Scrolling", Quaver: true, Default: "theme",
+		Choices: []Choice{{"natural", "Natural"}, {"standard", "Standard"}},
+		Hidden:  []Choice{{"theme", "Theme default"}}},
 	{Key: "jump-letter", Name: "jump letter", Section: "Behaviour", Label: "Jump Letter", Quaver: true,
 		Choices: yesNo, Default: "on"}, // OFFON_SETTING: the player shows No / Yes
 
@@ -215,7 +221,7 @@ func Validate(name, value string) (string, error) {
 
 func validateItem(it Item, v string) (string, error) {
 	if len(it.Choices) > 0 {
-		for _, c := range it.Choices {
+		for _, c := range slices.Concat(it.Choices, it.Hidden) {
 			if strings.EqualFold(v, c.Value) || strings.EqualFold(v, c.Label) {
 				return c.Value, nil
 			}
@@ -277,7 +283,7 @@ func parseNumber(it Item, v string) (int, error) {
 
 // Show returns a value the way the player shows it.
 func (it Item) Show(value string) string {
-	for _, c := range it.Choices {
+	for _, c := range slices.Concat(it.Choices, it.Hidden) {
 		if c.Value == value {
 			return c.Label
 		}
@@ -304,10 +310,17 @@ func (it Item) Show(value string) string {
 func (it Item) Next(value string, d int) string {
 	if len(it.Choices) > 0 {
 		i := slices.IndexFunc(it.Choices, func(c Choice) bool { return c.Value == value })
+		n := len(it.Choices)
+		if i < 0 && slices.ContainsFunc(it.Hidden, func(c Choice) bool { return c.Value == value }) {
+			// from a hidden value: the first choice, or the last going back
+			if d > 0 {
+				return it.Choices[0].Value
+			}
+			return it.Choices[n-1].Value
+		}
 		if i < 0 {
 			i = 0
 		}
-		n := len(it.Choices)
 		return it.Choices[((i+d)%n+n)%n].Value
 	}
 	n, err := strconv.Atoi(value)

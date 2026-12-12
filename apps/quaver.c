@@ -798,6 +798,48 @@ int quaver_colours_screen(void)
     return 0;
 }
 
+/* Scrolling (USA-T08): see quaver.h */
+bool quaver_natural_scrolling(void)
+{
+    switch (global_settings.quaver_scrolling)
+    {
+        case QUAVER_SCROLL_NATURAL:
+            return true;
+        case QUAVER_SCROLL_STANDARD:
+            return false;
+    }
+    return global_settings.quaver_theme != QUAVER_THEME_LINE;
+}
+
+static const char *scrolling_get_name(int i, void *data, char *buf, size_t len)
+{
+    (void)data; (void)buf; (void)len;
+    return str(i == 0 ? LANG_QUAVER_SCROLL_NATURAL : LANG_QUAVER_SCROLL_STANDARD);
+}
+
+/* Natural / Standard, on the one in use. Picking either (even the theme's
+ * own) keeps it from then on. */
+int quaver_scrolling_screen(void)
+{
+    struct simplelist_info info;
+    int value;
+
+    simplelist_info_init(&info, str(LANG_QUAVER_SCROLLING), 2, NULL);
+    info.get_name = scrolling_get_name;
+    info.selection = quaver_natural_scrolling() ? 0 : 1;
+    simplelist_show_list(&info);
+
+    if (info.selection < 0)  /* -1: BACK, -2: to Now Playing */
+        return 0;
+    value = info.selection == 0 ? QUAVER_SCROLL_NATURAL : QUAVER_SCROLL_STANDARD;
+    if (value != global_settings.quaver_scrolling)
+    {
+        global_settings.quaver_scrolling = value;
+        settings_save();
+    }
+    return 0;
+}
+
 /* Hold BACK in a value list: see quaver.h */
 static bool hold_back;
 static long hold_back_tick;

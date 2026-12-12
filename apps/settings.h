@@ -962,6 +962,7 @@ struct user_settings
     int quaver_dark_from;
     /* quaver: big first-letter overlay while the wheel spins a list fast */
     bool quaver_jump_letter;
+    int quaver_scrolling; /* quaver: enum quaver_scrolling (USA-T08) */
     /* quaver: the Quickscreen's sleep timer, minutes (0 = off). Starts or
      * stops the timer when changed; reset at boot (apps/quaver.c). */
     int quaver_sleep;

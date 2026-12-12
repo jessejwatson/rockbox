@@ -586,6 +586,9 @@ MENUITEM_FUNCTION_W_PARAM(quaver_poweroff_item, 0, ID2P(LANG_QUAVER_AUTO_POWER_O
 MENUITEM_SETTING(quaver_sleep_item, &global_settings.quaver_sleep, NULL);
 /* fast-spin jump letter on/off (UTL-T05) */
 MENUITEM_SETTING(quaver_jump_letter_item, &global_settings.quaver_jump_letter, NULL);
+/* Natural / Standard wheel direction (USA-T08) */
+MENUITEM_FUNCTION(quaver_scrolling_item, 0, ID2P(LANG_QUAVER_SCROLLING),
+                  quaver_scrolling_screen, NULL, Icon_NOICON);
 #if CONFIG_RTC
 MENUITEM_FUNCTION(quaver_timedate_item, MENU_FUNC_CHECK_RETVAL,
                   ID2P(LANG_QUAVER_DATE_TIME), time_screen, NULL, Icon_Menu_setting);
@@ -599,7 +602,7 @@ MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
 #if CONFIG_RTC
           &quaver_timedate_item,
 #endif
-          &quaver_jump_letter_item);
+          &quaver_scrolling_item, &quaver_jump_letter_item);
 
 /* --- About: version, model, storage, battery --- */
 static int quaver_about(void)
