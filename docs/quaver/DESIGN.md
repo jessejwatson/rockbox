@@ -451,3 +451,65 @@ has `appearance.png` (the menu after choosing it) and `switched.png` (the main m
 | now-playing | ![](screenshots/line/light/now-playing.png) | ![](screenshots/line/dark/now-playing.png) | ![](screenshots/orbit/light/now-playing.png) | ![](screenshots/orbit/dark/now-playing.png) | ![](screenshots/tiles/light/now-playing.png) | ![](screenshots/tiles/dark/now-playing.png) |
 | settings | ![](screenshots/line/light/settings.png) | ![](screenshots/line/dark/settings.png) | ![](screenshots/orbit/light/settings.png) | ![](screenshots/orbit/dark/settings.png) | ![](screenshots/tiles/light/settings.png) | ![](screenshots/tiles/dark/settings.png) |
 | usb | ![](screenshots/line/light/usb.png) | ![](screenshots/line/dark/usb.png) | ![](screenshots/orbit/light/usb.png) | ![](screenshots/orbit/dark/usb.png) | ![](screenshots/tiles/light/usb.png) | ![](screenshots/tiles/dark/usb.png) |
+
+## Settings from the companion: the firmware side
+
+How the player applies `/.quaver/pending-settings.cfg` (USA-T05). The contract itself is under *Settings from the
+companion*. The code is `quaver_pending_settings()` in `apps/quaver.c`.
+
+**When.**
+- **At boot:** at the end of `init()` in `apps/main.c`, once the settings, the skins and the audio are up.
+- **When USB is unplugged:** `gui_usb_screen_run()` only sets a flag. The settings are applied at the next UI
+  action (`GUI_EVENT_ACTIONUPDATE`), where the Appearance switcher also reloads themes. The USB screen runs inside
+  whatever screen was open, while the system is still being restored. The open screen then gets a `BUTTON_REDRAW`,
+  because it was drawn with the old theme.
+- An early USB connection (plugged in while booting) is handled by the boot step.
+
+**Steps.**
+1. Rename the file to `/.quaver/pending-settings.applying`, so it's never applied twice. If the player stops
+   part-way, the next boot finds the `.applying` file, deletes it without applying it, and reports it in `rejected`
+   as `(earlier file)`.
+2. **First pass:** each line that names a setting with an acceptable value is set with `string_to_cfg()`, the
+   `.cfg` loader's own setter, and listed in `applied`.
+3. **Second pass:** every other line is listed in `rejected` with a reason. Checking a line depends only on its
+   text, so both passes agree, and the result file is written as the passes run, with no list kept in RAM.
+4. If `quaver eq preset` was set, set the preset's EQ settings, the same values `quaver_eq_apply_preset()` sets.
+   The next step applies them.
+5. **Apply once.** If Theme, Light / Dark or a schedule time now calls for another Quaver theme, load its cfg as the
+   Appearance menu does. That one call applies the settings, saves them and reloads the skins. Otherwise call
+   `settings_apply(true)` and `settings_save()`, and reload the skins if another theme setting changed (a colour,
+   a skin file). A theme load resets the theme's own settings, so a colour in the same file as a Theme change is
+   overwritten, as it would be in the menu.
+6. Delete the `.applying` file.
+
+**Why once.** Each `settings_apply()` posts about five messages (brightness, the timeouts) to the backlight
+thread's 16-entry queue. After USB, the USB screen has just called it too. An early version applied the settings and
+then loaded the theme, which applied them again. Three calls back to back overflowed the queue (a `queue_post ovf`
+panic in the sim). With one call, a USB cycle plus an import with a theme change posts 12 messages, counted in the
+sim with a 30-setting file. That fits even if the backlight thread doesn't run in between, so the result doesn't
+depend on the player's speed.
+
+**Checks.** They're stricter than the `.cfg` loader, which quietly clamps a number or falls back to the default:
+
+| Line | Rejected as |
+|------|-------------|
+| No `name: value` | `not "name: value"` (named `line N`) |
+| Over 127 characters | `line too long (over 127 characters)` (named `line N`); long comments are skipped |
+| A name the firmware doesn't have | `unknown setting` |
+| A choice that isn't one of the cfg values | `not one of: <values>` |
+| A number outside the range | `out of range (<min> to <max>)` (int settings, sound settings, Volume Limit) |
+| A number off the step | `not a step of <n> from <min>` (for example `appearance dark from: 455`) |
+| Not a number where one is needed | `not a number` |
+| A colour that isn't `RRGGBB` | `not a colour (RRGGBB)` |
+| A file name too long for the setting | `too long` |
+
+- Table settings with `F_ALLOW_ARBITRARY_VALS`, such as `backlight timeout`, take any number, as the loader does.
+- Custom settings other than Volume Limit (the `eq filter` lines, for example) use their own parser.
+- A name that appears twice is applied twice, so the later line wins.
+
+**Result file.** It's written to `settings-applied.json.tmp`, then renamed. `time` is Unix seconds of the player's
+clock, which is local time with no zone, as in the play log, so the companion should treat it as local wall-clock
+time. Without a clock, `time` is `null`. Names are copied from the file, so a byte that isn't UTF-8 is written as
+U+FFFD and the JSON stays valid.
+
+**A broken file never stops the player booting.** Random data gives a long `rejected` list and nothing else.

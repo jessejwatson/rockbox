@@ -75,6 +75,8 @@ self-contained.
 | `apps/settings_list.c` | USA-T02 | `appearance` shows `auto` as *Scheduled*; new `quaver eq preset` (flat/bass/treble/vocal/custom) |
 | `apps/settings.h` | USA-T02 | `quaver_eq_preset` in `user_settings` |
 | `apps/lang/english.lang` | USA-T02 | `LANG_QUAVER_MODE` reads "Light / Dark"; appended `LANG_QUAVER_SCHEDULED`, `_COLOURS`, `_BEHAVIOUR`, `_SOUND`, `_ABOUT`, `_ADVANCED`, `_RESUME_ON_POWER_ON`, `_SCREEN_BRIGHTNESS`, `_SCREEN_TIMEOUT`, `_AUTO_POWER_OFF`, `_DATE_TIME`, `_VOLUME_LIMIT`, `_EQ_PRESET`, `_EQ_FLAT`, `_EQ_VOCAL`, `_EQ_CUSTOM`, `_REPLAYGAIN`, `_CROSSFADE`, `_STORAGE`, `_USED_FREE`, `_MODEL` (`*: none` for other targets) |
+| `apps/main.c` | USA-T05 | `quaver_pending_settings()` at the end of both `init()` paths, after the skins: settings queued by the companion |
+| `apps/gui/usb_screen.c` | USA-T05 | `quaver_pending_settings_after_usb()` at the end of `gui_usb_screen_run()` (not after an early USB), so the queued settings apply at the next UI action |
 
 ## Known upstream limitations (not changed)
 
