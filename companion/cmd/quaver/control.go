@@ -13,6 +13,7 @@ import (
 
 	"quaver/internal/agent"
 	"quaver/internal/config"
+	"quaver/internal/control"
 	"quaver/internal/device"
 	qsync "quaver/internal/sync"
 )
@@ -37,6 +38,11 @@ var AgentRestartWait = 20 * time.Second
 // saved); brew services starts the installed version. A dev build leaves
 // it alone.
 func checkAgent(w io.Writer) {
+	// an agent serving the control socket is asked to exit over it (B1-T10)
+	if c, err := control.Dial(socketPath(), Version); err == nil && c.Hello.Kind == "agent" {
+		control.RestartAgent(control.Options{Path: socketPath(), Version: Version, Out: w, RestartWait: AgentRestartWait})
+		return
+	}
 	a := agent.Read()
 	if a == nil || a.Version == Version || Version == "dev" || a.PID == os.Getpid() {
 		return
@@ -95,6 +101,16 @@ func syncControlCmd(action string, args []string) error {
 	dev, err := config.LoadDevice(mount)
 	if err != nil {
 		return err
+	}
+	// the owner, over the control socket (B1-T10)
+	if c, err := control.Dial(socketPath(), Version); err == nil {
+		switch err := ownerControl(c, action, mount); {
+		case err == nil:
+			return nil
+		case !errors.Is(err, control.ErrNoRun):
+			return err
+		}
+		// not a sync the owner runs (an older quaver): the request file
 	}
 	ctx, stop := signalCtx()
 	defer stop()
@@ -237,4 +253,30 @@ func removeLock(mount string, li *device.LockInfo) error {
 func pidAlive(pid int) bool {
 	err := syscall.Kill(pid, 0)
 	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+// ownerControl pauses, resumes or stops the owner's sync on mount.
+func ownerControl(c *control.Client, action, mount string) error {
+	var err error
+	switch action {
+	case qsync.ReqPause:
+		err = c.Pause(mount, qsync.PausedByUser)
+	case qsync.ReqResume:
+		err = c.Resume(mount, qsync.PausedByUser)
+	case qsync.ReqStop:
+		err = c.Stop(mount)
+	}
+	if err != nil {
+		return err
+	}
+	who := fmt.Sprintf("%s, pid %d", ownerName(c.Hello.Kind), c.Hello.PID)
+	switch action {
+	case qsync.ReqPause:
+		fmt.Printf("%s: paused (%s). Carry on with: quaver sync resume\n", mount, who)
+	case qsync.ReqResume:
+		fmt.Printf("%s: resumed (%s).\n", mount, who)
+	case qsync.ReqStop:
+		return waitUnlocked(mount, 10*time.Second)
+	}
+	return nil
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"quaver/internal/config"
+	"quaver/internal/control"
 	"quaver/internal/device"
 	"quaver/internal/firmware"
 	qsync "quaver/internal/sync"
@@ -117,12 +118,12 @@ func installCmd(args []string) error {
 		paused = true
 		fmt.Fprintln(installOut, msg)
 	}
-	hold := func() (func(), error) { return qsync.HoldForInstall(ctx, mount, waiting) }
+	hold := func() (func(), error) { return control.HoldForInstall(ctx, socketPath(), Version, mount, waiting) }
 	if *forceStop {
 		hold = func() (func(), error) {
 			saved := qsync.PauseTimeout
 			qsync.PauseTimeout = min(saved, ForceStopWait)
-			release, err := qsync.HoldForInstall(ctx, mount, waiting)
+			release, err := control.HoldForInstall(ctx, socketPath(), Version, mount, waiting)
 			qsync.PauseTimeout = saved
 			if !errors.Is(err, qsync.ErrNotPaused) || errors.Is(err, qsync.ErrOtherComputer) {
 				return release, err
@@ -132,7 +133,7 @@ func installCmd(args []string) error {
 				return nil, err
 			}
 			paused = false
-			return qsync.HoldForInstall(ctx, mount, waiting)
+			return control.HoldForInstall(ctx, socketPath(), Version, mount, waiting)
 		}
 	}
 	release, err := hold()

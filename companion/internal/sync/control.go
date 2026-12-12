@@ -113,6 +113,7 @@ func (c *control) ackLocked(save bool) {
 	s.Log.Info("sync paused", "mount", s.Mount, "for", whyText(c.note()))
 	c.ackedFor = c.note()
 	s.Progress(Event{Phase: PhasePaused, File: c.ackedFor})
+	c.broadcast() // wake waitPaused
 }
 
 // publishLocked publishes the pause, again if its note changed. Call with
@@ -429,11 +430,16 @@ func (s *Session) mine(r *ControlRequest) bool {
 
 // Pause pauses the sync for the user and waits up to timeout for it to say
 // so. It stays paused until Resume(PausedByUser).
-func (s *Session) Pause(timeout time.Duration) bool {
+func (s *Session) Pause(timeout time.Duration) bool { return s.PauseFor(PausedByUser, timeout) }
+
+// PauseFor pauses the sync for why (PausedByUser, or PausedFor: a firmware
+// install) and waits up to timeout for it to say so. It stays paused until
+// Resume(why).
+func (s *Session) PauseFor(why string, timeout time.Duration) bool {
 	if s.ctl == nil {
 		return false
 	}
-	s.ctl.pause(PausedByUser)
+	s.ctl.pause(why)
 	return s.ctl.waitPaused(s.closed, timeout)
 }
 

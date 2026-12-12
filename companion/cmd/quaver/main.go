@@ -20,6 +20,7 @@ import (
 
 	"quaver/internal/agent"
 	"quaver/internal/config"
+	"quaver/internal/control"
 	"quaver/internal/device"
 	"quaver/internal/keychain"
 	qsync "quaver/internal/sync"
@@ -190,7 +191,24 @@ func syncCmd(args []string) error {
 	defer closeLog()
 	ctx, stop := signalCtx()
 	defer stop()
-	res, err := syncOnce(ctx, cfg, mount, qsync.Deps{Log: log, Progress: cliProgress(os.Stdout)}, *dry, *yes, cfg.Agent.Notify, true)
+	var res *qsync.Result
+	if *dry { // a dry run changes nothing and locks nothing: no owner needed
+		res, err = syncOnce(ctx, cfg, mount, qsync.Deps{Log: log, Progress: cliProgress(os.Stdout)}, true, *yes, false, true)
+	} else {
+		// the agent runs it if it's running; else this process, serving the
+		// control socket meanwhile (B1-T10)
+		conn, cerr := control.Connect(control.Options{Path: socketPath(), Version: Version, Kind: "cli",
+			Owner: ownerConfig(cfg, log), Out: os.Stdout})
+		if cerr != nil {
+			return cerr
+		}
+		defer func() {
+			if conn.Local != nil {
+				conn.Local.Shutdown(30 * time.Second)
+			}
+		}()
+		res, err = syncViaOwner(ctx, os.Stdout, conn, mount, *yes)
+	}
 	fmt.Println()
 	if err != nil {
 		return err
@@ -382,6 +400,13 @@ func agentCmd() error {
 	ctx, stop := signalCtx()
 	defer stop()
 	log.Info("agent started", "version", Version, "roots", device.Roots(cfg.Agent.WatchPaths))
+	// the agent owns the syncs and serves the control socket (B1-T10); a
+	// client of another version asks it to exit (stop): brew services
+	// starts the installed version
+	owner := control.ServeAgent(ctx, control.Options{Path: socketPath(), Version: Version, Owner: ownerConfig(cfg, log)}, func() {
+		log.Info("agent exiting: asked by a quaver of another version")
+		stop()
+	})
 	a := &agent.Agent{
 		Log: log,
 		Roots: func() []string {
@@ -395,12 +420,15 @@ func agentCmd() error {
 				log.Info("auto_sync is off; not syncing", "mount", mount)
 				return
 			}
-			res, err := syncOnce(ctx, cfg, mount, qsync.Deps{Log: log}, false, true, cfg.Agent.Notify, false)
-			if err != nil {
-				log.Error("sync failed", "mount", mount, "err", err)
-				return
+			f := agentSync(ctx, owner, mount)
+			switch {
+			case f.Locked != nil:
+				log.Info("not syncing: the card is locked", "mount", mount, "pid", f.Locked.PID, "host", f.Locked.Host)
+			case f.Status.Err != "":
+				log.Error("sync failed", "mount", mount, "err", f.Status.Err)
+			case f.Status.Result != nil:
+				log.Info("sync finished", "mount", mount, "result", f.Status.Result.String())
 			}
-			log.Info("sync finished", "mount", mount, "result", res.String())
 		},
 	}
 	err = a.Run(ctx)
@@ -408,4 +436,18 @@ func agentCmd() error {
 		return nil
 	}
 	return err
+}
+
+// agentSync runs the agent's sync of a card it found: through the owner
+// serving the socket (a terminal UI syncing in-process, while it does), else
+// its own. It returns the last frame.
+func agentSync(ctx context.Context, owner *control.Owner, mount string) control.Frame {
+	if c, err := control.Dial(socketPath(), Version); err == nil && c.Hello.PID != os.Getpid() {
+		if s, err := c.Sync(mount, false); err == nil {
+			defer s.Close()
+			f, _ := control.Wait(s, nil)
+			return f
+		}
+	}
+	return owner.Run(ctx, mount)
 }
