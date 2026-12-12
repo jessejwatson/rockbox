@@ -106,6 +106,20 @@ enum quaver_theme {
     QUAVER_THEME_COUNT
 };
 
+/* Settings > Behaviour > Scrolling (USA-T08). Natural turns the wheel's
+ * direction round in lists and menus (apps/action.c). "theme", the default
+ * and never offered in the menu, follows the theme: Natural for Orbit and
+ * Tiles, Standard for Line. Picking a value keeps it across theme changes. */
+#define QUAVER_SCROLLINGS "theme,natural,standard" /* cfg values, enum order */
+enum quaver_scrolling {
+    QUAVER_SCROLL_THEME = 0,
+    QUAVER_SCROLL_NATURAL,
+    QUAVER_SCROLL_STANDARD,
+    QUAVER_SCROLL_COUNT
+};
+bool quaver_natural_scrolling(void);
+int quaver_scrolling_screen(void);
+
 /* Accent (Settings > Appearance > Colours), apps/quaver.c. Swatch 1 is the
  * theme's own accent (the themes quaver-<style>-<mode>); every other swatch
  * loads the variant quaver-<style>-<mode>-<accent> */

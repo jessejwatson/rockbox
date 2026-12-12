@@ -88,6 +88,10 @@ self-contained.
 | `apps/menu.c` | USA-T07 | `do_menu()` turns a pending hold-BACK request into `ACTION_TREE_WPS` (Now Playing). A value list's or info screen's hold doesn't reach the menu, which waits for the button release |
 | `apps/gui/list.c` | USA-T07 | `simplelist_show_list()`: hold BACK also asks the menu for Now Playing (*About*, *Rockbox Info*), where callers treated it as BACK |
 | `apps/gui/wps.c` | USA-T07 | `gui_wps_show()` drops a pending hold-BACK request |
+| `apps/action.c` | USA-T08 | `quaver_scroll_direction()` after `button_flip_horizontally()`: with Natural scrolling, swaps `BUTTON_SCROLL_BACK` and `BUTTON_SCROLL_FWD` in `CONTEXT_STD`, `_TREE`, `_LIST` and `_MAINMENU` (lists, menus, value lists). Other contexts (Now Playing volume, Quickscreen, keyboard, plugins' own) are unchanged |
+| `apps/settings_list.c`, `apps/settings.h` | USA-T08 | `scrolling` setting (`quaver_scrolling`): `theme` (default, follows the theme), `natural`, `standard` |
+| `apps/menus/main_menu.c` | USA-T08 | *Settings → Behaviour → Scrolling* (`quaver_scrolling_screen()`, Natural / Standard), before *Jump Letter* |
+| `apps/lang/english.lang` | USA-T08 | Appended `LANG_QUAVER_SCROLLING`, `LANG_QUAVER_SCROLL_NATURAL`, `LANG_QUAVER_SCROLL_STANDARD` (`*: none` for other targets) |
 
 ## Known upstream limitations (not changed)
 

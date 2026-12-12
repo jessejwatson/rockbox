@@ -2639,6 +2639,12 @@ const struct settings_list settings[] = {
     /* quaver: controls (docs/quaver/USING.md, "Controls") */
     OFFON_SETTING(0, quaver_jump_letter, LANG_QUAVER_JUMP_LETTER, true,
                   "jump letter", NULL),
+    /* quaver: Behaviour > Scrolling (USA-T08); the menu shows it with
+     * quaver_scrolling_screen(), Natural / Standard only */
+    CHOICE_SETTING(0, quaver_scrolling, LANG_QUAVER_SCROLLING, QUAVER_SCROLL_THEME,
+                   "scrolling", QUAVER_SCROLLINGS, NULL, QUAVER_SCROLL_COUNT,
+                   ID2P(LANG_QUAVER_THEME), ID2P(LANG_QUAVER_SCROLL_NATURAL),
+                   ID2P(LANG_QUAVER_SCROLL_STANDARD)),
     INT_SETTING(F_TIME_SETTING|F_CB_ONLY_IF_CHANGED, quaver_sleep,
                 LANG_SLEEP_TIMER, 0, "quaver sleep timer", UNIT_MIN, 0, 120, 15,
                 formatter_time_unit_0_is_off, getlang_time_unit_0_is_off,

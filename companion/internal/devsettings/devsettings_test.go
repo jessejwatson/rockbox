@@ -197,6 +197,36 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+// USA-T08: Scrolling offers Natural / Standard; "theme", the firmware's
+// default, follows the theme until one is picked: valid and shown, never
+// stepped to.
+func TestScrolling(t *testing.T) {
+	sc, ok := LookupItem("scrolling")
+	if !ok || sc.Name != "scrolling" || sc.Section != "Behaviour" || sc.Default != "theme" {
+		t.Fatalf("scrolling item %+v", sc)
+	}
+	for in, want := range map[string]string{"Natural": "natural", "standard": "standard", "theme": "theme"} {
+		if got, err := Validate("scrolling", in); err != nil || got != want {
+			t.Errorf("%q: %q %v", in, got, err)
+		}
+	}
+	if _, err := Validate("scrolling", "reverse"); err == nil {
+		t.Error("reverse accepted")
+	}
+	if sc.Show("theme") != "Theme default" || sc.Show("natural") != "Natural" {
+		t.Errorf("show %q %q", sc.Show("theme"), sc.Show("natural"))
+	}
+	if sc.Next("theme", 1) != "natural" || sc.Next("theme", -1) != "standard" ||
+		sc.Next("natural", 1) != "standard" || sc.Next("standard", 1) != "natural" {
+		t.Error("next")
+	}
+	// the player's Behaviour order: Scrolling just before Jump Letter
+	i := slices.IndexFunc(Items, func(it Item) bool { return it.Key == "scrolling" })
+	if i < 0 || Items[i+1].Key != "jump-letter" {
+		t.Error("order")
+	}
+}
+
 func TestItemShowNext(t *testing.T) {
 	th, _ := LookupItem("theme")
 	if th.Show("orbit") != "Orbit" || th.Next("tiles", 1) != "line" || th.Next("line", -1) != "tiles" {

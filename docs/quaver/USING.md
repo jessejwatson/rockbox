@@ -37,7 +37,7 @@ The database only scans `/Music` and `/Playlists`, and it updates itself at boot
 | Menu | Has |
 |------|-----|
 | **Appearance** | *Light / Dark*, *Theme* (see below) |
-| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Date & Time*, *Jump Letter* (see [Controls](#controls)) |
+| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Date & Time*, *Scrolling*, *Jump Letter* (see [Controls](#controls)) |
 | **Sound** | *Volume Limit*, *EQ Preset*, *Balance*, *ReplayGain* (off, track or album gain), *Crossfade* |
 | **About** | Quaver and Rockbox versions, the model, storage used and free, battery |
 | **Advanced** | The complete Rockbox Settings menu, unchanged (Sound, Playback, General and Theme Settings, Time & Date, Main Menu, Manage Settings), then the *Files* browser, *Plugins*, *Recent Bookmarks*, **Shortcuts** and *System* |
@@ -75,7 +75,7 @@ The same in every theme, from the designs:
 
 | Control | In lists and menus | On Now Playing |
 |---------|--------------------|----------------|
-| Wheel | Moves the highlight. Spin fast in a long list and the first letter of the item you're on shows large in the middle of the screen, so you can see where you are in A–Z. It goes about half a second after you stop. | **Sets the volume** |
+| Wheel | Moves through the list, in the direction set by *Scrolling* (below). Spin fast in a long list and the first letter of the item you're on shows large in the middle of the screen, so you can see where you are in A–Z. It goes about half a second after you stop. | **Sets the volume** |
 | OK | Opens the item | Play / pause |
 | Hold OK | **Quick settings** (the Quickscreen) | Quick settings |
 | BACK | Up one level, to the item you opened | Back to the screen you opened it from (see [BACK](#back)) |
@@ -92,6 +92,16 @@ hold MENU on it in the Settings menus and choose a Quickscreen position.
 The jump letter only shows in lists of 30 items or more, on the theme's highlight colour (in Tiles, the Albums blue
 on every tile). Turn it off in *Settings → Behaviour →
 Jump Letter*.
+
+**Scrolling** (*Settings → Behaviour → Scrolling*) sets which way lists and menus move when you turn the wheel:
+- **Natural:** the list moves with your finger, as if you were turning the list itself (in Orbit, the arc turns with
+  the wheel). Turning clockwise moves the list down, so the highlight goes to the item above.
+- **Standard:** the highlight moves with your finger. Turning clockwise moves the highlight down, to the next item.
+
+Natural is the default in Orbit and Tiles, and Standard in Line. Until you pick one, *Scrolling* follows the theme;
+once you've picked one, it stays as you set it when you change the theme. It applies to every list and menu,
+including a setting's value list. The wheel's volume on Now Playing, the Quickscreen, Prev / Next and seeking don't
+change. Clockwise is the direction that turns the volume up on Now Playing.
 
 Earlier versions (and upstream Rockbox) opened the playlist when you turned the wheel on Now Playing (*View
 Playlist*, the hotkey). It's still in the hold-MENU context menu as *Playing Next*.
@@ -165,6 +175,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 16 | Resume after power-on | Play a song for a minute, hold power to turn off, turn on. Now Playing opens at the same song and position. | |
 | 17 | Settings are kept | In *Settings → Behaviour* and *Sound*, change Screen Timeout, Auto Power Off, Volume Limit, EQ Preset (Bass) and Crossfade. Turn off and on: each shows the new value, and *Advanced* shows the same values. | |
 | 18 | BACK | Turn the player on while a song was playing: Now Playing. BACK: Home. *Player*, then BACK: Home. *Library → Artists*, an artist, an album, play a song, then BACK four times: the album, the artist, *Artists* and *Library*, each on the item you opened. *Settings → Advanced → Files*, a folder, BACK twice: *Advanced*, on *Files*. Nothing restarts the player. | |
+| 19 | Scrolling | *Theme*: Line. In *Library → Artists*, turn the wheel clockwise: the highlight moves down. *Theme*: Orbit, then Tiles: clockwise now moves the highlight up (the list moves with the wheel). *Settings → Behaviour → Scrolling* shows Natural; pick Standard: clockwise moves the highlight down at once. Change the theme to Line and back, then turn off and on: still Standard. On Now Playing, clockwise still turns the volume up. | |
 
 ## Companion
 
@@ -416,7 +427,8 @@ them to a file and load them onto another player.
 and words as the player's own *Settings*:
 - **Appearance:** Light / Dark (Light, Dark or Scheduled; *Light from* and *Dark from* show when it's Scheduled), Colours (Original, Red, Amber, Green, Violet
   or Pink), Theme.
-- **Behaviour:** Resume on Power On, Screen Brightness, Screen Timeout, Auto Power Off, Jump Letter.
+- **Behaviour:** Resume on Power On, Screen Brightness, Screen Timeout, Auto Power Off, Scrolling (Natural or
+  Standard; *Theme default* until you pick one, see [Controls](#controls)), Jump Letter.
 - **Sound:** Volume Limit, EQ Preset (Flat, Bass, Treble or Vocal; *Custom* is only set on the player, by tuning the
   equalizer, and shows here as Custom), Balance, ReplayGain, Crossfade.
 - **Advanced:** every other Rockbox setting, from a terminal (below).
@@ -449,7 +461,7 @@ quaver settings restore-profile          queue that copy back (after re-formatti
 
 Plain names:
 - Appearance: `light-dark`, `light-from`, `dark-from`, `colours`, `theme`.
-- Behaviour: `resume`, `brightness`, `screen-timeout`, `auto-power-off`, `jump-letter`.
+- Behaviour: `resume`, `brightness`, `screen-timeout`, `auto-power-off`, `scrolling`, `jump-letter`.
 - Sound: `volume-limit`, `eq-preset`, `balance`, `replaygain`, `crossfade`.
 
 Anything else uses the Rockbox name from `config.cfg`, in quotes when it has spaces. Values are checked before

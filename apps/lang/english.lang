@@ -17959,3 +17959,54 @@
     erosqnative: "Model"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_SCROLLING
+  desc: quaver: Settings > Behaviour: wheel direction in lists
+  user: core
+  <source>
+    *: none
+    erosqnative: "Scrolling"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Scrolling"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Scrolling"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_SCROLL_NATURAL
+  desc: quaver: Scrolling: the list moves with the wheel
+  user: core
+  <source>
+    *: none
+    erosqnative: "Natural"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Natural"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Natural"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_SCROLL_STANDARD
+  desc: quaver: Scrolling: the highlight moves with the wheel
+  user: core
+  <source>
+    *: none
+    erosqnative: "Standard"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Standard"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Standard"
+  </voice>
+</phrase>
