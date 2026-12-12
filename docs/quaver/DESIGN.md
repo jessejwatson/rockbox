@@ -355,6 +355,78 @@ checks at most every 30 seconds, on UI activity, and switches the theme when the
 `appearance dark from` in `config.cfg`. Loading a theme cfg sets the normal Rockbox theme settings (skins, font,
 icons, colours), so *Theme Settings* still works. Changing Theme or Mode loads a Quaver theme again.
 
+## Settings from the companion
+
+The companion (`quaver settings`, and *Player settings* in its terminal UI) changes the player's settings from the
+computer. This is the contract between the companion and the firmware (USA-T05 implements the firmware side).
+
+**The companion never writes `/.rockbox/config.cfg`.** The player keeps its settings in RAM and writes them back to
+that file, so an edit made over USB would be lost or overwritten. Instead:
+
+1. **Pending file.** The companion writes `/.quaver/pending-settings.cfg` in plain Rockbox `.cfg` syntax: one
+   `name: value` per line, `#` comments, names as in `config.cfg` (`appearance theme: orbit`). Values are written
+   the way the firmware writes them (`appearance light from: 450`, minutes; `jump letter: off`). Each name appears
+   once, and no line is longer than 127 characters (the firmware's line buffer). The file is replaced atomically
+   (temp file, then rename), and removed when nothing is pending.
+2. **Firmware applies it** on its next boot, or when USB is unplugged:
+   - It reads the file with the normal `.cfg` parser.
+   - It applies each setting it knows with a valid value, then saves the settings. A theme or mode change loads
+     the Quaver theme as if chosen in the menu.
+   - It deletes the pending file.
+   - **EQ preset:** `quaver eq preset` only records the last preset picked. A plain `.cfg` load doesn't apply it, so
+     when the pending file sets it, the import calls `quaver_eq_apply_preset()` (`apps/quaver.h`). That sets
+     `eq enabled`, `eq precut` and the `eq filter` gains, the same as picking the preset on the player. The companion
+     only sends `flat`, `bass`, `treble` or `vocal`. `custom` is set on the player, by tuning the equalizer.
+3. **Result file.** The firmware writes `/.quaver/settings-applied.json`:
+
+   ```json
+   {"time": "2026-12-12T09:30:00Z", "applied": ["appearance theme", "shuffle"],
+    "rejected": [{"name": "volume", "reason": "out of range"}]}
+   ```
+
+   - `time` is RFC 3339, or the player's Unix seconds (USA-T05 writes these), or `null` without a clock. The player's
+     clock is local time with no zone, as in the play log, so its seconds are local wall-clock seconds. The companion
+     shifts them by the computer's zone, as it does for the play log.
+   - `applied` lists the names set.
+   - `rejected` lists names it didn't know, or values it refused, with a short reason for a person to read.
+   - Each apply replaces the file.
+
+**Reading.** The companion shows `config.cfg` with the sound settings the firmware keeps in `/.rockbox/.resume.cfg`
+(`volume`, `pitch`, `speed`), and the pending file over both. A row from the pending file is marked *pending* until
+the player applies it. After the next connect, Home and *Player settings* show the result file: applied count, time
+and each rejection.
+
+**Validation, before anything is written:**
+- **Quaver settings, exactly:**
+  - `appearance theme`: line, orbit or tiles.
+  - `appearance`: light, dark or auto.
+  - `appearance light from` / `appearance dark from`: 0–1410, in steps of 30.
+  - `jump letter`: on or off.
+  - `quaver eq preset`: flat, bass, treble or vocal from the Mac; `custom` is shown but not sent.
+  - `quaver sleep timer`: 0–120.
+- **Stock Rockbox settings by name**, with their values where the source lists them: choices, ranges and colours.
+  The list is `companion/internal/devsettings/stock_gen.go`. `tools/quaver-settings-list.py [build dir]` generates
+  it from `apps/settings_list.c`, run through the erosqnative build's preprocessor so its `#if`s match the H2.
+  Re-run it after changing settings, and `go test ./internal/devsettings` checks the companion's Settings screen
+  against it.
+- **Sound ranges:** the H2's sound ranges (Volume −74 to −2 dB in steps of 2, Bass and Treble ±24, Balance ±100)
+  come from `firmware/export/eros_qn_codec.h` and `audiohw.h`. They are kept in `devsettings/spec.go`.
+
+**The Settings screen** mirrors the player's Settings menu (USA-T02): Appearance, Behaviour, Sound, About and
+Advanced, with the same labels. It is one table, `Items` in `companion/internal/devsettings/spec.go`. Each entry
+holds a label, a section, the cfg name, the choices or range, and an optional "show only when" condition: *Light
+from* and *Dark from* show when Light / Dark is Scheduled. Adding a setting, such as Colours in USA-T03, is one entry.
+The menu's labels map to the cfg values the firmware writes; for example *Scheduled* is `appearance: auto`. A
+Settings-screen choice list can offer fewer values than the firmware accepts (ReplayGain: Off, Track and Album). An
+import still keeps any value the firmware takes. Quaver settings and the H2's number ranges are exact.
+
+**Not covered.**
+- **Not persistent:** the player's Sleep timer resets to Off at boot (`quaver sleep timer`), and Date & time is the
+  RTC, not a `.cfg` setting, so neither is on the screen. The sleep timer name is still accepted from a `.cfg`, but
+  setting it does nothing lasting.
+- **Nothing to set:** About.
+- **Resume state:** `.resume.cfg` entries such as `IDX` and `CRC` aren't settings and are never written.
+
 ## Screenshots
 
 From the simulator (`tools/quaver-screenshots.sh build-sim`), in `screenshots/<style>/<mode>/`.
