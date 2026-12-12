@@ -638,12 +638,22 @@ MENUITEM_FUNCTION(quaver_about_item, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_QUAVER_AB
                   quaver_about, NULL, Icon_NOICON);
 
 /* --- Advanced: the stock Settings menu, then the root screens --- */
-MENUITEM_RETURNVALUE(quaver_files, ID2P(LANG_DIR_BROWSER), GO_TO_FILEBROWSER,
-                     NULL, Icon_file_view_menu);
-MENUITEM_RETURNVALUE(quaver_plugins, ID2P(LANG_PLUGINS), GO_TO_BROWSEPLUGINS,
-                     NULL, Icon_Plugin);
-MENUITEM_RETURNVALUE(quaver_bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
-                     GO_TO_RECENTBMARKS, NULL, Icon_Bookmark);
+/* Files, Plugins, Recent Bookmarks and System open in place
+   (quaver_open_root_screen()), so BACK at their top returns here */
+static int quaver_root_screen(void *screen)
+{
+    return quaver_open_root_screen((intptr_t)screen);
+}
+MENUITEM_FUNCTION_W_PARAM(quaver_files, MENU_FUNC_CHECK_RETVAL,
+                          ID2P(LANG_DIR_BROWSER), quaver_root_screen,
+                          (void *)GO_TO_FILEBROWSER, NULL, Icon_file_view_menu);
+MENUITEM_FUNCTION_W_PARAM(quaver_plugins, MENU_FUNC_CHECK_RETVAL,
+                          ID2P(LANG_PLUGINS), quaver_root_screen,
+                          (void *)GO_TO_BROWSEPLUGINS, NULL, Icon_Plugin);
+MENUITEM_FUNCTION_W_PARAM(quaver_bookmarks, MENU_FUNC_CHECK_RETVAL,
+                          ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
+                          quaver_root_screen, (void *)GO_TO_RECENTBMARKS,
+                          NULL, Icon_Bookmark);
 /* Shortcuts opens in place, so BACK returns here; what a shortcut opens
    (a folder, Now Playing, a plugin) goes up to the root menu as before */
 static int quaver_shortcuts_screen(void)
@@ -657,8 +667,9 @@ static int quaver_shortcuts_screen(void)
 }
 MENUITEM_FUNCTION(quaver_shortcuts, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_SHORTCUTS),
                   quaver_shortcuts_screen, NULL, Icon_Bookmark);
-MENUITEM_RETURNVALUE(quaver_system, ID2P(LANG_SYSTEM), GO_TO_SYSTEM_SCREEN,
-                     NULL, Icon_System_menu);
+MENUITEM_FUNCTION_W_PARAM(quaver_system, MENU_FUNC_CHECK_RETVAL,
+                          ID2P(LANG_SYSTEM), quaver_root_screen,
+                          (void *)GO_TO_SYSTEM_SCREEN, NULL, Icon_System_menu);
 MAKE_MENU(quaver_advanced, ID2P(LANG_QUAVER_ADVANCED), NULL, Icon_Submenu,
           /* the stock Settings menu (the !QUAVER main_menu_ below) */
           &sound_settings, &playback_settings, &settings_menu_item, &theme_menu,

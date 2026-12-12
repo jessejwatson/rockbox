@@ -82,12 +82,14 @@ self-contained.
 | `apps/menus/main_menu.c` | USA-T03 | *Settings → Appearance → Colours* opens `quaver_colours_screen()` (it was a hidden placeholder) |
 | `apps/lang/english.lang` | USA-T03 | `LANG_QUAVER_COLOURS` is now used; appended `LANG_QUAVER_ACCENT_ORIGINAL`, `_RED`, `_AMBER`, `_GREEN`, `_VIOLET`, `_PINK` (`*: none` for other targets) |
 | `wps/wpsbuild.pl` | USA-T03 | `copywps()` doesn't copy a skin bitmap given by absolute path: an accent variant loads the bitmaps it shares with its base theme from `/.rockbox/wps/<base>/`, which the base theme ships |
+| `apps/root_menu.c` | USA-T07 | `get_selection()` looks only at the Home items that are filled in (`MENU_GET_COUNT`): BACK to Home from any screen that isn't on Home (the Playlists screen, Files, Plugins, …) read the empty `root_menu__[]` slots and crashed. `wps_from`: BACK on Now Playing (`GO_TO_PREVIOUS_BROWSER`) returns to the screen it was opened from (Home, a browser, Settings), not the last browser used. `quaver_open_root_screen()` runs Files, Plugins, Recent Bookmarks and System inside *Settings → Advanced*, and a plugin chosen there, then opens the screen again |
+| `apps/menus/main_menu.c` | USA-T07 | *Advanced → Files*, *Plugins*, *Recent Bookmarks* and *System* open in place (`quaver_open_root_screen()`), so BACK at their top returns to *Advanced* |
+| `apps/gui/option_select.c` | USA-T07 | Hold BACK (`ACTION_TREE_WPS`) in a value list cancels like BACK and asks the menu for Now Playing (`quaver_hold_back_request()`) |
+| `apps/menu.c` | USA-T07 | `do_menu()` turns a pending hold-BACK request into `ACTION_TREE_WPS` (Now Playing). A value list's or info screen's hold doesn't reach the menu, which waits for the button release |
+| `apps/gui/list.c` | USA-T07 | `simplelist_show_list()`: hold BACK also asks the menu for Now Playing (*About*, *Rockbox Info*), where callers treated it as BACK |
+| `apps/gui/wps.c` | USA-T07 | `gui_wps_show()` drops a pending hold-BACK request |
 
 ## Known upstream limitations (not changed)
-
-- **Hold BACK inside a setting's value list** (`apps/gui/option_select.c`, for example *Volume*) does nothing: the
-  value screen doesn't handle `ACTION_TREE_WPS`, and leaving it for Now Playing would have to travel back up through
-  the menu code. Press BACK once, then hold.
 
 - In a level with a format (for example Artists → album), **`[All tracks]`** lists the tracks with that level's format,
   so they show as "Album (Year)" rather than titles. This is upstream behaviour in `tagtree.c` `retrieve_entries()`.

@@ -212,6 +212,19 @@ int quaver_jump_letter_timeout(struct gui_synclist *lists, int timeout);
 void quaver_pending_settings(void);
 void quaver_pending_settings_after_usb(void); /* applies at the next action */
 
+/* Hold BACK in a setting's value list (apps/gui/option_select.c) cancels
+ * the change, and the menu it returns to then opens Now Playing, as hold
+ * BACK does in the menu itself: the menu doesn't see the rest of the hold,
+ * because a new screen waits for the button to be released. The request
+ * lasts a second, so a value list opened outside a menu can't leave it
+ * behind. */
+void quaver_hold_back_request(void);
+bool quaver_hold_back_take(void);
+
+/* Settings > Advanced opens Files, Plugins, Recent Bookmarks and System in
+ * place (apps/root_menu.c), so BACK at their top returns to Advanced */
+int quaver_open_root_screen(int screen);
+
 #endif /* QUAVER */
 
 #endif /* _QUAVER_H_ */

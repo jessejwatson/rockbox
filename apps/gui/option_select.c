@@ -31,6 +31,9 @@
 #include "list.h"
 #include "action.h"
 #include "misc.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver: hold BACK in a value list */
+#endif
 #include "splash.h"
 #include "menu.h"
 #include "quickscreen.h"
@@ -548,8 +551,18 @@ bool option_screen(const struct settings_list *setting,
         }
         else if (action == ACTION_NONE)
             continue;
-        else if (action == ACTION_STD_CANCEL || action == ACTION_STD_MENU)
+        else if (action == ACTION_STD_CANCEL || action == ACTION_STD_MENU
+#ifdef QUAVER
+                 /* quaver: hold BACK leaves the setting unchanged too,
+                  * then the menu opens Now Playing (quaver.h) */
+                 || action == ACTION_TREE_WPS
+#endif
+                )
         {
+#ifdef QUAVER
+            if (action == ACTION_TREE_WPS)
+                quaver_hold_back_request();
+#endif
             /* setting canceled, restore old value if changed */
             if (*variable != oldvalue)
             {

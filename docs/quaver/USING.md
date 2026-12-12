@@ -78,7 +78,7 @@ The same in every theme, from the designs:
 | Wheel | Moves the highlight. Spin fast in a long list and the first letter of the item you're on shows large in the middle of the screen, so you can see where you are in A–Z. It goes about half a second after you stop. | **Sets the volume** |
 | OK | Opens the item | Play / pause |
 | Hold OK | **Quick settings** (the Quickscreen) | Quick settings |
-| BACK | Up one level | Back to the list you came from |
+| BACK | Up one level, to the item you opened | Back to the screen you opened it from (see [BACK](#back)) |
 | Hold BACK | **Jumps to Now Playing** (resumes the last song if nothing is playing) | |
 | Hold MENU | Context menu for the item | Context menu (*Playing Next*, *Add to playlist*, …) |
 | Prev / Next | | Previous / next song; hold to seek |
@@ -89,13 +89,37 @@ The same in every theme, from the designs:
 it. Sleep Timer starts or stops the timer at once and shows Off again after a restart. To put another setting there,
 hold MENU on it in the Settings menus and choose a Quickscreen position.
 
-Hold BACK doesn't work inside a setting's value list (for example *Volume*): press BACK once to leave the setting,
-then hold it. The jump letter only shows in lists of 30 items or more, on the theme's highlight colour (in Tiles, the Albums blue
+The jump letter only shows in lists of 30 items or more, on the theme's highlight colour (in Tiles, the Albums blue
 on every tile). Turn it off in *Settings → Behaviour →
 Jump Letter*.
 
 Earlier versions (and upstream Rockbox) opened the playlist when you turned the wheel on Now Playing (*View
 Playlist*, the hotkey). It's still in the hold-MENU context menu as *Playing Next*.
+
+### BACK
+
+One short press of BACK always takes you back to the screen you came from, on the item you left. Hold BACK goes to
+Now Playing.
+
+| Screen | BACK | Hold BACK |
+|--------|------|-----------|
+| Home | Nothing: it's the top | Now Playing |
+| Now Playing | The screen you opened it from: Home after turning the player on or after *Player*, the list you played the song from, or *Settings* after hold BACK there | Nothing |
+| Library lists, *Playlists*, *Favourites* | Up one level | Now Playing |
+| *Settings* and its menus | Up one level; from *Settings*, Home | Now Playing |
+| A setting's value list | Closes it without changing the setting | Closes it without changing the setting, then Now Playing |
+| *About*, *System → Rockbox Info* and similar info screens | Up one level | Now Playing |
+| *Advanced → Files*, *Plugins*, *Recent Bookmarks*, *Shortcuts*, *System* | Up one level; from the top, *Advanced* | Now Playing |
+| A plugin opened from *Plugins* | Leaves it (most plugins), back to the plugin list | Depends on the plugin |
+| *PictureFlow* | Up one level (track list to albums), then the list you opened it from | Depends on the plugin |
+| *Set Time/Date* | Leaves without changing the time | Leaves without changing the time |
+| Quick settings (hold OK) | Closes them | Closes them |
+| Context menu (hold MENU) | Closes it | Now Playing |
+| *Pitch*, or a plugin opened from the context menu | Now Playing (the context menu closes when you pick an item) | Now Playing |
+| USB (connected) | Nothing; unplug to leave. You return to Home | Nothing |
+| Keyboard (naming a playlist, for example) | Deletes a character. POWER cancels | Deletes characters while held |
+
+Now Playing opened from *Settings* returns to the top of *Settings*, not to the menu you were in.
 
 ### Favourites
 
@@ -133,13 +157,14 @@ Run through this after installing a new release on a real player. Restart the pl
 | 8 | Scrobbles | Play a few songs to the end, sync. They appear in Navidrome's play history. | |
 | 9 | Update keeps settings | Change a setting (for example Dark), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
 | 10 | USB screen | Plug into a computer. The themed "Connected" screen appears and the card mounts. | |
-| 11 | Hold BACK | From *Library → Artists*, Home, *Settings* and the file browser, hold BACK: Now Playing opens. | |
+| 11 | Hold BACK | From *Library → Artists*, Home, *Settings*, a setting's value list (*Screen Timeout*: unchanged) and the file browser, hold BACK: Now Playing opens. | |
 | 12 | Hold OK | In a list and on Now Playing, hold OK: quick settings with Sleep Timer, Shuffle, Repeat and Enable EQ. Set Sleep Timer to 15 min; *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. Hold MENU still opens the context menu. | |
 | 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |
 | 14 | Jump letter | In *Library → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
 | 15 | Orbit arcs | Restart the player after installing. *Theme*: Orbit, Dark then Light. **Lists:** in *Library → Artists* (and a folder with one or two items), select the first item, the second, one in the middle, the second-last and the last, then scroll past the end so it wraps. The thin arc down the left side is unbroken each time, including where the missing neighbours above the first item and below the last would sit. **Now Playing:** play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/list-arc-dark.png` and `ring-progress-dark.png`. | |
 | 16 | Resume after power-on | Play a song for a minute, hold power to turn off, turn on. Now Playing opens at the same song and position. | |
 | 17 | Settings are kept | In *Settings → Behaviour* and *Sound*, change Screen Timeout, Auto Power Off, Volume Limit, EQ Preset (Bass) and Crossfade. Turn off and on: each shows the new value, and *Advanced* shows the same values. | |
+| 18 | BACK | Turn the player on while a song was playing: Now Playing. BACK: Home. *Player*, then BACK: Home. *Library → Artists*, an artist, an album, play a song, then BACK four times: the album, the artist, *Artists* and *Library*, each on the item you opened. *Settings → Advanced → Files*, a folder, BACK twice: *Advanced*, on *Files*. Nothing restarts the player. | |
 
 ## Companion
 

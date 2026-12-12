@@ -797,3 +797,20 @@ int quaver_colours_screen(void)
     }
     return 0;
 }
+
+/* Hold BACK in a value list: see quaver.h */
+static bool hold_back;
+static long hold_back_tick;
+
+void quaver_hold_back_request(void)
+{
+    hold_back = true;
+    hold_back_tick = current_tick;
+}
+
+bool quaver_hold_back_take(void)
+{
+    bool take = hold_back && TIME_BEFORE(current_tick, hold_back_tick + HZ);
+    hold_back = false;
+    return take;
+}

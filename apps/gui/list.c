@@ -39,7 +39,7 @@
 #include "viewport.h"
 #include "appevents.h"
 #include "statusbar-skinned.h"
-#include "quaver.h" /* quaver: jump letter */
+#include "quaver.h" /* quaver: jump letter, hold BACK */
 
 /* The minimum number of pending button events in queue before starting
  * to limit list drawing interval.
@@ -980,6 +980,11 @@ bool simplelist_show_list(struct simplelist_info *info)
         else if (action == ACTION_TREE_WPS)
         {
             info->selection = -2;
+#ifdef QUAVER
+            /* quaver: most callers treat this as BACK; the menu they
+             * return to opens Now Playing (quaver.h) */
+            quaver_hold_back_request();
+#endif
             break;
         }
         else if (action == ACTION_STD_OK)
