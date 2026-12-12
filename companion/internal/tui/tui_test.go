@@ -59,6 +59,10 @@ func newFixture(t *testing.T) *fixture {
 			Notify: func(string, string) {}, Eject: func(string) error { return nil }},
 		ClientFor: func(*config.Device) (*subsonic.Client, error) { return s.Client(), nil },
 	}
+	// stop this process's syncs (the in-process owner) before the temp dirs
+	// go: a cancelled or finished run still writes its status file and log
+	// for a moment (cleanups run last-in first-out)
+	t.Cleanup(env.shutdown)
 	return &fixture{srv: s, env: env, root: root, card: card, fresh: fresh}
 }
 
@@ -564,6 +568,7 @@ func TestTwoTUIsDrawTheSameSync(t *testing.T) {
 	e := f.env
 	envB := &Env{Cfg: e.Cfg, SaveCfg: e.SaveCfg, Keys: e.Keys, Roots: e.Roots, AgentRunning: e.AgentRunning,
 		Version: e.Version, Deps: e.Deps, ClientFor: e.ClientFor}
+	t.Cleanup(envB.shutdown)
 	mB := New(envB)
 	drive(t, mB, mB.Init())
 	_, cmd := mB.Update(key("enter"))

@@ -26,6 +26,9 @@ type fixture struct {
 	opts Options
 	gate chan struct{} // closed: downloads go through
 	once gosync.Once
+
+	mu     gosync.Mutex
+	owners []*Owner // every owner a test made: stopped before the temp dirs go
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -57,7 +60,45 @@ func newFixture(t *testing.T) *fixture {
 		Owner: Config{Open: func(ctx context.Context, mount string) (*qsync.Session, error) {
 			return qsync.Open(ctx, mount, s.Client(), deps, false)
 		}}}
+	// B1-T11: a run that ended (cancelled, stopped) still writes its status
+	// file and log into QUAVER_LOG_DIR as it closes. Stop every owner and
+	// wait for its runs before the temp dirs are removed (cleanups run
+	// last-in first-out, so this runs before the TempDir ones above).
+	t.Cleanup(f.shutdown)
 	return f
+}
+
+// connect is Connect, remembering an in-process owner for the cleanup.
+func (f *fixture) connect(o Options) (*Conn, error) {
+	c, err := Connect(o)
+	if err == nil && c.Local != nil {
+		f.track(c.Local.Owner)
+	}
+	return c, err
+}
+
+// agent is ServeAgent, remembering the agent's owner for the cleanup.
+func (f *fixture) agent(ctx context.Context, o Options, shutdown func()) *Owner {
+	owner := ServeAgent(ctx, o, shutdown)
+	f.track(owner)
+	return owner
+}
+
+func (f *fixture) track(o *Owner) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.owners = append(f.owners, o)
+}
+
+// shutdown stops every owner's syncs and waits for them to end.
+func (f *fixture) shutdown() {
+	f.open() // no download left waiting at the gate
+	f.mu.Lock()
+	owners := f.owners
+	f.mu.Unlock()
+	for _, o := range owners {
+		o.Shutdown(10 * time.Second)
+	}
 }
 
 // open lets the downloads through.
@@ -105,7 +146,7 @@ func checkState(t *testing.T, card string, want int) {
 // the socket; the local owner stops serving once idle.
 func TestLocalOwnerTwoClientsConfirmViaSocket(t *testing.T) {
 	f := newFixture(t)
-	a, err := Connect(f.opts)
+	a, err := f.connect(f.opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +162,7 @@ func TestLocalOwnerTwoClientsConfirmViaSocket(t *testing.T) {
 		t.Fatalf("plan frame %+v", plan.Status)
 	}
 
-	b, err := Connect(f.opts)
+	b, err := f.connect(f.opts)
 	if err != nil || b.Local != nil || b.Hello.PID != os.Getpid() {
 		t.Fatalf("B should be a client of A: %v %+v", err, b)
 	}
@@ -158,7 +199,7 @@ func TestLocalOwnerTwoClientsConfirmViaSocket(t *testing.T) {
 // A client that started a sync and leaves at the plan cancels it.
 func TestConfirmerLeavingCancels(t *testing.T) {
 	f := newFixture(t)
-	a, err := Connect(f.opts)
+	a, err := f.connect(f.opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +218,7 @@ func TestConfirmerLeavingCancels(t *testing.T) {
 // middle of a download; the sync then completes.
 func TestInstallPausesViaSocket(t *testing.T) {
 	f := newFixture(t)
-	a, err := Connect(f.opts)
+	a, err := f.connect(f.opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +251,7 @@ func TestInstallPausesViaSocket(t *testing.T) {
 // stop over the socket ends the sync cleanly.
 func TestStopViaSocket(t *testing.T) {
 	f := newFixture(t)
-	a, err := Connect(f.opts)
+	a, err := f.connect(f.opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +274,7 @@ func startAgent(t *testing.T, f *fixture, v string, next func()) (cancel context
 	t.Cleanup(cancel)
 	o := f.opts
 	o.Version = v
-	ServeAgent(ctx, o, func() {
+	f.agent(ctx, o, func() {
 		cancel()
 		if next != nil {
 			time.Sleep(100 * time.Millisecond)
@@ -252,7 +293,7 @@ func TestAgentRestartedOnVersionMismatch(t *testing.T) {
 	o := f.opts
 	var out strings.Builder
 	o.Out, o.RestartWait = &out, 5*time.Second
-	c, err := Connect(o)
+	c, err := f.connect(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +322,7 @@ func TestAgentNotRestartedFallsBackToLocal(t *testing.T) {
 	o := f.opts
 	var out strings.Builder
 	o.Out, o.RestartWait = &out, 500*time.Millisecond
-	c, err := Connect(o)
+	c, err := f.connect(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +335,7 @@ func TestAgentNotRestartedFallsBackToLocal(t *testing.T) {
 // The agent waits while a terminal UI serves the socket, then takes over.
 func TestAgentTakesOverFromIdleLocalOwner(t *testing.T) {
 	f := newFixture(t)
-	a, err := Connect(f.opts)
+	a, err := f.connect(f.opts)
 	if err != nil || a.Local == nil {
 		t.Fatal(err)
 	}
@@ -302,7 +343,7 @@ func TestAgentTakesOverFromIdleLocalOwner(t *testing.T) {
 	defer cancel()
 	o := f.opts
 	o.Version = "1.0"
-	ServeAgent(ctx, o, cancel)
+	f.agent(ctx, o, cancel)
 	time.Sleep(100 * time.Millisecond)
 	if c, _ := Dial(f.opts.Path, "1.0"); c == nil || c.Hello.Kind != "tui" {
 		t.Fatal("the agent took the socket from a live local owner")
@@ -325,7 +366,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 // The socket is user-only.
 func TestSocketPermissions(t *testing.T) {
 	f := newFixture(t)
-	a, err := Connect(f.opts)
+	a, err := f.connect(f.opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,5 +374,54 @@ func TestSocketPermissions(t *testing.T) {
 	fi, err := os.Stat(f.opts.Path)
 	if err != nil || fi.Mode().Perm()&0o077 != 0 {
 		t.Fatalf("socket mode %v %v", fi.Mode(), err)
+	}
+}
+
+// B1-T11: serving the socket must not touch the process's umask. A sync in
+// the same process creating folders meanwhile (the TUI's in-process owner)
+// got them without the x bit, and then "mkdir ...: permission denied".
+func TestListenLeavesOtherFilesAlone(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(t.TempDir(), "c.sock")
+	stop := make(chan struct{})
+	made := make(chan string, 1)
+	go func() {
+		defer close(made)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			p := filepath.Join(dir, fmt.Sprint(i), "inner")
+			if err := os.MkdirAll(p, 0o755); err != nil {
+				made <- err.Error()
+				return
+			}
+		}
+	}()
+	for i := 0; i < 200; i++ {
+		l, err := listen(sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fi, err := os.Stat(sock); err != nil || fi.Mode().Perm()&0o077 != 0 {
+			t.Fatalf("socket mode %v %v", fi.Mode(), err)
+		}
+		l.Close()
+	}
+	close(stop)
+	if err, bad := <-made; bad {
+		t.Fatalf("a folder made while serving: %s", err)
+	}
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		fi, _ := os.Stat(filepath.Join(dir, e.Name()))
+		if fi.Mode().Perm()&0o700 != 0o700 {
+			t.Fatalf("%s made with mode %v", e.Name(), fi.Mode())
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(sock), ".sock-*")); len(left) > 0 {
+		t.Fatalf("bind folders left: %v", left)
 	}
 }
