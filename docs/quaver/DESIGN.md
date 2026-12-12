@@ -160,7 +160,7 @@ The design (left, 260 px) and the simulator (right, 320×240):
 
 ## Rounded album art
 
-Line and Tiles round their album art; Orbit can use the same approach (UTL-T11).
+Line, Tiles and Orbit round their album art. Orbit's comes from its own generator, `tools/quaver-orbit-rings.py`, which loads `tools/quaver-art-corners.py` as a module (see [Orbit](#orbit)).
 
 **Why corner images.** Rockbox draws album art (`%Cd`) as a plain rectangle and has no clip or mask. A skin image
 with an alpha channel blends with the viewport's background colour (`lcd_alpha_bitmap_part_mix`, `DRMODE_SOLID`),
@@ -200,9 +200,14 @@ wipes the corners until the next full redraw: Tiles' art ends at y 112, above th
 | Line Dark | ![](screenshots/art/line-dark-long.png) | ![](screenshots/art/line-dark-wide.png) | ![](screenshots/art/line-dark-none.png) | ![](screenshots/art/line-dark-hour.png) |
 | Tiles Light | ![](screenshots/art/tiles-light-long.png) | ![](screenshots/art/tiles-light-wide.png) | ![](screenshots/art/tiles-light-none.png) | ![](screenshots/art/tiles-light-hour.png) |
 | Tiles Dark | ![](screenshots/art/tiles-dark-long.png) | ![](screenshots/art/tiles-dark-wide.png) | ![](screenshots/art/tiles-dark-none.png) | ![](screenshots/art/tiles-dark-hour.png) |
+| Orbit Light | ![](screenshots/art/orbit-light-long.png) | ![](screenshots/art/orbit-light-wide.png) ![](screenshots/art/orbit-light-tall.png) | ![](screenshots/art/orbit-light-none.png) | ![](screenshots/art/orbit-light-progress-mid.png) |
+| Orbit Dark | ![](screenshots/art/orbit-dark-long.png) | ![](screenshots/art/orbit-dark-wide.png) ![](screenshots/art/orbit-dark-tall.png) | ![](screenshots/art/orbit-dark-none.png) | ![](screenshots/art/orbit-dark-progress-mid.png) |
 
+For Orbit, the last column is halfway through a 33-minute track (the ring is the point there); `orbit-<mode>-square.png`,
+`-progress-late.png` are 1 % and 99 % in, `-long-playing.png` is the long tags scrolling.
 `screenshots/art/<style>-<mode>-square.png` is the same track just after it starts. Corners at 6×:
 ![](screenshots/art/zoom-line-light-corner.png) ![](screenshots/art/zoom-tiles-dark-wide-corner.png)
+![](screenshots/art/zoom-orbit-corners.png) (Orbit: square dark, wide light, tall dark)
 
 ## Icons
 
@@ -263,8 +268,18 @@ status line, and Inter Display Medium 56 px digits (`58-InterDisplay-Medium`) fo
 
 **Now Playing.** A ring of radius 100 centred at (160, 131): the track (6 px) fills clockwise from 12 o'clock with a
 knob at the end. While the volume changes (`%mv`), the same ring shows 60 volume ticks (14 px) and the centre shows the
-volume. The centre has the play-state hub (accent disc: dot = playing, bars = paused, square = stopped), title,
-artist and `elapsed / length`. The top line shows the playlist position and the battery.
+volume. The centre has, from the top: the album art, title, artist, `elapsed / length` and the play-state hub (a
+16 px accent disc: dot = playing, bars = paused, square = stopped). The top line shows the playlist position and the
+battery.
+
+**Album art.** The design has no slot for art, so it sits at the top of the ring's centre:
+- **Size and corners:** a 64 px square at (128, 52) with radius-12 corners, made as in
+  [Rounded album art](#rounded-album-art). The art viewport's surface is `#E0E3E9` (light) or `#1B1D24` (dark), so
+  non-square art sits on a rounded card.
+- **No art:** the accent placeholder with a note (`artnone.bmp`).
+- **Volume display:** while the volume shows, a blank page-coloured viewport covers the art box. Hidden, the art
+  viewport is cleared to its own surface colour and would otherwise show as a block above the dB value.
+- **Fit:** the art and text boxes stay inside the ring, and the generator's tile overlap check covers them.
 
 The skin language has no arcs, so the ring is **cut into 104 tiles** (up to 14×14 px, cropped to the ring). Each tile is
 a bitmap strip with one frame per look it can have (1,324 frames in all, about 0.5 MB in RAM). The `.wps` picks each
@@ -315,7 +330,7 @@ the rest are from the simulator.
 | `wps/quaver-tiles-light.320x240x16.{wps,sbs}` | by hand, from the Tiles design |
 | `wps/quaver-{line,tiles}-dark.320x240x16.{wps,sbs}` | `tools/quaver-skins.sh` (colour swap of the light files) |
 | `wps/quaver-{line,tiles}-<mode>/*.bmp` | `tools/quaver-theme-bitmaps.sh` (needs `rsvg-convert`) |
-| `wps/quaver-{line,tiles}-<mode>/artc-*.bmp`, `wps/quaver-tiles-<mode>/artnone.bmp` | `tools/quaver-art-corners.py` |
+| `wps/quaver-{line,tiles}-<mode>/artc-*.bmp`, `wps/quaver-tiles-<mode>/artnone.bmp` | `tools/quaver-art-corners.py` (Orbit's are made by `tools/quaver-orbit-rings.py`, which calls it) |
 | `wps/quaver-orbit-<mode>.320x240x16.{wps,sbs}`, `wps/quaver-orbit-<mode>/*.bmp` | `tools/quaver-orbit-rings.py` (both modes) |
 | `fonts/14-JetBrainsMono-Medium.fnt`, `fonts/23-InterDisplay-SemiBold.fnt`, `fonts/58-InterDisplay-Medium.fnt`, `icons/quaver_orbit_*` | `tools/quaver-orbit-rings.sh` (also runs the `.py`) |
 | `wps/WPSLIST` (six `quaver-<style>-<mode>` entries) | by hand, becomes `themes/quaver-*.cfg` |
