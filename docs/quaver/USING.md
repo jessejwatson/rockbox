@@ -7,9 +7,14 @@ companion app.
 
 ### Menus
 
-The main menu has **Resume Playback** (or Now Playing), **Music**, **Playlists**, **Shortcuts** and **Settings**.
+Home has three items: **Player**, **Library** and **Settings**.
 
-**Music** is the database:
+**Player** opens Now Playing. After you turn the player off and on, it carries on where you left off: it starts
+in Now Playing at the same song and position (*Settings → General Settings → Startup/Shutdown → Start Screen*,
+default *Resume Playback*). With nothing to resume (a new card, or a playlist that finished or was cleared),
+**Player** opens the Library instead.
+
+**Library** is the database, plus your playlists and favourites:
 
 | View | Shows |
 |------|-------|
@@ -20,14 +25,14 @@ The main menu has **Resume Playback** (or Now Playing), **Music**, **Playlists**
 | Songs | Every song as "Title - Artist" |
 | Most Played / Recently Played | The top 100, from the player's own play counts |
 | Genres | Genre, then album artist, then album |
+| Playlists | The playlists the companion syncs to `/Playlists` |
+| Favourites | Your starred songs (`/Playlists/Favourites.m3u8`): pick one to play the list from there |
 
 The database only scans `/Music` and `/Playlists`, and it updates itself at boot after a sync.
 
-**Playlists** opens the playlist catalogue in `/Playlists`, including `Favourites.m3u8`. **Shortcuts** starts with
-*Favourites*, *Playlists folder* and *Music folder*. Long-press an item to add your own.
-
 **Settings** starts with **Appearance**. The upstream Rockbox settings follow. **Settings → Advanced** has the file
-browser, plugins, system info, recent bookmarks and the full upstream settings list.
+browser, plugins, system info, recent bookmarks, **Shortcuts** and the full upstream settings list. Shortcuts starts
+with *Favourites*, *Playlists folder* and *Music folder*. Long-press an item to add your own.
 
 ### Appearance
 
@@ -97,21 +102,22 @@ Run through this after installing a new release on a real player. Restart the pl
 
 | # | Check | How | Pass |
 |---|-------|-----|------|
-| 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see **Line Dark** and the Quaver main menu with no setup. | |
+| 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see **Line Dark** and the Quaver Home (Player, Library, Settings) with no setup. *Player* opens the Library. | |
 | 2 | Appearance switching | *Settings → Appearance → Mode*: Light, then Dark. *Theme*: Orbit, Tiles, then Line again. Each change applies at once. With *Mode* Auto, set *Dark from* to just after the current time and wait about a minute. | |
-| 3 | Database builds after a sync | Sync with the companion, eject, boot. *Music → Artists* lists the synced artists without *Initialize Now*. | |
-| 4 | Recently Added matches Navidrome | Compare *Music → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
+| 3 | Database builds after a sync | Sync with the companion, eject, boot. *Library → Artists* lists the synced artists without *Initialize Now*. | |
+| 4 | Recently Added matches Navidrome | Compare *Library → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
 | 5 | Album art | Play a synced album. Now Playing shows its cover. An album without art shows the note tile. | |
-| 6 | Playlists play | *Playlists → a synced playlist → Play*. | |
+| 6 | Playlists play | *Library → Playlists → a synced playlist → Play*; *Library → Favourites → a song* plays your favourites. | |
 | 7 | Favourites reach Navidrome | Add a song to *Favourites* on the player, sync. The song is starred in Navidrome. | |
 | 8 | Scrobbles | Play a few songs to the end, sync. They appear in Navidrome's play history. | |
 | 9 | Update keeps settings | Change a setting (for example Dark), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
 | 10 | USB screen | Plug into a computer. The themed "Connected" screen appears and the card mounts. | |
-| 11 | Hold BACK | From *Music → Artists*, the main menu, *Settings* and the file browser, hold BACK: Now Playing opens. | |
+| 11 | Hold BACK | From *Library → Artists*, Home, *Settings* and the file browser, hold BACK: Now Playing opens. | |
 | 12 | Hold OK | In a list and on Now Playing, hold OK: quick settings with Sleep Timer, Shuffle, Repeat and Enable EQ. Set Sleep Timer to 15 min; *Settings → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. Hold MENU still opens the context menu. | |
 | 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |
-| 14 | Jump letter | In *Music → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
-| 15 | Orbit arcs | Restart the player after installing. *Theme*: Orbit, Dark then Light. **Lists:** in *Music → Artists* (and a folder with one or two items), select the first item, the second, one in the middle, the second-last and the last, then scroll past the end so it wraps. The thin arc down the left side is unbroken each time, including where the missing neighbours above the first item and below the last would sit. **Now Playing:** play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/list-arc-dark.png` and `ring-progress-dark.png`. | |
+| 14 | Jump letter | In *Library → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
+| 15 | Orbit arcs | Restart the player after installing. *Theme*: Orbit, Dark then Light. **Lists:** in *Library → Artists* (and a folder with one or two items), select the first item, the second, one in the middle, the second-last and the last, then scroll past the end so it wraps. The thin arc down the left side is unbroken each time, including where the missing neighbours above the first item and below the last would sit. **Now Playing:** play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/list-arc-dark.png` and `ring-progress-dark.png`. | |
+| 16 | Resume after power-on | Play a song for a minute, hold power to turn off, turn on. Now Playing opens at the same song and position. | |
 
 ## Companion
 
