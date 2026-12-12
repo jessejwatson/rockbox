@@ -6,11 +6,20 @@ locally.
 Branches: **`quaver`** is Quaver's main line, and feature branches are merged into it by pull request. `master` stays
 plain upstream Rockbox, and `new-rockbox` is the old base that `quaver` was created from.
 
-| You do | You get |
-|--------|---------|
-| Push to any branch except `quaver`, `master`, `main` and `new-rockbox` | A **beta** prerelease `v<QUAVER_VERSION>-beta.<run number>`, for example `v0.2.0-beta.17` |
-| Push a tag `vX.Y.Z` that matches `QUAVER_VERSION` | A **stable** release `vX.Y.Z` |
-| Merge or push to `quaver`, nothing (the twice-weekly schedule), or *Run workflow* by hand | No release and no tap update. The run warms the toolchain cache on `quaver` and lists the betas pruning would delete (dry run). |
+## What triggers a build
+
+Actions runs on this fork on the condition that it doesn't build pointlessly.
+
+| You do | What runs |
+|--------|-----------|
+| Push to any branch except `quaver`, `master`, `main` and `new-rockbox` | A full build and a **beta** prerelease `v<QUAVER_VERSION>-beta.<run number>`, for example `v0.2.0-beta.17` |
+| …a push that only changes `docs/**` or `*.md` files (screenshots included) | Nothing |
+| A new push to a branch whose run is still going | The older run is cancelled; only the newest push builds |
+| Push a tag `vX.Y.Z` that matches `QUAVER_VERSION` | A **stable** release `vX.Y.Z` (tags always build, whatever changed) |
+| Merge or push to `quaver`, the weekly schedule, or *Run workflow* by hand | No release, no tap update. If `quaver` already has the toolchain cache, the run ends in seconds; otherwise it builds and saves the toolchain and lists the betas pruning would delete (dry run). |
+
+Team rule: push a branch when it's ready for review or needs CI, not for every work-in-progress commit. Squash or
+batch commits locally first.
 
 Every release has three assets:
 
@@ -147,8 +156,11 @@ branch's** (`quaver`), but no others.
 - **Saved on `quaver`:** the toolchain cache must exist on `quaver`, or every new branch builds the toolchain again,
   in about 20 minutes. Merges and pushes to `quaver` run the workflow in warm-up mode: it restores the toolchain, or
   builds and saves it on a miss. It publishes nothing and doesn't touch the tap.
-- **Kept fresh:** so do *Actions → release → Run workflow* on `quaver` and the twice-weekly schedule. GitHub evicts a
-  cache that hasn't been used for 7 days.
+- **Kept fresh:** GitHub evicts a cache that hasn't been used for 7 days. Every branch run that restores it counts as
+  a use, and the weekly schedule restores it too. *Actions → release → Run workflow* on `quaver` rebuilds it if it
+  has gone.
+- **Cheap when warm:** warm-up runs first check for the cache without downloading it (`lookup-only`), and stop there
+  when it exists.
 - **Restored everywhere:** every other branch then restores the same key from `quaver`.
 - **Schedules in a fork:** this repository is a fork, and GitHub keeps scheduled workflows off in forks until
   someone enables them in the *Actions* tab. Without that, only pushes to `quaver` and manual runs warm the cache.

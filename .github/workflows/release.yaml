@@ -27,12 +27,19 @@ on:
   push:
     branches-ignore: [master, main, new-rockbox]   # quaver: cache warm-up only (see Version)
     tags: ["v*"]
+    # no beta for a push that only changes docs (GitHub doesn't apply path filters to tags)
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - "**/*.md"
   schedule:
-    # twice a week: GitHub evicts a cache not used for 7 days. Runs on the default branch only
-    # (and in a fork only once scheduled workflows are enabled in the Actions tab)
-    - cron: "17 3 * * 1,4"
+    # weekly: GitHub evicts a cache not used for 7 days; the scheduled run restores it (so it counts
+    # as used), and so does every branch run that restores it from quaver. Default branch only
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
+# one run per branch or tag: a new push cancels the run still going for the same ref (betas included),
+# so only the newest push on a branch builds
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: true
@@ -90,6 +97,7 @@ jobs:
               publish=false ;;
           esac
           {
+            echo "tckey=rbdev-mipsel-v2-${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}"
             echo "version=$v"
             echo "tag=v$v"
             echo "channel=$channel"
@@ -97,8 +105,38 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Version $v ($channel), publish=$publish"
 
+      - name: Toolchain cache lookup (warm-up runs only)
+        # quaver push, schedule, manual run: if quaver already has the toolchain, there's nothing to do.
+        # lookup-only doesn't download it; the scheduled run restores it for real, so the cache counts
+        # as used and isn't evicted
+        id: look
+        if: steps.v.outputs.publish == 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.RBDEV_PREFIX }}
+          key: ${{ steps.v.outputs.tckey }}
+          lookup-only: ${{ github.event_name != 'schedule' }}
+
+      - name: Plan
+        id: plan
+        env:
+          PUBLISH: ${{ steps.v.outputs.publish }}
+          HIT: ${{ steps.look.outputs.cache-hit }}
+          KEY: ${{ steps.v.outputs.tckey }}
+        run: |
+          run=true
+          if [ "$PUBLISH" = skip ]; then
+            run=false
+          elif [ "$PUBLISH" = false ] && [ "$HIT" = true ]; then
+            run=false
+            msg="Toolchain cache $KEY is already on $GITHUB_REF_NAME: nothing to build."
+            echo "::notice::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
       - name: Host packages
-        if: steps.v.outputs.publish != 'skip'
+        if: steps.plan.outputs.run == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq build-essential perl zip unzip wget texinfo bison flex \
@@ -106,16 +144,15 @@ jobs:
 
       - name: Restore toolchain
         id: tc
-        if: steps.v.outputs.publish != 'skip'
+        if: steps.plan.outputs.run == 'true'
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.RBDEV_PREFIX }}
-          # bump the "v2" to throw away every cached toolchain
-          key: rbdev-mipsel-v2-${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}
+          key: ${{ steps.v.outputs.tckey }}   # bump the "v2" in Version to throw every cached toolchain away
 
       - name: Check toolchain
         id: tcok
-        if: steps.v.outputs.publish != 'skip'
+        if: steps.plan.outputs.run == 'true'
         env:
           HIT: ${{ steps.tc.outputs.cache-hit }}
           KEY: ${{ steps.tc.outputs.cache-primary-key }}
@@ -140,7 +177,7 @@ jobs:
       - name: Toolchain sources (cache miss only)
         # the pinned copy in the toolchain-sources release first, upstream mirrors as a fallback;
         # every file SHA256-checked against tools/quaver-toolchain-sources.txt (a mismatch fails here)
-        if: steps.v.outputs.publish != 'skip' && steps.tcok.outputs.ok != 'true'
+        if: steps.plan.outputs.run == 'true' && steps.tcok.outputs.ok != 'true'
         run: |
           tools/quaver-toolchain-sources.sh check
           tools/quaver-toolchain-sources.sh fetch "$RBDEV_DOWNLOAD" | tee /tmp/sources.log
@@ -152,7 +189,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build toolchain (cache miss only, about 20 minutes)
-        if: steps.v.outputs.publish != 'skip' && steps.tcok.outputs.ok != 'true'
+        if: steps.plan.outputs.run == 'true' && steps.tcok.outputs.ok != 'true'
         run: |
           set -euo pipefail
           # rockboxdev.sh reads the sources from $RBDEV_DOWNLOAD (filled above), so it downloads
@@ -174,7 +211,7 @@ jobs:
       - name: Save toolchain
         # saved straight away, so a later failure doesn't cost the next run 20 minutes;
         # only reached when the build step above produced a working compiler
-        if: steps.v.outputs.publish != 'skip' && steps.tcok.outputs.ok != 'true'
+        if: steps.plan.outputs.run == 'true' && steps.tcok.outputs.ok != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.RBDEV_PREFIX }}
@@ -237,7 +274,7 @@ jobs:
           echo "companion_sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Prune old betas
-        if: steps.v.outputs.publish != 'skip'
+        if: steps.plan.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ steps.v.outputs.publish == 'true' && '0' || '1' }}
