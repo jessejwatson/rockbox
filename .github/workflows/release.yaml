@@ -5,6 +5,10 @@
 #   push of a tag vX.Y.Z                  -> stable release vX.Y.Z (must match QUAVER_VERSION)
 #   push to quaver, schedule, manual run  -> only warms the toolchain cache and lists what pruning
 #                                            would delete (dry run); publishes nothing, no tap
+#   manual run with beta=true             -> beta prerelease from the chosen branch, like a push
+#                                            (gh workflow run release.yaml --ref quaver -f beta=true):
+#                                            a push of a beta/* branch at quaver's commit changes no
+#                                            files, so paths-ignore gives it no run
 #
 # Toolchain cache: GitHub Actions caches are scoped to a branch. A run restores from its own
 # branch or the default branch (quaver), so the cache must be saved on quaver: pushes to quaver,
@@ -37,11 +41,17 @@ on:
     # as used), and so does every branch run that restores it from quaver. Default branch only
     - cron: "17 3 * * 1"
   workflow_dispatch:
+    inputs:
+      beta:
+        description: "Publish a beta from this branch, like a push to it (release, tap, prune). Off: only warm the toolchain cache"
+        type: boolean
+        default: false
 
 # one run per branch or tag: a new push cancels the run still going for the same ref (betas included),
-# so only the newest push on a branch builds
+# so only the newest push on a branch builds. A manual beta has its own group, so a merge to quaver
+# (a cache warm-up) doesn't cancel a beta being published from quaver, and the other way round
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.ref }}${{ inputs.beta && '-beta' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -67,6 +77,8 @@ jobs:
 
       - name: Version
         id: v
+        env:
+          BETA: ${{ inputs.beta }}   # manual runs only; empty for pushes and the schedule
         run: |
           base=$(tr -d ' \t\r\n' < QUAVER_VERSION)
           echo "$base" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
@@ -91,6 +103,23 @@ jobs:
                 v="$base-beta.0"
                 publish=false
               fi ;;
+            workflow_dispatch:branch)
+              channel=beta
+              if [ "$BETA" = true ]; then
+                # a beta from the chosen branch (normally quaver), exactly like a push to a branch
+                v="$base-beta.$GITHUB_RUN_NUMBER"
+              else
+                v="$base-beta.0"   # cache warm-up / dry run only
+                publish=false
+              fi ;;
+            workflow_dispatch:tag)
+              if [ "$BETA" = true ]; then
+                echo "::error::beta=true publishes from a branch; run it with --ref quaver (or another branch), not a tag."
+                exit 1
+              fi
+              v="$base-beta.0"
+              channel=beta
+              publish=false ;;
             *)
               v="$base-beta.0"   # cache warm-up / dry run only
               channel=beta

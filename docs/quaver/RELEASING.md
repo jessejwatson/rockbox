@@ -17,6 +17,18 @@ Actions runs on this fork on the condition that it doesn't build pointlessly.
 | A new push to a branch whose run is still going | The older run is cancelled; only the newest push builds |
 | Push a tag `vX.Y.Z` that matches `QUAVER_VERSION` | A **stable** release `vX.Y.Z` (tags always build, whatever changed) |
 | Merge or push to `quaver`, the weekly schedule, or *Run workflow* by hand | No release, no tap update. If `quaver` already has the toolchain cache, the run ends in seconds; otherwise it builds and saves the toolchain and lists the betas pruning would delete (dry run). |
+| *Run workflow* by hand with **beta** ticked, on a branch | A **beta** from that branch, exactly as if you had pushed it: `v<QUAVER_VERSION>-beta.<run number>`, the release, the tap update and pruning. A tag ref with beta fails |
+
+**Publishing a beta from `quaver`** (after merges, for example):
+
+```sh
+gh workflow run release.yaml --ref quaver -f beta=true
+gh run watch "$(gh run list --workflow release.yaml --event workflow_dispatch --limit 1 --json databaseId -q '.[0].databaseId')"
+```
+
+Pushing a `beta/*` branch at the same commit as `quaver` doesn't do this: the push changes no files, so the
+`paths-ignore` filter skips it and no run starts. The manual beta run has its own concurrency group, so a merge to
+`quaver` while it builds doesn't cancel it. Without `-f beta=true`, a manual run is still only a cache warm-up.
 
 Team rule: push a branch when it's ready for review or needs CI, not for every work-in-progress commit. Squash or
 batch commits locally first.
