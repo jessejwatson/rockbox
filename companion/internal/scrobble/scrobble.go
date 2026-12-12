@@ -234,6 +234,17 @@ func sources(mount string) ([]source, error) {
 // moved, live logs are copied and truncated). If a submission fails the logs
 // are left in place so a re-run retries them.
 func Process(ctx context.Context, mount string, st *device.State, api API, log *slog.Logger, now time.Time, dryRun bool) (Result, error) {
+	return ProcessResume(ctx, mount, st, api, log, now, dryRun, nil)
+}
+
+// ProcessResume is Process for an upload that may be interrupted (a sync
+// paused or stopped) and redone: sent remembers the entries already
+// submitted, so a redo doesn't submit them twice. A cancelled ctx leaves the
+// play logs on the card (nothing counted as unmatched).
+func ProcessResume(ctx context.Context, mount string, st *device.State, api API, log *slog.Logger, now time.Time, dryRun bool, sent map[string]bool) (Result, error) {
+	if sent == nil {
+		sent = map[string]bool{}
+	}
 	var res Result
 	srcs, err := sources(mount)
 	if err != nil || len(srcs) == 0 {
@@ -242,12 +253,19 @@ func Process(ctx context.Context, mount string, st *device.State, api API, log *
 	ix := NewIndex(st)
 	for _, src := range srcs {
 		res.Bad += src.log.Bad
-		for _, e := range src.log.Entries {
+		for i, e := range src.log.Entries {
+			key := fmt.Sprintf("%s\x00%d\x00%d", src.rel, i, e.Timestamp)
+			if sent[key] {
+				continue // submitted before an interruption (counted then)
+			}
 			if e.Rating != "L" {
 				res.Skipped++
 				continue
 			}
 			id := ix.Match(ctx, api, e)
+			if ctx.Err() != nil {
+				return res, ctx.Err() // keep the logs: a cancelled lookup isn't "no match"
+			}
 			if id == "" {
 				res.Unmatched++
 				log.Warn("scrobble: no match", "file", src.rel, "artist", e.Artist, "title", e.Title, "path", e.Path)
@@ -264,6 +282,7 @@ func Process(ctx context.Context, mount string, st *device.State, api API, log *
 			if err := api.Scrobble(ctx, id, at); err != nil {
 				return res, fmt.Errorf("scrobble %q: %w", e.Title, err)
 			}
+			sent[key] = true
 			res.Submitted++
 		}
 	}

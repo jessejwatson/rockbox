@@ -4,7 +4,9 @@ package agent
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -52,12 +54,52 @@ func TestPID(t *testing.T) {
 	if Running() {
 		t.Fatal("running before start")
 	}
-	done, err := WritePID()
+	done, err := WritePID("1.2.3")
 	if err != nil || !Running() {
 		t.Fatal("not running", err)
+	}
+	if i := Read(); i == nil || i.Version != "1.2.3" || i.PID != os.Getpid() {
+		t.Fatalf("agent info %+v", i)
 	}
 	done()
 	if Running() {
 		t.Fatal("still running")
+	}
+}
+
+// An agent from before B1-T09 writes agent.pid only: running, no version.
+func TestOldAgentHasNoVersion(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	os.WriteFile(PIDPath(), []byte(strconv.Itoa(os.Getpid())), 0o644)
+	if i := Read(); i == nil || i.Version != "" {
+		t.Fatalf("old agent: %+v", i)
+	}
+}
+
+// Restart sends SIGTERM and waits for the service manager's new agent.
+func TestRestartWaitsForNewAgent(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	cmd := exec.Command("sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Skip(err)
+	}
+	exited := make(chan struct{})
+	go func() { cmd.Wait(); close(exited) }()
+	os.WriteFile(PIDPath(), []byte(strconv.Itoa(cmd.Process.Pid)), 0o644)
+	go func() { // the "service manager"
+		<-exited
+		WritePID("new")
+	}()
+	i, err := Restart(Read(), 5*time.Second)
+	if err != nil || i == nil || i.Version != "new" {
+		t.Fatalf("restart: %+v %v", i, err)
+	}
+	// nothing restarts it: nil, no error
+	cmd2 := exec.Command("sleep", "30")
+	cmd2.Start()
+	go cmd2.Wait()
+	os.WriteFile(PIDPath(), []byte(strconv.Itoa(cmd2.Process.Pid)), 0o644)
+	if i, err := Restart(Read(), 600*time.Millisecond); err != nil || i != nil {
+		t.Fatalf("no service manager: %+v %v", i, err)
 	}
 }

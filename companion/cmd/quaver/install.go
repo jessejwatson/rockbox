@@ -42,6 +42,7 @@ func installCmd(args []string) error {
 	sums := fs.String("sums", "", "SHA256SUMS file for --zip (default: next to the zip)")
 	version := fs.String("version", "", "version to record if the zip has no quaver.version")
 	force := fs.Bool("force", false, "install even if the card already has this release or a newer one")
+	forceStop := fs.Bool("force-stop-sync", false, "end the sync using the card if it doesn't pause (its progress is saved)")
 	// accept PATH before or after the flags
 	var mount string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -54,7 +55,7 @@ func installCmd(args []string) error {
 		mount = fs.Arg(0)
 	}
 	if mount == "" {
-		return errors.New("usage: quaver install PATH [--force] [--zip FILE --sums FILE]")
+		return errors.New("usage: quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]")
 	}
 	if fi, err := os.Stat(mount); err != nil || !fi.IsDir() {
 		return fmt.Errorf("%s is not a mounted card", mount)
@@ -108,12 +109,36 @@ func installCmd(args []string) error {
 	if err := firmware.Verify(*zipPath, *sums); err != nil {
 		return err
 	}
-	// a running sync pauses between files while we install (see qsync.HoldForInstall)
+	// an agent of another version (after brew upgrade) is restarted first
+	checkAgent(installOut)
+	// a running sync pauses at once while we install (see qsync.HoldForInstall)
 	paused := false
-	release, err := qsync.HoldForInstall(ctx, mount, func(msg string) {
+	waiting := func(msg string) {
 		paused = true
 		fmt.Fprintln(installOut, msg)
-	})
+	}
+	hold := func() (func(), error) { return qsync.HoldForInstall(ctx, mount, waiting) }
+	if *forceStop {
+		hold = func() (func(), error) {
+			saved := qsync.PauseTimeout
+			qsync.PauseTimeout = min(saved, ForceStopWait)
+			release, err := qsync.HoldForInstall(ctx, mount, waiting)
+			qsync.PauseTimeout = saved
+			if !errors.Is(err, qsync.ErrNotPaused) || errors.Is(err, qsync.ErrOtherComputer) {
+				return release, err
+			}
+			fmt.Fprintln(installOut, "The sync didn't pause.")
+			if err := forceStopSync(installOut, mount); err != nil {
+				return nil, err
+			}
+			paused = false
+			return qsync.HoldForInstall(ctx, mount, waiting)
+		}
+	}
+	release, err := hold()
+	if errors.Is(err, qsync.ErrNotPaused) && !errors.Is(err, qsync.ErrOtherComputer) && !*forceStop {
+		return fmt.Errorf("%w\nTo end that sync and install anyway (its progress is saved; the next sync resumes): quaver install %s --force-stop-sync", err, mount)
+	}
 	if err != nil {
 		return err
 	}

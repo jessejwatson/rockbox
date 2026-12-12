@@ -34,8 +34,11 @@ const usage = `Quaver companion %s
 Usage:
   quaver                      full-screen terminal UI
   quaver sync [--device PATH] [--dry-run] [--yes]
+  quaver sync pause|resume|stop [--device PATH]
+                              pause, carry on or stop the sync running on a card
+                              (stop --force ends a sync that doesn't answer)
   quaver agent                background watcher (run by brew services)
-  quaver install PATH [--force] [--zip FILE --sums FILE]
+  quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]
                               copy or update firmware onto a mounted card
   quaver status               list detected devices and the last sync
   quaver settings [--device PATH] [list|get|set|discard|export|import|...]
@@ -51,6 +54,7 @@ func main() {
 }
 
 func run(args []string) error {
+	qsync.Version = Version
 	cmd := ""
 	if len(args) > 0 {
 		cmd, args = args[0], args[1:]
@@ -61,6 +65,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
+		checkAgent(os.Stdout)
 		return tui.Run(&tui.Env{Cfg: cfg, Version: Version})
 	case "version", "--version", "-v":
 		ch := config.BuildChannel()
@@ -68,6 +73,7 @@ func run(args []string) error {
 			ch = cfg.EffectiveChannel()
 		}
 		fmt.Printf("quaver %s (channel %s)\n", Version, ch)
+		fmt.Printf("sync agent: %s\n", agentLine())
 		return nil
 	case "status":
 		return status()
@@ -118,7 +124,7 @@ func status() error {
 			fmt.Println("  " + strings.ReplaceAll(w, "\n", "\n  "))
 		}
 	}
-	fmt.Printf("Servers: %d · agent running: %v · log: %s\n", len(cfg.Servers), agent.Running(), qsync.LogPath())
+	fmt.Printf("Servers: %d · agent: %s · log: %s\n", len(cfg.Servers), agentLine(), qsync.LogPath())
 	return nil
 }
 
@@ -153,6 +159,12 @@ func pickDevice(cfg *config.Config, path string) (string, error) {
 }
 
 func syncCmd(args []string) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case qsync.ReqPause, qsync.ReqResume, qsync.ReqStop:
+			return syncControlCmd(args[0], args[1:])
+		}
+	}
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
 	devPath := fs.String("device", "", "card mount path")
 	dry := fs.Bool("dry-run", false, "print the plan without changing anything")
@@ -167,6 +179,9 @@ func syncCmd(args []string) error {
 	mount, err := pickDevice(cfg, *devPath)
 	if err != nil {
 		return err
+	}
+	if !*dry {
+		checkAgent(os.Stdout)
 	}
 	log, closeLog, err := qsync.NewLogger(nil)
 	if err != nil {
@@ -359,7 +374,7 @@ func agentCmd() error {
 		return err
 	}
 	defer closeLog()
-	done, err := agent.WritePID()
+	done, err := agent.WritePID(Version)
 	if err != nil {
 		return err
 	}

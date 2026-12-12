@@ -159,6 +159,17 @@ brew services start quaver-beta             # optional: sync whenever the card i
 ```
 
 Update the companion with `brew upgrade quaver-beta` (or `brew upgrade quaver`).
+If you use the background agent, restart it after upgrading, so it runs the new version:
+
+```sh
+brew upgrade quaver-beta && brew services restart quaver-beta
+```
+
+Otherwise the old agent keeps running until it's restarted. The next `quaver`,
+`quaver sync` or `quaver install` notices an agent of another version and
+restarts it for you (*restarting it…*; it can take 10 to 20 seconds).
+`quaver version` shows the version the agent runs.
+
 To switch, `brew uninstall` one and `brew install` the other.
 
 To build it yourself instead, you need Go:
@@ -172,8 +183,12 @@ cd companion && go build -o quaver ./cmd/quaver
 ```
 quaver                      full-screen terminal UI
 quaver sync [--device PATH] [--dry-run] [--yes]
+quaver sync pause|resume|stop [--device PATH]
+                            pause, carry on or stop the sync running on a card
+                            (stop --force ends a sync that doesn't answer)
 quaver agent                background watcher (run by brew services)
-quaver install PATH [--force]  copy or update firmware onto a mounted card
+quaver install PATH [--force] [--force-stop-sync]
+                            copy or update firmware onto a mounted card
 quaver status               list detected devices and the last sync
 quaver settings [--device PATH] [list|get|set|discard|export|import|save-profile|restore-profile]
                             the player's own settings (see "Settings from your Mac")
@@ -247,6 +262,28 @@ A sync that is waiting, for example while a firmware update is installed, shows
 "Paused for firmware update" in place of the progress bar, here and in `quaver sync`.
 It carries on where it was.
 
+#### Pause, resume and stop
+
+From any terminal on the same computer:
+
+```sh
+quaver sync pause      # pauses within a second or two; shows "Paused"
+quaver sync resume     # carries on where it was
+quaver sync stop       # ends it; progress is saved, and the next sync carries on from there
+```
+
+Add `--device PATH` if more than one card is plugged in. They work on any
+sync on the card: the background agent's, the terminal UI's, or another
+`quaver sync`. A pause takes effect at once, even in the middle of a big
+download or a server transcode: the files in progress are dropped (their
+partial files deleted) and fetched again after the resume. Everything already
+finished is kept and recorded in `.quaver/state.json`.
+
+A sync you paused stays paused, even across a firmware install, until you
+resume it. `quaver sync stop --force` ends a sync that doesn't answer (an
+older version, or a stuck process), the same way as `quaver install
+--force-stop-sync`.
+
 The key line at the bottom shows that it's a background sync. Leaving the screen doesn't
 stop the sync. When it finishes, press `r` to sync again.
 
@@ -281,10 +318,12 @@ it runs the old firmware and keeps the theme it loaded at start-up.
 You can install firmware while a sync is running on the card (for example
 the background agent's). The firmware is downloaded and checked first. The
 installer then asks the sync to pause and shows *Pausing the sync…*. The sync
-pauses between files, never in the middle of one: it lets the downloads in
-progress finish and saves `.quaver/state.json`. Its progress shows
+pauses within a second or two, whatever it's doing: uploading play history,
+planning, downloading (even a large file or a slow transcode), fetching art
+or lyrics, or waiting for you to confirm its plan. Downloads in progress are
+dropped, their partial files deleted, and `.quaver/state.json` saved. Its progress shows
 *Paused for firmware update*. The firmware is installed, and the sync then
-carries on where it stopped. Firmware only goes into `.rockbox/`, and the sync
+carries on where it stopped, fetching the dropped files again. Firmware only goes into `.rockbox/`, and the sync
 only writes `.quaver/`, `Music/` and `Playlists/`, so neither touches the
 other's files.
 
@@ -293,11 +332,20 @@ other's files.
   Ctrl-C.
 - If the installer crashes, the sync ignores its request once that process
   is gone, or after 10 minutes.
-- If the sync doesn't pause within 60 seconds, nothing is installed. A sync
-  waiting for you to confirm its plan only pauses once it starts.
-- A sync that can't be asked to pause gives a message saying why, and
-  nothing is installed. That's an older companion, a sync on another computer,
-  or a stuck lock. Wait for it to finish, then install again.
+- If the sync doesn't pause within 60 seconds, nothing is installed. Only a
+  sync from an older companion (one that pauses only between
+  files), or a stuck one, takes that long. The message names its pid and
+  version and tells you to run `quaver install PATH --force-stop-sync`.
+- `--force-stop-sync` first asks the sync to pause as usual. If it doesn't
+  within 5 seconds, it stops it: a stop request, then SIGTERM (the sync saves
+  its progress), then SIGKILL if it still hasn't exited. A lock left by a
+  process that's gone is removed. Then it installs. The next sync carries on
+  from what was saved.
+- A sync on another computer is never stopped: the message names that
+  computer. Let it finish there. If that computer isn't syncing any more,
+  delete `.quaver/sync.lock` on the card.
+- Before pausing anything, `quaver install` restarts a background agent of
+  another version (see [Install](#install)).
 - A sync set to eject the card when done never ejects during an install. If
   it is already ejecting, the install stops and asks you to plug the card in
   again.
@@ -427,7 +475,9 @@ same repo). To override the channel, add `channel: beta` or `channel: stable` to
   hour, or one left by a process that's no longer running on this computer, is ignored.
   A firmware install doesn't need to wait: it pauses the sync (see [Firmware updates](#firmware-updates)).
 - **"another sync is using this card and can't be paused"**: the sync holding the card is from an
-  older companion, on another computer, or stuck. Nothing was installed. Wait for it to finish (or
-  remove a stale `.quaver/sync.lock`), then install again.
+  older companion, on another computer, or stuck. Nothing was installed. On this computer, run
+  `quaver install PATH --force-stop-sync`, which stops it (progress is saved) and installs. After a
+  `brew upgrade`, run `brew services restart quaver-beta` (or `quaver`) so the agent runs the new
+  version. A sync on another computer has to finish (or be stopped) there.
 - **Not enough space**: lower fill `max_gb`, turn on transcoding, or select
   fewer libraries or playlists.
