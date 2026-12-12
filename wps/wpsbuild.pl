@@ -243,7 +243,10 @@ sub copywps
             system("cp $dir/$file $tempdir/wps/$theme.$ext");
             open(SKIN, "$dir/$file");
             while (<SKIN>) {
-                $filelist[$#filelist + 1] = $1 if (/[\(,]([^,]*?.bmp)[\),]/);
+                # quaver: an absolute path is another theme's bitmap (an
+                # accent variant loads the ones it shares with its base
+                # theme from there, tools/quaver-accents.py): not copied
+                $filelist[$#filelist + 1] = $1 if (/[\(,]([^,\/][^,]*?.bmp)[\),]/);
                 # fonts the skin loads itself ship with it, as the theme
                 # font does: a default theme must not need the font pack.
                 # A copy of $1: copythemefont()'s own matching resets it.

@@ -50,6 +50,10 @@ themes=""
 for style in line orbit tiles; do for mode in light dark; do   # all six themes (DESIGN.md)
     themes="$themes .rockbox/themes/quaver-$style-$mode.cfg"
 done; done
+# and every accent variant (Appearance > Colours, tools/quaver-accents.py)
+for v in $(python3 "$ROOT/tools/quaver-accents.py" shell | awk '{print "quaver-" $1 "-" $2 "-" $3}'); do
+    themes="$themes .rockbox/themes/$v.cfg .rockbox/wps/$v.wps .rockbox/wps/$v.sbs"
+done
 for f in .rockbox/quaver.version .rockbox/rockbox.erosq $themes .rockbox/fonts/19-Inter.fnt \
          .rockbox/icons/quaver_line_dark.16x16.bmp .rockbox/icons/quaver_line_light.16x16.bmp \
          .rockbox/tagnavi.config; do

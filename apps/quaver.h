@@ -106,6 +106,23 @@ enum quaver_theme {
     QUAVER_THEME_COUNT
 };
 
+/* Accent (Settings > Appearance > Colours), apps/quaver.c. Swatch 1 is the
+ * theme's own accent (the themes quaver-<style>-<mode>); every other swatch
+ * loads the variant quaver-<style>-<mode>-<accent> */
+/* BEGIN quaver accents (tools/quaver-accents.py) */
+#define QUAVER_ACCENTS "original,red,amber,green,violet,pink" /* cfg values, enum order */
+enum quaver_accent {
+    QUAVER_ACCENT_ORIGINAL,
+    QUAVER_ACCENT_RED,
+    QUAVER_ACCENT_AMBER,
+    QUAVER_ACCENT_GREEN,
+    QUAVER_ACCENT_VIOLET,
+    QUAVER_ACCENT_PINK,
+    QUAVER_ACCENT_COUNT
+};
+#define QUAVER_ACCENT_NAMES { "original", "red", "amber", "green", "violet", "pink" }
+/* END quaver accents */
+
 /* Appearance mode (light / dark / auto), apps/quaver.c */
 /* start in screen: "wps" (Resume Playback) in the setting's choice list
  * (previous, root, files, db, wps, ...; db needs HAVE_TAGCACHE). Behaviour >
@@ -149,6 +166,10 @@ void quaver_appearance_tick(void);
 #define QUAVER_APPLY_ON_SELECT (F_CB_ON_SELECT_ONLY|F_CB_ONLY_IF_CHANGED)
 /* Settings callback (Theme, Appearance, Light from, Dark from) */
 void quaver_appearance_changed(int value);
+
+/* Settings > Appearance > Colours: the accent swatches by name; SELECT
+ * applies (and saves), BACK leaves the accent as it was */
+int quaver_colours_screen(void);
 
 /* Register the Auto appearance check; called once from main.c */
 void quaver_init(void);

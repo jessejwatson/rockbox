@@ -1,0 +1,64 @@
+# Quaver Line Dark (red accent, tools/quaver-accents.py) - Now Playing (320x240)
+# Part of Quaver, GPL-2.0-or-later. Design: docs/quaver/design-concepts (Line)
+# The dark skin is generated from this file by tools/quaver-skins.sh.
+#
+# Own header instead of the status bar
+%wd
+%Fl(2,13-Inter-MediumCaps.fnt)
+%Fl(3,23-Inter-SemiBold.fnt)
+%Fl(4,17-Inter.fnt)
+%Fl(5,15-Inter.fnt)
+%xl(N,noart.bmp,0,0)
+%xl(B,/.rockbox/wps/quaver-line-dark/battery.bmp,0,0)
+%xl(I,/.rockbox/wps/quaver-line-dark/modes.bmp,0,0,2)
+# Rounded art: corners drawn over the art (tools/quaver-art-corners.py)
+%xl(W,/.rockbox/wps/quaver-line-dark/artc-tl.bmp,0,0)
+%xl(X,/.rockbox/wps/quaver-line-dark/artc-tr.bmp,109,0)
+%xl(Y,/.rockbox/wps/quaver-line-dark/artc-bl.bmp,0,109)
+%xl(Z,/.rockbox/wps/quaver-line-dark/artc-br.bmp,109,109)
+%Cl(0,0,116,116,c,c)
+#
+# Background
+%V(0,0,-,-,-)%Vb(0F0F10)
+#
+# Header: NOW PLAYING, battery right
+%V(16,8,240,17,2)%Vb(0F0F10)%Vf(9A9A94)
+now playing
+%V(278,10,26,13,-)%Vb(0F0F10)
+%xd(B)
+%V(281,13,16,7,-)%Vb(0F0F10)%Vf(9A9A94)
+%bl(0,0,16,7,-,noborder)
+#
+# Album art or the fallback tile. The art is drawn first, then the four
+# corner images over it: page colour outside the curve, magenta (skipped)
+# inside (docs/quaver/DESIGN.md, "Rounded album art"). The viewport is the
+# divider colour, so the bands around non-square art are a rounded card.
+%?C<%Vd(a)|%Vd(n)>
+%Vl(a,16,34,116,116,-)%Vb(2C2C2F)
+%Cd%xd(W)%xd(X)%xd(Y)%xd(Z)
+%Vl(n,16,34,116,116,-)%Vb(0F0F10)
+%xd(N)
+#
+# Title, artist, album
+%V(148,34,156,27,3)%Vb(0F0F10)%Vf(F2F2EE)
+%s%?it<%it|%fn>
+%V(148,64,156,20,4)%Vb(0F0F10)%Vf(9A9A94)
+%s%?ia<%ia|%?iA<%iA|>>
+%V(148,86,156,18,5)%Vb(0F0F10)%Vf(9A9A94)
+%s%?id<%id|>
+#
+# Progress: divider track, elapsed part in the text colour
+%V(16,182,288,4,-)%Vb(2C2C2F)%Vf(F2F2EE)
+%pb(0,0,288,4,-,noborder)
+#
+# Elapsed and remaining time
+%V(16,192,288,18,5)%Vb(0F0F10)%Vf(9A9A94)
+%al%pc%ar–%pr
+#
+# Position in the playlist, shuffle and repeat when on
+%V(16,216,220,18,5)%Vb(0F0F10)%Vf(9A9A94)
+%pp of %pe
+%V(266,217,16,16,-)%Vb(0F0F10)
+%?ps<%xd(Ia)|>
+%V(288,217,16,16,-)%Vb(0F0F10)
+%?mm<|%xd(Ib)|%xd(Ib)|%xd(Ib)|%xd(Ib)>

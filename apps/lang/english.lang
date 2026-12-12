@@ -17519,7 +17519,7 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_COLOURS
-  desc: quaver: Appearance: accent colour (placeholder, hidden until USA-T03)
+  desc: quaver: Appearance: the accent colour swatches
   user: core
   <source>
     *: none
@@ -17532,6 +17532,108 @@
   <voice>
     *: none
     erosqnative: "Colours"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ACCENT_ORIGINAL
+  desc: quaver: Appearance > Colours: a swatch (the theme's own accent)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Original"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Original"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Original"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ACCENT_RED
+  desc: quaver: Appearance > Colours: a swatch
+  user: core
+  <source>
+    *: none
+    erosqnative: "Red"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Red"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Red"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ACCENT_AMBER
+  desc: quaver: Appearance > Colours: a swatch
+  user: core
+  <source>
+    *: none
+    erosqnative: "Amber"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Amber"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Amber"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ACCENT_GREEN
+  desc: quaver: Appearance > Colours: a swatch
+  user: core
+  <source>
+    *: none
+    erosqnative: "Green"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Green"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Green"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ACCENT_VIOLET
+  desc: quaver: Appearance > Colours: a swatch
+  user: core
+  <source>
+    *: none
+    erosqnative: "Violet"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Violet"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Violet"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ACCENT_PINK
+  desc: quaver: Appearance > Colours: a swatch
+  user: core
+  <source>
+    *: none
+    erosqnative: "Pink"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Pink"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Pink"
   </voice>
 </phrase>
 <phrase>

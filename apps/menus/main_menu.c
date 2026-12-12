@@ -535,20 +535,9 @@ MENUITEM_SETTING(quaver_light_from_item, &global_settings.quaver_light_from,
 MENUITEM_SETTING(quaver_dark_from_item, &global_settings.quaver_dark_from,
                  quaver_schedule_callback);
 #endif
-/* Colours: a placeholder, hidden until the accent setting exists (USA-T03) */
-static int quaver_hidden_callback(int action,
-                                  const struct menu_item_ex *this_item,
-                                  struct gui_synclist *this_list)
-{
-    (void)this_item; (void)this_list;
-    return action == ACTION_REQUEST_MENUITEM ? ACTION_EXIT_MENUITEM : action;
-}
-static int quaver_colours(void)
-{
-    return 0;
-}
+/* Colours: the accent swatches (USA-T03), each shown in its colour */
 MENUITEM_FUNCTION(quaver_colours_item, 0, ID2P(LANG_QUAVER_COLOURS),
-                  quaver_colours, quaver_hidden_callback, Icon_NOICON);
+                  quaver_colours_screen, NULL, Icon_NOICON);
 MAKE_MENU(quaver_appearance_menu, ID2P(LANG_QUAVER_APPEARANCE), NULL, Icon_Wps,
           &quaver_appearance_item,
 #if CONFIG_RTC

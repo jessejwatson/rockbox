@@ -53,13 +53,16 @@ static long next_check;
 
 static const char * const styles[QUAVER_THEME_COUNT] = { "line", "orbit", "tiles" };
 
-/* "quaver-<style>-<mode>" for the current Theme setting */
+static void accent_suffix(char *buf, size_t size); /* Colours, below */
+
+/* "quaver-<style>-<mode>[-<accent>]" for the current Theme and Colours settings */
 static void theme_name(char *buf, size_t size, int dark)
 {
     int style = global_settings.quaver_theme;
     if (style < 0 || style >= QUAVER_THEME_COUNT)
         style = QUAVER_THEME_LINE;
     snprintf(buf, size, "quaver-%s-%s", styles[style], dark ? "dark" : "light");
+    accent_suffix(buf, size);
 }
 
 static int wanted_dark(void)
@@ -741,4 +744,56 @@ void quaver_pending_settings(void)
     }
 
     remove(QUAVER_PENDING_APPLYING);
+}
+
+/* --- Colours (USA-T03): the accent swatches --- */
+static const char * const accents[QUAVER_ACCENT_COUNT] = QUAVER_ACCENT_NAMES;
+
+/* Swatch 1 (original) is the base theme quaver-<style>-<mode>. Any other
+ * swatch appends "-<accent>": the variant theme, if it's on the card (an
+ * older theme set falls back to the base theme). */
+static void accent_suffix(char *buf, size_t size)
+{
+    int accent = global_settings.quaver_accent;
+    char path[MAX_PATH];
+    size_t len = strlen(buf);
+
+    if (accent <= QUAVER_ACCENT_ORIGINAL || accent >= QUAVER_ACCENT_COUNT)
+        return;
+    snprintf(path, sizeof(path), THEME_DIR "/%s-%s.cfg", buf, accents[accent]);
+    if (file_exists(path))
+        snprintf(buf + len, size - len, "-%s", accents[accent]);
+}
+
+static const int accent_names[QUAVER_ACCENT_COUNT] = {
+    LANG_QUAVER_ACCENT_ORIGINAL, LANG_QUAVER_ACCENT_RED, LANG_QUAVER_ACCENT_AMBER,
+    LANG_QUAVER_ACCENT_GREEN, LANG_QUAVER_ACCENT_VIOLET, LANG_QUAVER_ACCENT_PINK,
+};
+
+/* the swatch names (the skins draw lists themselves, so a list can't show
+ * each name in its colour) */
+static const char *colours_get_name(int i, void *data, char *buf, size_t len)
+{
+    (void)data; (void)buf; (void)len;
+    return str(accent_names[i]);
+}
+
+int quaver_colours_screen(void)
+{
+    struct simplelist_info info;
+    int sel;
+
+    simplelist_info_init(&info, str(LANG_QUAVER_COLOURS), QUAVER_ACCENT_COUNT, NULL);
+    info.get_name = colours_get_name;
+    info.selection = global_settings.quaver_accent;
+    simplelist_show_list(&info);
+
+    sel = info.selection;   /* -1: BACK, -2: to Now Playing */
+    if (sel >= 0 && sel < QUAVER_ACCENT_COUNT && sel != global_settings.quaver_accent)
+    {
+        global_settings.quaver_accent = sel;
+        settings_save();
+        quaver_appearance_changed(sel);
+    }
+    return 0;
 }

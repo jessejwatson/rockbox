@@ -18,6 +18,9 @@
 #   artc-tl.bmp, artc-tr.bmp, artc-bl.bmp, artc-br.bmp   r x r corners
 #   artnone.bmp (Tiles)  the no-art placeholder: an accent-tinted rounded
 #                        tile with a note in the accent colour
+# and, for each accent variant (tools/quaver-accents.py), the Tiles
+# placeholder in wps/quaver-tiles-<mode>-<accent>/ (the corners don't
+# depend on the accent: variants load the base theme's).
 # Pure Python, no dependencies, so a re-run is byte-identical.
 #
 # Usage: tools/quaver-art-corners.py         all the themes in THEMES below
@@ -174,6 +177,24 @@ def main():
             if t["placeholder"]:
                 placeholder(d, t["size"], t["radius"], page, accent)
             print("wps/quaver-%s-%s: artc-{tl,tr,bl,br}.bmp%s" % (theme, mode, ", artnone.bmp" if t["placeholder"] else ""))
+    acc = accents()
+    for style, mode, name in acc.variants():
+        t = THEMES.get(style)
+        if not t or not t["placeholder"]:
+            continue
+        d = os.path.join(ROOT, "wps", "quaver-%s-%s-%s" % (style, mode, name))
+        placeholder(d, t["size"], t["radius"], rgb(t[mode][0]), rgb(acc.accent(style, mode, name)[0]))
+    print("wps/quaver-tiles-<mode>-<accent>: artnone.bmp")
+
+
+def accents():
+    """tools/quaver-accents.py, loaded as a module."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "quaver_accents", os.path.join(ROOT, "tools", "quaver-accents.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 if __name__ == "__main__":

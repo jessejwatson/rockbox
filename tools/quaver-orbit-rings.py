@@ -3,6 +3,9 @@
 #
 #   wps/quaver-orbit-<mode>.320x240x16.{sbs,wps}
 #   wps/quaver-orbit-<mode>/*.bmp
+#   the same per accent variant, quaver-orbit-<mode>-<accent>
+#   (tools/quaver-accents.py: the swatches; it then drops the variant
+#   bitmaps that equal the base theme's)
 #
 # Design: docs/quaver/design-concepts/Orbit.dc.html (+ Guide-Orbit-1/2).
 # Notes and compromises: docs/quaver/DESIGN.md ("Orbit").
@@ -458,7 +461,7 @@ def sbs(mode, c):
         ny = int(round(cy)) - 16
         tx = nx + 32 + 12
         rows.append((k, nx, ny, tx, int(round(cy)) - 10))
-    s = HEAD.format(Mode=mode.title(), what='status bar and lists')
+    s = HEAD.format(Mode=mode, what='status bar and lists')
     s += """\
 %Fl(2,{mono})
 %Fl(3,{disp})
@@ -512,7 +515,7 @@ def sbs(mode, c):
 
 
 def wps(mode, c, tiles):
-    s = HEAD.format(Mode=mode.title(), what='Now Playing')
+    s = HEAD.format(Mode=mode, what='Now Playing')
     s += """\
 # Own status line (no .sbs bar)
 %wd
@@ -617,33 +620,57 @@ def main():
         for b in BOXES:
             if overlaps(t, b):
                 sys.exit('ring tile %r overlaps centre box %r' % (t, b))
+    acc = _load_accents()
     for mode, c in MODES.items():
-        d = os.path.join(ROOT, 'wps', 'quaver-orbit-' + mode)
-        if os.path.isdir(d):
-            shutil.rmtree(d)
-        os.makedirs(d)
-        cc = {k: rgb(v) for k, v in c.items()}
-        write_bmp(os.path.join(d, 'arc.bmp'), 64, [arc_image(c)])
-        under = arc_fn(c)
-        for lab, f, x, y, size, k in node_spots():
-            fill, ink = (cc['acc'], cc['ink']) if k == 0 else (cc['surf'], cc['mute'])
-            write_bmp(os.path.join(d, f), size, node_strip(size, fill, ink, under, ICONS, x, y))
-        write_bmp(os.path.join(d, 'hub.bmp'), HUB, hub_strip(c))
-        ART_CORNERS.corners(d, ART, ART_R, cc['bg'], cc['surf'])
-        ART_CORNERS.placeholder(d, ART, ART_R, cc['bg'], cc['acc'])
-        tiles = []
-        for n, rect in enumerate(rects):
-            frames, pth, vth = tile_frames(c, rect)
-            write_bmp(os.path.join(d, 'ring%02d.bmp' % n), rect[2], frames)
-            tiles.append((rect, frames, pth, vth))
-        base = os.path.join(ROOT, 'wps', 'quaver-orbit-%s.320x240x16' % mode)
-        with open(base + '.sbs', 'w') as f:
-            f.write(sbs(mode, c))
-        with open(base + '.wps', 'w') as f:
-            f.write(wps(mode, c, tiles))
-        nf = sum(len(t[1]) for t in tiles)
-        print('wps/quaver-orbit-%s: %d ring tiles, %d frames' % (mode, len(tiles), nf))
+        build(mode, '', c, rects)
+    for style, mode, name in acc.variants():
+        if style != 'orbit':
+            continue
+        a, ink = acc.accent(style, mode, name)
+        c = dict(MODES[mode], acc=exact565(a), ink=exact565(ink))
+        build(mode, name, c, rects)
 
+
+def build(mode, accent, c, rects):
+    """One theme: quaver-orbit-<mode>[-<accent>]. A variant writes every
+    bitmap too; tools/quaver-accents.py drops the ones equal to the base's."""
+    name = 'quaver-orbit-' + mode + ('-' + accent if accent else '')
+    label = mode.title() + (' (%s accent)' % accent if accent else '')
+    d = os.path.join(ROOT, 'wps', name)
+    if os.path.isdir(d):
+        shutil.rmtree(d)
+    os.makedirs(d)
+    cc = {k: rgb(v) for k, v in c.items()}
+    write_bmp(os.path.join(d, 'arc.bmp'), 64, [arc_image(c)])
+    under = arc_fn(c)
+    for lab, f, x, y, size, k in node_spots():
+        fill, ink = (cc['acc'], cc['ink']) if k == 0 else (cc['surf'], cc['mute'])
+        write_bmp(os.path.join(d, f), size, node_strip(size, fill, ink, under, ICONS, x, y))
+    write_bmp(os.path.join(d, 'hub.bmp'), HUB, hub_strip(c))
+    ART_CORNERS.corners(d, ART, ART_R, cc['bg'], cc['surf'])
+    ART_CORNERS.placeholder(d, ART, ART_R, cc['bg'], cc['acc'])
+    tiles = []
+    for n, rect in enumerate(rects):
+        frames, pth, vth = tile_frames(c, rect)
+        write_bmp(os.path.join(d, 'ring%02d.bmp' % n), rect[2], frames)
+        tiles.append((rect, frames, pth, vth))
+    base = os.path.join(ROOT, 'wps', name + '.320x240x16')
+    with open(base + '.sbs', 'w') as f:
+        f.write(sbs(label, c))
+    with open(base + '.wps', 'w') as f:
+        f.write(wps(label, c, tiles))
+    nf = sum(len(t[1]) for t in tiles)
+    print('wps/%s: %d ring tiles, %d frames' % (name, len(tiles), nf))
+
+
+def _load_accents():
+    """tools/quaver-accents.py: the accent swatches (Appearance > Colours)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'quaver_accents', os.path.join(ROOT, 'tools', 'quaver-accents.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 if __name__ == '__main__':
     main()
