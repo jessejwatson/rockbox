@@ -96,7 +96,11 @@ func TestValidate(t *testing.T) {
 		{"volume", "-20", "-20"},
 		{"replaygain type", "Album", "album"},
 		{"replaygain type", "track shuffle", "track shuffle"}, // the firmware takes it; the menu doesn't offer it
-		{"backlight timeout", "Always on", "on"},
+		{"backlight timeout", "Always", "on"},
+		{"backlight timeout", "Never", "off"},
+		{"backlight timeout", "1½ h", "5400"},
+		{"start in screen", "On", "wps"},
+		{"start in screen", "files", "files"}, // Advanced: other start screens
 		{"backlight timeout", "off", "off"},
 		{"backlight timeout", "45", "45"},
 		{"idle poweroff", "Off", "0"},
@@ -209,6 +213,14 @@ func TestItemShowNext(t *testing.T) {
 	ld, _ := LookupItem("light-dark")
 	if ld.Show("auto") != "Scheduled" {
 		t.Fatal("Scheduled is the label for auto")
+	}
+	rs, _ := LookupItem("resume")
+	if rs.Show("wps") != "On" || rs.Show("root") != "Off" || rs.Show("files") != "Off" || rs.Next("files", 1) != "root" {
+		t.Fatal("resume on power on")
+	}
+	st, _ := LookupItem("screen-timeout")
+	if st.Show("off") != "Never" || st.Show("on") != "Always" || st.Show("90") != "1.5 min" || st.Show("4500") != "1¼ h" {
+		t.Fatal("screen timeout")
 	}
 	ap, _ := LookupItem("auto-power-off")
 	if ap.Show("0") != "Off" || ap.Show("10") != "10 min" {

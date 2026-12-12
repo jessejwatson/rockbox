@@ -32,8 +32,8 @@ func TestPlayerSettingsScreen(t *testing.T) {
 	}
 	v := m.View()
 	// the player's sections and words; the times are hidden until Scheduled
-	for _, want := range []string{"Appearance", "Light/Dark", "Dark", "Theme", "Line", "Behaviour",
-		"Screen brightness", "Screen timeout", "Auto power off", "Jump letter", "Sound", "Volume limit",
+	for _, want := range []string{"Appearance", "Light / Dark", "Dark", "Theme", "Line", "Behaviour", "Resume on Power On",
+		"Screen Brightness", "Screen Timeout", "Auto Power Off", "Jump Letter", "Sound", "Volume Limit",
 		"Balance", "ReplayGain", "Crossfade", "Advanced"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("no %q in\n%s", want, v)
@@ -43,7 +43,7 @@ func TestPlayerSettingsScreen(t *testing.T) {
 		t.Fatalf("times shown while not Scheduled:\n%s", v)
 	}
 
-	// Light/Dark: Dark → Scheduled, shown as an edit, nothing written yet;
+	// Light / Dark: Dark → Scheduled, shown as an edit, nothing written yet;
 	// the times appear under it
 	press(t, m, "l")
 	v = m.View()
@@ -75,7 +75,7 @@ func TestPlayerSettingsScreen(t *testing.T) {
 	if len(p) != 2 || ps.cursor != 1 {
 		t.Fatalf("pending %q cursor %d", p, ps.cursor)
 	}
-	// an unqueued change of Light/Dark back to Dark hides the times again
+	// an unqueued change of Light / Dark back to Dark hides the times again
 	press(t, m, "g", "h")
 	if v := m.View(); strings.Contains(v, "Light from") {
 		t.Fatalf("times shown after leaving Scheduled:\n%s", v)

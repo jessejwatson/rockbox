@@ -50,6 +50,7 @@ type Item struct {
 	Step     int
 	Unit     string
 	Zero     string // a number item's label for 0 ("Off")
+	Other    string // a choice item's label for values it doesn't offer
 	Time     bool   // minutes after midnight, shown and typed as HH:MM
 	Default  string // the firmware's default, when the file doesn't say
 	Quaver   bool   // a Quaver setting: only these values are valid
@@ -58,9 +59,10 @@ type Item struct {
 
 var yesNo = []Choice{{"on", "Yes"}, {"off", "No"}}
 
-// Items is the Settings screen, in the player's order.
+// Items is the Settings screen, in the player's order, with its labels
+// (agreed with USA-T02).
 var Items = []Item{
-	{Key: "light-dark", Name: "appearance", Section: "Appearance", Label: "Light/Dark", Quaver: true, Default: "dark",
+	{Key: "light-dark", Name: "appearance", Section: "Appearance", Label: "Light / Dark", Quaver: true, Default: "dark",
 		Choices: []Choice{{"light", "Light"}, {"dark", "Dark"}, {"auto", "Scheduled"}}},
 	{Key: "light-from", Name: "appearance light from", Section: "Appearance", Label: "Light from", Quaver: true,
 		Time: true, Min: 0, Max: 23*60 + 30, Step: 30, Default: "420", ShowWhen: Entry{"appearance", "auto"}},
@@ -70,18 +72,24 @@ var Items = []Item{
 	{Key: "theme", Name: "appearance theme", Section: "Appearance", Label: "Theme", Quaver: true, Default: "line",
 		Choices: []Choice{{"line", "Line"}, {"orbit", "Orbit"}, {"tiles", "Tiles"}}},
 
+	// stock "start in screen": On = Now Playing (wps), Off = the menu (root);
+	// other start screens (Advanced) show as Off, as on the player
+	{Key: "resume", Name: "start in screen", Section: "Behaviour", Label: "Resume on Power On", Default: "wps",
+		Choices: []Choice{{"wps", "On"}, {"root", "Off"}}, Other: "Off"},
 	// brightness range: firmware/export/config/erosqnative.h
-	{Key: "brightness", Name: "brightness", Section: "Behaviour", Label: "Screen brightness", Min: 1, Max: 255, Step: 1, Default: "70"},
-	{Key: "screen-timeout", Name: "backlight timeout", Section: "Behaviour", Label: "Screen timeout", Default: "15",
-		Choices: []Choice{{"on", "Always on"}, {"10", "10 s"}, {"15", "15 s"}, {"30", "30 s"}, {"60", "1 min"},
-			{"120", "2 min"}, {"300", "5 min"}, {"600", "10 min"}}},
-	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour", Label: "Auto power off", Min: 0, Max: 60, Step: 1,
+	{Key: "brightness", Name: "brightness", Section: "Behaviour", Label: "Screen Brightness", Min: 1, Max: 255, Step: 1, Default: "70"},
+	// the stock table (timeout_sec_common), in seconds
+	{Key: "screen-timeout", Name: "backlight timeout", Section: "Behaviour", Label: "Screen Timeout", Default: "15",
+		Choices: []Choice{{"off", "Never"}, {"on", "Always"},
+			{"1", "1 s"}, {"2", "2 s"}, {"3", "3 s"}, {"4", "4 s"}, {"5", "5 s"}, {"6", "6 s"}, {"7", "7 s"}, {"8", "8 s"}, {"9", "9 s"}, {"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"25", "25 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "1 min"}, {"90", "1.5 min"}, {"120", "2 min"}, {"180", "3 min"}, {"240", "4 min"}, {"300", "5 min"}, {"600", "10 min"}, {"900", "15 min"}, {"1200", "20 min"}, {"1500", "25 min"}, {"1800", "30 min"}, {"2700", "45 min"}, {"3600", "1 h"}, {"4500", "1¼ h"}, {"5400", "1½ h"}, {"6300", "1¾ h"}, {"7200", "2 h"}}},
+	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour", Label: "Auto Power Off", Min: 0, Max: 60, Step: 1,
 		Unit: "min", Zero: "Off", Default: "10"},
-	{Key: "jump-letter", Name: "jump letter", Section: "Behaviour", Label: "Jump letter", Quaver: true,
-		Choices: yesNo, Default: "on"},
+	{Key: "jump-letter", Name: "jump letter", Section: "Behaviour", Label: "Jump Letter", Quaver: true,
+		Choices: yesNo, Default: "on"}, // OFFON_SETTING: the player shows Yes / No
 
+	// Sound: provisional until confirmed with USA-T02
 	// volume units and range: firmware/export/eros_qn_codec.h, audiohw.h
-	{Key: "volume-limit", Name: "volume limit", Section: "Sound", Label: "Volume limit", Min: -74, Max: -2, Step: 2, Unit: "dB", Default: "-2"},
+	{Key: "volume-limit", Name: "volume limit", Section: "Sound", Label: "Volume Limit", Min: -74, Max: -2, Step: 2, Unit: "dB", Default: "-2"},
 	{Key: "balance", Name: "balance", Section: "Sound", Label: "Balance", Min: -100, Max: 100, Step: 1, Unit: "%", Default: "0"},
 	{Key: "replaygain", Name: "replaygain type", Section: "Sound", Label: "ReplayGain", Default: "track shuffle",
 		Choices: []Choice{{"off", "Off"}, {"track", "Track"}, {"album", "Album"}}},
@@ -264,6 +272,9 @@ func (it Item) Show(value string) string {
 		if c.Value == value {
 			return c.Label
 		}
+	}
+	if it.Other != "" && value != "" {
+		return it.Other
 	}
 	if it.Time {
 		if n, err := strconv.Atoi(value); err == nil {

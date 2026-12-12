@@ -26,9 +26,9 @@ const settingsUsage = `Usage: quaver settings [--device PATH] [command]
   save-profile            keep a copy of this player's settings on this computer
   restore-profile         queue that copy back onto the player
 
-NAME is a plain name (light-dark, light-from, dark-from, theme, brightness,
-screen-timeout, auto-power-off, jump-letter, volume-limit, balance, replaygain,
-crossfade) or, for anything else, the Rockbox setting name as in config.cfg ("start in
+NAME is a plain name (light-dark, light-from, dark-from, theme, resume,
+brightness, screen-timeout, auto-power-off, jump-letter, volume-limit, balance,
+replaygain, crossfade) or, for anything else, the Rockbox setting name as in config.cfg ("start in
 screen"). Quote names and values with spaces.
 `
 

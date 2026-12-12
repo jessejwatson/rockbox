@@ -408,7 +408,7 @@ and each rejection.
 **The Settings screen** mirrors the player's Settings menu (USA-T02): Appearance, Behaviour, Sound, About and
 Advanced, with the same labels. It is one table, `Items` in `companion/internal/devsettings/spec.go`. Each entry
 holds a label, a section, the cfg name, the choices or range, and an optional "show only when" condition: *Light
-from* and *Dark from* show when Light/Dark is Scheduled. Adding a setting, such as Colours in USA-T03, is one entry.
+from* and *Dark from* show when Light / Dark is Scheduled. Adding a setting, such as Colours in USA-T03, is one entry.
 The menu's labels map to the cfg values the firmware writes; for example *Scheduled* is `appearance: auto`. A
 Settings-screen choice list can offer fewer values than the firmware accepts (ReplayGain: Off, Track and Album). An
 import still keeps any value the firmware takes. Quaver settings and the H2's number ranges are exact.
