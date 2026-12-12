@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -42,6 +43,12 @@ type Client struct {
 	HTTP     *http.Client
 	Retries  int
 	Backoff  time.Duration
+	// APITimeout bounds an API call (request and JSON response). Downloads,
+	// transcodes and cover art have no total deadline: a large file or a
+	// slow server transcode may take many minutes. They fail only when no
+	// data arrives for IdleTimeout (B1-T09).
+	APITimeout  time.Duration
+	IdleTimeout time.Duration
 
 	exts map[string]bool
 }
@@ -51,9 +58,12 @@ func New(baseURL, username string) *Client {
 	return &Client{
 		BaseURL:  strings.TrimRight(baseURL, "/"),
 		Username: username,
-		HTTP:     &http.Client{Timeout: 60 * time.Second},
+		HTTP:     &http.Client{}, // no total timeout: see APITimeout, IdleTimeout
 		Retries:  3,
 		Backoff:  500 * time.Millisecond,
+
+		APITimeout:  60 * time.Second,
+		IdleTimeout: 2 * time.Minute,
 	}
 }
 
@@ -134,6 +144,11 @@ func (c *Client) do(ctx context.Context, endpoint string, params url.Values) (*h
 }
 
 func (c *Client) call(ctx context.Context, endpoint string, params url.Values) (*response, error) {
+	if c.APITimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.APITimeout)
+		defer cancel()
+	}
 	resp, err := c.do(ctx, endpoint, params)
 	if err != nil {
 		return nil, err
@@ -355,7 +370,20 @@ func (c *Client) Lyrics(ctx context.Context, id string) ([]StructuredLyrics, err
 }
 
 // openBinary returns the body of a binary endpoint, detecting JSON error bodies.
-func (c *Client) openBinary(ctx context.Context, endpoint string, p url.Values) (io.ReadCloser, error) {
+func (c *Client) openBinary(ctx context.Context, endpoint string, p url.Values) (_ io.ReadCloser, err error) {
+	ib := &idleBody{endpoint: endpoint, idle: c.IdleTimeout}
+	ctx, ib.cancel = context.WithCancel(ctx)
+	if ib.idle > 0 {
+		ib.t = time.AfterFunc(ib.idle, func() { ib.timedOut.Store(true); ib.cancel() })
+	}
+	defer func() {
+		if err != nil {
+			ib.stop()
+			if ib.timedOut.Load() {
+				err = ib.idleErr()
+			}
+		}
+	}()
 	resp, err := c.do(ctx, endpoint, p)
 	if err != nil {
 		return nil, err
@@ -372,7 +400,49 @@ func (c *Client) openBinary(ctx context.Context, endpoint string, p url.Values) 
 		}
 		return nil, fmt.Errorf("%s: unexpected %s body", endpoint, ct)
 	}
-	return resp.Body, nil
+	ib.rc = resp.Body
+	return ib, nil
+}
+
+// ErrIdle means the server sent nothing for IdleTimeout during a download.
+var ErrIdle = errors.New("no data from the server")
+
+// idleBody is a download's body: it fails when no data arrives for idle,
+// however long the whole download takes.
+type idleBody struct {
+	endpoint string
+	rc       io.ReadCloser
+	idle     time.Duration
+	t        *time.Timer
+	cancel   context.CancelFunc
+	timedOut atomic.Bool
+}
+
+func (b *idleBody) Read(p []byte) (int, error) {
+	n, err := b.rc.Read(p)
+	if n > 0 && b.t != nil && !b.timedOut.Load() {
+		b.t.Reset(b.idle)
+	}
+	if err != nil && err != io.EOF && b.timedOut.Load() {
+		err = b.idleErr()
+	}
+	return n, err
+}
+
+func (b *idleBody) Close() error {
+	b.stop()
+	return b.rc.Close()
+}
+
+func (b *idleBody) stop() {
+	if b.t != nil {
+		b.t.Stop()
+	}
+	b.cancel()
+}
+
+func (b *idleBody) idleErr() error {
+	return fmt.Errorf("%s: %w for %s", b.endpoint, ErrIdle, b.idle)
 }
 
 // Download opens the original file.

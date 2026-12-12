@@ -45,6 +45,10 @@ class QuaverBeta < Formula
       newest firmware release, including prereleases.
       To sync automatically whenever the card is plugged in:
         brew services start quaver-beta
+      After `brew upgrade quaver-beta`, restart the background agent so it runs
+      the new version (quaver also restarts an agent of another version
+      the next time you run it):
+        brew services restart quaver-beta
     EOS
   end
 

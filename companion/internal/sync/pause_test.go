@@ -77,8 +77,7 @@ func checkCard(t *testing.T, e *env) *device.State {
 			t.Fatalf("%s is on the card but not in state.json", p)
 		}
 	}
-	parts, _ := filepath.Glob(filepath.Join(e.card, ".quaver", "tmp", "*"))
-	if len(parts) > 0 {
+	if parts := partials(e); len(parts) > 0 {
 		t.Fatalf("partial files left: %v", parts)
 	}
 	return st

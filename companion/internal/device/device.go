@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	gosync "sync"
 	"syscall"
 	"time"
 
@@ -112,14 +113,31 @@ func FSWarning(fstype string) string {
 // ErrLocked means another sync holds the lock.
 var ErrLocked = errors.New("another sync is running on this card")
 
-// StaleAfter is the age after which a lock is considered stale.
+// StaleAfter is how long a lock from another computer lasts without being
+// refreshed before it's considered stale. A holder refreshes its lock every
+// LockRefresh, so a live sync's lock never gets that old. A lock held by a
+// live process on this computer is never taken over, however old (B1-T09:
+// beta.66 replaced a live lock after an hour, and the second sync deleted
+// .quaver/tmp under the first one's downloads).
 var StaleAfter = time.Hour
+
+// LockRefresh is how often a holder refreshes its lock's time.
+var LockRefresh = 5 * time.Minute
 
 // LockInfo is the content of the sync lock: who holds it and since when.
 type LockInfo struct {
-	PID  int       `json:"pid"`
-	Host string    `json:"host"`
-	Time time.Time `json:"time"`
+	PID   int       `json:"pid"`
+	Host  string    `json:"host"`
+	Time  time.Time `json:"time"`            // last refreshed (older versions: taken)
+	Since time.Time `json:"since,omitempty"` // when it was taken
+}
+
+// Taken is when the lock was taken (Since, or Time for older versions).
+func (li *LockInfo) Taken() time.Time {
+	if !li.Since.IsZero() {
+		return li.Since
+	}
+	return li.Time
 }
 
 // ReadLock returns the lock's holder, or nil if the card isn't locked.
@@ -140,40 +158,93 @@ func ReadLock(mount string) *LockInfo {
 // LockPath is .quaver/sync.lock.
 func LockPath(mount string) string { return filepath.Join(mount, ".quaver", "sync.lock") }
 
-// Lock creates the sync lock; a lock older than StaleAfter is replaced.
+// Lock creates the sync lock and keeps it fresh until unlock. A lock is
+// replaced only if its process is gone (this computer), or it's from
+// another computer and hasn't been refreshed for StaleAfter.
 func Lock(mount string) (unlock func(), err error) {
 	p := LockPath(mount)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return nil, err
 	}
 	host, _ := os.Hostname()
-	info, _ := json.Marshal(LockInfo{os.Getpid(), host, time.Now().UTC()})
+	now := time.Now().UTC()
+	mine := LockInfo{PID: os.Getpid(), Host: host, Time: now, Since: now}
+	info, _ := json.Marshal(mine)
 	for attempt := 0; attempt < 2; attempt++ {
 		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err == nil {
 			f.Write(info)
 			f.Sync()
 			f.Close()
-			return func() { os.Remove(p) }, nil
+			return holdLock(p, mine), nil
 		}
 		if !os.IsExist(err) {
 			return nil, err
 		}
-		var li LockInfo
-		b, _ := os.ReadFile(p)
-		fi, serr := os.Stat(p)
-		if json.Unmarshal(b, &li) != nil || li.Time.IsZero() {
-			if serr == nil {
-				li.Time = fi.ModTime()
-			}
+		li := ReadLock(mount)
+		if li == nil {
+			continue // released meanwhile
 		}
-		dead := li.Host == host && li.PID > 0 && li.PID != os.Getpid() && !processAlive(li.PID)
-		if !dead && time.Since(li.Time) < StaleAfter {
-			return nil, fmt.Errorf("%w (pid %d on %s since %s)", ErrLocked, li.PID, li.Host, li.Time.Local().Format(time.Kitchen))
+		if !replaceable(li, host) {
+			return nil, fmt.Errorf("%w (pid %d on %s since %s)", ErrLocked, li.PID, li.Host, li.Taken().Local().Format(time.Kitchen))
 		}
 		os.Remove(p)
 	}
 	return nil, ErrLocked
+}
+
+// replaceable reports whether a lock may be taken over.
+func replaceable(li *LockInfo, host string) bool {
+	if li.Host == host && li.PID > 0 {
+		return li.PID != os.Getpid() && !processAlive(li.PID) // never a live one
+	}
+	return time.Since(li.Time) >= StaleAfter // another computer, or no pid: by age
+}
+
+// holdLock refreshes the lock until the returned unlock, which removes it
+// only if it's still ours.
+func holdLock(p string, mine LockInfo) func() {
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	ours := func() bool {
+		var li LockInfo
+		b, err := os.ReadFile(p)
+		return err == nil && json.Unmarshal(b, &li) == nil && li.PID == mine.PID && li.Host == mine.Host && li.Since.Equal(mine.Since)
+	}
+	go func() {
+		defer close(done)
+		t := time.NewTicker(LockRefresh)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				if !ours() {
+					return
+				}
+				li := mine
+				li.Time = time.Now().UTC()
+				b, _ := json.Marshal(li)
+				tmp := p + ".refresh"
+				if os.WriteFile(tmp, b, 0o644) == nil {
+					if config.RenameReplace(tmp, p) != nil {
+						os.Remove(tmp)
+					}
+				}
+			}
+		}
+	}()
+	var once gosync.Once
+	return func() {
+		once.Do(func() {
+			close(stop)
+			<-done
+			if ours() {
+				os.Remove(p)
+			}
+		})
+	}
 }
 
 func processAlive(pid int) bool {

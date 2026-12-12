@@ -22,13 +22,15 @@ import (
 //
 //  1. The installer claims config.LogDir()/pause-<device id>.json (created
 //     exclusively, with its pid and the time). On the computer, like the
-//     status file: nothing extra on the card.
-//  2. The sync checks for that request at safe points only: between files,
-//     never mid-file (in-flight downloads finish first). It saves state.json,
-//     sends a PhasePaused event (its status stage becomes StagePaused, with
-//     Note PausedFor), and waits.
+//     status file: nothing extra on the card. It also asks the sync's owner
+//     over the control socket, when there is one (internal/control).
+//  2. The sync sees either within PausePoll and pauses at once (control.go):
+//     the step in progress is interrupted, partial files are deleted,
+//     state.json is saved, and it sends a PhasePaused event (its status stage
+//     becomes StagePaused, with Note PausedFor).
 //  3. The installer waits for that acknowledgement (PauseTimeout), installs,
-//     and removes the request; the sync carries on.
+//     and removes the request; the sync carries on, redoing what the pause
+//     interrupted. A sync the user paused stays paused.
 //
 // A request whose process is gone, or older than PauseStale, is ignored, so a
 // crashed installer can't stop syncing for good. The same file guards the
@@ -157,57 +159,6 @@ func (s *Session) pauseWanted() bool {
 	return r != nil && r.Kind == claimInstall && r.live(s.Now())
 }
 
-// pausePoint is a safe point: no file is half written. If an installer asks
-// for a pause, it saves state.json, publishes the paused phase and waits
-// until the request is gone or stale (or ctx ends). The caller must not hold
-// s.mu, and no download may be in flight.
-func (s *Session) pausePoint(ctx context.Context) error {
-	if !s.pauseWanted() {
-		return nil
-	}
-	s.mu.Lock()
-	s.saveState(true)
-	s.mu.Unlock()
-	s.Log.Info("sync paused for a firmware install", "mount", s.Mount)
-	s.Progress(Event{Phase: PhasePaused, File: PausedFor}) // the status stage becomes paused
-	t := time.NewTicker(PausePoll)
-	defer t.Stop()
-	for s.pauseWanted() {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-t.C:
-		}
-	}
-	s.Log.Info("sync resumed", "mount", s.Mount)
-	s.evMu.Lock()
-	e := s.lastEv
-	s.evMu.Unlock()
-	s.Progress(e) // the status goes back to the stage it had, at once
-	return nil
-}
-
-// gate is the download dispatcher's pause point: it lets the downloads in
-// flight finish before pausing.
-type gate struct {
-	s        *Session
-	inflight gosync.WaitGroup
-}
-
-// next is called before handing out a job; done after each job.
-func (g *gate) next(ctx context.Context) error {
-	if g.s.pauseWanted() {
-		g.inflight.Wait()
-		if err := g.s.pausePoint(ctx); err != nil {
-			return err
-		}
-	}
-	g.inflight.Add(1)
-	return nil
-}
-
-func (g *gate) done() { g.inflight.Done() }
-
 // claimEject claims the pause file for the end-of-sync eject. ok is false if
 // a firmware install holds it (or it can't be claimed): then don't eject.
 func (s *Session) claimEject() (release func(), ok bool) {
@@ -224,6 +175,10 @@ func (s *Session) claimEject() (release func(), ok bool) {
 // ErrNotPaused means another sync holds the card and didn't pause for the
 // install; nothing was installed.
 var ErrNotPaused = errors.New("another sync is using this card and can't be paused")
+
+// ErrOtherComputer means the sync holding the card runs on another computer
+// (with ErrNotPaused): only that computer can pause or stop it.
+var ErrOtherComputer = errors.New("the sync runs on another computer")
 
 // HoldForInstall makes the card safe for firmware.Install and returns the
 // function that ends the hold (call it on every path, error included).
@@ -267,12 +222,19 @@ func HoldForInstall(ctx context.Context, mount string, waiting func(msg string))
 	if !errors.Is(err, device.ErrLocked) {
 		return nil, err
 	}
-	if why := cantPause(dev.ID, mount); why != "" {
-		return nil, fmt.Errorf("%w: %s. Nothing was installed; wait for it to finish (or remove a stuck .quaver/sync.lock), then install again (%w)",
+	if why, other := cantPause(dev.ID, mount); other {
+		return nil, fmt.Errorf("%w: %s. Nothing was installed. Let it finish there (or stop it there), then install again; "+
+			"if that computer isn't syncing any more, delete %s (%w, %w)", ErrNotPaused, why, device.LockPath(mount), ErrOtherComputer, err)
+	} else if why != "" {
+		return nil, fmt.Errorf("%w: %s. Nothing was installed; wait for it to finish, then install again (%w)",
 			ErrNotPaused, why, err)
 	}
 	waiting("Pausing the sync…")
 	deadline := time.Now().Add(PauseTimeout)
+	holder := ""
+	if st, _ := ReadStatus(dev.ID); st != nil {
+		holder = fmt.Sprintf(" (pid %d, %s)", st.PID, versionText(st.Version))
+	}
 	t := time.NewTicker(PausePoll)
 	defer t.Stop()
 	for {
@@ -289,7 +251,7 @@ func HoldForInstall(ctx context.Context, mount string, waiting func(msg string))
 			}
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("%w: the sync didn't pause within %s. Nothing was installed; try again when it's done", ErrNotPaused, PauseTimeout)
+			return nil, fmt.Errorf("%w: the sync%s didn't pause within %s. Nothing was installed; try again when it's done", ErrNotPaused, holder, PauseTimeout)
 		}
 		select {
 		case <-ctx.Done():
@@ -299,25 +261,25 @@ func HoldForInstall(ctx context.Context, mount string, waiting func(msg string))
 	}
 }
 
-// cantPause says why the lock holder can't be asked to pause ("" if it can):
-// only a running quaver on this computer that publishes its status reads the
-// pause request.
-func cantPause(deviceID, mount string) string {
+// cantPause says why the lock holder can't be asked to pause ("" if it can),
+// and whether it's on another computer: only a running quaver on this
+// computer that publishes its status reads the pause request.
+func cantPause(deviceID, mount string) (why string, otherComputer bool) {
 	li := device.ReadLock(mount)
 	holder := "another sync"
 	if li != nil {
-		holder = fmt.Sprintf("another sync (pid %d on %s since %s)", li.PID, li.Host, li.Time.Local().Format(time.Kitchen))
+		holder = fmt.Sprintf("another sync (pid %d on %s since %s)", li.PID, li.Host, li.Taken().Local().Format(time.Kitchen))
 	}
 	host, _ := os.Hostname()
 	if li != nil && li.Host != "" && li.Host != host {
-		return holder + " is running on another computer"
+		return holder + " is running on another computer", true
 	}
 	st, _ := ReadStatus(deviceID)
 	// a finished status whose process still holds the lock is a sync that is
 	// ending: it releases the lock soon (and won't eject while we're waiting)
 	ending := st != nil && st.Finished && st.Host == host && st.PID > 0 && pidAlive(st.PID)
 	if st == nil || !(st.Live(time.Now()) || ending) || (li != nil && li.PID != st.PID) {
-		return holder + " holds the card but doesn't report progress (an older quaver, or a stuck lock)"
+		return holder + " holds the card but doesn't report progress (an older quaver, or a stuck lock)", false
 	}
-	return ""
+	return "", false
 }
