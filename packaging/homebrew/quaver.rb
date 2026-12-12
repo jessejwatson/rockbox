@@ -42,6 +42,10 @@ class Quaver < Formula
       Run `quaver` to add your Navidrome server and set up your card.
       To sync automatically whenever the card is plugged in:
         brew services start quaver
+      After `brew upgrade quaver`, restart the background agent so it runs
+      the new version (quaver also restarts an agent of another version
+      the next time you run it):
+        brew services restart quaver
     EOS
   end
 

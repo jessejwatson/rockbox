@@ -27,6 +27,7 @@ type Status struct {
 	Mount    string     `json:"mount"`
 	PID      int        `json:"pid"`
 	Host     string     `json:"host"`
+	Version  string     `json:"version,omitempty"` // quaver's; empty before B1-T09
 	Started  time.Time  `json:"started"`
 	Updated  time.Time  `json:"updated"`
 	Running  time.Time  `json:"running,omitempty"` // when it started applying the plan
@@ -166,7 +167,7 @@ func newStatusWriter(deviceID, mount string, now func() time.Time) *statusWriter
 	host, _ := os.Hostname()
 	t := now()
 	w := &statusWriter{path: StatusPath(deviceID), now: now, stop: make(chan struct{}),
-		st:    Status{DeviceID: deviceID, Mount: mount, PID: os.Getpid(), Host: host, Started: t, Updated: t, Stage: StagePreparing},
+		st:    Status{DeviceID: deviceID, Mount: mount, PID: os.Getpid(), Host: host, Version: Version, Started: t, Updated: t, Stage: StagePreparing},
 		write: func(p string, b []byte) error { return config.WriteAtomic(p, b, 0o644) },
 		after: func(d time.Duration, f func()) { time.AfterFunc(d, f) }}
 	return w
@@ -252,6 +253,21 @@ func (w *statusWriter) stage(stage, note string, p *PlanInfo) {
 	if p != nil {
 		w.st.Plan = p
 	}
+	w.flush()
+}
+
+// unpause goes back to the stage before the pause (see event), at once.
+func (w *statusWriter) unpause() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.done || w.st.Stage != StagePaused {
+		return
+	}
+	w.st.Stage, w.st.Note = StageRunning, ""
+	if w.resume != "" {
+		w.st.Stage = w.resume
+	}
+	w.resume = ""
 	w.flush()
 }
 

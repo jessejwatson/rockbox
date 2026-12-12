@@ -315,9 +315,9 @@ func (s *syncScreen) view(m *Model) string {
 			if host == "" {
 				host = "an unknown computer"
 			}
-			b.WriteString(sText.Render(fmt.Sprintf("  pid %d on %s, since %s", l.PID, host, l.Time.Local().Format("Mon 15:04"))) + "\n")
+			b.WriteString(sText.Render(fmt.Sprintf("  pid %d on %s, since %s", l.PID, host, l.Taken().Local().Format("Mon 15:04"))) + "\n")
 		}
-		b.WriteString(sDim.Render("  It doesn't publish its progress (an older quaver, another computer, or a\n  stale lock, which is cleared after an hour). Waiting for it to finish…") + "\n")
+		b.WriteString(sDim.Render("  It doesn't publish its progress (an older quaver, another computer, or a\n  stuck process: quaver sync stop --force ends it). Waiting for it to finish…") + "\n")
 	case s.stage == "released":
 		b.WriteString(sAccent.Render("  The other sync has ended. Press enter to sync now.") + "\n")
 	default:

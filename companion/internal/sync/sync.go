@@ -102,14 +102,23 @@ type Session struct {
 	Plan   *Plan
 	Result Result
 
-	unlock   func()
-	status   *statusWriter // nil in a dry run
-	favSongs []subsonic.Song
-	started  time.Time
-	mu       gosync.Mutex
-	saved    time.Time
-	evMu     gosync.Mutex // guards lastEv (see pause.go)
-	lastEv   Event
+	unlock    func()
+	status    *statusWriter // nil in a dry run
+	favSongs  []subsonic.Song
+	started   time.Time
+	mu        gosync.Mutex
+	saved     time.Time
+	evMu      gosync.Mutex // guards lastEv (see pause.go)
+	lastEv    Event
+	ctl       *control      // pause, resume, stop (control.go); nil in a dry run
+	closed    chan struct{} // closed by Close
+	watching  chan struct{} // closed when watch returns
+	fetched   map[*Item]bool
+	dlDone    int   // downloads finished, across pauses
+	dlBytes   int64 // bytes downloaded, across pauses
+	removed   []string
+	scrobbled map[string]bool // play-log entries submitted (scrobble.ProcessResume)
+	tmpDir    string          // this session's own folder in .quaver/tmp (see tmp.go)
 }
 
 // ClientFor builds a client for a device from the computer config and keychain.
@@ -134,7 +143,8 @@ func ClientFor(cfg *config.Config, ks keychain.Store, dev *config.Device) (*subs
 // Open locks the card (unless dry run), loads device.yaml and state.json and checks the server.
 func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryRun bool) (_ *Session, err error) {
 	deps.defaults()
-	s := &Session{Mount: mount, Client: c, DryRun: dryRun, Deps: deps, unlock: func() {}, started: deps.Now()}
+	s := &Session{Mount: mount, Client: c, DryRun: dryRun, Deps: deps, unlock: func() {}, started: deps.Now(),
+		closed: make(chan struct{}), fetched: map[*Item]bool{}}
 	dev, err := config.LoadDevice(mount)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", mount, err)
@@ -155,12 +165,15 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 			progress(e)
 		}
 		s.pausable()
+		s.ctl = newControl(s)
+		s.watching = make(chan struct{})
+		go func() { defer close(s.watching); s.watch() }()
 	}
 	ok := false
 	defer func() {
 		if !ok {
 			s.finishStatus(nil, err)
-			s.unlock()
+			s.end()
 		}
 	}()
 	if s.State, err = device.LoadState(mount); err != nil {
@@ -169,21 +182,39 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 	if s.State.DeviceID != "" && s.State.DeviceID != dev.ID {
 		s.Log.Warn("state.json belongs to a different device id; continuing", "state", s.State.DeviceID, "device", dev.ID)
 	}
-	if err := c.Ping(ctx); err != nil {
-		return nil, fmt.Errorf("server %s: %w", dev.Server, err)
-	}
-	if _, err := c.Extensions(ctx); err != nil {
+	if err := s.step(ctx, func(ctx context.Context) error {
+		if err := c.Ping(ctx); err != nil {
+			return fmt.Errorf("server %s: %w", dev.Server, err)
+		}
+		_, err := c.Extensions(ctx)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	ok = true
 	return s, nil
 }
 
+// end releases the lock and the session's watchers (once).
+func (s *Session) end() {
+	select {
+	case <-s.closed:
+	default:
+		close(s.closed)
+		if s.watching != nil {
+			<-s.watching
+		}
+		s.removeTmp()
+	}
+	s.unlock()
+	s.unlock = func() {}
+}
+
 // Close releases the lock. A session closed without Finish (cancelled at
 // the plan, or a failed Prepare) is published as ended.
 func (s *Session) Close() {
 	s.finishStatus(nil, errors.New("ended before syncing"))
-	s.unlock()
+	s.end()
 }
 
 // publishPlan publishes the plan (stage planned).
@@ -212,24 +243,32 @@ func (s *Session) finishStatus(r *Result, err error) {
 }
 
 // Prepare uploads scrobbles and favourites, then builds the plan and checks space.
+// A pause interrupts any of these at once; each is redone after the resume.
 func (s *Session) Prepare(ctx context.Context) error {
-	if err := s.pausePoint(ctx); err != nil {
+	defer s.enter()()
+	if err := s.step(ctx, func(ctx context.Context) error {
+		s.Progress(Event{Phase: "upload"})
+		if s.scrobbled == nil {
+			s.scrobbled = map[string]bool{}
+		}
+		res, err := scrobble.ProcessResume(ctx, s.Mount, s.State, s.Client, s.Log, s.Now(), s.DryRun, s.scrobbled)
+		// a redone upload sends only what's left, and counts the rest again
+		res.Submitted += s.Result.Scrobbles.Submitted
+		s.Result.Scrobbles = res
 		return err
-	}
-	s.Progress(Event{Phase: "upload"})
-	res, err := scrobble.Process(ctx, s.Mount, s.State, s.Client, s.Log, s.Now(), s.DryRun)
-	s.Result.Scrobbles = res
-	if err != nil {
+	}); err != nil {
 		return err
 	}
 	if s.Dev.Favourites {
-		if err := s.mergeFavourites(ctx); err != nil {
+		if err := s.step(ctx, s.mergeFavourites); err != nil {
 			return err
 		}
 	}
-	if err := s.pausePoint(ctx); err != nil {
-		return err
-	}
+	return s.step(ctx, s.plan)
+}
+
+// plan builds the plan and checks space.
+func (s *Session) plan(ctx context.Context) error {
 	s.Progress(Event{Phase: "plan"})
 	wanted, pls, err := s.buildWanted(ctx)
 	if err != nil {
@@ -316,7 +355,8 @@ func (s *Session) mergeFavourites(ctx context.Context) error {
 			}
 		}
 	}
-	s.Result.Starred, s.Result.Unstarred = len(star), len(unstar)
+	s.Result.Starred += len(star) // added up: a redone merge has nothing left to send
+	s.Result.Unstarred += len(unstar)
 	s.favSongs = nil
 	for _, id := range final {
 		if x, ok := byID[id]; ok {
@@ -361,6 +401,7 @@ func (s *Session) pruneDirs(rel string) {
 
 // Execute applies the plan, and publishes its result (see Status).
 func (s *Session) Execute(ctx context.Context) (*Result, error) {
+	defer s.enter()()
 	if s.status != nil && !s.DryRun {
 		s.status.stage(StageRunning, "", nil)
 	}
@@ -375,60 +416,32 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 	}
 	p := s.Plan
 	r := &s.Result
-	if err := s.pausePoint(ctx); err != nil {
+	if err := s.step(ctx, func(context.Context) error { return nil }); err != nil { // paused at the plan
 		return r, err
 	}
-	os.RemoveAll(filepath.Join(s.Mount, ".quaver", "tmp"))
-	if err := os.MkdirAll(filepath.Join(s.Mount, ".quaver", "tmp"), 0o755); err != nil {
+	if err := s.makeTmp(); err != nil {
 		return nil, err
 	}
 	s.State.DeviceID, s.State.Server, s.State.Version = s.Dev.ID, s.Dev.Server, 1
 
-	// 6. remove
-	var removed []string
-	for i, id := range p.Remove {
-		if err := s.pausePoint(ctx); err != nil {
-			s.saveState(true)
+	// Each step is interrupted at once by a pause or a stop, and redone
+	// (skipping what's done) after a resume. state.json is saved after each.
+	steps := []func(context.Context) error{
+		func(ctx context.Context) error { return s.remove(ctx, p.Remove) }, // 6. remove
+		func(ctx context.Context) error { // 7. download
+			jobs := append(append([]*Item{}, p.Add...), p.Replace...)
+			return s.download(ctx, jobs)
+		},
+		s.art,    // 8. art
+		s.lyrics, // 9. lyrics
+		func(context.Context) error { return s.playlists() }, // 10. playlists
+	}
+	for _, fn := range steps {
+		err := s.step(ctx, fn)
+		s.saveState(true)
+		if err != nil {
 			return r, err
 		}
-		st := s.State.Songs[id]
-		s.Progress(Event{Phase: "remove", File: st.Path, Done: i, Total: len(p.Remove)})
-		s.removeManaged(st)
-		delete(s.State.Songs, id)
-		removed = append(removed, st.Path)
-		r.Removed++
-	}
-	s.cleanupArt()
-	for _, rel := range removed {
-		s.pruneDirs(rel)
-	}
-	s.saveState(true)
-
-	// 7. download
-	jobs := append(append([]*Item{}, p.Add...), p.Replace...)
-	if err := s.download(ctx, jobs); err != nil {
-		s.saveState(true)
-		return r, err
-	}
-	s.saveState(true)
-
-	// 8. art
-	if err := s.art(ctx); err != nil {
-		s.saveState(true)
-		return r, err
-	}
-	// 9. lyrics
-	if err := s.lyrics(ctx); err != nil {
-		s.saveState(true)
-		return r, err
-	}
-	// 10. playlists
-	if err := s.pausePoint(ctx); err != nil {
-		s.saveState(true)
-		return r, err
-	}
-	if err := s.playlists(); err != nil {
-		return r, err
 	}
 	// 11. commit
 	s.State.LastSync = s.Now().UTC()
@@ -436,11 +449,36 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 	if err := s.State.Save(s.Mount); err != nil {
 		return r, err
 	}
-	os.RemoveAll(filepath.Join(s.Mount, ".quaver", "tmp"))
+	s.removeTmp()
 	r.Took = s.Now().Sub(s.started)
 	s.Progress(Event{Phase: "done"})
 	s.Log.Info("sync done", "result", r.String())
 	return r, nil
+}
+
+// remove deletes the files the plan removes (skipping those already gone).
+func (s *Session) remove(ctx context.Context, ids []string) error {
+	for i, id := range ids {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		st, ok := s.State.Songs[id]
+		if !ok {
+			continue // removed before a pause
+		}
+		s.Progress(Event{Phase: "remove", File: st.Path, Done: i, Total: len(ids)})
+		s.removeManaged(st)
+		s.mu.Lock()
+		delete(s.State.Songs, id)
+		s.mu.Unlock()
+		s.removed = append(s.removed, st.Path)
+		s.Result.Removed++
+	}
+	s.cleanupArt()
+	for _, rel := range s.removed {
+		s.pruneDirs(rel)
+	}
+	return nil
 }
 
 // cleanupArt removes cover.jpg for albums with no managed songs left.
@@ -458,16 +496,20 @@ func (s *Session) cleanupArt() {
 	}
 }
 
-func (s *Session) download(ctx context.Context, jobs []*Item) error {
+// download fetches the jobs with Workers in parallel. A pause cancels ctx:
+// downloads in flight stop at once and their partial files are deleted; the
+// finished ones are remembered, so a redone download only fetches the rest.
+func (s *Session) download(ctx context.Context, all []*Item) error {
 	total := int64(0)
-	for _, j := range jobs {
+	var jobs []*Item
+	for _, j := range all {
 		total += j.EstSize
+		if !s.fetched[j] {
+			jobs = append(jobs, j)
+		}
 	}
 	ch := make(chan *Item)
-	g := &gate{s: s} // pauses between files (see pause.go)
 	var wg gosync.WaitGroup
-	var done int
-	var bytes int64
 	for w := 0; w < Workers; w++ {
 		wg.Add(1)
 		go func() {
@@ -475,34 +517,33 @@ func (s *Session) download(ctx context.Context, jobs []*Item) error {
 			for it := range ch {
 				n, err := s.fetch(ctx, it)
 				s.mu.Lock()
-				done++
-				ev := Event{Phase: "download", File: it.Path, Done: done, Total: len(jobs)}
-				if err != nil {
-					if ctx.Err() == nil {
-						ev.Err = err.Error()
-						s.Result.Failed++
-						s.Log.Error("download failed", "id", it.Song.ID, "path", it.Path, "err", err)
-					}
-				} else {
-					bytes += n
+				ev := Event{Phase: "download", File: it.Path, Total: len(all)}
+				switch {
+				case err == nil:
+					s.fetched[it] = true
+					s.dlDone++
+					s.dlBytes += n
 					s.Result.Bytes += n
 					s.saveState(false)
+				case ctx.Err() == nil:
+					s.fetched[it] = true // failed: not retried after a pause either
+					s.dlDone++
+					ev.Err = err.Error()
+					s.Result.Failed++
+					s.Log.Error("download failed", "id", it.Song.ID, "path", it.Path, "err", err)
 				}
-				ev.Bytes, ev.TotalBytes = bytes, total
-				s.Progress(ev)
+				ev.Done, ev.Bytes, ev.TotalBytes = s.dlDone, s.dlBytes, total
+				if err == nil || ctx.Err() == nil {
+					s.Progress(ev)
+				}
 				s.mu.Unlock()
-				g.done()
 			}
 		}()
 	}
 	for _, it := range jobs {
-		if g.next(ctx) != nil {
-			break
-		}
 		select {
 		case ch <- it:
 		case <-ctx.Done():
-			g.done()
 		}
 		if ctx.Err() != nil {
 			break
@@ -537,7 +578,7 @@ func (s *Session) fetch(ctx context.Context, it *Item) (int64, error) {
 		return 0, err
 	}
 	defer rc.Close()
-	tmp := filepath.Join(s.Mount, ".quaver", "tmp", CleanPart(it.Song.ID)+".part")
+	tmp := filepath.Join(s.tmpDir, CleanPart(it.Song.ID)+".part")
 	f, err := os.Create(tmp)
 	if err != nil {
 		return 0, err
@@ -618,8 +659,8 @@ func (s *Session) art(ctx context.Context) error {
 	sort.Strings(ids)
 	for i, id := range ids {
 		it := albums[id]
-		if err := s.pausePoint(ctx); err != nil {
-			return err
+		if ctx.Err() != nil { // paused or stopped: redone (skipping what's done) after a resume
+			return ctx.Err()
 		}
 		dest := path.Join(path.Dir(s.State.Songs[it.Song.ID].Path), "cover.jpg")
 		if old, ok := s.State.AlbumsArt[id]; ok && old == dest && exists(s.abs(dest)) {
@@ -658,8 +699,8 @@ func (s *Session) lyrics(ctx context.Context) error {
 	}
 	sort.Strings(ids)
 	for i, id := range ids {
-		if err := s.pausePoint(ctx); err != nil {
-			return err
+		if ctx.Err() != nil { // paused or stopped: redone (skipping what's done) after a resume
+			return ctx.Err()
 		}
 		st := s.State.Songs[id]
 		s.Progress(Event{Phase: "lyrics", File: st.Path, Done: i, Total: len(ids)})
@@ -744,9 +785,12 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 		name = filepath.Base(s.Mount)
 	}
 	if notify {
-		if err != nil {
+		switch {
+		case errors.Is(err, ErrStopped):
+			s.Notify("Quaver sync stopped", name+": progress is saved; the next sync carries on from there")
+		case err != nil:
 			s.Notify("Quaver sync failed", name+": "+err.Error())
-		} else {
+		default:
 			s.Notify("Quaver sync done", name+": "+res.String())
 		}
 	}

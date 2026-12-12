@@ -2,8 +2,10 @@
 package device
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -117,5 +119,59 @@ func TestReadLock(t *testing.T) {
 	os.WriteFile(LockPath(card), []byte("garbage"), 0o644)
 	if li := ReadLock(card); li == nil || li.PID != 0 || li.Time.IsZero() {
 		t.Fatalf("unreadable lock: %+v", li)
+	}
+}
+
+// B1-T09: a live process's lock on this computer is never taken over, however
+// old (beta.66 took over a live sync's lock after an hour).
+func TestLiveLockNeverTakenOver(t *testing.T) {
+	m := t.TempDir()
+	host, _ := os.Hostname()
+	live := exec.Command("sleep", "30")
+	if err := live.Start(); err != nil {
+		t.Skip(err)
+	}
+	defer func() { live.Process.Kill(); live.Wait() }()
+	old := time.Now().Add(-3 * time.Hour).UTC()
+	b, _ := json.Marshal(LockInfo{PID: live.Process.Pid, Host: host, Time: old, Since: old})
+	os.MkdirAll(filepath.Dir(LockPath(m)), 0o755)
+	os.WriteFile(LockPath(m), b, 0o644)
+	if _, err := Lock(m); !errors.Is(err, ErrLocked) {
+		t.Fatalf("a live 3-hour-old lock was taken over: %v", err)
+	}
+}
+
+// A holder keeps its lock fresh, and unlock never removes another's lock.
+func TestLockRefreshAndOwnership(t *testing.T) {
+	old := LockRefresh
+	LockRefresh = 20 * time.Millisecond
+	defer func() { LockRefresh = old }()
+	m := t.TempDir()
+	un, err := Lock(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := ReadLock(m)
+	time.Sleep(100 * time.Millisecond)
+	li := ReadLock(m)
+	if !li.Time.After(first.Time) || !li.Taken().Equal(first.Taken()) {
+		t.Fatalf("not refreshed: %+v then %+v", first, li)
+	}
+	un()
+	if ReadLock(m) != nil {
+		t.Fatal("unlock left the lock")
+	}
+	// someone else's lock replaced ours (removed by hand, then re-taken):
+	// unlock leaves it
+	LockRefresh = time.Hour
+	un, err = Lock(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _ := json.Marshal(LockInfo{PID: 4242, Host: "other", Time: time.Now().UTC()})
+	os.WriteFile(LockPath(m), other, 0o644)
+	un()
+	if li := ReadLock(m); li == nil || li.PID != 4242 {
+		t.Fatalf("unlock removed or overwrote another holder's lock: %+v", li)
 	}
 }
