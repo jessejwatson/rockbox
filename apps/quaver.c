@@ -19,6 +19,8 @@
  *
  ****************************************************************************/
 #include <stdio.h>
+#include <stdlib.h>
+#include <ctype.h>
 #include <string.h>
 #include "config.h"
 #include "file.h"
@@ -41,6 +43,9 @@
 #include "menu.h"
 #include "eq.h"
 #include "menus/eq_menu.h"
+#include "sound.h"
+#include "settings_list.h"
+#include "button.h"
 
 /* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
 static int applied = -1;
@@ -138,11 +143,14 @@ void quaver_appearance_tick(void)
 #endif
 }
 
+static void pending_settings_tick(void);
+
 static void quaver_action_update(unsigned short id, void *data)
 {
     (void)id;
     (void)data;
     quaver_appearance_tick();
+    pending_settings_tick();
 }
 
 void quaver_init(void)
@@ -314,10 +322,9 @@ static const short eq_gains[QUAVER_EQ_CUSTOM][EQ_NUM_BANDS] = {
 };
 static const short eq_precut[QUAVER_EQ_CUSTOM] = { 0, 60, 60, 30 };
 
-void quaver_eq_apply_preset(int preset)
+/* Sets the settings for a preset without applying them */
+static void eq_preset_set(int preset)
 {
-    if (preset < 0 || preset >= QUAVER_EQ_COUNT)
-        return;
     if (preset == QUAVER_EQ_CUSTOM)
         global_settings.eq_enabled = true;
     else
@@ -328,5 +335,405 @@ void quaver_eq_apply_preset(int preset)
         global_settings.eq_enabled = preset != QUAVER_EQ_FLAT;
     }
     global_settings.quaver_eq_preset = preset;
+}
+
+void quaver_eq_apply_preset(int preset)
+{
+    if (preset < 0 || preset >= QUAVER_EQ_COUNT)
+        return;
+    eq_preset_set(preset);
     eq_enabled_option_callback(global_settings.eq_enabled); /* applies all */
+}
+
+/* Settings from the companion: QUAVER_PENDING_SETTINGS (see quaver.h).
+ *
+ * Two passes over the file. The first applies each line that names a
+ * setting with a value the firmware accepts, and lists it under "applied";
+ * the second lists the rest under "rejected" with a reason. Checking a line
+ * depends only on its text, so both passes agree, and the result is
+ * written as it goes with no list kept in RAM. */
+
+#define PENDING_LINE 128 /* the .cfg parser's line, with its terminator */
+
+/* A whole decimal number, optionally negative, and nothing else */
+static bool pending_int(const char *s, int *out)
+{
+    const char *p = s;
+    if (*p == '-')
+        p++;
+    if (!*p)
+        return false;
+    for (; *p; p++)
+        if (*p < '0' || *p > '9')
+            return false;
+    *out = atoi(s);
+    return true;
+}
+
+static const char *pending_range(int v, int lo, int hi, int step,
+                                 char *buf, size_t size)
+{
+    if (lo > hi)
+    {
+        int t = lo; lo = hi; hi = t;
+    }
+    if (step < 0)
+        step = -step;
+    if (v < lo || v > hi)
+    {
+        snprintf(buf, size, "out of range (%d to %d)", lo, hi);
+        return buf;
+    }
+    if (step > 1 && (v - lo) % step)
+    {
+        snprintf(buf, size, "not a step of %d from %d", step, lo);
+        return buf;
+    }
+    return NULL;
+}
+
+static const char *pending_choices(const struct settings_list *s,
+                                   char *buf, size_t size)
+{
+    const char *vals = setting_get_cfgvals(s);
+    snprintf(buf, size, "not one of: %s", vals ? vals : "the choices");
+    if (strlen(buf) == size - 1) /* cut short */
+        strcpy(buf + size - 4, "...");
+    return buf;
+}
+
+/* Why the value can't be set, or NULL if it can. Stricter than the .cfg
+ * loader, which quietly clamps a number or falls back to the default. */
+static const char *pending_check(const struct settings_list *s,
+                                 const char *value, char *buf, size_t size)
+{
+    uint32_t flags = s->flags;
+    int v;
+
+    switch (flags & F_T_MASK)
+    {
+    case F_T_CUSTOM:
+        if (s->setting == &global_settings.volume_limit)
+        {
+            if (!pending_int(value, &v))
+                return "not a number";
+            return pending_range(v, sound_min(SOUND_VOLUME),
+                                 sound_max(SOUND_VOLUME),
+                                 sound_steps(SOUND_VOLUME), buf, size);
+        }
+        return NULL; /* its own parser */
+    case F_T_BOOL:
+        if (!cfg_string_to_int(s, &v, value))
+            return pending_choices(s, buf, size);
+        return NULL;
+    case F_T_INT:
+    case F_T_UINT:
+#ifdef HAVE_LCD_COLOR
+        if (flags & F_RGB)
+        {
+            int i;
+            for (i = 0; i < 6 && isxdigit((unsigned char)value[i]); i++);
+            if (i < 6 || value[6])
+                return "not a colour (RRGGBB)";
+            return NULL;
+        }
+#endif
+        if (setting_get_cfgvals(s) == NULL)
+        {
+            if (!pending_int(value, &v))
+                return "not a number";
+            if (flags & F_T_SOUND)
+            {
+                int id = s->sound_setting->setting;
+                return pending_range(v, sound_min(id), sound_max(id),
+                                     sound_steps(id), buf, size);
+            }
+            if (flags & F_INT_SETTING)
+                return pending_range(v, s->int_setting->min,
+                                     s->int_setting->max,
+                                     s->int_setting->step, buf, size);
+            return NULL;
+        }
+        if (cfg_string_to_int(s, &v, value))
+            return NULL;
+        if ((flags & (F_ALLOW_ARBITRARY_VALS | F_TABLE_SETTING))
+            && pending_int(value, &v))
+        {
+            if (flags & F_ALLOW_ARBITRARY_VALS)
+                return NULL;
+            const struct table_setting *t = s->table_setting;
+            for (int i = 0; t->values && i < t->count; i++)
+                if (t->values[i] == v)
+                    return NULL;
+        }
+        return pending_choices(s, buf, size);
+    case F_T_CHARPTR:
+    case F_T_UCHARPTR:
+        if (strlen(value) >= (size_t)s->filename_setting->max_len)
+            return "too long";
+        return NULL;
+    }
+    return "can't be set";
+}
+
+/* Length of the well-formed UTF-8 sequence at s, or 0 */
+static int utf8_len(const unsigned char *s)
+{
+    int n;
+    if (s[0] >= 0xc2 && s[0] <= 0xdf)
+        n = 2;
+    else if (s[0] >= 0xe0 && s[0] <= 0xef)
+        n = 3;
+    else if (s[0] >= 0xf0 && s[0] <= 0xf4)
+        n = 4;
+    else
+        return 0;
+    for (int i = 1; i < n; i++)
+        if ((s[i] & 0xc0) != 0x80)
+            return 0;
+    return n;
+}
+
+/* Writes s as a JSON string. The file may be anything, so a byte that
+ * isn't UTF-8 becomes U+FFFD and the JSON stays valid. */
+static void json_str(int fd, const char *str)
+{
+    const unsigned char *s = (const unsigned char *)str;
+    write(fd, "\"", 1);
+    while (*s)
+    {
+        unsigned char c = *s;
+        int n;
+        if (c == '"' || c == '\\')
+            fdprintf(fd, "\\%c", c);
+        else if (c < 0x20 || c == 0x7f)
+            fdprintf(fd, "\\u%04x", c);
+        else if (c < 0x80)
+            write(fd, &c, 1);
+        else if ((n = utf8_len(s)))
+        {
+            write(fd, s, n);
+            s += n;
+            continue;
+        }
+        else
+            write(fd, "\\ufffd", 6);
+        s++;
+    }
+    write(fd, "\"", 1);
+}
+
+/* The next line, or false at the end. A line too long for the .cfg parser
+ * is skipped to its end and marked with *too_long. */
+static bool pending_line(int fd, char *line, size_t size, bool *too_long)
+{
+    int n = read_line(fd, line, size);
+    if (n <= 0)
+        return false;
+    *too_long = false;
+    while (strlen(line) == size - 1) /* filled: there may be more */
+    {
+        char rest[PENDING_LINE];
+        *too_long = true;
+        if (read_line(fd, rest, sizeof rest) <= 0 || strlen(rest) < sizeof rest - 1)
+            break;
+    }
+    return true;
+}
+
+/* One pass: apply (and list) the good lines, or list the bad ones */
+static void pending_pass(int in, int out, bool apply, bool *first,
+                         bool *theme_changed, bool *eq_preset)
+{
+    char line[PENDING_LINE], why[96];
+    bool too_long;
+    int number = 0;
+
+    lseek(in, 0, SEEK_SET);
+    while (pending_line(in, line, sizeof line, &too_long))
+    {
+        char *name, *value;
+        const char *reason = NULL;
+        const struct settings_list *s = NULL;
+        char where[16];
+
+        number++;
+        snprintf(where, sizeof where, "line %d", number);
+        name = skip_whitespace(line);
+        if (too_long && *name == '#')
+            continue;
+        if (too_long)
+        {
+            reason = "line too long (over 127 characters)";
+            name = where;
+        }
+        else if (!*name || *name == '#')
+            continue;
+        else if (!settings_parseline(line, &name, &value))
+        {
+            reason = "not \"name: value\"";
+            name = where;
+        }
+        else if (!(s = find_setting_by_cfgname(name)))
+            reason = "unknown setting";
+        else
+            reason = pending_check(s, value, why, sizeof why);
+
+        if (apply && !reason)
+        {
+            if (!string_to_cfg(name, value, theme_changed))
+                continue; /* can't happen: checked */
+            if (s->setting == &global_settings.quaver_eq_preset)
+                *eq_preset = true;
+        }
+        if (apply == !reason)
+        {
+            if (!*first)
+                write(out, ", ", 2);
+            *first = false;
+            if (apply)
+                json_str(out, name);
+            else
+            {
+                write(out, "{\"name\": ", 9);
+                json_str(out, name);
+                write(out, ", \"reason\": ", 12);
+                json_str(out, reason);
+                write(out, "}", 1);
+            }
+        }
+    }
+}
+
+/* The Quaver theme cfg to load for the Appearance settings, or false if
+ * it's the one in use (as quaver_appearance_changed() decides) */
+static bool pending_theme_path(char *path, size_t size)
+{
+    char name[32];
+    int dark = wanted_dark();
+
+    theme_name(name, sizeof name, dark);
+    applied = dark;
+    if (!strcmp(global_settings.wps_file, name))
+        return false;
+    snprintf(path, size, THEME_DIR "/%s.cfg", name);
+    return file_exists(path);
+}
+
+/* Set when USB is unplugged. The USB screen runs inside whatever screen
+ * was open, with the system still being restored, so the settings are
+ * applied at the next action instead, where the Appearance switcher
+ * reloads the theme too. */
+static bool pending_after_usb;
+
+void quaver_pending_settings_after_usb(void)
+{
+    pending_after_usb = true;
+}
+
+static void pending_settings_tick(void)
+{
+    if (!pending_after_usb)
+        return;
+    pending_after_usb = false;
+    if (!file_exists(QUAVER_PENDING_SETTINGS) &&
+        !file_exists(QUAVER_PENDING_APPLYING))
+        return;
+    quaver_pending_settings();
+    /* the open screen was drawn with the old theme */
+    button_queue_post(BUTTON_REDRAW, 0);
+}
+
+void quaver_pending_settings(void)
+{
+    bool unfinished = file_exists(QUAVER_PENDING_APPLYING);
+    bool first, theme_changed = false, eq_preset = false;
+    int in = -1, out;
+
+    if (!unfinished && !file_exists(QUAVER_PENDING_SETTINGS))
+        return;
+
+    /* An .applying file is an apply that didn't finish (the player
+     * stopped part-way): report it, don't try it again */
+    if (unfinished)
+        remove(QUAVER_PENDING_APPLYING);
+    if (file_exists(QUAVER_PENDING_SETTINGS))
+    {
+        if (rename(QUAVER_PENDING_SETTINGS, QUAVER_PENDING_APPLYING) < 0)
+            remove(QUAVER_PENDING_SETTINGS); /* never apply twice */
+        else
+            in = open_utf8(QUAVER_PENDING_APPLYING, O_RDONLY);
+    }
+
+    out = open(QUAVER_SETTINGS_APPLIED ".tmp", O_WRONLY|O_CREAT|O_TRUNC, 0666);
+    if (out >= 0)
+    {
+        /* The player's clock is local time without a zone, so this is
+         * local wall-clock seconds, as in the play log */
+#if CONFIG_RTC
+        fdprintf(out, "{\"time\": %ld, \"applied\": [", (long)mktime(get_time()));
+#else
+        fdprintf(out, "{\"time\": null, \"applied\": [");
+#endif
+    }
+
+    /* Appearance before, to reload the Quaver theme only on a change */
+    int theme = global_settings.quaver_theme;
+    int appearance = global_settings.quaver_appearance;
+    int light_from = global_settings.quaver_light_from;
+    int dark_from = global_settings.quaver_dark_from;
+
+    first = true;
+    if (in >= 0)
+        pending_pass(in, out, true, &first, &theme_changed, &eq_preset);
+    if (out >= 0)
+        write(out, "], \"rejected\": [", 16);
+    first = true;
+    if (unfinished && out >= 0)
+    {
+        static const char earlier[] =
+            "{\"name\": \"(earlier file)\", \"reason\": "
+            "\"the player stopped while applying it; not applied again\"}";
+        write(out, earlier, sizeof earlier - 1);
+        first = false;
+    }
+    if (in >= 0)
+    {
+        pending_pass(in, out, false, &first, NULL, NULL);
+        close(in);
+    }
+    if (out >= 0)
+    {
+        write(out, "]}\n", 3);
+        close(out);
+        rename(QUAVER_SETTINGS_APPLIED ".tmp", QUAVER_SETTINGS_APPLIED);
+    }
+
+    /* The EQ preset's bands; settings_apply() below applies them */
+    if (eq_preset && global_settings.quaver_eq_preset >= 0 &&
+        global_settings.quaver_eq_preset < QUAVER_EQ_COUNT)
+        eq_preset_set(global_settings.quaver_eq_preset);
+
+    /* Apply everything once. Each settings_apply() posts to the backlight
+     * thread's 16-entry queue (brightness, timeouts), and after USB the
+     * USB screen has just called it too, so a second and third call in a
+     * row could overflow it. A Quaver theme change loads the theme cfg,
+     * which applies, saves and reloads the skins itself (as the Appearance
+     * menu does); otherwise apply and save here. */
+    char path[MAX_PATH];
+    if ((theme != global_settings.quaver_theme ||
+         appearance != global_settings.quaver_appearance ||
+         light_from != global_settings.quaver_light_from ||
+         dark_from != global_settings.quaver_dark_from) &&
+        pending_theme_path(path, sizeof path))
+        settings_load_config(path, true);
+    else
+    {
+        settings_apply(true);
+        settings_save();
+        if (theme_changed) /* the skin is in RAM: reload it */
+            settings_apply_skins();
+    }
+
+    remove(QUAVER_PENDING_APPLYING);
 }

@@ -37,6 +37,9 @@
 #include "led.h"
 #include "appevents.h"
 #include "usb_screen.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver */
+#endif
 #include "skin_engine/skin_engine.h"
 #include "playlist.h"
 #include "misc.h"
@@ -330,5 +333,11 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     pop_current_activity();
 #ifdef SIMULATOR
     in_usb_screen = false;
+#endif
+#ifdef QUAVER
+    /* quaver: the computer may have queued settings (after an early USB
+     * the boot applies them, once the UI is up) */
+    if (!early_usb)
+        quaver_pending_settings_after_usb();
 #endif
 }

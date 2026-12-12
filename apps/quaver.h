@@ -178,6 +178,19 @@ struct gui_synclist;
 void quaver_jump_letter_step(struct gui_synclist *lists);
 int quaver_jump_letter_timeout(struct gui_synclist *lists, int timeout);
 
+/* Settings from the companion (docs/quaver/DESIGN.md, "Settings from the
+ * companion"): at boot and when USB is unplugged, apply
+ * QUAVER_PENDING_SETTINGS if it exists, then save, reload the theme if it
+ * changed, write QUAVER_SETTINGS_APPLIED and delete the pending file. The
+ * file is renamed to QUAVER_PENDING_APPLYING first, so a crash part-way
+ * doesn't apply it again at the next boot. */
+#define QUAVER_DATA_DIR          "/.quaver"
+#define QUAVER_PENDING_SETTINGS  QUAVER_DATA_DIR "/pending-settings.cfg"
+#define QUAVER_PENDING_APPLYING  QUAVER_DATA_DIR "/pending-settings.applying"
+#define QUAVER_SETTINGS_APPLIED  QUAVER_DATA_DIR "/settings-applied.json"
+void quaver_pending_settings(void);
+void quaver_pending_settings_after_usb(void); /* applies at the next action */
+
 #endif /* QUAVER */
 
 #endif /* _QUAVER_H_ */
