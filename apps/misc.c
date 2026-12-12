@@ -25,6 +25,9 @@
 #include "string-extra.h"
 #include "config.h"
 #include "misc.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver: power button (USA-T09) */
+#endif
 #include "system.h"
 #include "lcd.h"
 #include "language.h" /* is_lang_rtl() */
@@ -661,6 +664,13 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
 {
 #if CONFIG_PLATFORM & (PLATFORM_ANDROID)
     static bool resume = false;
+#endif
+
+#if defined(QUAVER) && defined(HAVE_BACKLIGHT) && !defined(HAS_BUTTON_HOLD) && !defined(BOOTLOADER)
+    /* quaver: power button (USA-T09): unlock and light the screen for the
+     * USB screen and the shutdown splash */
+    if (event == SYS_USB_CONNECTED || event == SYS_POWEROFF || event == SYS_REBOOT)
+        quaver_power_wake();
 #endif
 
     switch(event)

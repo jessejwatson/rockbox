@@ -18010,3 +18010,71 @@
     erosqnative: "Standard"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_POWER_BUTTON
+  desc: quaver: Behaviour: what a short press of the power button does
+  user: core
+  <source>
+    *: none
+    erosqnative: "Power Button"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Power Button"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Power Button"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POWER_LOCK
+  desc: quaver: Power Button: lock the buttons
+  user: core
+  <source>
+    *: none
+    erosqnative: "Lock Buttons"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Lock Buttons"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Lock Buttons"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POWER_SCREEN_OFF
+  desc: quaver: Power Button: turn off the screen
+  user: core
+  <source>
+    *: none
+    erosqnative: "Turn Off Screen"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Turn Off Screen"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Turn Off Screen"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POWER_SCREEN_OFF_LOCK
+  desc: quaver: Power Button: turn off the screen and lock the buttons except volume
+  user: core
+  <source>
+    *: none
+    erosqnative: "Screen Off and Lock"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Screen Off and Lock"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Screen Off and Lock"
+  </voice>
+</phrase>
