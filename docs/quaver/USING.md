@@ -248,8 +248,25 @@ syncs once each time it's plugged in (if `auto_sync` is on), then notifies you
 and ejects the card if you asked it to. Turn it off with
 `brew services stop quaver-beta` (or `quaver`).
 
-To watch a background sync, run `quaver` and open the card. You see the same screen
-as for a sync you started yourself:
+#### One program runs the syncs
+
+While the agent runs, it runs every sync on this computer. The terminal UI and
+`quaver sync` ask the agent to sync and show its plan and progress; they don't
+sync themselves. Pressing enter at the plan (or answering `y` in `quaver sync`)
+tells the agent to go ahead. Without the agent, the terminal UI or `quaver sync`
+runs the sync itself, and the other windows and commands reach that one instead.
+So a second `quaver` window, `quaver install` and `quaver sync pause` always
+find the sync, wherever it runs. They talk to it through `control.sock` in the
+config folder (only your user can use it).
+
+If the agent runs a different version from the `quaver` you start (after a
+`brew upgrade`), `quaver` asks it to restart, and brew services starts the new
+version (*restarting it…*). If no new agent starts, `quaver` says so, runs the
+sync itself, and tells you to run `brew services restart quaver-beta` (or
+`quaver`).
+
+To watch a sync, run `quaver` and open the card. You see the same screen,
+whichever program runs it:
 
 - **The plan:** what will be added, replaced and removed, the download size and the free
   space after it, why songs are fetched, and where they come from (library, playlists,
@@ -272,6 +289,7 @@ quaver sync resume     # carries on where it was
 quaver sync stop       # ends it; progress is saved, and the next sync carries on from there
 ```
 
+In the terminal UI's Sync screen, press `p` to pause or resume and `x` to stop.
 Add `--device PATH` if more than one card is plugged in. They work on any
 sync on the card: the background agent's, the terminal UI's, or another
 `quaver sync`. A pause takes effect at once, even in the middle of a big
@@ -284,12 +302,13 @@ resume it. `quaver sync stop --force` ends a sync that doesn't answer (an
 older version, or a stuck process), the same way as `quaver install
 --force-stop-sync`.
 
-The key line at the bottom shows that it's a background sync. Leaving the screen doesn't
-stop the sync. When it finishes, press `r` to sync again.
+The key line at the bottom shows who runs the sync (the agent, or another
+`quaver` window). Leaving the screen doesn't stop the sync. When it finishes, press `r` to
+sync again.
 
-`quaver sync` on the same card prints the background sync's plan, then its progress line
-by line, the same as for its own sync, until it finishes. Then it exits with the usual
-"another sync is running" error. Ctrl-C stops watching, not the sync.
+`quaver sync` while a sync runs on the card follows it: its plan, then its progress line
+by line, the same as for its own sync, until it finishes. Ctrl-C stops watching, not the
+sync. Ctrl-C in a `quaver sync` that runs the sync itself (no agent) stops it cleanly.
 
 A sync holding the card that doesn't report its progress (an older quaver, or another
 computer) is shown with its pid, computer and start time. Quaver waits for it to finish,

@@ -577,3 +577,53 @@ time. Without a clock, `time` is `null`. Names are copied from the file, so a by
 U+FFFD and the JSON stays valid.
 
 **A broken file never stops the player booting.** Random data gives a long `rejected` list and nothing else.
+
+## Companion: one sync owner (B1-T09, B1-T10)
+
+One process on the computer runs every sync: the **owner**. Everyone else is a client of it.
+
+**Who owns.** The agent (`quaver agent`, run by `brew services`) when it runs. Without an agent, the first quaver
+that needs a sync (`quaver sync`, or the terminal UI's Sync screen) becomes the owner in-process and serves the
+control socket while it has a sync, so a second terminal UI or an install always finds exactly one owner. An agent
+that starts while a terminal UI owns a sync waits for it to finish, then takes over.
+
+**Control socket.** `control.sock` in the config folder (`~/.config/quaver`), mode 0600, guarded by an flock on
+`control.sock.lock`. If that path is too long for a unix socket, it's `quaver-<uid>-<hash>.sock` in the temp folder.
+Clients refuse a socket owned by another user. The protocol is one JSON request per connection and one JSON reply.
+`sync` and `watch` then stream frames, one JSON object per line, until the sync ends:
+
+| Request | What it does |
+|---|---|
+| `hello` | the owner's version, pid, kind (`agent`, `tui`, `cli`) and instance id |
+| `sync {mount, confirm}` | starts a sync on the card, or follows the one in progress (`started` says which), and streams its frames. With `confirm`, a sync it starts waits at its plan; if the client that started it leaves there, it's cancelled. |
+| `watch {mount}` | streams the frames of the card's sync |
+| `confirm`, `cancel {mount}` | answers a sync waiting at its plan (any client may) |
+| `pause`, `resume {mount, why}` | `why` is the holder: `""` for the user, `firmware update` for an install. The reply comes once the sync has paused. |
+| `stop {mount}` | ends the sync cleanly (progress saved) |
+| `runs` | the cards with a sync in progress |
+| `shutdown` | the agent only: stop the syncs cleanly and exit (brew services starts the installed version) |
+
+A frame is `{status, await_confirm, locked, end}`. `status` is the same `sync.Status` the status file carries, so the
+terminal UI and `quaver sync` draw an owner's sync exactly as their own. `locked` means a sync the owner doesn't run
+holds the card's lock (an older quaver, another computer); clients then watch it through its status file, as before.
+
+**Version.** A client of another version that reaches an agent asks it to `shutdown` and waits up to 20 s for the
+one launchd's KeepAlive starts. If none comes, the client owns its sync and says to run `brew services restart`.
+Agents from before B1-T10 have no socket: they're found through `agent.pid`/`agent.json` and sent SIGTERM (B1-T09).
+
+**Fallbacks.** The file channels of B1-T08/T09 still work, so older owners are reached too. An install claims
+`pause-<device id>.json`, which also guards the end-of-sync eject, and `quaver sync pause|resume|stop` write
+`control-<device id>.json`. Every session watches both. `quaver install` and the Updates screen pause through the
+socket first, then claim the pause file.
+
+**Pausing and stopping** (B1-T09). Every phase of a sync runs as a cancellable step. A pause or stop cancels its
+requests, downloads and transcodes at once and deletes their partial files. The interrupted step is redone after the
+resume, skipping finished work. A pause has holders (user, firmware install); the sync carries on when the last one
+lets go.
+
+**Card lock and partial files** (B1-T09).
+- `.quaver/sync.lock` held by a live process on this computer is never taken over. Its holder refreshes it every
+  5 minutes; another computer's lock is stale only after an hour without a refresh.
+- Each sync downloads into `.quaver/tmp/<host>-<pid>-<start>/` and removes only its own folder, plus folders of
+  dead processes on this computer.
+- Downloads have no total time limit: they fail after 2 minutes with no data.

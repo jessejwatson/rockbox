@@ -4,14 +4,19 @@
 package tui
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
 	"strings"
+	gosync "sync"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
 	"quaver/internal/agent"
 	"quaver/internal/config"
+	"quaver/internal/control"
 	"quaver/internal/device"
 	"quaver/internal/keychain"
 	"quaver/internal/subsonic"
@@ -30,6 +35,13 @@ type Env struct {
 	Deps         qsync.Deps
 	// ClientFor builds a client for a device (defaults to sync.ClientFor).
 	ClientFor func(dev *config.Device) (*subsonic.Client, error)
+	// Connect reaches the owner of the syncs (B1-T10): the agent, another
+	// quaver, or this one, serving the control socket meanwhile.
+	Connect func() (*control.Conn, error)
+
+	mu     gosync.Mutex
+	locals []*control.Local // this process as the owner
+	log    *slog.Logger
 }
 
 func (e *Env) defaults() {
@@ -50,6 +62,57 @@ func (e *Env) defaults() {
 	}
 	if e.ClientFor == nil {
 		e.ClientFor = func(d *config.Device) (*subsonic.Client, error) { return qsync.ClientFor(e.Cfg, e.Keys, d) }
+	}
+	if e.Connect == nil {
+		e.Connect = e.connect
+	}
+}
+
+// connect reaches the owner, or makes this process the owner: its syncs
+// use the TUI's client and dependencies.
+func (e *Env) connect() (*control.Conn, error) {
+	e.mu.Lock()
+	if e.Deps.Log == nil && e.log == nil {
+		if lg, _, err := qsync.NewLogger(nil); err == nil { // one log file for the TUI's lifetime
+			e.log = lg
+		}
+	}
+	deps := e.Deps
+	if deps.Log == nil {
+		deps.Log = e.log
+	}
+	e.mu.Unlock()
+	c, err := control.Connect(control.Options{Version: e.Version, Kind: "tui", Owner: control.Config{
+		Open: func(ctx context.Context, mount string) (*qsync.Session, error) {
+			dev, err := config.LoadDevice(mount)
+			if err != nil {
+				return nil, err
+			}
+			cl, err := e.ClientFor(dev)
+			if err != nil {
+				return nil, err
+			}
+			return qsync.Open(ctx, mount, cl, deps, false)
+		},
+		Notify: e.Cfg.Agent.Notify,
+		Log:    deps.Log,
+	}})
+	if err == nil && c.Local != nil {
+		e.mu.Lock()
+		e.locals = append(e.locals, c.Local)
+		e.mu.Unlock()
+	}
+	return c, err
+}
+
+// shutdown stops the syncs this process owns (cleanly) as the TUI exits.
+func (e *Env) shutdown() {
+	e.mu.Lock()
+	ls := e.locals
+	e.locals = nil
+	e.mu.Unlock()
+	for _, l := range ls {
+		l.Shutdown(30 * time.Second)
 	}
 }
 
@@ -247,5 +310,6 @@ func check(b bool) string {
 // Run starts the full-screen UI.
 func Run(env *Env) error {
 	_, err := tea.NewProgram(New(env), tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
+	env.shutdown()
 	return err
 }

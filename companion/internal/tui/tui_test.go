@@ -17,6 +17,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"quaver/internal/config"
+	"quaver/internal/control"
 	"quaver/internal/device"
 	"quaver/internal/fakesub"
 	"quaver/internal/keychain"
@@ -34,6 +35,10 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir()) // the control socket
+	oldFrame := control.FrameEvery
+	control.FrameEvery = 5 * time.Millisecond
+	t.Cleanup(func() { control.FrameEvery = oldFrame })
 	s := fakesub.New()
 	t.Cleanup(s.Close)
 	root := t.TempDir()
@@ -524,10 +529,11 @@ func (s *stepper) step() {
 	}
 }
 
-// B1-T07: watching a sync draws exactly the screen the process running it
-// draws: the plan, the progress with recent items, then the result.
-func TestWatchedScreenMatchesForeground(t *testing.T) {
-	WatchEvery = 5 * time.Millisecond
+// B1-T07/B1-T10: two TUIs on the same card at once. The first asks the
+// owner (itself: no agent) to sync and confirms the plan over the socket;
+// the second follows the same sync and draws exactly the same screen: the
+// plan, the progress with recent items, a pause, then the result.
+func TestTwoTUIsDrawTheSameSync(t *testing.T) {
 	f := newFixture(t)
 	release := make(chan bool)
 	f.srv.OnFile = func(string) bool { return <-release }
@@ -545,27 +551,31 @@ func TestWatchedScreenMatchesForeground(t *testing.T) {
 	clock := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
 	fixed := func() time.Time { return clock }
 
-	// A: our own sync, at the plan
+	// A: asks for the sync, waits at the plan
 	mA := New(f.env)
 	drive(t, mA, mA.Init())
 	press(t, mA, "enter")
 	a, ok := mA.top().(*syncScreen)
-	if !ok || a.stage != "confirm" {
+	if !ok || a.stage != "confirm" || !a.started || a.conn == nil || a.conn.Local == nil {
 		t.Fatalf("A: %T %+v", mA.top(), a)
 	}
 	a.now = fixed
-	// B: another Model on the same card watches it
-	mB := New(f.env)
+	// B: another TUI (its own Model and Env) follows it through the socket
+	e := f.env
+	envB := &Env{Cfg: e.Cfg, SaveCfg: e.SaveCfg, Keys: e.Keys, Roots: e.Roots, AgentRunning: e.AgentRunning,
+		Version: e.Version, Deps: e.Deps, ClientFor: e.ClientFor}
+	mB := New(envB)
 	drive(t, mB, mB.Init())
 	_, cmd := mB.Update(key("enter"))
 	b := mB.top().(*syncScreen)
 	b.now = fixed
 	sb := &stepper{t, mB, cmd}
-	sb.step() // lockedMsg
-	for i := 0; i < 100 && !(b.live && b.st.Stage == qsync.StagePlanned); i++ {
+	for i := 0; i < 100 && !(b.conn != nil && b.st.Stage == qsync.StagePlanned); i++ {
 		sb.step()
 	}
-	b.now = fixed
+	if b.started || b.conn.Local != nil || b.owner.PID != os.Getpid() || b.stage != "watching" {
+		t.Fatalf("B should follow A's sync: started %v owner %+v stage %s", b.started, b.owner, b.stage)
+	}
 	same := func(when string, prompt bool) {
 		t.Helper()
 		va, vb := a.view(mA), b.view(mB)
@@ -576,7 +586,7 @@ func TestWatchedScreenMatchesForeground(t *testing.T) {
 			vb = strings.Replace(vb, sAccent.Render("  Starting…"), sAccent.Render("  Press enter to sync."), 1)
 		}
 		if va != vb {
-			t.Fatalf("%s: watched screen differs\n--- A (own sync)\n%s\n--- B (watching)\n%s", when, va, vb)
+			t.Fatalf("%s: watched screen differs\n--- A (asked for it)\n%s\n--- B (following)\n%s", when, va, vb)
 		}
 		t.Logf("%s:\n%s", when, vb)
 		if strings.Contains(vb, "Sync stopped") {
@@ -588,42 +598,47 @@ func TestWatchedScreenMatchesForeground(t *testing.T) {
 	}
 	same("plan", true)
 
-	// run; let two downloads through, then hold
-	mA.Update(key("enter"))
+	// A confirms (over the socket); two downloads go through, then hold
+	_, cmdA := mA.Update(key("enter"))
+	sa := &stepper{t, mA, cmdA}
 	release <- true
 	release <- true
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		st, _ := a.sess.Status()
-		if st.Event.Phase == "download" && st.Event.Done == 2 {
-			break
+	at := func(s *stepper, sc *syncScreen, cond func() bool) {
+		t.Helper()
+		for i := 0; i < 400 && !cond(); i++ {
+			s.step()
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("A never got to 2 downloads: %+v", st.Event)
+		if !cond() {
+			t.Fatalf("not reached: %+v", sc.st.Event)
 		}
-		time.Sleep(5 * time.Millisecond)
 	}
-	time.Sleep(qsync.StatusEvery + 100*time.Millisecond) // the trailing write
-	a.fromSession()
-	sb.step()
-	if b.st.Event.Done != 2 || len(b.st.Recent) != 2 {
-		t.Fatalf("B: %+v recent %v", b.st.Event, b.st.Recent)
+	two := func(sc *syncScreen) func() bool {
+		return func() bool { return sc.st.Event.Phase == "download" && sc.st.Event.Done == 2 && len(sc.st.Recent) == 2 }
+	}
+	at(sa, a, two(a))
+	at(sb, b, two(b))
+	if a.stage != "running" {
+		t.Fatalf("A stage %s", a.stage)
 	}
 	same("progress", false)
 
-	// paused (B1-T08 sends a "paused" event): both say why, in place of the bar
-	a.sess.Progress(qsync.Event{Phase: qsync.PhasePaused, File: "firmware update"})
-	a.fromSession()
-	sb.step()
-	if b.st.Stage != qsync.StagePaused {
-		t.Fatalf("B not paused: %+v", b.st)
+	// an install pauses it over the socket: both say why, in place of the bar
+	c, err := control.Dial(control.SocketPath(), "test")
+	if err != nil {
+		t.Fatal(err)
 	}
+	if err := c.Pause(f.card, qsync.PausedFor); err != nil {
+		t.Fatal(err)
+	}
+	paused := func(sc *syncScreen) func() bool { return func() bool { return sc.st.Stage == qsync.StagePaused } }
+	at(sa, a, paused(a))
+	at(sb, b, paused(b))
 	same("paused", false)
 	if v := b.view(mB); !strings.Contains(v, "Paused for firmware update") || strings.Contains(v, "download 2/3") {
 		t.Fatal(v)
 	}
 
-	// finish: A gets its doneMsg, B its finished status
+	// carry on and finish
 	go func() {
 		for i := 0; i < 10; i++ {
 			select {
@@ -633,21 +648,92 @@ func TestWatchedScreenMatchesForeground(t *testing.T) {
 			}
 		}
 	}()
-	for a.stage != "done" {
-		select {
-		case msg := <-a.ch:
-			mA.Update(msg)
-		case <-time.After(5 * time.Second):
-			t.Fatal("A never finished")
-		}
+	if err := c.Resume(f.card, qsync.PausedFor); err != nil {
+		t.Fatal(err)
 	}
-	for i := 0; i < 400 && b.stage != "done"; i++ {
-		sb.step()
-	}
+	done := func(sc *syncScreen) func() bool { return func() bool { return sc.stage == "done" } }
+	at(sa, a, done(a))
+	at(sb, b, done(b))
 	if a.err != nil || a.result == nil || a.result.Added == 0 {
 		t.Fatalf("A result %+v %v", a.result, a.err)
 	}
 	same("result", false)
+}
+
+// B1-T10: with the agent running, the TUI doesn't sync in-process: it
+// follows the agent's sync, and p and x pause, resume and stop it.
+func TestTUIFollowsAgentSync(t *testing.T) {
+	f := newFixture(t)
+	release := make(chan bool)
+	stopFeed := make(chan struct{})
+	defer close(stopFeed) // never leave a download blocked (the server's Close waits for it)
+	f.srv.OnFile = func(string) bool {
+		select {
+		case v := <-release:
+			return v
+		case <-stopFeed:
+			return false
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	deps := f.env.Deps
+	owner := control.ServeAgent(ctx, control.Options{Version: "test", Owner: control.Config{
+		Open: func(ctx context.Context, mount string) (*qsync.Session, error) {
+			return qsync.Open(ctx, mount, f.srv.Client(), deps, false)
+		}}}, cancel)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if c, err := control.Dial(control.SocketPath(), "test"); err == nil && c.Hello.Kind == "agent" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the agent never served")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	agentDone := make(chan control.Frame, 1)
+	go func() { agentDone <- owner.Run(ctx, f.card) }() // the agent found the card
+	release <- true                                     // one download
+
+	m := New(f.env)
+	drive(t, m, m.Init())
+	_, cmd := m.Update(key("enter"))
+	ss := m.top().(*syncScreen)
+	st := &stepper{t, m, cmd}
+	for i := 0; i < 400 && !(ss.conn != nil && ss.st.Event.Phase == "download" && ss.st.Event.Done >= 1); i++ {
+		st.step()
+	}
+	if ss.started || ss.owner.Kind != "agent" || ss.stage != "watching" || ss.conn.Local != nil {
+		t.Fatalf("TUI should follow the agent's sync: started %v owner %+v stage %s", ss.started, ss.owner, ss.stage)
+	}
+	if k := ss.keys(); !strings.Contains(k, "agent") || !strings.Contains(k, "p pause") {
+		t.Fatal(k)
+	}
+	press(t, m, "p") // pause
+	for i := 0; i < 400 && ss.st.Stage != qsync.StagePaused; i++ {
+		st.step()
+	}
+	if ss.st.Stage != qsync.StagePaused || ss.st.Note != qsync.PausedByUser || !strings.Contains(m.View(), "Paused") {
+		t.Fatalf("not paused: %+v\n%s", ss.st, m.View())
+	}
+	press(t, m, "p") // resume
+	for i := 0; i < 400 && ss.st.Stage == qsync.StagePaused; i++ {
+		st.step()
+	}
+	press(t, m, "x") // stop
+	for i := 0; i < 400 && ss.stage != "done"; i++ {
+		st.step()
+	}
+	if ss.stage != "done" || ss.err == nil || !strings.Contains(ss.err.Error(), "stopped") {
+		t.Fatalf("after x: stage %s err %v", ss.stage, ss.err)
+	}
+	if fr := <-agentDone; !strings.Contains(fr.Status.Err, "stopped") {
+		t.Fatalf("agent's run: %+v", fr.Status)
+	}
+	if device.ReadLock(f.card) != nil {
+		t.Fatal("lock left after stop")
+	}
 }
 
 // A paused status (B1-T08) is drawn with its note instead of the bar.

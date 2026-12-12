@@ -10,9 +10,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"quaver/internal/config"
+	"quaver/internal/control"
 	"quaver/internal/device"
 	"quaver/internal/firmware"
-	qsync "quaver/internal/sync"
 )
 
 type latestMsg struct {
@@ -87,16 +87,16 @@ func (u *updates) install(m *Model) tea.Cmd {
 
 // apply installs a verified zip. A sync running on the card is paused between
 // files for the install, then carries on (sync.HoldForInstall).
-func (u *updates) apply(dl downloadedMsg) tea.Cmd {
+func (u *updates) apply(m *Model, dl downloadedMsg) tea.Cmd {
 	u.busy = "Installing " + u.rel.Tag + "…"
 	if device.ReadLock(u.mount) != nil {
 		u.busy = "Pausing the sync, then installing " + u.rel.Tag + "…"
 	}
-	rel, mount := u.rel, u.mount
+	rel, mount, version := u.rel, u.mount, m.env.Version
 	return func() tea.Msg {
 		defer os.RemoveAll(dl.dir)
 		paused := false
-		release, err := qsync.HoldForInstall(context.Background(), mount, func(string) { paused = true })
+		release, err := control.HoldForInstall(context.Background(), control.SocketPath(), version, mount, func(string) { paused = true })
 		if err != nil {
 			return installedMsg{err: err}
 		}
@@ -115,7 +115,7 @@ func (u *updates) update(m *Model, msg tea.Msg) tea.Cmd {
 			u.busy, u.err = "", msg.err
 			return nil
 		}
-		return u.apply(msg)
+		return u.apply(m, msg)
 	case installedMsg:
 		u.busy = ""
 		if msg.err != nil {

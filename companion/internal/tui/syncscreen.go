@@ -2,11 +2,11 @@
 package tui
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
+	gosync "sync"
 	"time"
 
 	"github.com/charmbracelet/bubbles/progress"
@@ -14,21 +14,27 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"quaver/internal/config"
+	"quaver/internal/control"
 	"quaver/internal/device"
 	qsync "quaver/internal/sync"
 )
 
-type prepMsg struct {
-	s   *qsync.Session
-	err error
-}
-type eventMsg qsync.Event
-type doneMsg struct {
-	r   *qsync.Result
-	err error
+// frameMsg is the latest frame of the sync, from its owner (B1-T10).
+type frameMsg control.Frame
+
+// attachedMsg: connected to the owner and asked it to sync.
+type attachedMsg struct {
+	conn   *control.Conn
+	stream *control.Stream
+	devID  string
+	err    error
 }
 
-// lockedMsg: another process holds the card's lock; watch it.
+// actedMsg is the answer to a key sent to the owner (pause, stop…).
+type actedMsg struct{ err error }
+
+// lockedMsg: a sync the owner doesn't run holds the card's lock (an older
+// quaver, another computer); watch it through its status file.
 type lockedMsg struct{ deviceID string }
 
 // watchMsg is one poll of the other sync's status file and lock.
@@ -39,51 +45,95 @@ type watchMsg struct {
 	err  error // reading the status file
 }
 
-// WatchEvery is how often a background sync is polled.
+// WatchEvery is how often a sync the owner doesn't run is polled.
 var WatchEvery = 500 * time.Millisecond
 
-// syncScreen runs a sync, or watches one another process runs. Both draw
-// the same screen (render) from a qsync.Status: our own session's, or the
-// one the other process publishes.
+// syncScreen shows the sync on a card. The owner of the syncs (the agent,
+// or this or another quaver serving the control socket) runs it; the screen
+// asks it to sync, draws its frames, and sends enter (confirm), p (pause or
+// resume) and x (stop) to it. A sync this screen asked for waits at its plan
+// for enter; one already running (the agent's, another screen's) is
+// followed. A lock held by a sync the owner doesn't run is watched through
+// the status file, as before.
 type syncScreen struct {
 	mount   string
-	stage   string // preparing | confirm | running | watching | released | done
-	sess    *qsync.Session
+	stage   string       // preparing | confirm | running | watching | released | done
 	st      qsync.Status // what's drawn
 	ch      chan tea.Msg
-	cancel  context.CancelFunc
 	bar     progress.Model
 	result  *qsync.Result
 	err     error
 	showLog bool
 	now     func() time.Time
-	// watching another process's sync
+	note    string // the answer to the last key, if it failed
+
+	conn    *control.Conn
+	stream  *control.Stream
+	started bool // this screen asked for the sync (it confirms it)
+	owner   control.Hello
+	mail    *mailbox
+
+	// watching a sync the owner doesn't run, through its status file
 	deviceID string
-	watched  bool             // the status is another process's
+	watched  bool             // the sync is someone else's
 	live     bool             // it publishes a live status
 	lock     *device.LockInfo // its lock
 	since    time.Time        // when the lock was found held
 }
 
+// mailbox keeps only the latest frame, so a screen that isn't reading
+// (waiting at the plan) never holds up the owner's stream.
+type mailbox struct {
+	mu     gosync.Mutex
+	latest *control.Frame
+	ready  chan struct{}
+}
+
+func newMailbox() *mailbox { return &mailbox{ready: make(chan struct{}, 1)} }
+
+func (b *mailbox) put(f control.Frame) {
+	b.mu.Lock()
+	b.latest = &f
+	b.mu.Unlock()
+	select {
+	case b.ready <- struct{}{}:
+	default:
+	}
+}
+
+func (b *mailbox) take() *control.Frame {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	f := b.latest
+	b.latest = nil
+	return f
+}
+
 func newSyncScreen(m *Model, mount string) *syncScreen {
-	return &syncScreen{mount: mount, stage: "preparing", ch: make(chan tea.Msg, 64), now: time.Now,
+	return &syncScreen{mount: mount, stage: "preparing", ch: make(chan tea.Msg, 8), now: time.Now, mail: newMailbox(),
 		st:  qsync.Status{Stage: qsync.StagePreparing},
 		bar: progress.New(progress.WithSolidFill(string(cAccent.Dark)), progress.WithoutPercentage())}
 }
 
 func (s *syncScreen) title() string { return "Sync" }
 
-// capturing keeps q/esc from leaving while a session holds the card lock.
+// capturing keeps q/esc for the screen at the plan (esc cancels it) and
+// while connecting.
 func (s *syncScreen) capturing() bool {
-	return s.stage != "done" && s.stage != "watching" && s.stage != "released"
+	return s.stage == "confirm" || s.stage == "preparing"
 }
+
 func (s *syncScreen) keys() string {
+	ctl := "p pause or resume · x stop (progress is saved)"
 	switch s.stage {
 	case "confirm":
 		return "enter start · esc cancel"
 	case "running":
-		return "x stop safely (a re-run resumes)"
+		return ctl + " · esc back (it keeps running)"
 	case "watching":
+		if s.conn != nil {
+			return fmt.Sprintf("%s, pid %d · %s · l log · esc back (it keeps running)", ownerLabel(s.owner.Kind), s.owner.PID, ctl)
+		}
 		if s.live {
 			return fmt.Sprintf("background sync, pid %d · l show or hide the log · esc back (it keeps running)", s.st.PID)
 		}
@@ -97,66 +147,53 @@ func (s *syncScreen) keys() string {
 	return "l show or hide the log · esc back"
 }
 
-// fromSession draws our own session's status.
-func (s *syncScreen) fromSession() {
-	if s.sess == nil {
-		return
+func ownerLabel(kind string) string {
+	switch kind {
+	case "agent":
+		return "background sync (agent)"
+	case "tui":
+		return "sync of another quaver window"
 	}
-	if st, ok := s.sess.Status(); ok {
-		s.st = st
-	}
+	return "sync of quaver sync"
 }
 
 func (s *syncScreen) init(m *Model) tea.Cmd {
-	env := m.env
-	ctx, cancel := context.WithCancel(context.Background())
-	s.cancel = cancel
-	ch := s.ch
+	env, mount, ch, mail := m.env, s.mount, s.ch, s.mail
 	go func() {
-		dev, err := config.LoadDevice(s.mount)
+		dev, err := config.LoadDevice(mount)
 		if err != nil {
-			ch <- prepMsg{err: err}
+			ch <- attachedMsg{err: err}
 			return
 		}
-		c, err := env.ClientFor(dev)
+		conn, err := env.Connect()
 		if err != nil {
-			ch <- prepMsg{err: err}
+			ch <- attachedMsg{err: err}
 			return
 		}
-		deps := env.Deps
-		if deps.Log == nil {
-			if lg, closeLog, err := qsync.NewLogger(nil); err == nil {
-				deps.Log = lg
-				defer closeLog()
-			}
-		}
-		deps.Progress = func(e qsync.Event) {
-			select {
-			case ch <- eventMsg(e):
-			default:
-			}
-		}
-		sess, err := qsync.Open(ctx, s.mount, c, deps, false)
-		if errors.Is(err, device.ErrLocked) {
-			ch <- lockedMsg{deviceID: dev.ID}
-			return
-		}
+		st, err := conn.Sync(mount, true)
 		if err != nil {
-			ch <- prepMsg{err: err}
+			conn.Close()
+			ch <- attachedMsg{err: err}
 			return
 		}
-		if err := sess.Prepare(ctx); err != nil {
-			sess.Close()
-			ch <- prepMsg{s: sess, err: err}
-			return
-		}
-		if ctx.Err() != nil { // cancelled while preparing
-			sess.Close()
-			return
-		}
-		ch <- prepMsg{s: sess}
+		ch <- attachedMsg{conn: conn, stream: st, devID: dev.ID}
+		control.Wait(st, mail.put)
+		st.Close()
 	}()
 	return s.wait()
+}
+
+// close stops following (a sync waiting at its plan for this screen is
+// cancelled by the owner) and releases the connection.
+func (s *syncScreen) close() {
+	if s.stream != nil {
+		s.stream.Close()
+		s.stream = nil
+	}
+	if s.conn != nil {
+		s.conn.Close()
+		s.conn = nil
+	}
 }
 
 // poll reads the other sync's status and lock after WatchEvery.
@@ -168,7 +205,7 @@ func (s *syncScreen) poll() tea.Cmd {
 	})
 }
 
-// watch handles one poll of a sync running in another process.
+// watch handles one poll of a sync the owner doesn't run.
 func (s *syncScreen) watch(msg watchMsg) tea.Cmd {
 	s.lock = msg.lock
 	st := msg.st
@@ -197,61 +234,97 @@ func (s *syncScreen) watch(msg watchMsg) tea.Cmd {
 
 // restart begins a new sync on this screen.
 func (s *syncScreen) restart(m *Model) tea.Cmd {
+	s.close()
 	*s = *newSyncScreen(m, s.mount)
 	return s.init(m)
 }
 
+// wait delivers the next message: a one-off (attached, acted) or the
+// latest frame.
 func (s *syncScreen) wait() tea.Cmd {
-	ch := s.ch
-	return func() tea.Msg { return <-ch }
+	ch, mail := s.ch, s.mail
+	return func() tea.Msg {
+		for {
+			select {
+			case msg := <-ch:
+				return msg
+			case <-mail.ready:
+				if f := mail.take(); f != nil {
+					return frameMsg(*f)
+				}
+			}
+		}
+	}
 }
 
-func (s *syncScreen) run(m *Model) tea.Cmd {
-	s.stage = "running"
-	sess, ch := s.sess, s.ch
-	ctx, cancel := context.WithCancel(context.Background())
-	s.cancel = cancel
-	go func() {
-		r, err := sess.Execute(ctx)
-		notify := m.env.Cfg.Agent.Notify
-		sess.Finish(notify, r, err)
-		sess.Close()
-		ch <- doneMsg{r, err}
-	}()
+// act sends a key to the owner.
+func (s *syncScreen) act(f func(c *control.Conn, mount string) error) tea.Cmd {
+	c, mount, ch := s.conn, s.mount, s.ch
+	if c == nil {
+		return nil
+	}
+	go func() { ch <- actedMsg{f(c, mount)} }()
+	return nil
+}
+
+// frame draws the owner's latest frame.
+func (s *syncScreen) frame(f control.Frame) tea.Cmd {
+	if f.End && f.Locked != nil { // a sync the owner doesn't run has the card
+		s.close()
+		s.stage, s.since = "watching", time.Now()
+		return s.poll()
+	}
+	s.st = f.Status
+	switch {
+	case f.End:
+		s.stage, s.result, s.err = "done", f.Status.Result, nil
+		if f.Status.Err != "" {
+			s.err = errors.New(f.Status.Err)
+		}
+		s.close()
+		return nil
+	case !s.started:
+		s.stage, s.watched, s.live = "watching", true, true
+	case f.Await:
+		s.stage = "confirm"
+		return nil // enter reads on (the mailbox keeps the latest frame meanwhile)
+	case f.Status.Stage == qsync.StagePreparing:
+		s.stage = "preparing"
+	default:
+		s.stage = "running"
+	}
 	return s.wait()
 }
 
 func (s *syncScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
-	case prepMsg:
-		s.sess = msg.s
-		s.fromSession()
+	case attachedMsg:
 		if msg.err != nil {
 			s.stage, s.err = "done", msg.err
 			s.st.Stage, s.st.Err = qsync.StageDone, msg.err.Error()
 			return nil
 		}
-		s.stage = "confirm"
-		return nil
-	case eventMsg:
-		if s.sess != nil {
-			s.fromSession()
-		} else {
-			s.st.Event = qsync.Event(msg) // still preparing
-		}
-		if s.stage == "confirm" {
-			return nil
+		s.conn, s.stream, s.started, s.owner, s.deviceID = msg.conn, msg.stream, msg.stream.Started, msg.stream.Owner, msg.devID
+		if !s.started {
+			s.watched = true
 		}
 		return s.wait()
-	case doneMsg:
-		s.stage, s.result, s.err = "done", msg.r, msg.err
-		s.fromSession()
+	case frameMsg:
+		return s.frame(control.Frame(msg))
+	case actedMsg:
+		s.note = ""
+		if msg.err != nil {
+			s.note = msg.err.Error()
+		}
+		if s.stage == "running" || s.stage == "watching" && s.conn != nil {
+			return s.wait()
+		}
 		return nil
 	case lockedMsg:
 		s.stage, s.deviceID, s.since = "watching", msg.deviceID, time.Now()
 		return s.poll()
 	case watchMsg:
-		if msg.from != s || s.stage != "watching" {
+		if msg.from != s || s.stage != "watching" || s.conn != nil {
 			return nil
 		}
 		return s.watch(msg)
@@ -260,7 +333,9 @@ func (s *syncScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 		case "enter":
 			switch s.stage {
 			case "confirm":
-				return s.run(m)
+				s.stage = "running"
+				s.act(func(c *control.Conn, mount string) error { return c.Confirm(mount) })
+				return s.wait()
 			case "released":
 				return s.restart(m)
 			}
@@ -268,22 +343,26 @@ func (s *syncScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 			if s.stage == "done" && s.watched {
 				return s.restart(m)
 			}
+		case "p":
+			if s.conn != nil && (s.stage == "running" || s.stage == "watching" || s.stage == "confirm") {
+				if s.st.Stage == qsync.StagePaused && s.st.Note == qsync.PausedByUser {
+					return s.act(func(c *control.Conn, mount string) error { return c.Resume(mount, qsync.PausedByUser) })
+				}
+				return s.act(func(c *control.Conn, mount string) error { return c.Pause(mount, qsync.PausedByUser) })
+			}
+		case "x":
+			if s.conn != nil && (s.stage == "running" || s.stage == "watching") {
+				return s.act(func(c *control.Conn, mount string) error { return c.Stop(mount) })
+			}
 		case "esc", "q":
 			switch s.stage {
 			case "confirm":
-				s.sess.Close()
+				s.act(func(c *control.Conn, mount string) error { return c.Cancel(mount) })
+				s.close()
 				return m.pop()
-			case "preparing":
-				if s.cancel != nil {
-					s.cancel()
-				}
+			case "preparing", "running", "done", "watching", "released":
+				s.close() // the owner carries on with a running sync
 				return m.pop()
-			case "done":
-				return m.pop()
-			}
-		case "x":
-			if s.stage == "running" && s.cancel != nil {
-				s.cancel()
 			}
 		case "l":
 			s.showLog = !s.showLog
@@ -322,6 +401,9 @@ func (s *syncScreen) view(m *Model) string {
 		b.WriteString(sAccent.Render("  The other sync has ended. Press enter to sync now.") + "\n")
 	default:
 		s.render(&b, m.width)
+	}
+	if s.note != "" {
+		b.WriteString("\n" + sErr.Render("  "+s.note) + "\n")
 	}
 	if s.showLog {
 		b.WriteString("\n" + sDim.Render(tail(qsync.LogPath(), 12)) + "\n")
