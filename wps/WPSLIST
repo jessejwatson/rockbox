@@ -470,3 +470,846 @@ filetype colours: -
 </main>
 
 </theme>
+
+# BEGIN quaver accents (tools/quaver-accents.py)
+<theme>
+Name: quaver-line-light-red
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-light-red.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-light-red.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 121212
+background color: F4F4F1
+line selector start color: C8102E
+line selector end color: C8102E
+line selector text color: FFFFFF
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-line-light-amber
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-light-amber.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-light-amber.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 121212
+background color: F4F4F1
+line selector start color: A15C00
+line selector end color: A15C00
+line selector text color: FFFFFF
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-line-light-green
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-light-green.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-light-green.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 121212
+background color: F4F4F1
+line selector start color: 13773A
+line selector end color: 13773A
+line selector text color: FFFFFF
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-line-light-violet
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-light-violet.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-light-violet.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 121212
+background color: F4F4F1
+line selector start color: 7A3FE0
+line selector end color: 7A3FE0
+line selector text color: FFFFFF
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-line-light-pink
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-light-pink.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-light-pink.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 121212
+background color: F4F4F1
+line selector start color: C0267A
+line selector end color: C0267A
+line selector text color: FFFFFF
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-line-dark-red
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-dark-red.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-dark-red.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F2F2EE
+background color: 0F0F10
+line selector start color: FF6B6B
+line selector end color: FF6B6B
+line selector text color: 111111
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-line-dark-amber
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-dark-amber.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-dark-amber.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F2F2EE
+background color: 0F0F10
+line selector start color: FFB224
+line selector end color: FFB224
+line selector text color: 111111
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-line-dark-green
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-dark-green.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-dark-green.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F2F2EE
+background color: 0F0F10
+line selector start color: 3DD37A
+line selector end color: 3DD37A
+line selector text color: 111111
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-line-dark-violet
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-dark-violet.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-dark-violet.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F2F2EE
+background color: 0F0F10
+line selector start color: B197FC
+line selector end color: B197FC
+line selector text color: 111111
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-line-dark-pink
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-line-dark-pink.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-line-dark-pink.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_line_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_line_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F2F2EE
+background color: 0F0F10
+line selector start color: FF7EB6
+line selector end color: FF7EB6
+line selector text color: 111111
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-orbit-light-red
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-orbit-light-red.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-orbit-light-red.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_orbit_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_orbit_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 101418
+background color: EFEFEF
+line selector start color: DEE3E7
+line selector end color: DEE3E7
+line selector text color: 101418
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-orbit-light-amber
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-orbit-light-amber.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-orbit-light-amber.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_orbit_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_orbit_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 101418
+background color: EFEFEF
+line selector start color: DEE3E7
+line selector end color: DEE3E7
+line selector text color: 101418
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-orbit-light-green
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-orbit-light-green.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-orbit-light-green.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_orbit_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_orbit_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 101418
+background color: EFEFEF
+line selector start color: DEE3E7
+line selector end color: DEE3E7
+line selector text color: 101418
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-orbit-light-violet
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-orbit-light-violet.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-orbit-light-violet.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_orbit_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_orbit_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 101418
+background color: EFEFEF
+line selector start color: DEE3E7
+line selector end color: DEE3E7
+line selector text color: 101418
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-orbit-light-pink
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-orbit-light-pink.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-orbit-light-pink.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_orbit_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_orbit_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 101418
+background color: EFEFEF
+line selector start color: DEE3E7
+line selector end color: DEE3E7
+line selector text color: 101418
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-orbit-dark-red
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-orbit-dark-red.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-orbit-dark-red.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_orbit_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_orbit_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: EFF3F7
+background color: 080C10
+line selector start color: 181C21
+line selector end color: 181C21
+line selector text color: EFF3F7
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-orbit-dark-amber
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-orbit-dark-amber.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-orbit-dark-amber.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_orbit_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_orbit_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: EFF3F7
+background color: 080C10
+line selector start color: 181C21
+line selector end color: 181C21
+line selector text color: EFF3F7
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-orbit-dark-green
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-orbit-dark-green.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-orbit-dark-green.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_orbit_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_orbit_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: EFF3F7
+background color: 080C10
+line selector start color: 181C21
+line selector end color: 181C21
+line selector text color: EFF3F7
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-orbit-dark-violet
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-orbit-dark-violet.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-orbit-dark-violet.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_orbit_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_orbit_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: EFF3F7
+background color: 080C10
+line selector start color: 181C21
+line selector end color: 181C21
+line selector text color: EFF3F7
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-orbit-dark-pink
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-orbit-dark-pink.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-orbit-dark-pink.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_orbit_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_orbit_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: EFF3F7
+background color: 080C10
+line selector start color: 181C21
+line selector end color: 181C21
+line selector text color: EFF3F7
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-tiles-light-red
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-tiles-light-red.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-tiles-light-red.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_tiles_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_tiles_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 141414
+background color: F6F5F2
+line selector start color: C8102E
+line selector end color: C8102E
+line selector text color: FFFFFF
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-tiles-light-amber
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-tiles-light-amber.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-tiles-light-amber.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_tiles_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_tiles_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 141414
+background color: F6F5F2
+line selector start color: A15C00
+line selector end color: A15C00
+line selector text color: FFFFFF
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-tiles-light-green
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-tiles-light-green.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-tiles-light-green.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_tiles_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_tiles_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 141414
+background color: F6F5F2
+line selector start color: 13773A
+line selector end color: 13773A
+line selector text color: FFFFFF
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-tiles-light-violet
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-tiles-light-violet.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-tiles-light-violet.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_tiles_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_tiles_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 141414
+background color: F6F5F2
+line selector start color: 7A3FE0
+line selector end color: 7A3FE0
+line selector text color: FFFFFF
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-tiles-light-pink
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-tiles-light-pink.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-tiles-light-pink.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_tiles_light.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_tiles_viewers_light.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: 141414
+background color: F6F5F2
+line selector start color: C0267A
+line selector end color: C0267A
+line selector text color: FFFFFF
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-tiles-dark-red
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-tiles-dark-red.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-tiles-dark-red.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_tiles_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_tiles_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F5F5F2
+background color: 101010
+line selector start color: FF6B6B
+line selector end color: FF6B6B
+line selector text color: 111111
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-tiles-dark-amber
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-tiles-dark-amber.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-tiles-dark-amber.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_tiles_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_tiles_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F5F5F2
+background color: 101010
+line selector start color: FFB224
+line selector end color: FFB224
+line selector text color: 111111
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-tiles-dark-green
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-tiles-dark-green.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-tiles-dark-green.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_tiles_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_tiles_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F5F5F2
+background color: 101010
+line selector start color: 3DD37A
+line selector end color: 3DD37A
+line selector text color: 111111
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-tiles-dark-violet
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-tiles-dark-violet.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-tiles-dark-violet.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_tiles_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_tiles_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F5F5F2
+background color: 101010
+line selector start color: B197FC
+line selector end color: B197FC
+line selector text color: 111111
+filetype colours: -
+</main>
+
+</theme>
+
+<theme>
+Name: quaver-tiles-dark-pink
+Authors: Quaver contributors
+WPS: yes
+SBS: yes
+FMS: no
+WRS: no
+
+<main>
+wps.320x240x(16|24|32): quaver-tiles-dark-pink.320x240x16.wps
+sbs.320x240x(16|24|32): quaver-tiles-dark-pink.320x240x16.sbs
+Font.320x240x(16|24|32): 19-Inter.fnt
+iconset.320x240x(16|24|32): icons/quaver_tiles_dark.16x16.bmp
+viewers iconset.320x240x(16|24|32): icons/quaver_tiles_viewers_dark.16x16.bmp
+selector type.320x240x(16|24|32): bar (color)
+statusbar: top
+backdrop: -
+ui viewport: -
+foreground color: F5F5F2
+background color: 101010
+line selector start color: FF7EB6
+line selector end color: FF7EB6
+line selector text color: 111111
+filetype colours: -
+</main>
+
+</theme>
+
+# END quaver accents

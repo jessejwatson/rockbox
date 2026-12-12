@@ -78,6 +78,10 @@ self-contained.
 | `apps/main.c` | USA-T05 | `quaver_pending_settings()` at the end of both `init()` paths, after the skins: settings queued by the companion |
 | `apps/gui/usb_screen.c` | USA-T05 | `quaver_pending_settings_after_usb()` at the end of `gui_usb_screen_run()` (not after an early USB), so the queued settings apply at the next UI action |
 | `apps/gui/list.c` | USA-T06 | `gui_synclist_draw()`: after a theme change (the list is dirty), sets the status bar's list title again. `toggle_theme()` clears it on a theme reload, and a skinned list (`skinlist_draw()`) never sets it again on a draw, where `list_draw()` does. Fixes the title missing after the Scheduled switch or a settings import while a list is open |
+| `apps/settings_list.c`, `apps/settings.h` | USA-T03 | `appearance accent` setting (`quaver_accent`: original, red, amber, green, violet, pink; default original), which reloads the theme like `appearance theme` |
+| `apps/menus/main_menu.c` | USA-T03 | *Settings → Appearance → Colours* opens `quaver_colours_screen()` (it was a hidden placeholder) |
+| `apps/lang/english.lang` | USA-T03 | `LANG_QUAVER_COLOURS` is now used; appended `LANG_QUAVER_ACCENT_ORIGINAL`, `_RED`, `_AMBER`, `_GREEN`, `_VIOLET`, `_PINK` (`*: none` for other targets) |
+| `wps/wpsbuild.pl` | USA-T03 | `copywps()` doesn't copy a skin bitmap given by absolute path: an accent variant loads the bitmaps it shares with its base theme from `/.rockbox/wps/<base>/`, which the base theme ships |
 
 ## Known upstream limitations (not changed)
 

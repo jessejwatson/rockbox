@@ -2612,6 +2612,14 @@ const struct settings_list settings[] = {
                    quaver_appearance_changed, QUAVER_THEME_COUNT,
                    ID2P(LANG_QUAVER_THEME_LINE), ID2P(LANG_QUAVER_THEME_ORBIT),
                    ID2P(LANG_QUAVER_THEME_TILES)),
+    /* quaver: Colours, the accent swatch (USA-T03). The menu shows it with
+     * quaver_colours_screen(), each swatch in its own colour */
+    CHOICE_SETTING(QUAVER_APPLY_ON_SELECT, quaver_accent, LANG_QUAVER_COLOURS,
+                   QUAVER_ACCENT_ORIGINAL, "appearance accent", QUAVER_ACCENTS,
+                   quaver_appearance_changed, QUAVER_ACCENT_COUNT,
+                   ID2P(LANG_QUAVER_ACCENT_ORIGINAL), ID2P(LANG_QUAVER_ACCENT_RED),
+                   ID2P(LANG_QUAVER_ACCENT_AMBER), ID2P(LANG_QUAVER_ACCENT_GREEN),
+                   ID2P(LANG_QUAVER_ACCENT_VIOLET), ID2P(LANG_QUAVER_ACCENT_PINK)),
     CHOICE_SETTING(QUAVER_APPLY_ON_SELECT, quaver_appearance, LANG_QUAVER_MODE,
                    QUAVER_APPEARANCE_DARK /* default Dark */, "appearance",
 #if CONFIG_RTC

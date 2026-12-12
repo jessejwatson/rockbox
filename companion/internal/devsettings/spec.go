@@ -69,7 +69,7 @@ var Items = []Item{
 		Time: true, Min: 0, Max: 23*60 + 30, Step: 30, Default: "420", ShowWhen: Entry{"appearance", "auto"}},
 	{Key: "dark-from", Name: "appearance dark from", Section: "Appearance", Label: "Dark from", Quaver: true,
 		Time: true, Min: 0, Max: 23*60 + 30, Step: 30, Default: "1140", ShowWhen: Entry{"appearance", "auto"}},
-	// USA-T03 (#29): swatch 1 is each theme's own accent
+	// USA-T03: swatch 1 is each theme's own accent
 	{Key: "colours", Name: "appearance accent", Section: "Appearance", Label: "Colours", Quaver: true, Default: "original",
 		Choices: []Choice{{"original", "Original"}, {"red", "Red"}, {"amber", "Amber"},
 			{"green", "Green"}, {"violet", "Violet"}, {"pink", "Pink"}}},

@@ -957,6 +957,7 @@ struct user_settings
      * (light/dark/auto), times in minutes after midnight */
     int quaver_theme;
     int quaver_appearance;
+    int quaver_accent; /* enum quaver_accent: Appearance > Colours */
     int quaver_light_from;
     int quaver_dark_from;
     /* quaver: big first-letter overlay while the wheel spins a list fast */

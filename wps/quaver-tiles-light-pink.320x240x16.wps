@@ -1,0 +1,88 @@
+# Quaver Tiles Light (pink accent, tools/quaver-accents.py) - Now Playing (320x240)
+# Part of Quaver, GPL-2.0-or-later. Design: docs/quaver/design-concepts/Tiles.dc.html
+# The dark skin is generated from this file by tools/quaver-skins.sh.
+#
+# Own header instead of the status bar. Time is the biggest thing on screen.
+%wd
+%Fl(2,13-Inter-MediumCaps.fnt)
+%Fl(3,29-Inter-Bold.fnt)
+%Fl(4,17-Inter.fnt)
+%Fl(5,64-Inter-SemiBold-Digits.fnt)
+%Fl(6,25-Inter-SemiBold.fnt)
+%Fl(7,15-Inter.fnt)
+%xl(D,dot.bmp,0,0)
+%xl(B,/.rockbox/wps/quaver-tiles-light/battery.bmp,0,0)
+%xl(S,segon.bmp,0,0)
+%xl(O,/.rockbox/wps/quaver-tiles-light/segoff.bmp,0,0)
+# Album art tile, rounded (tools/quaver-art-corners.py), or the placeholder
+%xl(W,/.rockbox/wps/quaver-tiles-light/artc-tl.bmp,0,0)
+%xl(X,/.rockbox/wps/quaver-tiles-light/artc-tr.bmp,68,0)
+%xl(Y,/.rockbox/wps/quaver-tiles-light/artc-bl.bmp,0,68)
+%xl(Z,/.rockbox/wps/quaver-tiles-light/artc-br.bmp,68,68)
+%xl(N,artnone.bmp,0,0)
+%Cl(0,0,78,78,c,c)
+#
+%V(0,0,-,-,-)%Vb(F6F5F2)
+#
+# Which time layout (see Time below). In its own 1x1 viewport on bare
+# background: when a conditional's value changes, its whole line is
+# repainted, and on the full-screen viewport above that wiped the header
+# text when the elapsed time crossed 10:00 or 1:00:00 (e.g. holding seek).
+%V(319,239,1,1,-)%Vb(F6F5F2)
+%?ss(6,1,%pc)<%Vd(h)|%?ss(4,1,%pc)<%Vd(l)|%Vd(s)>>
+#
+# Header: section dot, NOW PLAYING · position, battery
+%V(20,12,10,10,-)%Vb(F6F5F2)
+%xd(D)
+%V(36,8,230,17,2)%Vb(F6F5F2)%Vf(66645F)
+now playing · %pp/%pe
+%V(274,10,26,13,-)%Vb(F6F5F2)
+%xd(B)
+%V(277,13,16,7,-)%Vb(F6F5F2)%Vf(66645F)
+%bl(0,0,16,7,-,noborder)
+#
+# Album art (top left) or the placeholder. The art is drawn first, then
+# the four corner images over it: page colour outside the curve, magenta
+# (skipped) inside (docs/quaver/DESIGN.md, "Rounded album art"). The
+# viewport is the surface colour, so the bands around non-square art are a
+# rounded card. It ends above the time (y 116): the time's refresh every
+# second would clear an overlapping viewport.
+%?C<%Vd(a)|%Vd(n)>
+%Vl(a,20,34,78,78,-)%Vb(E7E5E0)
+%Cd%xd(W)%xd(X)%xd(Y)%xd(Z)
+%Vl(n,20,34,78,78,-)%Vb(F6F5F2)
+%xd(N)
+#
+# Title, artist and album beside the art (each scrolls when it's long)
+%V(110,34,190,30,3)%Vb(F6F5F2)%Vf(141414)
+%s%?it<%it|%fn>
+%V(110,68,190,20,4)%Vb(F6F5F2)%Vf(66645F)
+%s%?ia<%ia|%?iA<%iA|>>
+%V(110,90,190,18,7)%Vb(F6F5F2)%Vf(66645F)
+%s%?id<%id|>
+#
+# Time: elapsed (big), then the length. Digits are all the same width, so
+# the length goes after M:SS (s, 108 px), further right for MM:SS (l, 141 px)
+# or after H:MM:SS (h, 183 px). The length is at most "/ 88:88:88" (87 px).
+# The big time's viewport ends where the length starts: its refresh every
+# second would clear an overlapping viewport.
+%Vl(s,20,116,120,66,5)%Vb(F6F5F2)%Vf(141414)
+%pc
+%Vl(s,140,148,160,26,6)%Vb(F6F5F2)%Vf(66645F)
+/ %pt
+%Vl(l,20,116,152,66,5)%Vb(F6F5F2)%Vf(141414)
+%pc
+%Vl(l,172,148,128,26,6)%Vb(F6F5F2)%Vf(66645F)
+/ %pt
+%Vl(h,20,116,184,66,5)%Vb(F6F5F2)%Vf(141414)
+%pc
+%Vl(h,204,148,96,26,6)%Vb(F6F5F2)%Vf(66645F)
+/ %pt
+#
+# Progress: 20 segments in the section colour
+%V(22,192,276,10,-)%Vb(F6F5F2)
+%pb(0,0,276,10,image,S,backdrop,O)
+#
+# Next track
+%V(20,212,280,18,7)%Vb(F6F5F2)%Vf(66645F)
+%s%?It<Next · %It|>

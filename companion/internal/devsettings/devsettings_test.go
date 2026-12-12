@@ -145,10 +145,6 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-// awaitingFirmware: Quaver settings from a firmware PR that merges after
-// this one. Empty it once that's merged and stock_gen.go is regenerated.
-var awaitingFirmware = map[string]bool{"appearance accent": true}
-
 // Every Settings screen item is a setting the firmware has, with the same
 // values (stock_gen.go comes from apps/settings_list.c).
 func TestItemsMatchFirmware(t *testing.T) {
@@ -162,10 +158,6 @@ func TestItemsMatchFirmware(t *testing.T) {
 		}
 		keys[it.Key] = true
 		s, ok := LookupSpec(it.Name)
-		if !ok && awaitingFirmware[it.Name] {
-			t.Logf("%s: %q isn't in stock_gen.go until USA-T03 (#29) merges (then regenerate it)", it.Key, it.Name)
-			continue
-		}
 		if !ok {
 			t.Errorf("%s: firmware has no %q", it.Key, it.Name)
 			continue

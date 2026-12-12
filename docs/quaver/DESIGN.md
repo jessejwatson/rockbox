@@ -231,6 +231,7 @@ loader (`apps/quaver.c`), `wps/WPSLIST`, the `tools/quaver-*.sh` scripts and the
 | Skin bitmaps | `wps/quaver-<style>-<mode>/*.bmp` | One folder per theme. `wpsbuild.pl` copies bitmaps from the folder named after the theme. |
 | Icons | `icons/quaver_<style>_<mode>.16x16.bmp`, `icons/quaver_<style>_viewers_<mode>.16x16.bmp` | Named in the theme's `WPSLIST` entry |
 | Screenshots | `docs/quaver/screenshots/<style>/<mode>/*.png` | `tools/quaver-screenshots.sh` |
+| accent | `original`, `red`, `amber`, `green`, `violet`, `pink` | Setting `appearance accent` (`enum quaver_accent`). `original` is the theme above, unchanged; every other accent is a variant `quaver-<style>-<mode>-<accent>` with its own cfg, skins and folder ([Accent colours](#accent-colours)). |
 
 Fonts are shared (`fonts/*Inter*.fnt`). A theme names its fonts in `WPSLIST` (`Font:`) and in its skins (`%Fl`).
 
@@ -334,6 +335,7 @@ the rest are from the simulator.
 | `wps/quaver-orbit-<mode>.320x240x16.{wps,sbs}`, `wps/quaver-orbit-<mode>/*.bmp` | `tools/quaver-orbit-rings.py` (both modes) |
 | `fonts/14-JetBrainsMono-Medium.fnt`, `fonts/23-InterDisplay-SemiBold.fnt`, `fonts/58-InterDisplay-Medium.fnt`, `icons/quaver_orbit_*` | `tools/quaver-orbit-rings.sh` (also runs the `.py`) |
 | `wps/WPSLIST` (six `quaver-<style>-<mode>` entries) | by hand, becomes `themes/quaver-*.cfg` |
+| accent variants: `wps/quaver-<style>-<mode>-<accent>.320x240x16.{wps,sbs}`, `wps/quaver-<style>-<mode>-<accent>/`, the `WPSLIST` block between the `quaver accents` markers, the accent enum in `apps/quaver.h` | `tools/quaver-accents.sh` (all of the generators above, then `tools/quaver-accents.py`) |
 | `fonts/*Inter*.fnt` | `tools/quaver-fonts.sh` |
 | `icons/quaver_line_*`, `icons/quaver_tiles_*` | `tools/quaver-icons.sh` |
 | `docs/quaver/screenshots/<style>/<mode>/*.png` | `tools/quaver-screenshots.sh build-sim` |
@@ -345,6 +347,7 @@ Edit the light skins, then run `tools/quaver-skins.sh` to regenerate the dark on
 
 *Settings → Appearance* is the first Settings item:
 
+- **Colours:** the accent ([Accent colours](#accent-colours)).
 - **Theme:** **Line** (default), **Orbit** or **Tiles**.
 - **Mode:** **Dark** (default), **Light** or **Auto**. Auto uses the RTC: light from *Light from* (default 07:00)
   and dark from *Dark from* (default 19:00), in 30-minute steps.
@@ -426,6 +429,67 @@ import still keeps any value the firmware takes. Quaver settings and the H2's nu
   setting it does nothing lasting.
 - **Nothing to set:** About.
 - **Resume state:** `.resume.cfg` entries such as `IDX` and `CRC` aren't settings and are never written.
+
+## Accent colours
+
+*Settings → Appearance → Colours* picks one of six swatches. **Original** is each theme's own accent (Line orange,
+Orbit teal, Tiles blue), so nothing changes until a user picks another. The list shows the names: Quaver's lists are
+drawn by the skins, which can't colour one row differently from another. Moving the cursor changes nothing. **Select**
+applies and saves (`appearance accent` in `config.cfg`), and **Back** leaves the accent as it was.
+
+**What the accent is**, per theme:
+
+- **Line:** the list selection bar (`%Vg` in the `.sbs`, the selector colours in the cfg), `select.bmp` and the
+  no-art tile `noart.bmp`.
+- **Tiles:** the first section colour: the Library, Music and Albums tiles, the list selector, the progress segments
+  and the section dot, and the no-art placeholder. The other sections (Artists orange, Songs green, Playlists pink)
+  keep their colours, so Green and Pink look like one of them.
+- **Orbit:** the selected node, the hub, the progress and volume arc, the battery when charging, and the no-art note.
+
+**Ink** is what's drawn *on* the accent: Line's selection text and chevron, Tiles' section text and icon, Orbit's
+selected node icon. It is the theme's white or its near-black, whichever contrasts more with the accent. That rule
+gives back every theme's original ink.
+
+**Palette** (`tools/quaver-accents.py`, which also checks it): light-mode values are deep, with white ink; dark-mode
+values are bright, with dark ink. Every new swatch has at least 4.5:1 against its ink and against every theme's page
+in its mode. Contrast is WCAG 2.
+
+| Swatch | Mode | Accent | Ink | Ink on accent | Line page | Tiles page | Orbit page |
+|---|---|---|---|---|---|---|---|
+| Original | light | (per theme) | | Line FF6A2B/111111 6.61, page 2.59; Tiles 3D5AFE/FFFFFF 5.13, page 4.71; Orbit 0A7F6B/FFFFFF 4.93, page 4.32 | | | |
+| Original | dark | (per theme) | | Line FF6A2B/111111 6.61, page 6.70; Tiles 3D5AFE/FFFFFF 5.13, page 3.71; Orbit 3BE3C4/0D0E12 11.91, page 12.07 | | | |
+| Red | light | `C8102E` | `FFFFFF` | 5.88 | 5.34 | 5.40 | 5.15 |
+| Red | dark | `FF6B6B` | `111111` | 6.80 | 6.90 | 6.86 | 7.04 |
+| Amber | light | `A15C00` | `FFFFFF` | 5.19 | 4.71 | 4.76 | 4.55 |
+| Amber | dark | `FFB224` | `111111` | 10.47 | 10.62 | 10.55 | 10.84 |
+| Green | light | `13773A` | `FFFFFF` | 5.63 | 5.11 | 5.17 | 4.93 |
+| Green | dark | `3DD37A` | `111111` | 9.71 | 9.85 | 9.78 | 10.05 |
+| Violet | light | `7A3FE0` | `FFFFFF` | 5.81 | 5.27 | 5.33 | 5.09 |
+| Violet | dark | `B197FC` | `111111` | 7.82 | 7.94 | 7.88 | 8.10 |
+| Pink | light | `C0267A` | `FFFFFF` | 5.53 | 5.02 | 5.07 | 4.84 |
+| Pink | dark | `FF7EB6` | `111111` | 8.01 | 8.13 | 8.08 | 8.30 |
+
+**Files.** Each variant is a theme of its own (`themes/quaver-<style>-<mode>-<accent>.cfg`), so the loader just
+appends `-<accent>` to the name, and falls back to the base theme if a variant cfg is missing. A variant folder keeps
+only the bitmaps the accent changes. Its skins load every other bitmap from the base theme by absolute path
+(`/.rockbox/wps/quaver-<style>-<mode>/<file>.bmp`), and `wpsbuild.pl` doesn't copy absolute paths. So the zip holds
+each shared bitmap once:
+
+| Variant folder | Keeps |
+|---|---|
+| Line | `select.bmp`, `noart.bmp` |
+| Tiles | the tile strips, the segments, the dot, `artnone.bmp`, and `icons.bmp` when the ink differs from white (dark mode) |
+| Orbit | `nodesel.bmp`, `hub.bmp`, `artnone.bmp` and 92 of the 104 ring tiles (every one the arc crosses) |
+
+The release zip grew from 10.8 MB to 12.1 MB with the 30 variants. Unpacked, the themes on the card grew from 5.4 MB
+to 24.0 MB, mostly Orbit's ring tiles.
+
+**Regenerating:** `tools/quaver-accents.sh` runs every theme generator in order. A re-run is byte-identical. To
+change a swatch, edit `SWATCHES` in `tools/quaver-accents.py` and run it.
+
+| Home | Now Playing |
+|---|---|
+| ![](screenshots/accents/home.png) | ![](screenshots/accents/now-playing.png) |
 
 ## Screenshots
 

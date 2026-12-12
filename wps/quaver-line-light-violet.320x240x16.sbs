@@ -1,0 +1,24 @@
+# Quaver Line Light (violet accent, tools/quaver-accents.py) - status bar and lists (320x240)
+# Part of Quaver, GPL-2.0-or-later. Design: docs/quaver/design-concepts (Line)
+# Colours and layout: docs/quaver/DESIGN.md. The dark skin is generated from
+# this file by tools/quaver-skins.sh.
+#
+# Fonts: 2 = header (Inter Medium, capitals, tracked)
+%Fl(2,13-Inter-MediumCaps.fnt)
+%xl(S,select.bmp,0,0)
+#
+# Lists: six 34 px rows under the header, drawn by the skin (no icons)
+%Vi(-,12,30,296,204,1)
+%Lb(r,296,34)
+#
+# Header: section title left, clock right
+%V(16,8,288,17,2)%Vb(F4F4F1)%Vf(66665F)
+%al%?Lt<%Lt|>%ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
+#
+# List row, part 1: the accent highlight (rounded, with a chevron)
+%Vl(r,0,0,296,34,1)%Vb(F4F4F1)
+%?Lc<%xd(S)|>
+#
+# List row, part 2: the text, on the accent when selected
+%Vl(r,12,7,256,20,1)%Vb(F4F4F1)%Vf(121212)%Vg(7A3FE0,7A3FE0,FFFFFF)
+%?Lc<%Vs(gradient)%s%LT|%LT>
