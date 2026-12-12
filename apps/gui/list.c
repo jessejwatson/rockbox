@@ -233,6 +233,14 @@ void gui_synclist_draw(struct gui_synclist *gui_list)
         FOR_NB_SCREENS(i)
             list_init_item_height(gui_list, i);
         gui_synclist_select_item(gui_list, gui_list->selected_item);
+#ifdef QUAVER
+        /* quaver: a theme change clears the status bar's title
+         * (toggle_theme()), and a skinned list never sets it again (only
+         * list_draw() does, on every draw): set it again with the new theme */
+        if (gui_list->title)
+            FOR_NB_SCREENS(i)
+                sb_set_title_text(gui_list->title, gui_list->title_icon, i);
+#endif
     }
     FOR_NB_SCREENS(i)
     {

@@ -95,7 +95,12 @@ void quaver_appearance_apply(bool force)
     theme_name(name, sizeof(name), dark);
     snprintf(path, sizeof(path), THEME_DIR "/%s.cfg", name);
     if (file_exists(path))
+    {
         settings_load_config(path, true);
+        /* the open screen was drawn with the old theme (the Scheduled
+         * switch reloads it from inside any screen) */
+        button_queue_post(BUTTON_REDRAW, 0);
+    }
 }
 
 /* A confirmed Appearance change: load the theme only if it differs from
