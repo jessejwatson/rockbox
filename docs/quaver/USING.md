@@ -322,7 +322,8 @@ them to a file and load them onto another player.
 
 **In the terminal UI.** On Home, select the player and press `p` for *Player settings*. It has the same sections
 and words as the player's own *Settings*:
-- **Appearance:** Light / Dark (Light, Dark or Scheduled; *Light from* and *Dark from* show when it's Scheduled), Theme.
+- **Appearance:** Light / Dark (Light, Dark or Scheduled; *Light from* and *Dark from* show when it's Scheduled), Colours (Original, Red, Amber, Green, Violet
+  or Pink), Theme.
 - **Behaviour:** Resume on Power On, Screen Brightness, Screen Timeout, Auto Power Off, Jump Letter.
 - **Sound:** Volume Limit, EQ Preset (Flat, Bass, Treble or Vocal; *Custom* is only set on the player, by tuning the
   equalizer, and shows here as Custom), Balance, ReplayGain, Crossfade.
@@ -355,7 +356,7 @@ quaver settings restore-profile          queue that copy back (after re-formatti
 ```
 
 Plain names:
-- Appearance: `light-dark`, `light-from`, `dark-from`, `theme`.
+- Appearance: `light-dark`, `light-from`, `dark-from`, `colours`, `theme`.
 - Behaviour: `resume`, `brightness`, `screen-timeout`, `auto-power-off`, `jump-letter`.
 - Sound: `volume-limit`, `eq-preset`, `balance`, `replaygain`, `crossfade`.
 

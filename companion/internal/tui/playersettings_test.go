@@ -32,7 +32,7 @@ func TestPlayerSettingsScreen(t *testing.T) {
 	}
 	v := m.View()
 	// the player's sections and words; the times are hidden until Scheduled
-	for _, want := range []string{"Appearance", "Light / Dark", "Dark", "Theme", "Line", "Behaviour", "Resume on Power On",
+	for _, want := range []string{"Appearance", "Light / Dark", "Dark", "Colours", "Original", "Theme", "Line", "Behaviour", "Resume on Power On",
 		"Screen Brightness", "Screen Timeout", "Auto Power Off", "Jump Letter", "Sound", "Volume Limit",
 		"Balance", "ReplayGain", "Crossfade", "Advanced"} {
 		if !strings.Contains(v, want) {
@@ -53,11 +53,12 @@ func TestPlayerSettingsScreen(t *testing.T) {
 	if _, err := os.Stat(devsettings.PendingPath(f.card)); !os.IsNotExist(err) {
 		t.Fatal("written before w")
 	}
-	// Light from: two steps right (07:00 → 08:00); Theme (row 3): Line → Orbit
-	press(t, m, "j", "l", "l", "j", "j", "l", "w")
+	// Light from: two steps right (07:00 → 08:00); Colours: Original → Red;
+	// Theme: Line → Orbit
+	press(t, m, "j", "l", "l", "j", "j", "l", "j", "l", "w")
 	p, _ := devsettings.Load(devsettings.PendingPath(f.card))
 	want := devsettings.File{{Name: "appearance", Value: "auto"}, {Name: "appearance light from", Value: "480"},
-		{Name: "appearance theme", Value: "orbit"}}
+		{Name: "appearance accent", Value: "red"}, {Name: "appearance theme", Value: "orbit"}}
 	if !slices.Equal(p, want) {
 		t.Fatalf("pending %q (%s)", p, m.err)
 	}
@@ -70,9 +71,9 @@ func TestPlayerSettingsScreen(t *testing.T) {
 	}
 
 	// x on Light from (row 1) drops that change only
-	press(t, m, "k", "k", "x")
+	press(t, m, "k", "k", "k", "x")
 	p, _ = devsettings.Load(devsettings.PendingPath(f.card))
-	if len(p) != 2 || ps.cursor != 1 {
+	if len(p) != 3 || ps.cursor != 1 {
 		t.Fatalf("pending %q cursor %d", p, ps.cursor)
 	}
 	// an unqueued change of Light / Dark back to Dark hides the times again
@@ -87,7 +88,7 @@ func TestPlayerSettingsScreen(t *testing.T) {
 
 	// home shows the pending count
 	press(t, m, "esc")
-	if !strings.Contains(m.View(), "2 player settings pending") {
+	if !strings.Contains(m.View(), "3 player settings pending") {
 		t.Fatal(m.View())
 	}
 
