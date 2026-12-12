@@ -2655,6 +2655,13 @@ const struct settings_list settings[] = {
                    QUAVER_EQ_COUNT,
                    ID2P(LANG_QUAVER_EQ_FLAT), ID2P(LANG_BASS), ID2P(LANG_TREBLE),
                    ID2P(LANG_QUAVER_EQ_VOCAL), ID2P(LANG_QUAVER_EQ_CUSTOM)),
+    /* quaver: power button (USA-T09): Behaviour > Power button, what a
+     * short press of POWER does (apps/action.c) */
+    CHOICE_SETTING(0, quaver_power_button, LANG_QUAVER_POWER_BUTTON,
+                   QUAVER_POWER_SCREEN_OFF_LOCK, "power button",
+                   "lock,screen off,screen off and lock", NULL, QUAVER_POWER_COUNT,
+                   ID2P(LANG_QUAVER_POWER_LOCK), ID2P(LANG_QUAVER_POWER_SCREEN_OFF),
+                   ID2P(LANG_QUAVER_POWER_SCREEN_OFF_LOCK)),
 #endif /* QUAVER */
 
 #if defined(DX50) || defined(DX90)

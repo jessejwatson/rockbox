@@ -226,6 +226,7 @@ var stock = []Spec{
 	{Name: "scrolling", Kind: KindChoice, Values: []string{"theme", "natural", "standard"}},
 	{Name: "quaver sleep timer", Kind: KindInt, Min: 0, Max: 120, Step: 15},
 	{Name: "quaver eq preset", Kind: KindChoice, Values: []string{"flat", "bass", "treble", "vocal", "custom"}},
+	{Name: "power button", Kind: KindChoice, Values: []string{"lock", "screen off", "screen off and lock"}},
 	{Name: "usb mode", Kind: KindChoice, Values: []string{"mass storage", "charge"}},
 	{Name: "headphone lineout select", Kind: KindChoice, Values: []string{"auto", "headphone", "lineout"}},
 	{Name: "play log", Kind: KindChoice, Values: []string{"off", "on"}},
