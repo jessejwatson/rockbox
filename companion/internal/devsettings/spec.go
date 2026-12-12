@@ -60,7 +60,7 @@ type Item struct {
 var yesNo = []Choice{{"on", "Yes"}, {"off", "No"}}
 
 // Items is the Settings screen, in the player's order, with its labels
-// (agreed with USA-T02).
+// (agreed with Jim for USA-T02).
 var Items = []Item{
 	{Key: "light-dark", Name: "appearance", Section: "Appearance", Label: "Light / Dark", Quaver: true, Default: "dark",
 		Choices: []Choice{{"light", "Light"}, {"dark", "Dark"}, {"auto", "Scheduled"}}},
@@ -87,12 +87,17 @@ var Items = []Item{
 	{Key: "jump-letter", Name: "jump letter", Section: "Behaviour", Label: "Jump Letter", Quaver: true,
 		Choices: yesNo, Default: "on"}, // OFFON_SETTING: the player shows Yes / No
 
-	// Sound: provisional until confirmed with USA-T02
 	// volume units and range: firmware/export/eros_qn_codec.h, audiohw.h
 	{Key: "volume-limit", Name: "volume limit", Section: "Sound", Label: "Volume Limit", Min: -74, Max: -2, Step: 2, Unit: "dB", Default: "-2"},
+	// USA-T02: only records the last preset picked; applying it sets eq enabled,
+	// eq precut and the eq filter gains (the firmware's import calls
+	// quaver_eq_apply_preset). Custom ("EQ on, bands as they are") is only
+	// picked on the player: shown, never offered or queued from here.
+	{Key: "eq-preset", Name: "quaver eq preset", Section: "Sound", Label: "EQ Preset", Quaver: true, Default: "flat",
+		Choices: []Choice{{"flat", "Flat"}, {"bass", "Bass"}, {"treble", "Treble"}, {"vocal", "Vocal"}}, Other: "Custom"},
 	{Key: "balance", Name: "balance", Section: "Sound", Label: "Balance", Min: -100, Max: 100, Step: 1, Unit: "%", Default: "0"},
 	{Key: "replaygain", Name: "replaygain type", Section: "Sound", Label: "ReplayGain", Default: "track shuffle",
-		Choices: []Choice{{"off", "Off"}, {"track", "Track"}, {"album", "Album"}}},
+		Choices: []Choice{{"track", "Track Gain"}, {"album", "Album Gain"}, {"track shuffle", "Track Gain if Shuffling"}, {"off", "Off"}}},
 	{Key: "crossfade", Name: "crossfade", Section: "Sound", Label: "Crossfade", Default: "off",
 		Choices: []Choice{{"off", "Off"}, {"auto track change", "Automatic Track Change Only"},
 			{"man track skip", "Manual Track Skip Only"}, {"shuffle", "Shuffle"},

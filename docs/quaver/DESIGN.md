@@ -373,6 +373,10 @@ that file, so an edit made over USB would be lost or overwritten. Instead:
    - It applies each setting it knows with a valid value, then saves the settings. A theme or mode change loads
      the Quaver theme as if chosen in the menu.
    - It deletes the pending file.
+   - **EQ preset:** `quaver eq preset` only records the last preset picked. A plain `.cfg` load doesn't apply it, so
+     when the pending file sets it, the import calls `quaver_eq_apply_preset()` (`apps/quaver.h`). That sets
+     `eq enabled`, `eq precut` and the `eq filter` gains, the same as picking the preset on the player. The companion
+     only sends `flat`, `bass`, `treble` or `vocal`. `custom` is set on the player, by tuning the equalizer.
 3. **Result file.** The firmware writes `/.quaver/settings-applied.json`:
 
    ```json
@@ -396,6 +400,7 @@ and each rejection.
   - `appearance`: light, dark or auto.
   - `appearance light from` / `appearance dark from`: 0–1410, in steps of 30.
   - `jump letter`: on or off.
+  - `quaver eq preset`: flat, bass, treble or vocal from the Mac; `custom` is shown but not sent.
   - `quaver sleep timer`: 0–120.
 - **Stock Rockbox settings by name**, with their values where the source lists them: choices, ranges and colours.
   The list is `companion/internal/devsettings/stock_gen.go`. `tools/quaver-settings-list.py [build dir]` generates

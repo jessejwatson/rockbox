@@ -324,7 +324,8 @@ them to a file and load them onto another player.
 and words as the player's own *Settings*:
 - **Appearance:** Light / Dark (Light, Dark or Scheduled; *Light from* and *Dark from* show when it's Scheduled), Theme.
 - **Behaviour:** Resume on Power On, Screen Brightness, Screen Timeout, Auto Power Off, Jump Letter.
-- **Sound:** Volume Limit, Balance, ReplayGain, Crossfade.
+- **Sound:** Volume Limit, EQ Preset (Flat, Bass, Treble or Vocal; *Custom* is only set on the player, by tuning the
+  equalizer, and shows here as Custom), Balance, ReplayGain, Crossfade.
 - **Advanced:** every other Rockbox setting, from a terminal (below).
 
 The player's Sleep timer and Date & time aren't here: they aren't saved settings (the sleep timer is off again after
@@ -356,7 +357,7 @@ quaver settings restore-profile          queue that copy back (after re-formatti
 Plain names:
 - Appearance: `light-dark`, `light-from`, `dark-from`, `theme`.
 - Behaviour: `resume`, `brightness`, `screen-timeout`, `auto-power-off`, `jump-letter`.
-- Sound: `volume-limit`, `balance`, `replaygain`, `crossfade`.
+- Sound: `volume-limit`, `eq-preset`, `balance`, `replaygain`, `crossfade`.
 
 Anything else uses the Rockbox name from `config.cfg`, in quotes when it has spaces. Values are checked before
 anything is written: a Quaver setting must be one of its choices, and a Rockbox setting must be one the player has,
