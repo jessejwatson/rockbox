@@ -3,8 +3,15 @@
 #   push to any branch except master, main, quaver, new-rockbox
 #                                         -> beta prerelease v<QUAVER_VERSION>-beta.<run number>
 #   push of a tag vX.Y.Z                  -> stable release vX.Y.Z (must match QUAVER_VERSION)
-#   schedule / manual run                 -> only warms the toolchain cache and lists what pruning
-#                                            would delete (dry run); publishes nothing
+#   push to quaver, schedule, manual run  -> only warms the toolchain cache and lists what pruning
+#                                            would delete (dry run); publishes nothing, no tap
+#
+# Toolchain cache: GitHub Actions caches are scoped to a branch. A run restores from its own
+# branch or the default branch (quaver), so the cache must be saved on quaver: pushes to quaver,
+# the schedule and manual runs do that, and every new branch then restores it (same key).
+# On a cache miss the toolchain is built from source tarballs fetched from this repo's
+# `toolchain-sources` release (SHA256-checked), with the upstream mirrors only as a fallback
+# (tools/quaver-toolchain-sources.sh). See docs/quaver/RELEASING.md, "Toolchain cache".
 # quaver is Quaver's main line (PRs go there), master stays plain upstream Rockbox.
 #
 # Each release gets quaver-<v>-erosq.zip, quaver-companion-<v>.tar.gz and SHA256SUMS
@@ -18,10 +25,12 @@ name: release
 
 on:
   push:
-    branches-ignore: [master, main, quaver, new-rockbox]
+    branches-ignore: [master, main, new-rockbox]   # quaver: cache warm-up only (see Version)
     tags: ["v*"]
   schedule:
-    - cron: "17 3 * * 1"   # weekly, keeps the toolchain cache from being evicted (default branch only)
+    # twice a week: GitHub evicts a cache not used for 7 days. Runs on the default branch only
+    # (and in a fork only once scheduled workflows are enabled in the Actions tab)
+    - cron: "17 3 * * 1,4"
   workflow_dispatch:
 
 concurrency:
@@ -33,6 +42,8 @@ permissions:
 
 env:
   RBDEV_PREFIX: /home/runner/rbdev
+  RBDEV_DOWNLOAD: /home/runner/rbdev-dl   # rockboxdev.sh skips files already here
+  MAIN_BRANCH: quaver
   KEEP_BETAS: "10"
 
 jobs:
@@ -67,7 +78,12 @@ jobs:
               channel=stable ;;
             push:branch)
               v="$base-beta.$GITHUB_RUN_NUMBER"
-              channel=beta ;;
+              channel=beta
+              if [ "$GITHUB_REF_NAME" = "$MAIN_BRANCH" ]; then
+                # saves the toolchain cache on the default branch, where every branch can restore it
+                v="$base-beta.0"
+                publish=false
+              fi ;;
             *)
               v="$base-beta.0"   # cache warm-up / dry run only
               channel=beta
@@ -100,11 +116,20 @@ jobs:
       - name: Check toolchain
         id: tcok
         if: steps.v.outputs.publish != 'skip'
+        env:
+          HIT: ${{ steps.tc.outputs.cache-hit }}
+          KEY: ${{ steps.tc.outputs.cache-primary-key }}
         run: |
           if "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version >/dev/null 2>&1; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
             "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version | head -1
+            msg="Toolchain: restored from the cache ($KEY), not built."
+            echo "::notice::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           else
+            msg="Toolchain: cache miss for $KEY on $GITHUB_REF_NAME; building it from the pinned sources."
+            echo "::notice::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
             if [ "${{ steps.tc.outputs.cache-hit }}" = true ]; then
               echo "::warning::The cached toolchain has no working mipsel-elf-gcc; rebuilding it."
             fi
@@ -112,11 +137,26 @@ jobs:
             echo "ok=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Toolchain sources (cache miss only)
+        # the pinned copy in the toolchain-sources release first, upstream mirrors as a fallback;
+        # every file SHA256-checked against tools/quaver-toolchain-sources.txt (a mismatch fails here)
+        if: steps.v.outputs.publish != 'skip' && steps.tcok.outputs.ok != 'true'
+        run: |
+          tools/quaver-toolchain-sources.sh check
+          tools/quaver-toolchain-sources.sh fetch "$RBDEV_DOWNLOAD" | tee /tmp/sources.log
+          {
+            echo "### Toolchain sources"
+            echo '```'
+            cat /tmp/sources.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build toolchain (cache miss only, about 20 minutes)
         if: steps.v.outputs.publish != 'skip' && steps.tcok.outputs.ok != 'true'
         run: |
           set -euo pipefail
-          # rockboxdev.sh can exit 0 after a failed download, so check for the compiler and retry
+          # rockboxdev.sh reads the sources from $RBDEV_DOWNLOAD (filled above), so it downloads
+          # nothing. It can exit 0 after a failure, so check for the compiler and retry
           for attempt in 1 2 3; do
             mkdir -p "$RBDEV_PREFIX"
             (cd tools && MAKEFLAGS="-j$(nproc)" ./rockboxdev.sh --target=i --prefix="$RBDEV_PREFIX") || true
@@ -124,7 +164,7 @@ jobs:
               "$RBDEV_PREFIX/bin/mipsel-elf-gcc" --version | head -1
               exit 0
             fi
-            echo "::warning::Toolchain build attempt $attempt produced no mipsel-elf-gcc (often a mirror download failure); retrying."
+            echo "::warning::Toolchain build attempt $attempt produced no mipsel-elf-gcc; retrying."
             rm -rf "$RBDEV_PREFIX" /tmp/rbdev-build
             sleep 30
           done
@@ -225,8 +265,8 @@ jobs:
       - name: Bump QUAVER_VERSION to the next patch on quaver
         # After stable vX.Y.Z: QUAVER_VERSION on quaver becomes X.Y.(Z+1), so later betas are X.Y.(Z+1)-beta.N.
         # Only if quaver still says X.Y.Z (a hand-made minor/major bump is never overwritten) and the tag is on
-        # quaver. The commit can't start a run: pushes to quaver are ignored, pushes made with GITHUB_TOKEN never
-        # trigger workflows, and the message has [skip ci].
+        # quaver. The commit can't start a run: pushes made with GITHUB_TOKEN never trigger workflows, and the
+        # message has [skip ci] (a push to quaver would only warm the toolchain cache anyway).
         if: steps.v.outputs.publish == 'true' && steps.v.outputs.channel == 'stable'
         env:
           GH_TOKEN: ${{ github.token }}

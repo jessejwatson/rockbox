@@ -10,7 +10,7 @@ plain upstream Rockbox, and `new-rockbox` is the old base that `quaver` was crea
 |--------|---------|
 | Push to any branch except `quaver`, `master`, `main` and `new-rockbox` | A **beta** prerelease `v<QUAVER_VERSION>-beta.<run number>`, for example `v0.2.0-beta.17` |
 | Push a tag `vX.Y.Z` that matches `QUAVER_VERSION` | A **stable** release `vX.Y.Z` |
-| Nothing (weekly schedule), or *Run workflow* by hand | No release. The run warms the toolchain cache and lists the betas pruning would delete (dry run). |
+| Merge or push to `quaver`, nothing (the twice-weekly schedule), or *Run workflow* by hand | No release and no tap update. The run warms the toolchain cache on `quaver` and lists the betas pruning would delete (dry run). |
 
 Every release has three assets:
 
@@ -25,11 +25,15 @@ The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
 1. Works out the version from `QUAVER_VERSION` (base `X.Y.Z`). A beta is `X.Y.Z-beta.<github.run_number>`. The run
    number grows with every run of the workflow on any branch, so beta numbers are unique and increasing. A tag must
    equal `vX.Y.Z` with the same `X.Y.Z` as `QUAVER_VERSION`, or the run fails.
-2. Restores the mipsel-elf toolchain from the Actions cache and checks that `mipsel-elf-gcc` runs. On a miss, or a
-   broken cache, it builds the toolchain with `tools/rockboxdev.sh --target=i` (about 20 minutes, up to 3 attempts,
-   because mirror downloads sometimes fail) and saves it straight away. Only a working compiler is ever cached. The
-   cache key is `rbdev-mipsel-v2-…` plus the hash of `tools/rockboxdev.sh` and `tools/toolchain-patches/`. Change `v2`
-   in the workflow to throw every cached toolchain away.
+2. Restores the mipsel-elf toolchain from the Actions cache and checks that `mipsel-elf-gcc` runs.
+   - **Logged result:** the run log and the run summary say which happened: "Toolchain: restored from the cache …" or
+     "cache miss … building it from the pinned sources".
+   - **On a miss, or a broken cache:** the run fetches the source tarballs (see
+     [Toolchain cache and sources](#toolchain-cache-and-sources)), then builds with
+     `tools/rockboxdev.sh --target=i`. That takes about 20 minutes, with up to 3 attempts.
+   - **Saving:** the toolchain is saved straight away, and only a working compiler is ever cached.
+   - **Key:** `rbdev-mipsel-v2-…` plus the hash of `tools/rockboxdev.sh` and `tools/toolchain-patches/`. Change `v2` in
+     the workflow to throw every cached toolchain away.
 3. Runs `go vet ./...` and `go test ./...` in `companion/`.
 4. Runs `tools/quaver-release.sh <version>`, which builds `erosqnative`, checks the zip contents and writes `dist/`,
    then checks `SHA256SUMS`.
@@ -136,18 +140,44 @@ A tag that doesn't match `QUAVER_VERSION` fails the run before anything is built
 the problem and re-run the workflow for the tag. An existing release gets its assets replaced. The patch bump only
 happens once, because a re-run sees that `QUAVER_VERSION` has already moved on.
 
-## Cache and first runs
+## Toolchain cache and sources
 
-GitHub caches are per branch. A push on a branch can read that branch's caches and the **default branch's**, but no
-others. Scheduled runs also only happen on the default branch.
+**Where the cache lives.** GitHub caches are per branch. A run can restore its own branch's caches and the **default
+branch's** (`quaver`), but no others.
+- **Saved on `quaver`:** the toolchain cache must exist on `quaver`, or every new branch builds the toolchain again,
+  in about 20 minutes. Merges and pushes to `quaver` run the workflow in warm-up mode: it restores the toolchain, or
+  builds and saves it on a miss. It publishes nothing and doesn't touch the tap.
+- **Kept fresh:** so do *Actions → release → Run workflow* on `quaver` and the twice-weekly schedule. GitHub evicts a
+  cache that hasn't been used for 7 days.
+- **Restored everywhere:** every other branch then restores the same key from `quaver`.
+- **Schedules in a fork:** this repository is a fork, and GitHub keeps scheduled workflows off in forks until
+  someone enables them in the *Actions* tab. Without that, only pushes to `quaver` and manual runs warm the cache.
+- **Check:** `gh cache list` should show an `rbdev-mipsel-v2-…` entry for `refs/heads/quaver`.
 
-- **If `quaver` is the repository's default branch** (recommended; *Settings → General → Default branch*): the weekly
-  scheduled run builds or refreshes the toolchain cache on `quaver` and keeps it from being evicted after 7 days
-  unused. Every new branch then starts with a cache hit. You can also warm it by hand with *Actions → release → Run
-  workflow* on `quaver`.
-- **If `master` stays the default branch:** the scheduled run never happens (`master` doesn't have this workflow), and
-  caches aren't shared. The first push to each new branch builds the toolchain once (about 20 minutes), and later
-  pushes to that branch hit its own cache.
+**Sources without one mirror.** `tools/rockboxdev.sh` downloads binutils, gcc, gmp, mpfr, mpc and isl from
+`mirrors.kernel.org` and `gcc.gnu.org`, and the build dies when they're down. So on a cache miss, CI first runs
+`tools/quaver-toolchain-sources.sh fetch`.
+- **Where from:** it fills `$RBDEV_DOWNLOAD` from this repo's **`toolchain-sources`** release first, then from the
+  upstream URLs as a fallback. `rockboxdev.sh` skips files that are already there, so it downloads nothing.
+- **Checked:** every file is checked against its SHA256 in `tools/quaver-toolchain-sources.txt`. A mismatch, from
+  any source, stops the run with an error naming the file and both hashes.
+- **Logged:** the log and the run summary say where each file came from.
+- **Kept in step:** `tools/quaver-toolchain-sources.sh check`, also run in CI, fails if `rockboxdev.sh`'s versions
+  no longer match the list.
+- **Not a Quaver release:** `toolchain-sources` is a prerelease, so it's never "latest". The companion's beta
+  channel ignores it because its tag isn't a version, and the beta pruning doesn't match it either.
+
+**Refreshing the sources release** (only when the toolchain versions in `rockboxdev.sh` change, or the release is
+lost):
+
+1. Update `tools/quaver-toolchain-sources.txt`: each file name, its upstream URLs and its SHA256. Check each new
+   tarball first: verify its `.sig` against the GNU keyring (`gpgv --keyring gnu-keyring.gpg file.sig file`), or
+   for gcc, its `sha512.sum`.
+2. Run `tools/quaver-toolchain-sources.sh check`.
+3. Run `tools/quaver-toolchain-sources.sh publish`. It needs `gh`, logged in with push rights. It downloads every
+   file from upstream, checks the SHA256s, and creates the release or replaces its assets.
+4. Commit the manifest. The cache key changes with `rockboxdev.sh`, so the next push to `quaver` builds and caches
+   the new toolchain.
 
 ## Building locally
 

@@ -26,7 +26,10 @@ cd tools
 sudo ./rockboxdev.sh --target=i --prefix=/usr/local   # mipsel-elf gcc 9.5.0 + binutils 2.38
 ```
 
-This downloads the GCC sources from `mirrors.kernel.org` and `gcc.gnu.org` and takes 10–30 minutes. Afterwards
+This downloads the GCC sources from `mirrors.kernel.org` and `gcc.gnu.org` and takes 10–30 minutes. If a mirror is
+down, fetch them from this repo's `toolchain-sources` release first (SHA256-checked), and the script uses them:
+`tools/quaver-toolchain-sources.sh fetch /tmp/rbdev-dl` (the script's default download dir), or any dir with
+`RBDEV_DOWNLOAD=<dir>`. See [RELEASING.md](RELEASING.md#toolchain-cache-and-sources). Afterwards
 `mipsel-elf-gcc --version` must work (add the prefix's `bin/` to `PATH` if needed).
 
 ## 3. Firmware build

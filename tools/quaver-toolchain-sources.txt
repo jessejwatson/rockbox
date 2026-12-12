@@ -1,0 +1,14 @@
+# Quaver: the source tarballs tools/rockboxdev.sh --target=i (mipsel-elf, the H2)
+# downloads, with their SHA256s, and where upstream keeps them. CI fetches them
+# from this repo's `toolchain-sources` release first, then from these URLs, and
+# checks every file against its SHA256 (tools/quaver-toolchain-sources.sh).
+# Pinned 2026-12-12; the GNU tarballs' .sig files verified against the GNU
+# keyring, gcc also against its published sha512.sum.
+#
+# sha256  file  upstream URLs (tried in order)
+e316477a914f567eccc34d5d29785b8b0f5a10208d36bbacedcc39048ecfe024  binutils-2.38.tar.xz  https://ftp.gnu.org/gnu/binutils https://mirrors.kernel.org/gnu/binutils https://sourceware.org/pub/binutils/releases
+27769f64ef1d4cd5e2be8682c0c93f9887983e6cfd1a927ce5a0a2915a95cf8f  gcc-9.5.0.tar.xz  https://ftp.gnu.org/gnu/gcc/gcc-9.5.0 https://gcc.gnu.org/pub/gcc/releases/gcc-9.5.0 https://mirrors.kernel.org/gnu/gcc/gcc-9.5.0
+5275bb04f4863a13516b2f39392ac5e272f5e1bb8057b18aec1c9b79d73d8fb2  gmp-6.1.2.tar.bz2  https://ftp.gnu.org/gnu/gmp https://gcc.gnu.org/pub/gcc/infrastructure https://mirrors.kernel.org/gnu/gmp
+ffd195bd567dbaffc3b98b23fd00aad0537680c9896171e44fe3ff79e28ac33d  mpfr-4.1.1.tar.xz  https://ftp.gnu.org/gnu/mpfr https://www.mpfr.org/mpfr-4.1.1 https://mirrors.kernel.org/gnu/mpfr
+17503d2c395dfcf106b622dc142683c1199431d095367c6aacba6eec30340459  mpc-1.2.1.tar.gz  https://ftp.gnu.org/gnu/mpc https://mirrors.kernel.org/gnu/mpc
+6b8b0fd7f81d0a957beb3679c81bbb34ccc7568d5682844d8924424a0dadcb1b  isl-0.18.tar.bz2  https://gcc.gnu.org/pub/gcc/infrastructure https://libisl.sourceforge.io
