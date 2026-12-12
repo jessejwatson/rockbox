@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"time"
 
+	"quaver/internal/scrobble"
+
 	"quaver/internal/config"
 )
 
@@ -130,7 +132,10 @@ type Applied struct {
 	Rejected []Rejection `json:"rejected"`
 }
 
-// UnmarshalJSON accepts time as RFC 3339 or as Unix seconds.
+// UnmarshalJSON accepts time as RFC 3339 or as the player's Unix seconds.
+// The player's clock is local time with no zone (as in the play log), so
+// its seconds are local wall-clock seconds: shifted by this computer's zone,
+// as scrobble.Time does. A clock that looks wrong gives a zero time.
 func (a *Applied) UnmarshalJSON(b []byte) error {
 	var raw struct {
 		Time     json.RawMessage `json:"time"`
@@ -152,7 +157,7 @@ func (a *Applied) UnmarshalJSON(b []byte) error {
 		if err != nil {
 			return fmt.Errorf("time: %w", err)
 		}
-		a.Time = time.Unix(n, 0)
+		a.Time, _ = scrobble.Time(n, false, time.Now())
 	}
 	return nil
 }

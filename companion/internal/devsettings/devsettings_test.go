@@ -145,10 +145,6 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-// awaitingFirmware: Quaver settings added by USA-T02, not yet in the
-// generated list on this branch. Empty this once rebased and regenerated.
-var awaitingFirmware = map[string]bool{"quaver eq preset": true}
-
 // Every Settings screen item is a setting the firmware has, with the same
 // values (stock_gen.go comes from apps/settings_list.c).
 func TestItemsMatchFirmware(t *testing.T) {
@@ -162,10 +158,6 @@ func TestItemsMatchFirmware(t *testing.T) {
 		}
 		keys[it.Key] = true
 		s, ok := LookupSpec(it.Name)
-		if !ok && awaitingFirmware[it.Name] {
-			t.Logf("%s: %q isn't in stock_gen.go until USA-T02 merges (then regenerate it)", it.Key, it.Name)
-			continue
-		}
 		if !ok {
 			t.Errorf("%s: firmware has no %q", it.Key, it.Name)
 			continue
@@ -377,8 +369,11 @@ func TestReadApplied(t *testing.T) {
 	if s := a.Summary(); !strings.Contains(s, "applied 2 settings") || !strings.Contains(s, "rejected 1") {
 		t.Fatal(s)
 	}
+	// the player's seconds are local wall-clock time: 1765531800 is
+	// 2025-12-12 09:30:00 on the player's clock, whatever this computer's zone
 	write(t, AppliedPath(card), `{"time":1765531800,"applied":["shuffle"],"rejected":[]}`)
-	if a, err = ReadApplied(card); err != nil || a.Time.Unix() != 1765531800 || strings.Contains(a.Summary(), "rejected") {
+	a, err = ReadApplied(card)
+	if want := time.Date(2025, 12, 12, 9, 30, 0, 0, time.Local); err != nil || !a.Time.Equal(want) || strings.Contains(a.Summary(), "rejected") {
 		t.Fatal(a, err)
 	}
 	write(t, AppliedPath(card), `{"time":`)

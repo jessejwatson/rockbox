@@ -384,7 +384,9 @@ that file, so an edit made over USB would be lost or overwritten. Instead:
     "rejected": [{"name": "volume", "reason": "out of range"}]}
    ```
 
-   - `time` is RFC 3339; the companion also accepts Unix seconds.
+   - `time` is RFC 3339, or the player's Unix seconds (USA-T05 writes these), or `null` without a clock. The player's
+     clock is local time with no zone, as in the play log, so its seconds are local wall-clock seconds. The companion
+     shifts them by the computer's zone, as it does for the play log.
    - `applied` lists the names set.
    - `rejected` lists names it didn't know, or values it refused, with a short reason for a person to read.
    - Each apply replaces the file.
