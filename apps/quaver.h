@@ -78,6 +78,17 @@ struct tree_context;
 int quaver_tagtree_open(struct tree_context *c);
 #endif
 
+/* A stock setting under a plainer name: Rockbox names a setting's menu row
+ * by the setting's own label, so these rows are functions
+ * (MENUITEM_FUNCTION_W_PARAM with quaver_setting_screen) that open the same
+ * setting's screen titled lang_id, then call apply (if any). */
+struct quaver_named_setting {
+    const void *var;    /* &global_settings.<setting> */
+    int lang_id;
+    void (*apply)(void);
+};
+int quaver_setting_screen(void *param);
+
 /* Database: only the folders the companion manages */
 #define QUAVER_SCAN_PATHS "/Music:/Playlists"
 
@@ -96,6 +107,28 @@ enum quaver_theme {
 };
 
 /* Appearance mode (light / dark / auto), apps/quaver.c */
+/* start in screen: "wps" (Resume Playback) in the setting's choice list
+ * (previous, root, files, db, wps, ...; db needs HAVE_TAGCACHE). Behaviour >
+ * Resume on Power On switches between this and root (Home). */
+#define QUAVER_START_ROOT 1
+#define QUAVER_START_WPS  4
+
+/* Sound > EQ Preset ("quaver eq preset"): the presets set the equalizer's
+ * band gains (apps/menus/sound_menu.c); Custom opens the equalizer */
+enum quaver_eq_preset {
+    QUAVER_EQ_FLAT = 0,
+    QUAVER_EQ_BASS,
+    QUAVER_EQ_TREBLE,
+    QUAVER_EQ_VOCAL,
+    QUAVER_EQ_CUSTOM,
+    QUAVER_EQ_COUNT
+};
+/* Sets the equalizer for a preset (band gains, precut, on/off), records it
+ * in quaver_eq_preset and applies it; doesn't save. Custom only turns the
+ * equalizer on and keeps the bands. For the menu and for settings set from
+ * outside (the companion's pending settings, USA-T05). */
+void quaver_eq_apply_preset(int preset);
+
 enum quaver_appearance {
     QUAVER_APPEARANCE_LIGHT = 0,
     QUAVER_APPEARANCE_DARK,

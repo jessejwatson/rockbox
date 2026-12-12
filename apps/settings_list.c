@@ -2336,7 +2336,7 @@ const struct settings_list settings[] = {
                   getlang_time_unit_0_is_skip_track, NULL,
                   25, timeout_sec_common),
     CHOICE_SETTING(F_CB_ON_SELECT_ONLY, start_in_screen, LANG_START_SCREEN,
-                   QV(1, 4) /* quaver: "wps", resume on startup (needs HAVE_TAGCACHE) */,
+                   QV(1, QUAVER_START_WPS) /* quaver: resume on startup (needs HAVE_TAGCACHE) */,
                    "start in screen", "previous,root,files,"
 #ifdef HAVE_TAGCACHE
 #define START_DB_COUNT 1
@@ -2617,7 +2617,7 @@ const struct settings_list settings[] = {
 #if CONFIG_RTC
                    "light,dark,auto", quaver_appearance_changed, 3,
                    ID2P(LANG_QUAVER_LIGHT), ID2P(LANG_QUAVER_DARK),
-                   ID2P(LANG_AUTO)),
+                   ID2P(LANG_QUAVER_SCHEDULED)), /* quaver: "auto" in the cfg */
     INT_SETTING(QUAVER_APPLY_ON_SELECT, quaver_light_from, LANG_QUAVER_LIGHT_FROM, 7 * 60,
                 "appearance light from", UNIT_INT, 0, 23 * 60 + 30, 30,
                 quaver_time_formatter, NULL, quaver_appearance_changed),
@@ -2635,6 +2635,12 @@ const struct settings_list settings[] = {
                 LANG_SLEEP_TIMER, 0, "quaver sleep timer", UNIT_MIN, 0, 120, 15,
                 formatter_time_unit_0_is_off, getlang_time_unit_0_is_off,
                 quaver_sleep_changed),
+    /* quaver: Sound > EQ Preset, the last preset picked (USA-T02) */
+    CHOICE_SETTING(0, quaver_eq_preset, LANG_QUAVER_EQ_PRESET, QUAVER_EQ_FLAT,
+                   "quaver eq preset", "flat,bass,treble,vocal,custom", NULL,
+                   QUAVER_EQ_COUNT,
+                   ID2P(LANG_QUAVER_EQ_FLAT), ID2P(LANG_BASS), ID2P(LANG_TREBLE),
+                   ID2P(LANG_QUAVER_EQ_VOCAL), ID2P(LANG_QUAVER_EQ_CUSTOM)),
 #endif /* QUAVER */
 
 #if defined(DX50) || defined(DX90)

@@ -33,6 +33,9 @@ extern const struct menu_item_ex
         peak_meter_menu,            /* also used from within recording_menu */
 #endif
         sound_settings,             /* sound_menu.c     */
+#ifdef QUAVER
+        quaver_sound_menu,          /* sound_menu.c, quaver: Settings > Sound */
+#endif
         settings_menu_item,         /* settings_menu.c  */
         bookmark_settings_menu,
         playlist_settings,          /* playlist_menu.c  */

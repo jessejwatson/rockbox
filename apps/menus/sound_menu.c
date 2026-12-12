@@ -36,6 +36,10 @@
 #include "talk.h"
 #include "option_select.h"
 #include "misc.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver: Settings menus (USA-T02) */
+#include "playback.h"
+#endif
 
 static const char* vol_limit_format(char* buffer, size_t buffer_size, int value,
                       const char* unit)
@@ -45,13 +49,10 @@ static const char* vol_limit_format(char* buffer, size_t buffer_size, int value,
     return buffer;
 }
 
-static int volume_limit_callback(int action,
-                                 const struct menu_item_ex *this_item,
-                                 struct gui_synclist *this_list)
+/* quaver: the screen split out of volume_limit_callback, so Settings >
+   Sound can open it under its own title; upstream's behaviour is the same */
+static void volume_limit_screen(const unsigned char *title)
 {
-    (void)this_item;
-    (void)this_list;
-
     static struct int_setting volume_limit_int_setting;
 
     volume_limit_int_setting = (struct int_setting)
@@ -70,12 +71,21 @@ static int volume_limit_callback(int action,
     setting.lang_id = LANG_VOLUME_LIMIT;
     setting.default_val.int_ = volume_limit_int_setting.max;
     setting.int_setting = &volume_limit_int_setting;
+    setting.setting = &global_settings.volume_limit;
+    option_screen(&setting, NULL, false, (unsigned char *)title);
+}
+
+static int volume_limit_callback(int action,
+                                 const struct menu_item_ex *this_item,
+                                 struct gui_synclist *this_list)
+{
+    (void)this_item;
+    (void)this_list;
 
     switch (action)
     {
         case ACTION_ENTER_MENUITEM:
-            setting.setting = &global_settings.volume_limit;
-            option_screen(&setting, NULL, false, ID2P(LANG_VOLUME_LIMIT));
+            volume_limit_screen(ID2P(LANG_VOLUME_LIMIT));
             /* Fallthrough */
         case ACTION_EXIT_MENUITEM: /* on exit */
             setvol();
@@ -272,3 +282,79 @@ MAKE_MENU(sound_settings, ID2P(LANG_SOUND_SETTINGS), NULL, Icon_Audio,
          ,&speaker_mode
 #endif
          );
+
+#ifdef QUAVER
+/***********************************/
+/* quaver: Settings > Sound (USA-T02): the stock settings an average
+ * listener needs, with friendlier names. Everything else stays in
+ * Settings > Advanced > Sound Settings, unchanged. */
+
+static int quaver_eq_preset(void)
+{
+    static const struct opt_items names[QUAVER_EQ_COUNT] = {
+        { STR(LANG_QUAVER_EQ_FLAT) }, { STR(LANG_BASS) }, { STR(LANG_TREBLE) },
+        { STR(LANG_QUAVER_EQ_VOCAL) }, { STR(LANG_QUAVER_EQ_CUSTOM) },
+    };
+    int preset = global_settings.quaver_eq_preset;
+    if (preset < 0 || preset >= QUAVER_EQ_COUNT)
+        preset = QUAVER_EQ_FLAT;
+    int old = preset;
+
+    if (set_option(str(LANG_QUAVER_EQ_PRESET), &preset, RB_INT,
+                   names, QUAVER_EQ_COUNT, NULL))
+        return MENU_ATTACHED_USB;
+
+    if (preset != QUAVER_EQ_CUSTOM)
+    {
+        if (preset != old)
+        {
+            quaver_eq_apply_preset(preset);
+            settings_save();
+        }
+        return 0;
+    }
+
+    /* Custom: the equalizer on, as it is, and the stock equalizer menu */
+    quaver_eq_apply_preset(QUAVER_EQ_CUSTOM);
+    settings_save();
+    return do_menu(&equalizer_menu, NULL, NULL, false) == MENU_ATTACHED_USB ?
+        MENU_ATTACHED_USB : 0;
+}
+MENUITEM_FUNCTION(quaver_eq_preset_item, MENU_FUNC_CHECK_RETVAL,
+                  ID2P(LANG_QUAVER_EQ_PRESET), quaver_eq_preset, NULL, Icon_EQ);
+
+/* stock settings under plainer names (see quaver_setting_screen); each
+   applies the way its stock menu item does on exit */
+static int quaver_volume_limit_screen(void)
+{
+    volume_limit_screen(ID2P(LANG_QUAVER_VOLUME_LIMIT));
+    setvol();
+    return 0;
+}
+MENUITEM_FUNCTION(quaver_volume_limit, 0, ID2P(LANG_QUAVER_VOLUME_LIMIT),
+                  quaver_volume_limit_screen, NULL, Icon_NOICON);
+static const struct quaver_named_setting quaver_replaygain_setting =
+    { &global_settings.replaygain_settings.type, LANG_QUAVER_REPLAYGAIN,
+      replaygain_update };
+MENUITEM_FUNCTION_W_PARAM(quaver_replaygain, 0, ID2P(LANG_QUAVER_REPLAYGAIN),
+                          quaver_setting_screen, (void*)&quaver_replaygain_setting,
+                          NULL, Icon_NOICON);
+#ifdef HAVE_CROSSFADE
+static void quaver_crossfade_apply(void)
+{
+    audio_set_crossfade(global_settings.crossfade);
+}
+static const struct quaver_named_setting quaver_crossfade_setting =
+    { &global_settings.crossfade, LANG_QUAVER_CROSSFADE, quaver_crossfade_apply };
+MENUITEM_FUNCTION_W_PARAM(quaver_crossfade, 0, ID2P(LANG_QUAVER_CROSSFADE),
+                          quaver_setting_screen, (void*)&quaver_crossfade_setting,
+                          NULL, Icon_NOICON);
+#endif
+
+MAKE_MENU(quaver_sound_menu, ID2P(LANG_QUAVER_SOUND), NULL, Icon_Audio,
+          &quaver_volume_limit, &quaver_eq_preset_item, &balance, &quaver_replaygain
+#ifdef HAVE_CROSSFADE
+          , &quaver_crossfade
+#endif
+          );
+#endif /* QUAVER */

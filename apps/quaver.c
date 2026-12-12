@@ -38,6 +38,9 @@
 #include "string-extra.h"
 #include "misc.h"
 #include "quaver.h"
+#include "menu.h"
+#include "eq.h"
+#include "menus/eq_menu.h"
 
 /* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
 static int applied = -1;
@@ -284,4 +287,46 @@ void quaver_default_shortcuts(const char *path)
         return;
     write(fd, text, sizeof(text) - 1);
     close(fd);
+}
+
+/* Settings menus (USA-T02): open a stock setting under a plainer name */
+int quaver_setting_screen(void *param)
+{
+    const struct quaver_named_setting *n = param;
+    const struct settings_list *setting = find_setting(n->var);
+    if (!setting)
+        return 0;
+    do_setting_screen(setting, ID2P(n->lang_id), NULL);
+    if (n->apply)
+        n->apply();
+    return 0;
+}
+
+/* EQ presets (Sound > EQ Preset) as band gains in tenths of a dB on the
+ * equalizer's ten bands (32 Hz ... 16 kHz; the user's cutoffs and Q are
+ * kept), with a precut that stops the boosted bands from clipping. Flat
+ * turns the equalizer off. */
+static const short eq_gains[QUAVER_EQ_CUSTOM][EQ_NUM_BANDS] = {
+    [QUAVER_EQ_FLAT]   = {   0,   0,   0,   0,  0,  0,  0,  0,  0,   0 },
+    [QUAVER_EQ_BASS]   = {  60,  50,  35,  15,  0,  0,  0,  0,  0,   0 },
+    [QUAVER_EQ_TREBLE] = {   0,   0,   0,   0,  0, 10, 25, 40, 50,  60 },
+    [QUAVER_EQ_VOCAL]  = { -20, -20, -10,   0, 20, 30, 30, 20,  0, -10 },
+};
+static const short eq_precut[QUAVER_EQ_CUSTOM] = { 0, 60, 60, 30 };
+
+void quaver_eq_apply_preset(int preset)
+{
+    if (preset < 0 || preset >= QUAVER_EQ_COUNT)
+        return;
+    if (preset == QUAVER_EQ_CUSTOM)
+        global_settings.eq_enabled = true;
+    else
+    {
+        for (int i = 0; i < EQ_NUM_BANDS; i++)
+            global_settings.eq_band_settings[i].gain = eq_gains[preset][i];
+        global_settings.eq_precut = eq_precut[preset];
+        global_settings.eq_enabled = preset != QUAVER_EQ_FLAT;
+    }
+    global_settings.quaver_eq_preset = preset;
+    eq_enabled_option_callback(global_settings.eq_enabled); /* applies all */
 }

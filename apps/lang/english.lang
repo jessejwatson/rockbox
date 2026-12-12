@@ -17468,19 +17468,19 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_MODE
-  desc: quaver: Appearance mode setting (light/dark/auto)
+  desc: quaver: Appearance mode setting (light/dark/scheduled)
   user: core
   <source>
     *: none
-    erosqnative: "Mode"
+    erosqnative: "Light / Dark"
   </source>
   <dest>
     *: none
-    erosqnative: "Mode"
+    erosqnative: "Light / Dark"
   </dest>
   <voice>
     *: none
-    erosqnative: "Mode"
+    erosqnative: "Light or Dark"
   </voice>
 </phrase>
 <phrase>
@@ -17498,5 +17498,362 @@
   <voice>
     *: none
     erosqnative: "Jump Letter"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_SCHEDULED
+  desc: quaver: Appearance mode: light and dark at set times (was Auto)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Scheduled"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Scheduled"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Scheduled"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_COLOURS
+  desc: quaver: Appearance: accent colour (placeholder, hidden until USA-T03)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Colours"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Colours"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Colours"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_BEHAVIOUR
+  desc: quaver: Settings: Behaviour menu
+  user: core
+  <source>
+    *: none
+    erosqnative: "Behaviour"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Behaviour"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Behaviour"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_SOUND
+  desc: quaver: Settings: Sound menu
+  user: core
+  <source>
+    *: none
+    erosqnative: "Sound"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Sound"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Sound"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ABOUT
+  desc: quaver: Settings: About screen
+  user: core
+  <source>
+    *: none
+    erosqnative: "About"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "About"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "About"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ADVANCED
+  desc: quaver: Settings: Advanced menu (stock settings and tools)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Advanced"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Advanced"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Advanced"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_RESUME_ON_POWER_ON
+  desc: quaver: Behaviour: start in Now Playing, resuming, after power on
+  user: core
+  <source>
+    *: none
+    erosqnative: "Resume on Power On"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Resume on Power On"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Resume on Power On"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_SCREEN_BRIGHTNESS
+  desc: quaver: Behaviour: backlight brightness
+  user: core
+  <source>
+    *: none
+    erosqnative: "Screen Brightness"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Screen Brightness"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Screen Brightness"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_SCREEN_TIMEOUT
+  desc: quaver: Behaviour: backlight timeout
+  user: core
+  <source>
+    *: none
+    erosqnative: "Screen Timeout"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Screen Timeout"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Screen Timeout"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_AUTO_POWER_OFF
+  desc: quaver: Behaviour: idle poweroff
+  user: core
+  <source>
+    *: none
+    erosqnative: "Auto Power Off"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Auto Power Off"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Auto Power Off"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DATE_TIME
+  desc: quaver: Behaviour: set date and time
+  user: core
+  <source>
+    *: none
+    erosqnative: "Date & Time"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Date & Time"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Date and Time"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_VOLUME_LIMIT
+  desc: quaver: Sound: maximum volume
+  user: core
+  <source>
+    *: none
+    erosqnative: "Volume Limit"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Volume Limit"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Volume Limit"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_EQ_PRESET
+  desc: quaver: Sound: equalizer preset
+  user: core
+  <source>
+    *: none
+    erosqnative: "EQ Preset"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "EQ Preset"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "EQ Preset"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_EQ_FLAT
+  desc: quaver: EQ preset: equalizer off
+  user: core
+  <source>
+    *: none
+    erosqnative: "Flat"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Flat"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Flat"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_EQ_VOCAL
+  desc: quaver: EQ preset: voices forward
+  user: core
+  <source>
+    *: none
+    erosqnative: "Vocal"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Vocal"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Vocal"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_EQ_CUSTOM
+  desc: quaver: EQ preset: your own settings (opens the equalizer)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Custom"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Custom"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Custom"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_REPLAYGAIN
+  desc: quaver: Sound: ReplayGain type
+  user: core
+  <source>
+    *: none
+    erosqnative: "ReplayGain"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "ReplayGain"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "ReplayGain"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_CROSSFADE
+  desc: quaver: Sound: crossfade
+  user: core
+  <source>
+    *: none
+    erosqnative: "Crossfade"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Crossfade"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Crossfade"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_STORAGE
+  desc: quaver: About: storage line
+  user: core
+  <source>
+    *: none
+    erosqnative: "Storage"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Storage"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Storage"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USED_FREE
+  desc: quaver: About: storage used and free, e.g. 3.2 GB used, 12.4 GB free
+  user: core
+  <source>
+    *: none
+    erosqnative: "%s used, %s free"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "%s used, %s free"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "used and free"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_MODEL
+  desc: quaver: About: device model
+  user: core
+  <source>
+    *: none
+    erosqnative: "Model"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Model"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Model"
   </voice>
 </phrase>
