@@ -77,6 +77,7 @@ self-contained.
 | `apps/lang/english.lang` | USA-T02 | `LANG_QUAVER_MODE` reads "Light / Dark"; appended `LANG_QUAVER_SCHEDULED`, `_COLOURS`, `_BEHAVIOUR`, `_SOUND`, `_ABOUT`, `_ADVANCED`, `_RESUME_ON_POWER_ON`, `_SCREEN_BRIGHTNESS`, `_SCREEN_TIMEOUT`, `_AUTO_POWER_OFF`, `_DATE_TIME`, `_VOLUME_LIMIT`, `_EQ_PRESET`, `_EQ_FLAT`, `_EQ_VOCAL`, `_EQ_CUSTOM`, `_REPLAYGAIN`, `_CROSSFADE`, `_STORAGE`, `_USED_FREE`, `_MODEL` (`*: none` for other targets) |
 | `apps/main.c` | USA-T05 | `quaver_pending_settings()` at the end of both `init()` paths, after the skins: settings queued by the companion |
 | `apps/gui/usb_screen.c` | USA-T05 | `quaver_pending_settings_after_usb()` at the end of `gui_usb_screen_run()` (not after an early USB), so the queued settings apply at the next UI action |
+| `apps/gui/list.c` | USA-T06 | `gui_synclist_draw()`: after a theme change (the list is dirty), sets the status bar's list title again. `toggle_theme()` clears it on a theme reload, and a skinned list (`skinlist_draw()`) never sets it again on a draw, where `list_draw()` does. Fixes the title missing after the Scheduled switch or a settings import while a list is open |
 
 ## Known upstream limitations (not changed)
 
