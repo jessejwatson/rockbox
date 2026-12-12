@@ -60,6 +60,9 @@
 #include "option_select.h"
 #include "playlist_viewer.h"
 #include "wps.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver */
+#endif
 #include "statusbar-skinned.h"
 #include "skin_engine/wps_internals.h"
 #include "open_plugin.h"
@@ -715,6 +718,9 @@ static inline int action_wpsab_single(long button)
  */
 long gui_wps_show(void)
 {
+#ifdef QUAVER
+    quaver_hold_back_take(); /* quaver: a hold BACK that got here is done */
+#endif
 /* NOTE: if USBAudio ever gets its own DSP channel, this block can go away! */
 #if defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO)
     if (usb_audio_get_active())

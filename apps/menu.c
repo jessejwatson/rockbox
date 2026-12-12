@@ -44,6 +44,9 @@
 #include "talk.h"
 #include "lang.h"
 #include "misc.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver: hold BACK in a value list */
+#endif
 #include "action.h"
 #include "menus/exported_menus.h"
 #include "string.h"
@@ -438,6 +441,13 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
     {
         keyclick_set_callback(gui_synclist_keyclick_callback, &lists);
 
+#ifdef QUAVER
+        /* quaver: hold BACK in a setting's value list (option_select.c)
+         * goes on to Now Playing, as hold BACK does in this menu */
+        if (quaver_hold_back_take())
+            action = ACTION_TREE_WPS;
+        else
+#endif
         if (UNLIKELY(start_action != ACTION_ENTER_MENUITEM))
         {
             action = start_action;

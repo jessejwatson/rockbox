@@ -88,6 +88,12 @@ static int last_screen = GO_TO_ROOT; /* unfortunatly needed so we can resume
                                         or goto current track based on previous
                                         screen */
 
+#ifdef QUAVER
+/* quaver: the screen Now Playing was opened from, where its BACK returns
+ * (Home after a resume at power on or Player, the list a song was played
+ * from, Settings after hold BACK there) */
+static int wps_from = GO_TO_ROOT;
+#endif
 static int previous_music = GO_TO_WPS; /* Toggles behavior of the return-to
                                         * playback-button depending
                                         * on FM radio */
@@ -761,6 +767,12 @@ static int get_selection(int last_screen)
 {
     int i;
     int len = ARRAYLEN(root_menu__);
+#ifdef QUAVER
+    /* quaver: Home fills only some of the slots; the rest are NULL, and
+     * BACK to Home from a screen that isn't on it (Files, Plugins, the
+     * Playlists screen) looked at them */
+    len = MENU_GET_COUNT(root_menu_.flags);
+#endif
     for(i=0; i < len; i++)
     {
         if (((root_menu__[i]->flags&MENU_TYPE_MASK) == MT_RETURN_VALUE) &&
@@ -783,6 +795,10 @@ static inline int load_screen(int screen)
         return screen;
     if (screen == old_previous)
         old_previous = GO_TO_ROOT;
+#ifdef QUAVER
+    if (screen == GO_TO_WPS && last_screen != GO_TO_WPS)
+        wps_from = last_screen;
+#endif
     global_status.last_screen = (char)screen;
     status_save(false);
 
@@ -817,6 +833,82 @@ static inline int load_screen(int screen)
         last_screen = old_previous;
     return ret_val;
 }
+
+#ifdef QUAVER
+/* quaver: Settings > Advanced opens Files, Plugins, Recent Bookmarks and
+ * System in place, inside the Settings menu, so BACK at their top returns
+ * there with the item still selected. What they open (Now Playing, a
+ * plugin) still goes to the root menu. */
+/* A plugin chosen in one of them: run it here, as load_plugin_screen()
+ * does for the root menu (which it can't be used for: it moves the root
+ * menu's history). false: open the screen again afterwards. */
+static bool quaver_run_plugin(int *ret)
+{
+    int loops = 100;
+    int pret;
+    do
+    {
+        open_plugin_load_entry(ID2P(LANG_OPEN_PLUGIN));
+        struct open_plugin_entry_t *op_entry = open_plugin_get_entry();
+        char *path = op_entry->path;
+        char *param = op_entry->param[0] ? op_entry->param : NULL;
+        if (path[0] == '\0')
+            return (*ret = 0), true;
+        pret = plugin_load(path, param);
+    } while (pret == PLUGIN_GOTO_PLUGIN && loops-- > 0);
+
+    switch (pret)
+    {
+        case PLUGIN_GOTO_WPS:
+            *ret = GO_TO_WPS;
+            return true;
+        case PLUGIN_USB_CONNECTED:
+            *ret = MENU_ATTACHED_USB;
+            return true;
+        case PLUGIN_GOTO_ROOT:
+            *ret = GO_TO_ROOT;
+            return true;
+    }
+    return false;
+}
+
+int quaver_open_root_screen(int screen)
+{
+    enum current_activity activity = ACTIVITY_UNKNOWN;
+    int ret;
+
+    if (screen == GO_TO_BROWSEPLUGINS)
+        activity = ACTIVITY_PLUGINBROWSER;
+    else if (screen == GO_TO_SYSTEM_SCREEN)
+        activity = ACTIVITY_SYSTEMSCREEN;
+
+    while (true)
+    {
+        if (activity != ACTIVITY_UNKNOWN)
+            push_current_activity(activity);
+
+        ret = items[screen].function(items[screen].param);
+
+        if (activity != ACTIVITY_UNKNOWN)
+        {
+            if (ret == GO_TO_PLUGIN || ret == GO_TO_WPS ||
+                ret == GO_TO_PREVIOUS_MUSIC || ret == GO_TO_PREVIOUS_BROWSER ||
+                ret == GO_TO_FILEBROWSER)
+                pop_current_activity_without_refresh();
+            else
+                pop_current_activity();
+        }
+
+        if (ret != GO_TO_PLUGIN || quaver_run_plugin(&ret))
+            break;
+        /* the plugin ended: back to the screen it was chosen in */
+    }
+
+    if (ret == GO_TO_ROOT || ret == GO_TO_PREVIOUS) /* BACK at the top */
+        return 0;                                  /* stay in Advanced */
+    return ret;
+}
+#endif
 
 static int load_context_screen(int selection)
 {
@@ -1062,6 +1154,29 @@ void root_menu(void)
 
             case GO_TO_PREVIOUS_BROWSER:
                 next_screen = previous_browser;
+#ifdef QUAVER
+                /* quaver: BACK on Now Playing returns to the screen it
+                 * was opened from, not the last browser used */
+                if (last_screen == GO_TO_WPS)
+                {
+                    switch (wps_from)
+                    {
+                        case GO_TO_ROOT:
+#ifdef HAVE_TAGCACHE
+                        case GO_TO_DBBROWSER:
+#endif
+                        case GO_TO_FILEBROWSER:
+                        case GO_TO_PLAYLISTS_SCREEN:
+                        case GO_TO_MAINMENU:
+                        case GO_TO_BROWSEPLUGINS:
+                        case GO_TO_SYSTEM_SCREEN:
+                        case GO_TO_RECENTBMARKS:
+                        case GO_TO_SHORTCUTMENU:
+                            next_screen = wps_from;
+                            break;
+                    }
+                }
+#endif
                 break;
 
             case GO_TO_PREVIOUS_MUSIC:
