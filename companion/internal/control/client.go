@@ -29,6 +29,20 @@ func Dial(path, version string) (*Client, error) {
 	return c, nil
 }
 
+// gone is the error for a connection dropped before the owner answered:
+// ErrNoOwner if the socket is no longer served (the owner stopped serving
+// as we connected: B1-T14), else err.
+func (c *Client) gone(err error) error {
+	if probe, derr := dial(c.Path); derr != nil {
+		if errors.Is(derr, ErrNoOwner) {
+			return ErrNoOwner
+		}
+	} else {
+		probe.Close()
+	}
+	return err
+}
+
 // ErrNoRun means the owner has no sync on that card.
 var ErrNoRun = errors.New("no sync on this card")
 
@@ -42,13 +56,13 @@ func (c *Client) open(req Request) (net.Conn, *bufio.Reader, Reply, error) {
 	conn.SetDeadline(time.Now().Add(10 * time.Second))
 	if _, err := conn.Write(append(b, '\n')); err != nil {
 		conn.Close()
-		return nil, nil, Reply{}, err
+		return nil, nil, Reply{}, c.gone(err)
 	}
 	br := bufio.NewReader(conn)
 	line, err := br.ReadBytes('\n')
 	if err != nil {
 		conn.Close()
-		return nil, nil, Reply{}, fmt.Errorf("control socket: %w", err)
+		return nil, nil, Reply{}, c.gone(fmt.Errorf("control socket: %w", err))
 	}
 	conn.SetDeadline(time.Time{})
 	var r Reply

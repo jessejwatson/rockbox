@@ -425,3 +425,31 @@ func TestListenLeavesOtherFilesAlone(t *testing.T) {
 		t.Fatalf("bind folders left: %v", left)
 	}
 }
+
+// B1-T14: Done means the local owner has stopped serving: the socket is
+// gone, and a client that dials then gets ErrNoOwner (so it can become the
+// owner), never a connection the closing listener drops ("broken pipe").
+// Done used to be signalled before the listener closed.
+func TestDoneMeansNotServing(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	path := filepath.Join(t.TempDir(), "c.sock")
+	for i := range 20 {
+		l, err := StartLocal(Options{Path: path, Version: "1.0", Kind: "tui", IdleClose: time.Millisecond,
+			Owner: Config{Open: func(context.Context, string) (*qsync.Session, error) { return nil, errors.New("unused") }}})
+		if err != nil {
+			t.Fatal(i, err)
+		}
+		l.Release()
+		select {
+		case <-l.Done():
+		case <-time.After(5 * time.Second):
+			t.Fatal("the local owner kept serving")
+		}
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("run %d: the socket is still there after Done: %v", i, err)
+		}
+		if _, err := Dial(path, "1.0"); !errors.Is(err, ErrNoOwner) {
+			t.Fatalf("run %d: dial after Done: %v", i, err)
+		}
+	}
+}
