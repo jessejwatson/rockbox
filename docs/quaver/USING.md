@@ -50,7 +50,7 @@ up to +6 dB, or the voice range up 3 dB with the lows down) and turn it on; *Cus
 and opens the full equalizer. Picking a preset replaces the band gains, so save your own first (*Custom → Save EQ
 Preset*) if you've tuned them.
 
-**Shortcuts** (in *Advanced*) starts with *Favourites*, *Playlists folder* and *Music folder*. Long-press an item to
+**Shortcuts** (in *Advanced*) starts with *Favourites*, *Playlists folder* and *Music folder*. Hold OK on an item to
 add your own.
 
 ### Appearance
@@ -77,19 +77,18 @@ The same in every theme, from the designs:
 |---------|--------------------|----------------|
 | Wheel | Moves through the list, in the direction set by *Scrolling* (below). Spin fast in a long list and the first letter of the item you're on shows large in the middle of the screen, so you can see where you are in A–Z. It goes about half a second after you stop. | **Sets the volume** |
 | OK | Opens the item | Play / pause |
-| Hold OK | **Quick settings** (the Quickscreen) | Quick settings |
+| Hold OK | **Context menu** for the item (*Playing Next…*, *Add to Playlist…*, *Show Track Info*, …) | The **Now Playing menu** |
+| MENU | The **[Now Playing menu](#now-playing-menu)** | The Now Playing menu |
+| Hold MENU | **Home** | Home |
 | BACK | Up one level, to the item you opened | Back to the screen you opened it from (see [BACK](#back)) |
 | Hold BACK | **Jumps to Now Playing** (resumes the last song if nothing is playing) | |
-| Hold MENU | Context menu for the item | Context menu (*Playing Next*, *Add to playlist*, …) |
 | Prev / Next | | Previous / next song; hold to seek |
 | Volume keys | Volume | Volume |
 | POWER | See [Power button](#power-button) | |
 | Hold POWER | Turns the player off | Stops the song, then turns the player off |
 
-**Quick settings** (hold OK): **Sleep Timer** at the top (Prev; each press adds 15 minutes up to 2 hours, then Off),
-**Shuffle** on the left and **Repeat** on the right (the wheel), and **Enable EQ** at the bottom (Next). BACK closes
-it. Sleep Timer starts or stops the timer at once and shows Off again after a restart. To put another setting there,
-hold MENU on it in the Settings menus and choose a Quickscreen position.
+Earlier versions opened quick settings (the Quickscreen) with hold OK and the context menu with hold MENU. The
+Now Playing menu replaces the Quickscreen, and the equalizer is in *Settings → Sound → EQ Preset*.
 
 The jump letter only shows in lists of 30 items or more, on the theme's highlight colour (in Tiles, the Albums blue
 on every tile). Turn it off in *Settings → Behaviour →
@@ -102,11 +101,40 @@ Jump Letter*.
 
 Natural is the default in Orbit and Tiles, and Standard in Line. Until you pick one, *Scrolling* follows the theme;
 once you've picked one, it stays as you set it when you change the theme. It applies to every list and menu,
-including a setting's value list. The wheel's volume on Now Playing, the Quickscreen, Prev / Next and seeking don't
+including a setting's value list. The wheel's volume on Now Playing, Prev / Next and seeking don't
 change. Clockwise is the direction that turns the volume up on Now Playing.
 
 Earlier versions (and upstream Rockbox) opened the playlist when you turned the wheel on Now Playing (*View
-Playlist*, the hotkey). It's still in the hold-MENU context menu as *Playing Next*.
+Playlist*, the hotkey). It's *Playing Next* in the Now Playing menu.
+
+#### Now Playing menu
+
+MENU opens it from any list, menu or Now Playing, and so does hold OK on Now Playing. It's a list in your theme's own
+style:
+
+| Item | OK |
+|------|----|
+| **Shuffle: Off / On** | Switches shuffle |
+| **Repeat: Off / All / One** | The next value. *Repeat Shuffle* and *A-B* (set in *Advanced*) go to Off |
+| **Like** / **Liked** | Adds the song to your favourites (*Liked*), or takes it out (*Removed from Favourites*). The next sync stars or unstars it on the server |
+| **Add to Playlist** | A list of your playlists in `/Playlists` (not Favourites) and **New Playlist…**, which asks for a name. Adds the song at the end unless it's there already (*Added to …*, *Already in …*) |
+| **Sleep Timer: Off / 15 min … 2:00 hr** | Adds 15 minutes, up to 2 hours, then Off. Starts or stops the timer at once |
+| **Playing Next** | The queue. BACK returns to the menu; picking a song plays it and closes the menu |
+
+- The values change in place and the menu stays open, so you can press OK again for the next value.
+- In Tiles, three rows use shorter words so they fit on a tile: *Add to List*, *New Playlist* and *Sleep* (*Sleep: 30
+  min*).
+- BACK or MENU closes it, back on the screen and item you were on. Hold MENU goes Home, hold BACK goes to Now Playing.
+  In *Playing Next* and the playlist list opened from it, MENU does nothing.
+- In a setting's value list (*Screen Timeout*'s choices, for example), MENU and hold MENU first close the list without
+  changing the setting, then open the menu or go Home. Hold OK there moves to the setting's default value, as hold
+  MENU did before; OK keeps it and BACK leaves the setting as it was.
+- With nothing playing, it has only Shuffle, Repeat and Sleep Timer.
+- Shuffle and Repeat are kept when you turn the player off. Sleep Timer shows Off again after a restart.
+- The player writes playlists the way the companion does (`#EXTINF` and a path relative to `/Playlists`, such as
+  `../Music/Artist/Album/01 Song.flac`). The companion replaces the playlists it syncs from the server at every sync, so
+  a song you add to one of those on the player goes at the next sync. Playlists you make on the player (*New
+  Playlist…*) stay on the card; they aren't sent to the server.
 
 #### Power button
 
@@ -136,14 +164,14 @@ Now Playing.
 | Now Playing | The screen you opened it from: Home after turning the player on or after *Player*, the list you played the song from, or *Settings* after hold BACK there | Nothing |
 | Library lists, *Playlists*, *Favourites* | Up one level | Now Playing |
 | *Settings* and its menus | Up one level; from *Settings*, Home | Now Playing |
-| A setting's value list | Closes it without changing the setting | Closes it without changing the setting, then Now Playing |
+| A setting's value list | Closes it without changing the setting (so do MENU, then the Now Playing menu, and hold MENU, then Home) | Closes it without changing the setting, then Now Playing |
 | *About*, *System → Rockbox Info* and similar info screens | Up one level | Now Playing |
 | *Advanced → Files*, *Plugins*, *Recent Bookmarks*, *Shortcuts*, *System* | Up one level; from the top, *Advanced* | Now Playing |
 | A plugin opened from *Plugins* | Leaves it (most plugins), back to the plugin list | Depends on the plugin |
 | *PictureFlow* | Up one level (track list to albums), then the list you opened it from | Depends on the plugin |
 | *Set Time/Date* | Leaves without changing the time | Leaves without changing the time |
-| Quick settings (hold OK) | Closes them | Closes them |
-| Context menu (hold MENU) | Closes it | Now Playing |
+| Now Playing menu (MENU) | Closes it, back where you were | Now Playing |
+| Context menu (hold OK in a list) | Closes it | Now Playing |
 | *Pitch*, or a plugin opened from the context menu | Now Playing (the context menu closes when you pick an item) | Now Playing |
 | USB (connected) | Nothing; unplug to leave. You return to Home | Nothing |
 | Keyboard (naming a playlist, for example) | Deletes a character. POWER cancels | Deletes characters while held |
@@ -152,8 +180,9 @@ Now Playing opened from *Settings* returns to the top of *Settings*, not to the 
 
 ### Favourites
 
-`Playlists/Favourites.m3u8` is your favourites list. Add the playing song with the context menu: *Add to playlist →
-Favourites*. Remove songs from it in the playlist viewer. The next sync stars or unstars them on the server.
+`Playlists/Favourites.m3u8` is your favourites list. Like the playing song in the [Now Playing
+menu](#now-playing-menu) (MENU, then *Like*); *Liked* there takes it out again. You can also remove songs in the playlist
+viewer. The next sync stars or unstars them on the server.
 
 ### Play history and scrobbles
 
@@ -187,7 +216,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 9 | Update keeps settings | Change a setting (for example Dark), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
 | 10 | USB screen | Plug into a computer. The themed "Connected" screen appears and the card mounts. | |
 | 11 | Hold BACK | From *Library → Artists*, Home, *Settings*, a setting's value list (*Screen Timeout*: unchanged) and the file browser, hold BACK: Now Playing opens. | |
-| 12 | Hold OK | In a list and on Now Playing, hold OK: quick settings with Sleep Timer, Shuffle, Repeat and Enable EQ. Set Sleep Timer to 15 min; *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. Hold MENU still opens the context menu. | |
+| 12 | Now Playing menu | Play a song. On Now Playing, press MENU: Shuffle, Repeat, Like, Add to Playlist, Sleep Timer and Playing Next, in the theme's list style. OK on Shuffle and Repeat changes the value in place. OK on Sleep Timer twice: 30 min, and *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. *Like*: *Liked*, and after a sync the song is starred in Navidrome; *Liked* again: unstarred after the next sync. *Add to Playlist → New Playlist…*, type a name: the playlist is in *Library → Playlists* with the song. BACK closes the menu. Hold OK on Now Playing opens it too. | |
 | 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |
 | 14 | Jump letter | In *Library → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
 | 15 | Orbit arcs | Restart the player after installing. *Theme*: Orbit, Dark then Light. **Lists:** in *Library → Artists* (and a folder with one or two items), select the first item, the second, one in the middle, the second-last and the last, then scroll past the end so it wraps. The thin arc down the left side is unbroken each time, including where the missing neighbours above the first item and below the last would sit. **Now Playing:** play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/list-arc-dark.png` and `ring-progress-dark.png`. | |
@@ -196,6 +225,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 18 | BACK | Turn the player on while a song was playing: Now Playing. BACK: Home. *Player*, then BACK: Home. *Library → Artists*, an artist, an album, play a song, then BACK four times: the album, the artist, *Artists* and *Library*, each on the item you opened. *Settings → Advanced → Files*, a folder, BACK twice: *Advanced*, on *Files*. Nothing restarts the player. | |
 | 19 | Scrolling | *Theme*: Line. In *Library → Artists*, turn the wheel clockwise: the highlight moves down. *Theme*: Orbit, then Tiles: clockwise now moves the highlight up (the list moves with the wheel). *Settings → Behaviour → Scrolling* shows Natural; pick Standard: clockwise moves the highlight down at once. Change the theme to Line and back, then turn off and on: still Standard. On Now Playing, clockwise still turns the volume up. | |
 | 20 | Power button | *Settings → Behaviour → Power Button* shows *Screen Off and Lock*. Play a song. Press POWER: the screen goes off. Turn the wheel and press OK and BACK: nothing happens, and the screen stays off. Press the volume keys: the volume changes, and the screen stays off. Press POWER: the screen comes on and shows what it did before. Set *Turn Off Screen*: POWER turns the screen off, and any button turns it on. Set *Lock Buttons*: POWER shows *Buttons Locked*, and the wheel does nothing until POWER again. With each setting, hold POWER: the player turns off. Turn it on: the setting is kept. | |
+| 21 | MENU and hold OK | In *Library → Artists*, on the third artist, press MENU: the Now Playing menu; BACK: the same artist. Hold OK: the context menu. In *Settings → Behaviour*, MENU, then BACK: the same item. In *Settings → Appearance → Colours* and *Settings → About*, MENU, then BACK: the same screen. In *Settings → Behaviour → Screen Timeout*, move to another value and press MENU: *Cancelled*, then the Now Playing menu; BACK: *Behaviour*, and *Screen Timeout* still has its old value. Move again and hold MENU: Home, value unchanged. Hold MENU in *Library → Artists*, in *Settings → Behaviour*, in *Colours*, in *About*, on Now Playing, and in the Now Playing menu opened from each of those: Home each time. Hold MENU at Home: Home stays. With nothing playing (a new card, before you play anything), MENU shows only Shuffle, Repeat and Sleep Timer. | |
 
 ## Companion
 

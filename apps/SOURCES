@@ -56,6 +56,7 @@ settings_list.c
 shortcuts.c
 #ifdef QUAVER
 quaver.c /* quaver: appearance setting, default shortcuts */
+quaver_nowplaying.c /* quaver: the Now Playing menu */
 #endif
 status.c
 cuesheet.c

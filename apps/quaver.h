@@ -207,9 +207,44 @@ enum quaver_power_button {
  * reboot: apps/misc.c) */
 void quaver_power_wake(void);
 
-/* Quickscreen sleep timer setting callback: starts (minutes) or stops (0)
- * the sleep timer */
+/* Sleep timer setting callback (the Now Playing menu's Sleep Timer):
+ * starts (minutes) or stops (0) the sleep timer */
 void quaver_sleep_changed(int minutes);
+
+/* Now Playing menu (USA-T10), apps/quaver_nowplaying.c: Shuffle, Repeat,
+ * Like, Add to playlist, Sleep Timer and Playing Next, as a themed list.
+ * It replaces the Quickscreen: quickscreen_show() opens it, so MENU (any
+ * list, menu or Now Playing) and hold OK on Now Playing open it
+ * (apps/keymaps/keymap-erosq.c). Returns QUICKSCREEN_OK or
+ * QUICKSCREEN_IN_USB. */
+int quaver_now_playing_menu(void);
+
+/* Playlists the player writes, in the companion's format: "#EXTINF:" and
+ * the path relative to /Playlists ("../Music/..."), see
+ * companion/internal/playlist. The companion merges Favourites two-way with
+ * the server's stars. */
+#define QUAVER_PLAYLISTS_DIR   "/Playlists"
+#define QUAVER_FAVOURITES_NAME "Favourites.m3u8"
+#define QUAVER_FAVOURITES      QUAVER_PLAYLISTS_DIR "/" QUAVER_FAVOURITES_NAME
+/* track: an absolute path. Lines match whichever way they're written. */
+bool quaver_playlist_has(const char *playlist, const char *track);
+/* appends id3's song unless it's there; 0 added, 1 already there, <0 error */
+struct mp3entry;
+int quaver_playlist_add(const char *playlist, const struct mp3entry *id3);
+/* removes the song's lines; returns how many, <0 on error */
+int quaver_playlist_remove(const char *playlist, const char *track);
+
+/* Hold MENU goes Home. In the Now Playing menu (and screens opened from it)
+ * the menu closes and the screen it returns to goes Home: apps/gui/wps.c,
+ * apps/tree.c, apps/menu.c. A simplelist (apps/gui/list.c) closes like BACK
+ * with the same request. Like quaver_hold_back_request(), the request lasts
+ * a second. */
+void quaver_home_request(void);
+bool quaver_home_take(void);
+/* MENU in a setting's value list (apps/gui/option_select.c) cancels it and
+ * asks the menu it returns to for the Now Playing menu (apps/menu.c) */
+void quaver_np_menu_request(void);
+bool quaver_np_menu_take(void);
 
 /* Fast-spin jump letter: while the wheel spins a long list fast, the
  * selected item's first letter is shown large in the middle of the screen,

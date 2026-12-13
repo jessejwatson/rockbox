@@ -894,6 +894,14 @@ static int dirbrowse(void)
                 else if (!enter_shortcuts_menu)
                 {
                     int ret = quickscreen_show(button);
+#ifdef QUAVER
+                    /* quaver: the Now Playing menu (USA-T10): hold MENU
+                     * there goes Home, hold BACK to Now Playing */
+                    if (quaver_home_take())
+                        return exit_to_new_screen(GO_TO_ROOT);
+                    if (quaver_hold_back_take())
+                        return exit_to_new_screen(GO_TO_PREVIOUS_MUSIC);
+#endif
                     if (ret == QUICKSCREEN_IN_USB)
                         reload_dir = true;
                     else if (ret == QUICKSCREEN_GOTO_SHORTCUTS_MENU)

@@ -446,6 +446,13 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
          * goes on to Now Playing, as hold BACK does in this menu */
         if (quaver_hold_back_take())
             action = ACTION_TREE_WPS;
+        /* quaver: hold MENU in the Now Playing menu or a screen opened from
+         * here goes Home, as hold MENU does in this menu (USA-T10) */
+        else if (quaver_home_take())
+            action = ACTION_STD_MENU;
+        /* quaver: MENU in a setting's value list: the Now Playing menu */
+        else if (quaver_np_menu_take())
+            action = ACTION_STD_QUICKSCREEN;
         else
 #endif
         if (UNLIKELY(start_action != ACTION_ENTER_MENUITEM))

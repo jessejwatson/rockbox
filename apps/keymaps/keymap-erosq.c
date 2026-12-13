@@ -39,10 +39,21 @@ static const struct button_mapping button_context_standard[]  = {
     { ACTION_STD_NEXT,       BUTTON_NEXT,                   BUTTON_NONE },
     { ACTION_STD_NEXTREPEAT, BUTTON_NEXT|BUTTON_REPEAT,     BUTTON_NONE },
     { ACTION_STD_OK,         BUTTON_PLAY|BUTTON_REL,        BUTTON_PLAY },
+#ifdef QUAVER
+    /* quaver (USA-T10): MENU opens the Now Playing menu (quickscreen_show()
+     * opens it, apps/quaver_nowplaying.c), hold MENU goes Home and hold OK
+     * is the context menu. Upstream: hold OK the hotkey, MENU the main
+     * menu, hold MENU the context menu. */
+    { ACTION_STD_CONTEXT,    BUTTON_PLAY|BUTTON_REPEAT,     BUTTON_PLAY },
+    { ACTION_STD_CANCEL,     BUTTON_BACK|BUTTON_REL,        BUTTON_BACK },
+    { ACTION_STD_MENU,       BUTTON_MENU|BUTTON_REPEAT,     BUTTON_MENU },
+    { ACTION_STD_QUICKSCREEN, BUTTON_MENU|BUTTON_REL,       BUTTON_MENU },
+#else
     { ACTION_STD_HOTKEY,     BUTTON_PLAY|BUTTON_REPEAT,     BUTTON_PLAY },
     { ACTION_STD_CANCEL,     BUTTON_BACK|BUTTON_REL,        BUTTON_BACK },
     { ACTION_STD_CONTEXT,    BUTTON_MENU|BUTTON_REPEAT,     BUTTON_MENU },
     { ACTION_STD_MENU,       BUTTON_MENU|BUTTON_REL,        BUTTON_MENU },
+#endif
     { ACTION_STD_KEYLOCK,    BUTTON_POWER|BUTTON_REL,       BUTTON_POWER},
 
     LAST_ITEM_IN_LIST
@@ -78,8 +89,16 @@ static const struct button_mapping button_context_wps[]  = {
     { ACTION_WPS_VOLUP,       BUTTON_VOL_UP,                 BUTTON_NONE },
     { ACTION_WPS_VOLUP,       BUTTON_VOL_UP|BUTTON_REPEAT,   BUTTON_NONE },
 /*    ACTION_WPS_ID3SCREEN    optional */
+#ifdef QUAVER
+    /* quaver (USA-T10): MENU and hold OK (above) open the Now Playing menu,
+     * hold MENU goes Home. The context menu's song items are in the Now
+     * Playing menu. */
+    { ACTION_WPS_MENU,        BUTTON_MENU|BUTTON_REPEAT,     BUTTON_MENU },
+    { ACTION_WPS_QUICKSCREEN, BUTTON_MENU|BUTTON_REL,        BUTTON_MENU },
+#else
     { ACTION_WPS_CONTEXT,     BUTTON_MENU|BUTTON_REPEAT,     BUTTON_MENU },
     { ACTION_WPS_MENU,        BUTTON_MENU|BUTTON_REL,        BUTTON_MENU }, /* this should be the same as ACTION_STD_MENU */
+#endif
 /*    ACTION_WPS_VIEW_PLAYLIST
  *    ACTION_WPS_LIST_BOOKMARKS,  optional
  *    ACTION_WPS_CREATE_BOOKMARK, optional
@@ -103,12 +122,6 @@ static const struct button_mapping button_context_list[]  = {
  *    ACTION_LISTTREE_PGDOWN, optional
  */
     { ACTION_TREE_WPS,       BUTTON_BACK|BUTTON_REPEAT,      BUTTON_BACK }, // back returns to WPS from many contexts
-#ifdef QUAVER
-    /* quaver: hold OK opens the Quickscreen in every list, as hold OK
-     * (PLAY) does on Now Playing. Upstream it was the list hotkey. */
-    { ACTION_STD_QUICKSCREEN, BUTTON_PLAY|BUTTON_REPEAT,     BUTTON_PLAY },
-#endif
-
 #ifdef HAVE_VOLUME_IN_LIST
     { ACTION_LIST_VOLUP,   BUTTON_VOL_UP,                 BUTTON_NONE },
     { ACTION_LIST_VOLUP,   BUTTON_VOL_UP|BUTTON_REPEAT,   BUTTON_NONE },
@@ -124,13 +137,13 @@ static const struct button_mapping button_context_tree[]  = {
     { ACTION_TREE_STOP,       BUTTON_POWER|BUTTON_REL,          BUTTON_POWER },
 */
 #ifdef QUAVER
-    /* quaver: hold OK is the Quickscreen (button_context_list); the file
-     * browser hotkey (off by default) is dropped */
-    { ACTION_STD_QUICKSCREEN, BUTTON_PLAY|BUTTON_REPEAT,        BUTTON_PLAY },
+    /* quaver: hold OK (context menu), MENU (Now Playing menu) and hold MENU
+     * (Home) come from button_context_standard (USA-T10); the file browser
+     * hotkey (off by default) is dropped */
 #else
     { ACTION_TREE_HOTKEY,     BUTTON_PLAY|BUTTON_REPEAT,        BUTTON_PLAY },
-#endif
     { ACTION_STD_MENU,        BUTTON_MENU|BUTTON_REL,                      BUTTON_MENU },
+#endif
 
     LAST_ITEM_IN_LIST__NEXTLIST(CONTEXT_LIST),
 }; /* button_context_tree */

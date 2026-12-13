@@ -1,0 +1,649 @@
+/***************************************************************************
+ *             __________               __   ___.
+ *   Open      \______   \ ____   ____ |  | _\_ |__   _______  ___
+ *   Source     |       _//  _ \_/ ___\|  |/ /| __ \ /  _ \  \/  /
+ *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
+ *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
+ *                     \/            \/     \/    \/            \/
+ *
+ * Quaver: the Now Playing menu (USA-T10), opened by MENU from any screen
+ * and by hold OK on Now Playing. It replaces the Quickscreen: every caller
+ * of quickscreen_show() gets this menu (apps/gui/quickscreen.c). It is a
+ * simplelist, so each theme draws it as its own list.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
+ * KIND, either express or implied.
+ *
+ ****************************************************************************/
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "config.h"
+#include "file.h"
+#include "dir.h"
+#include "kernel.h"
+#include "action.h"
+#include "audio.h"
+#include "metadata.h"
+#include "settings.h"
+#include "settings_list.h"
+#include "powermgmt.h"
+#include "gui/list.h"
+#include "gui/option_select.h"
+#include "gui/quickscreen.h"
+#include "gui/splash.h"
+#include "keyboard.h"
+#include "lang.h"
+#include "misc.h"
+#include "playlist_viewer.h"
+#include "string-extra.h"
+#include "quaver.h"
+
+/* The rows, in order. Like, Add to playlist and Playing Next only show
+ * while something is playing (or paused). */
+enum np_item {
+    NP_SHUFFLE = 0,
+    NP_REPEAT,
+    NP_LIKE,
+    NP_ADD,
+    NP_SLEEP,
+    NP_NEXT,
+    NP_COUNT
+};
+
+struct np_menu {
+    int items[NP_COUNT];    /* the rows shown, enum np_item */
+    int count;
+    bool liked;             /* the current song is in Favourites */
+};
+
+/* --- Playlist files ------------------------------------------------------
+ * The companion writes each playlist in /Playlists as
+ *     #EXTM3U
+ *     #EXTINF:<seconds>,<artist> - <title>
+ *     ../Music/<artist>/<album>/<file>
+ * (companion/internal/playlist Render) and reads relative, absolute and
+ * backslash paths (Read). The player writes the same lines. */
+
+#define NP_LINE_MAX (MAX_PATH * 2)
+
+static char np_line[NP_LINE_MAX];
+static char np_held[NP_LINE_MAX]; /* an #EXTINF line waiting for its path */
+static char np_copy[NP_LINE_MAX];
+
+/* A playlist line as an absolute path, or NULL for a comment or a blank */
+static const char *line_track(char *line, char *out, size_t size)
+{
+    char *p = line;
+    size_t len;
+
+    if ((unsigned char)p[0] == 0xef && (unsigned char)p[1] == 0xbb
+        && (unsigned char)p[2] == 0xbf)
+        p += 3;                             /* UTF-8 BOM */
+    while (*p == ' ' || *p == '\t')
+        p++;
+    len = strlen(p);
+    while (len && (p[len-1] == ' ' || p[len-1] == '\t'))
+        p[--len] = '\0';
+    if (*p == '\0' || *p == '#')
+        return NULL;
+    for (char *c = p; *c; c++)
+        if (*c == '\\')
+            *c = '/';
+
+    if (*p == '/')
+        strlcpy(out, p, size);
+    else
+    {
+        /* relative to /Playlists: "../X" is /X, "./X" and "X" are
+         * /Playlists/X */
+        bool up = false;
+        for (;;)
+        {
+            if (!strncmp(p, "./", 2))
+                p += 2;
+            else if (!strncmp(p, "../", 3))
+            {
+                p += 3;
+                up = true;
+            }
+            else
+                break;
+        }
+        snprintf(out, size, "%s/%s", up ? "" : QUAVER_PLAYLISTS_DIR, p);
+    }
+    return out;
+}
+
+bool quaver_playlist_has(const char *playlist, const char *track)
+{
+    char abs[MAX_PATH];
+    bool found = false;
+    int fd = open_utf8(playlist, O_RDONLY);
+
+    if (fd < 0)
+        return false;
+    while (!found && read_line(fd, np_line, sizeof(np_line)) > 0)
+    {
+        const char *t = line_track(np_line, abs, sizeof(abs));
+        found = t && !strcasecmp(t, track);
+    }
+    close(fd);
+    return found;
+}
+
+int quaver_playlist_add(const char *playlist, const struct mp3entry *id3)
+{
+    const char *path = id3->path;
+    const char *artist = id3->artist ? id3->artist : id3->albumartist;
+    const char *title = id3->title;
+    bool exists = file_exists(playlist);
+    int fd;
+
+    if (exists && quaver_playlist_has(playlist, path))
+        return 1;
+    if (!dir_exists(QUAVER_PLAYLISTS_DIR) && mkdir(QUAVER_PLAYLISTS_DIR) < 0)
+        return -1;
+
+    fd = open(playlist, O_CREAT|O_RDWR|O_APPEND, 0666);
+    if (fd < 0)
+        return -1;
+
+    if (!exists || ffilesize(fd) == 0)
+        fdprintf(fd, "#EXTM3U\n");
+    else
+    {
+        /* a file that doesn't end in a newline gets one first */
+        char last = '\n';
+        if (lseek(fd, -1, SEEK_END) >= 0 && read(fd, &last, 1) == 1
+            && last != '\n')
+            fdprintf(fd, "\n");
+    }
+
+    if (!title)
+    {
+        title = strrchr(path, '/');
+        title = title ? title + 1 : path;
+    }
+    fdprintf(fd, "#EXTINF:%lu,%s - %s\n", id3->length / 1000,
+             artist ? artist : "", title);
+    /* relative to /Playlists, as the companion writes it */
+    int r = fdprintf(fd, "%s%s\n", *path == '/' ? ".." : "", path);
+    close(fd);
+    return r > 0 ? 0 : -1;
+}
+
+int quaver_playlist_remove(const char *playlist, const char *track)
+{
+    char abs[MAX_PATH];
+    char tmp[MAX_PATH];
+    int in, out, removed = 0;
+    bool held = false;
+
+    snprintf(tmp, sizeof(tmp), "%s.tmp", playlist);
+    in = open_utf8(playlist, O_RDONLY);
+    if (in < 0)
+        return 0;
+    out = open(tmp, O_CREAT|O_WRONLY|O_TRUNC, 0666);
+    if (out < 0)
+    {
+        close(in);
+        return -1;
+    }
+
+    while (read_line(in, np_line, sizeof(np_line)) > 0)
+    {
+        if (!strncmp(np_line, "#EXTINF", 7))
+        {
+            if (held)
+                fdprintf(out, "%s\n", np_held);
+            strlcpy(np_held, np_line, sizeof(np_held));
+            held = true;
+            continue;
+        }
+        /* line_track() edits the line: keep a copy to write back */
+        strlcpy(np_copy, np_line, sizeof(np_copy));
+        const char *t = line_track(np_line, abs, sizeof(abs));
+        if (t && !strcasecmp(t, track))
+        {
+            removed++;          /* the path and its #EXTINF go */
+            held = false;
+            continue;
+        }
+        if (held)
+            fdprintf(out, "%s\n", np_held);
+        held = false;
+        fdprintf(out, "%s\n", np_copy);
+    }
+    if (held)
+        fdprintf(out, "%s\n", np_held);
+    close(in);
+    close(out);
+
+    if (!removed)
+    {
+        remove(tmp);
+        return 0;
+    }
+    if (remove(playlist) < 0 || rename(tmp, playlist) < 0)
+        return -1;
+    return removed;
+}
+
+/* --- The menu ------------------------------------------------------------ */
+
+static bool np_playing(void)
+{
+    return audio_status() && audio_current_track();
+}
+
+static void np_build(struct np_menu *m)
+{
+    bool playing = np_playing();
+    m->count = 0;
+    for (int i = 0; i < NP_COUNT; i++)
+    {
+        if (!playing && (i == NP_LIKE || i == NP_ADD || i == NP_NEXT))
+            continue;
+        m->items[m->count++] = i;
+    }
+    m->liked = playing
+        && quaver_playlist_has(QUAVER_FAVOURITES, audio_current_track()->path);
+}
+
+static int np_sleep_value(void)
+{
+    return get_sleep_timer_active() ? global_settings.quaver_sleep : 0;
+}
+
+/* Tiles shows each row on a tile 148 px wide in 29 px Inter Bold, which
+ * doesn't fit "Add to Playlist", "New Playlist…" or "Sleep Timer: 30 min":
+ * it gets shorter words (docs/quaver/DESIGN.md, "Now Playing menu") */
+static int np_label(int lang)
+{
+    if (global_settings.quaver_theme != QUAVER_THEME_TILES)
+        return lang;
+    switch (lang)
+    {
+        case LANG_SLEEP_TIMER:           return LANG_QUAVER_SLEEP_SHORT;
+        case LANG_QUAVER_ADD_TO_PLAYLIST: return LANG_QUAVER_ADD_TO_LIST;
+        case LANG_QUAVER_NEW_PLAYLIST:   return LANG_QUAVER_NEW_PLAYLIST_SHORT;
+    }
+    return lang;
+}
+
+/* "Shuffle: On": the skins draw one text per row (docs/quaver/DESIGN.md) */
+static const char *np_setting_row(int lang, const void *var, int value,
+                                  char *buf, size_t len)
+{
+    char val[32];
+    const struct settings_list *s = find_setting(var);
+    snprintf(buf, len, "%s: %s", str(np_label(lang)),
+             s ? option_get_valuestring(s, val, sizeof(val), value) : "");
+    return buf;
+}
+
+static const char *np_get_name(int i, void *data, char *buf, size_t len)
+{
+    struct np_menu *m = data;
+    switch (m->items[i])
+    {
+        case NP_SHUFFLE:    /* Off / On (the setting's own words are No / Yes) */
+            snprintf(buf, len, "%s: %s", str(LANG_SHUFFLE),
+                     str(global_settings.playlist_shuffle ? LANG_ON : LANG_OFF));
+            return buf;
+        case NP_REPEAT:
+            return np_setting_row(LANG_REPEAT, &global_settings.repeat_mode,
+                                  global_settings.repeat_mode, buf, len);
+        case NP_LIKE:
+            return str(m->liked ? LANG_QUAVER_LIKED : LANG_QUAVER_LIKE);
+        case NP_ADD:
+            return str(np_label(LANG_QUAVER_ADD_TO_PLAYLIST));
+        case NP_SLEEP:
+            return np_setting_row(LANG_SLEEP_TIMER, &global_settings.quaver_sleep,
+                                  np_sleep_value(), buf, len);
+        case NP_NEXT:
+            return str(LANG_QUAVER_PLAYING_NEXT);
+    }
+    return "";
+}
+
+/* The closest stock icons (themes that draw icons, such as Orbit, show
+ * them): settings for the value rows, playlist for the playlist rows, a
+ * song for Like */
+static enum themable_icons np_get_icon(int i, void *data)
+{
+    struct np_menu *m = data;
+    switch (m->items[i])
+    {
+        case NP_SHUFFLE:
+        case NP_REPEAT:
+        case NP_SLEEP:
+            return Icon_Menu_setting;
+        case NP_LIKE:
+            return Icon_Audio;
+        case NP_ADD:
+        case NP_NEXT:
+            return Icon_Playlist;
+    }
+    return Icon_NOICON;
+}
+
+static void np_shuffle(void)
+{
+    const struct settings_list *s = find_setting(&global_settings.playlist_shuffle);
+    if (s)
+        option_select_next_val(s, false, true); /* runs the shuffle callback */
+}
+
+/* Off, All, One, Off: Repeat Shuffle and A-B (Settings > Advanced) go to
+ * Off */
+static void np_repeat(void)
+{
+    const struct settings_list *s = find_setting(&global_settings.repeat_mode);
+    int v = global_settings.repeat_mode;
+
+    v = (v == REPEAT_OFF) ? REPEAT_ALL : (v == REPEAT_ALL) ? REPEAT_ONE : REPEAT_OFF;
+    global_settings.repeat_mode = v;
+    if (s && s->choice_setting->option_callback)
+        s->choice_setting->option_callback(v);
+}
+
+/* Each OK adds 15 minutes up to 2 hours, then Off */
+static void np_sleep(void)
+{
+    int v = np_sleep_value() + 15;
+    if (v > 120)
+        v = 0;
+    global_settings.quaver_sleep = v;
+    quaver_sleep_changed(v);
+}
+
+static void np_like(struct np_menu *m)
+{
+    struct mp3entry *id3 = audio_current_track();
+    int r;
+
+    if (!id3)
+        return;
+    if (m->liked)
+    {
+        r = quaver_playlist_remove(QUAVER_FAVOURITES, id3->path);
+        if (r >= 0)
+            m->liked = false;
+        splash(HZ, r >= 0 ? ID2P(LANG_QUAVER_UNLIKED) : ID2P(LANG_FAILED));
+    }
+    else
+    {
+        r = quaver_playlist_add(QUAVER_FAVOURITES, id3);
+        if (r >= 0)
+            m->liked = true;
+        splash(HZ, r >= 0 ? ID2P(LANG_QUAVER_LIKED) : ID2P(LANG_FAILED));
+    }
+}
+
+/* --- Add to playlist: the playlists in /Playlists but Favourites ---------- */
+
+#define NP_PLAYLISTS_MAX 200
+#define NP_NAME_MAX      96
+
+static char np_names[NP_PLAYLISTS_MAX][NP_NAME_MAX]; /* file names */
+static int np_names_count;
+
+static int np_name_cmp(const void *a, const void *b)
+{
+    return strcasecmp((const char *)a, (const char *)b);
+}
+
+static bool np_is_playlist(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+    return name[0] != '.' && dot
+        && (!strcasecmp(dot, ".m3u8") || !strcasecmp(dot, ".m3u"));
+}
+
+static void np_read_playlists(void)
+{
+    DIR *dir = opendir(QUAVER_PLAYLISTS_DIR);
+    struct dirent *e;
+
+    np_names_count = 0;
+    if (!dir)
+        return;
+    while (np_names_count < NP_PLAYLISTS_MAX && (e = readdir(dir)))
+    {
+        struct dirinfo info = dir_get_info(dir, e);
+        if ((info.attribute & ATTR_DIRECTORY) || !np_is_playlist(e->d_name)
+            || !strcasecmp(e->d_name, QUAVER_FAVOURITES_NAME)
+            || strlen(e->d_name) >= NP_NAME_MAX)
+            continue;
+        strlcpy(np_names[np_names_count++], e->d_name, NP_NAME_MAX);
+    }
+    closedir(dir);
+    qsort(np_names, np_names_count, NP_NAME_MAX, np_name_cmp);
+}
+
+/* row 0 is New Playlist…, then the playlists without their extension */
+static const char *np_pick_name(int i, void *data, char *buf, size_t len)
+{
+    (void)data;
+    if (i == 0)
+        return str(np_label(LANG_QUAVER_NEW_PLAYLIST));
+    strlcpy(buf, np_names[i - 1], len);
+    char *dot = strrchr(buf, '.');
+    if (dot)
+        *dot = '\0';
+    return buf;
+}
+
+static enum themable_icons np_pick_icon(int i, void *data)
+{
+    (void)i; (void)data;
+    return Icon_Playlist;
+}
+
+/* The new playlist's file name from the keyboard; false if cancelled */
+static bool np_new_playlist(char *path, size_t size)
+{
+    char name[NP_NAME_MAX] = "";
+    size_t dirlen = strlen(QUAVER_PLAYLISTS_DIR "/");
+
+    if (kbd_input(name, sizeof(name) - 6, NULL) < 0 || name[0] == '\0')
+        return false;
+    snprintf(path, size, QUAVER_PLAYLISTS_DIR "/%s", name);
+    fix_path_part(path, dirlen, strlen(path) - dirlen);
+    char *dot = strrchr(path + dirlen, '.');
+    if (dot && (!strcasecmp(dot, ".m3u8") || !strcasecmp(dot, ".m3u")))
+        *dot = '\0';
+    strlcat(path, ".m3u8", size);
+    return true;
+}
+
+/* returns true if USB was plugged in */
+static bool np_add_to_playlist(void)
+{
+    struct simplelist_info info;
+    struct mp3entry *id3 = audio_current_track();
+    char path[MAX_PATH];
+    char name[NP_NAME_MAX];
+
+    if (!id3)
+        return false;
+    np_read_playlists();
+    simplelist_info_init(&info, str(LANG_QUAVER_ADD_TO_PLAYLIST),
+                         np_names_count + 1, NULL);
+    info.get_name = np_pick_name;
+    info.get_icon = np_pick_icon;
+    if (simplelist_show_list(&info))
+        return true;
+    if (info.selection < 0)
+        return false;
+
+    if (info.selection == 0)
+    {
+        if (!np_new_playlist(path, sizeof(path)))
+            return false;
+    }
+    else
+        snprintf(path, sizeof(path), QUAVER_PLAYLISTS_DIR "/%s",
+                 np_names[info.selection - 1]);
+
+    /* the name for the splash */
+    strlcpy(name, strrchr(path, '/') + 1, sizeof(name));
+    char *dot = strrchr(name, '.');
+    if (dot)
+        *dot = '\0';
+
+    id3 = audio_current_track();    /* may have changed meanwhile */
+    int r = id3 ? quaver_playlist_add(path, id3) : -1;
+    if (r < 0)
+        splash(HZ*2, ID2P(LANG_FAILED));
+    else
+        splashf(HZ, str(r ? LANG_QUAVER_ALREADY_IN : LANG_QUAVER_ADDED_TO), name);
+    return false;
+}
+
+/* --- Hold MENU: Home; MENU in a value list (see quaver.h) ----------------- */
+
+static bool home;
+static long home_tick;
+
+void quaver_home_request(void)
+{
+    home = true;
+    home_tick = current_tick;
+}
+
+bool quaver_home_take(void)
+{
+    bool take = home && TIME_BEFORE(current_tick, home_tick + HZ);
+    home = false;
+    return take;
+}
+
+static bool np_menu;
+static long np_menu_tick;
+
+void quaver_np_menu_request(void)
+{
+    np_menu = true;
+    np_menu_tick = current_tick;
+}
+
+bool quaver_np_menu_take(void)
+{
+    bool take = np_menu && TIME_BEFORE(current_tick, np_menu_tick + HZ);
+    np_menu = false;
+    return take;
+}
+
+static int np_action(int action, struct gui_synclist *lists)
+{
+    (void)lists;
+    switch (action)
+    {
+        case ACTION_STD_QUICKSCREEN:    /* MENU again: close */
+            return ACTION_STD_CANCEL;
+        case ACTION_STD_MENU:           /* hold MENU: Home */
+            quaver_home_request();
+            return ACTION_STD_CANCEL;
+    }
+    return action;
+}
+
+static bool np_open;
+
+int quaver_now_playing_menu(void)
+{
+    struct np_menu m;
+    struct simplelist_info info;
+    int selected = 0;
+    bool changed = false;
+
+    /* MENU in Playing Next (opened from here) doesn't open another one */
+    if (np_open)
+        return QUICKSCREEN_OK;
+    np_open = true;
+
+    for (;;)
+    {
+        np_build(&m);
+        if (selected >= m.count)
+            selected = m.count - 1;
+
+        simplelist_info_init(&info, str(LANG_NOW_PLAYING), m.count, &m);
+        info.get_name = np_get_name;
+        info.get_icon = np_get_icon;
+        info.action_callback = np_action;
+        info.selection = selected;
+        if (simplelist_show_list(&info))
+            goto usb;
+        if (info.selection < 0)     /* BACK, hold BACK (quaver.h), MENU */
+            break;
+
+        selected = info.selection;
+        switch (m.items[selected])
+        {
+            case NP_SHUFFLE:
+                np_shuffle();
+                changed = true;
+                break;
+            case NP_REPEAT:
+                np_repeat();
+                changed = true;
+                break;
+            case NP_SLEEP:
+                np_sleep();
+                changed = true;
+                break;
+            case NP_LIKE:
+                np_like(&m);
+                break;
+            case NP_ADD:
+                if (np_add_to_playlist())
+                    goto usb;
+                break;
+            case NP_NEXT:
+                switch (playlist_viewer())
+                {
+                    case PLAYLIST_VIEWER_USB:
+                        goto usb;
+                    case PLAYLIST_VIEWER_MAINMENU: /* hold MENU */
+                        quaver_home_request();
+                        goto done;
+                    case PLAYLIST_VIEWER_OK:       /* a song was picked */
+                        goto done;
+                    default:
+                        break;
+                }
+                break;
+        }
+        if (quaver_hold_back_take())
+        {
+            /* hold BACK in a screen opened from here: on to Now Playing */
+            quaver_hold_back_request();
+            break;
+        }
+        if (quaver_home_take())
+        {
+            /* hold MENU in a screen opened from here: Home */
+            quaver_home_request();
+            break;
+        }
+    }
+done:
+    if (changed)
+        settings_save();
+    np_open = false;
+    return QUICKSCREEN_OK;
+usb:
+    if (changed)
+        settings_save();
+    np_open = false;
+    return QUICKSCREEN_IN_USB;
+}

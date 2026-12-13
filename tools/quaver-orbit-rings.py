@@ -137,6 +137,18 @@ def frame_key(img):
     return tuple(tuple(int(round(v)) for c in row for v in c) for row in img)
 
 
+# The hint under the selected item. "OK to open" everywhere but the Now
+# Playing menu (apps/quaver_nowplaying.c, USA-T10, titled "Now Playing"):
+# there OK changes a value in place (its value rows have the setting icon,
+# Icon_Menu_setting = 17) or likes / unlikes the song. %if compares text,
+# ignoring case, and "Liked" isn't "Like".
+ICON_MENU_SETTING = 17
+HINT = ('%?if(%Lt,=,Now Playing)<'
+        '%?if(%LT,=,Like)<OK to like|'
+        '%?if(%LT,=,Liked)<OK to unlike|'
+        '%?if(%LI,=,{})<OK to change|OK to open>>>'
+        '|OK to open>').format(ICON_MENU_SETTING)
+
 # ---------------------------------------------------------------- icons
 
 def icon_alphas():
@@ -497,8 +509,8 @@ def sbs(mode, c):
 %Vl(i,90,84,222,24,3)%Vb({bg})%Vf({fg})
 %s%LT
 %Vl(i,90,110,222,16,4)%Vb({bg})%Vf({mute})
-%LN · OK to open
-""".format(sx=node_spots()[0][2], sy=node_spots()[0][3], **c)
+%LN · {hint}
+""".format(sx=node_spots()[0][2], sy=node_spots()[0][3], hint=HINT, **c)
     labels = {sp[5]: sp[0] for sp in node_spots()}
     for k, nx, ny, tx, ty in rows:
         col = c['fg'] if abs(k) == 1 else c['mute']
