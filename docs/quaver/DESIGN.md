@@ -134,7 +134,7 @@ The WPSLIST entries use the Albums blue as the selector colour, for screens that
 
 | Design | Why | Tiles does |
 |--------|-----|-----------|
-| Quick settings tiles (Shuffle, Repeat, EQ, Sleep) on hold OK | Hold OK is a keymap change, not a skin; Rockbox's quick screen isn't skinnable | not done; for UTL-T05 (controls) |
+| Quick settings tiles (Shuffle, Repeat, EQ, Sleep) on hold OK | Rockbox's quick screen isn't skinnable | the [Now Playing menu](#now-playing-menu), a list: one tile per item, "Shuffle: On" on the tile; EQ stays in *Settings → Sound* |
 | Count on the tile ("214") | No skin tag for a list's length | the item's position in the list |
 | Dots under the carousel (one per item) | No list length, so no dot count | a short rounded position bar (`%LB`, `posbar.bmp` on `postrack.bmp`), shown only under a list title |
 | "ALBUMS · 4/12" on Now Playing | The WPS can't know which section playback started from | "NOW PLAYING · 4/12", the dot always blue |
@@ -490,6 +490,59 @@ change a swatch, edit `SWATCHES` in `tools/quaver-accents.py` and run it.
 | Home | Now Playing |
 |---|---|
 | ![](screenshots/accents/home.png) | ![](screenshots/accents/now-playing.png) |
+
+## Now Playing menu
+
+The design's quick settings, and the song actions from the context menu, as one menu (USA-T10,
+`apps/quaver_nowplaying.c`): Shuffle, Repeat, Like / Liked, Add to Playlist, Sleep Timer and Playing Next. Like, Add
+to Playlist and Playing Next only show while a song plays or is paused.
+
+- **A simplelist, not the Quickscreen.** Rockbox's quick screen draws itself and isn't skinnable. A simplelist is
+  drawn by the theme's `%Lb` list like every other menu, so it's Orbit's arc, a Tiles carousel or Line's rows, in
+  light and dark, with nothing per theme. OK steps a value and shows the list again on the same row.
+- **The value is part of the row's text** ("Shuffle: On"). Each skin draws a row with one `%LT`, so a row can't hold
+  a second, right-aligned value without a change to every skin.
+- **Shorter words in Tiles.** A Tiles tile's text is 148 px wide in 29 px Inter Bold, and a longer name scrolls. "Add
+  to Playlist" (156 px), "New Playlist…" (153) and "Sleep Timer: 30 min" (209) don't fit, so in Tiles they're "Add to
+  List", "New Playlist" and "Sleep: 30 min" (the longest, "Sleep: 1:45 hr", is 139 px). Every other row fits as it is.
+  Line and Orbit keep the full words.
+- **One way in.** Under `QUAVER`, `quickscreen_show()` opens this menu, so every screen that opened the Quickscreen
+  (lists, the file browser, menus, the playlist viewer, Now Playing) opens the menu and nothing on erosq reaches the
+  old Quickscreen. The keymap does the rest: MENU (`MENU|REL`) is `ACTION_STD_QUICKSCREEN` and
+  `ACTION_WPS_QUICKSCREEN`, hold MENU is `ACTION_STD_MENU` and `ACTION_WPS_MENU` (Home), and hold OK in lists is
+  `ACTION_STD_CONTEXT` (the item's context menu). Hold OK on Now Playing stays `ACTION_WPS_QUICKSCREEN`.
+- **Hold MENU at Home.** The root menu returns `GO_TO_PREVIOUS` on `ACTION_STD_MENU`. `root_menu.c` keeps Home open
+  instead, so hold MENU always ends at Home.
+- **Hold MENU and hold BACK inside the menu** close it and leave a request, like `quaver_hold_back_request()`, that the
+  screen it returns to acts on: `quaver_home_take()` (Home) and `quaver_hold_back_take()` (Now Playing) in `tree.c`,
+  `wps.c`, `menu.c` and simplelists.
+- **Simplelists** (Colours, Scrolling, About, Rockbox Info, the playlist picker, …) don't go through
+  `quickscreen_show()`'s callers, so `simplelist_show_list()` handles the two buttons itself: MENU opens the menu and
+  shows the list again; hold MENU closes the list like BACK and asks for Home, which the menu it returns to
+  (`do_menu()`) acts on.
+- **Value lists** (`option_select.c`) cancel on MENU and hold MENU, without changing the setting, and leave a
+  request for `do_menu()`: the Now Playing menu (`quaver_np_menu_take()`) or Home.
+- **No nesting.** In the menu's own list, MENU closes it and hold MENU goes Home. In a screen opened from it (Playing
+  Next, the playlist picker), MENU does nothing: `quaver_now_playing_menu()` returns at once while it's open.
+- **Like** appends to or removes from `/Playlists/Favourites.m3u8` in the companion's format (`#EXTINF:<s>,<artist> -
+  <title>`, then `../Music/...`). A line matches the song whichever way it's written: relative, absolute or with
+  backslashes, CRLF or LF. Removing a song rewrites the file without its line and the `#EXTINF` before it (through
+  `Favourites.m3u8.tmp`). The companion merges the file with the server's stars at the next sync
+  (`companion/internal/playlist` `Merge`).
+- **Add to Playlist** lists `/Playlists/*.m3u8` and `*.m3u` except Favourites, A–Z, after *New Playlist…*
+  (`kbd_input()`, saved as `<name>.m3u8`), and appends the song the same way, unless it's there already.
+
+| | Line Light | Line Dark | Orbit Light | Orbit Dark | Tiles Light | Tiles Dark |
+|---|---|---|---|---|---|---|
+| Menu | ![](screenshots/now-playing-menu/line-light-menu.png) | ![](screenshots/now-playing-menu/line-dark-menu.png) | ![](screenshots/now-playing-menu/orbit-light-menu.png) | ![](screenshots/now-playing-menu/orbit-dark-menu.png) | ![](screenshots/now-playing-menu/tiles-light-menu.png) | ![](screenshots/now-playing-menu/tiles-dark-menu.png) |
+| OK on Shuffle | ![](screenshots/now-playing-menu/line-light-shuffle-on.png) | ![](screenshots/now-playing-menu/line-dark-shuffle-on.png) | ![](screenshots/now-playing-menu/orbit-light-shuffle-on.png) | ![](screenshots/now-playing-menu/orbit-dark-shuffle-on.png) | ![](screenshots/now-playing-menu/tiles-light-shuffle-on.png) | ![](screenshots/now-playing-menu/tiles-dark-shuffle-on.png) |
+| Add to Playlist | ![](screenshots/now-playing-menu/line-light-picker.png) | ![](screenshots/now-playing-menu/line-dark-picker.png) | ![](screenshots/now-playing-menu/orbit-light-picker.png) | ![](screenshots/now-playing-menu/orbit-dark-picker.png) | ![](screenshots/now-playing-menu/tiles-light-picker.png) | ![](screenshots/now-playing-menu/tiles-dark-picker.png) |
+
+Every row in Tiles (Light, then Dark), with Repeat on One and the longest Sleep Timer value:
+
+| Tiles Light | Tiles Dark |
+|---|---|
+| ![](screenshots/now-playing-menu/tiles-light-rows.png) | ![](screenshots/now-playing-menu/tiles-dark-rows.png) |
 
 ## Screenshots
 

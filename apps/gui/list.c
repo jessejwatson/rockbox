@@ -40,6 +40,9 @@
 #include "appevents.h"
 #include "statusbar-skinned.h"
 #include "quaver.h" /* quaver: jump letter, hold BACK */
+#ifdef QUAVER
+#include "quickscreen.h" /* quaver: QUICKSCREEN_IN_USB */
+#endif
 
 /* The minimum number of pending button events in queue before starting
  * to limit list drawing interval.
@@ -972,6 +975,42 @@ bool simplelist_show_list(struct simplelist_info *info)
                 gui_synclist_set_nb_items(&lists,
                         simplelist_line_count*info->selection_size);
         }
+#ifdef QUAVER
+        /* quaver (USA-T10): MENU opens the Now Playing menu here too, and
+         * hold MENU goes Home: the list closes like BACK and the screen it
+         * returns to goes Home (quaver.h). The Now Playing menu's own list
+         * takes both first (no nesting). */
+        if (action == ACTION_STD_MENU)
+        {
+            quaver_home_request();
+            action = ACTION_STD_CANCEL;
+        }
+        else if (action == ACTION_STD_QUICKSCREEN)
+        {
+            if (quaver_now_playing_menu() == QUICKSCREEN_IN_USB)
+            {
+                ret = true;
+                break;
+            }
+            /* hold MENU / hold BACK in the menu: on to Home / Now Playing */
+            bool back = quaver_hold_back_take();
+            if (quaver_home_take())
+            {
+                quaver_home_request();
+                info->selection = -1;
+                break;
+            }
+            if (back)
+            {
+                quaver_hold_back_request();
+                info->selection = -2;
+                break;
+            }
+            FOR_NB_SCREENS(i)   /* the menu's list set its own title */
+                sb_set_persistent_title(info->title, info->title_icon, i);
+            action = ACTION_REDRAW;
+        }
+#endif
         if (action == ACTION_STD_CANCEL)
         {
             info->selection = -1;

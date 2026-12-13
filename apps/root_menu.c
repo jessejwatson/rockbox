@@ -1122,6 +1122,13 @@ void root_menu(void)
                 next_screen = do_menu(&root_menu_, &selected, NULL, false);
 
                 ignore_back_button_stub(false);
+#ifdef QUAVER
+                /* quaver: hold MENU (ACTION_STD_MENU) is Home everywhere,
+                 * so at Home it stays here instead of going back (USA-T10);
+                 * BACK at Home already does nothing */
+                if (next_screen == GO_TO_PREVIOUS)
+                    next_screen = GO_TO_ROOT;
+#endif
 
                 if (next_screen != GO_TO_PREVIOUS)
                     last_screen = GO_TO_ROOT;

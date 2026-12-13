@@ -554,14 +554,21 @@ bool option_screen(const struct settings_list *setting,
         else if (action == ACTION_STD_CANCEL || action == ACTION_STD_MENU
 #ifdef QUAVER
                  /* quaver: hold BACK leaves the setting unchanged too,
-                  * then the menu opens Now Playing (quaver.h) */
+                  * then the menu opens Now Playing (quaver.h); so do MENU
+                  * (then the Now Playing menu) and hold MENU (then Home),
+                  * USA-T10 */
                  || action == ACTION_TREE_WPS
+                 || action == ACTION_STD_QUICKSCREEN
 #endif
                 )
         {
 #ifdef QUAVER
             if (action == ACTION_TREE_WPS)
                 quaver_hold_back_request();
+            else if (action == ACTION_STD_MENU)
+                quaver_home_request();
+            else if (action == ACTION_STD_QUICKSCREEN)
+                quaver_np_menu_request();
 #endif
             /* setting canceled, restore old value if changed */
             if (*variable != oldvalue)

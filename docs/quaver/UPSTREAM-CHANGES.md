@@ -15,7 +15,8 @@ self-contained.
 
 | File | What |
 |------|------|
-| `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic, Quickscreen sleep timer, fast-spin jump letter, `quaver_setting_screen()` (a stock setting under a plainer name), EQ presets (`quaver_eq_apply_preset()`) |
+| `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic, the sleep timer setting, fast-spin jump letter, `quaver_setting_screen()` (a stock setting under a plainer name), EQ presets (`quaver_eq_apply_preset()`) |
+| `apps/quaver_nowplaying.c` | The Now Playing menu (USA-T10): `quaver_now_playing_menu()`, the playlist writers (`quaver_playlist_has()`, `_add()`, `_remove()`) and the hold-MENU request (`quaver_home_request()`, `_take()`) |
 | `apps/quaver-tagnavi.config` | Quaver database views, installed as `/.rockbox/tagnavi.config` |
 | `tools/quaver-version.txt` | Version written into `.rockbox/quaver.version` |
 | `tools/quaver-*.sh`, `tools/quaver-testmedia.py` | Font, icon, skin, bitmap, screenshot, test-media and release scripts |
@@ -97,6 +98,16 @@ self-contained.
 | `apps/settings_list.c`, `apps/settings.h` | USA-T09 | `power button` setting (`quaver_power_button`: lock, screen off, screen off and lock; default screen off and lock) |
 | `apps/menus/main_menu.c` | USA-T09 | *Settings → Behaviour → Power Button*, after *Jump Letter* |
 | `apps/lang/english.lang` | USA-T09 | Appended `LANG_QUAVER_POWER_BUTTON`, `_POWER_LOCK`, `_POWER_SCREEN_OFF`, `_POWER_SCREEN_OFF_LOCK` (`*: none` for other targets) |
+| `apps/SOURCES` | USA-T10 | Build `quaver_nowplaying.c` when `QUAVER` |
+| `apps/gui/quickscreen.c` | USA-T10 | `quickscreen_show()` opens the Now Playing menu (`quaver_now_playing_menu()`) instead of the Quickscreen, so every caller opens the menu |
+| `apps/keymaps/keymap-erosq.c` | USA-T10 | Standard context: MENU (`MENU\|REL`) → `ACTION_STD_QUICKSCREEN` (the Now Playing menu), hold MENU → `ACTION_STD_MENU` (Home), hold OK → `ACTION_STD_CONTEXT` (was MENU the main menu, hold MENU the context menu, hold OK the hotkey). The list and tree contexts drop their hold-OK Quickscreen and MENU entries for these. Now Playing: MENU → `ACTION_WPS_QUICKSCREEN`, hold MENU → `ACTION_WPS_MENU` (was MENU Home, hold MENU the context menu); hold OK stays `ACTION_WPS_QUICKSCREEN` |
+| `apps/root_menu.c` | USA-T10 | `GO_TO_PREVIOUS` from Home's menu (hold MENU, `ACTION_STD_MENU`) stays at Home |
+| `apps/tree.c` | USA-T10 | After `quickscreen_show()`: a hold-MENU request (`quaver_home_take()`) goes Home, a hold-BACK request Now Playing |
+| `apps/gui/wps.c` | USA-T10 | After `quickscreen_show()`: a hold-MENU request goes Home; a hold-BACK request is dropped (already on Now Playing) |
+| `apps/menu.c` | USA-T10 | `do_menu()` turns a pending hold-MENU request (`quaver_home_take()`) into `ACTION_STD_MENU` (Home) and a pending MENU request from a value list (`quaver_np_menu_take()`) into `ACTION_STD_QUICKSCREEN` (the Now Playing menu), next to the hold-BACK one |
+| `apps/gui/option_select.c` | USA-T10 | MENU (`ACTION_STD_QUICKSCREEN`) cancels a value list like BACK, then asks the menu for the Now Playing menu (`quaver_np_menu_request()`); hold MENU (`ACTION_STD_MENU`, already a cancel upstream) also asks it for Home (`quaver_home_request()`) |
+| `apps/gui/list.c` | USA-T10 | `simplelist_show_list()`: MENU (`ACTION_STD_QUICKSCREEN`) opens the Now Playing menu and shows the list again; hold MENU (`ACTION_STD_MENU`) closes it like BACK with a hold-MENU request. Hold MENU / hold BACK inside the menu close the list with their request |
+| `apps/lang/english.lang` | USA-T10 | Appended `LANG_QUAVER_LIKE`, `_LIKED`, `_UNLIKED`, `_ADD_TO_PLAYLIST`, `_NEW_PLAYLIST`, `_ADDED_TO`, `_ALREADY_IN`, `_PLAYING_NEXT`, and the Tiles words `_SLEEP_SHORT`, `_ADD_TO_LIST`, `_NEW_PLAYLIST_SHORT` (`*: none` for other targets) |
 
 ## Known upstream limitations (not changed)
 

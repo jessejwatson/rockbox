@@ -1009,6 +1009,13 @@ long gui_wps_show(void)
                 if (!enter_shortcuts_menu)
                 {
                     int ret = quickscreen_show(button);
+#ifdef QUAVER
+                    /* quaver: the Now Playing menu (USA-T10). Hold MENU
+                     * there goes Home; hold BACK just closes it. */
+                    quaver_hold_back_take();
+                    if (quaver_home_take())
+                        return GO_TO_ROOT;
+#endif
                     if (ret == QUICKSCREEN_IN_USB)
                         return GO_TO_ROOT;
                     else if (ret == QUICKSCREEN_GOTO_SHORTCUTS_MENU)

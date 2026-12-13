@@ -18078,3 +18078,190 @@
     erosqnative: "Screen Off and Lock"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_LIKE
+  desc: quaver: Now Playing menu: add the playing song to Favourites
+  user: core
+  <source>
+    *: none
+    erosqnative: "Like"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Like"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Like"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_LIKED
+  desc: quaver: Now Playing menu: the playing song is in Favourites; splash after liking it
+  user: core
+  <source>
+    *: none
+    erosqnative: "Liked"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Liked"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Liked"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_UNLIKED
+  desc: quaver: Now Playing menu: splash after unliking the playing song
+  user: core
+  <source>
+    *: none
+    erosqnative: "Removed from Favourites"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Removed from Favourites"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Removed from Favourites"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ADD_TO_PLAYLIST
+  desc: quaver: Now Playing menu: add the playing song to a playlist
+  user: core
+  <source>
+    *: none
+    erosqnative: "Add to Playlist"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Add to Playlist"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Add to Playlist"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_NEW_PLAYLIST
+  desc: quaver: Now Playing menu: Add to Playlist: name a new playlist
+  user: core
+  <source>
+    *: none
+    erosqnative: "New Playlist…"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "New Playlist…"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "New Playlist"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ADDED_TO
+  desc: quaver: Now Playing menu: splash, %s is the playlist name
+  user: core
+  <source>
+    *: none
+    erosqnative: "Added to %s"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Added to %s"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Added to"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ALREADY_IN
+  desc: quaver: Now Playing menu: splash when the song is in the playlist already, %s is the playlist name
+  user: core
+  <source>
+    *: none
+    erosqnative: "Already in %s"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Already in %s"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Already in"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_PLAYING_NEXT
+  desc: quaver: Now Playing menu: the queue (the playlist viewer)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Playing Next"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Playing Next"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Playing Next"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_SLEEP_SHORT
+  desc: quaver: Now Playing menu in Tiles: Sleep Timer, short enough for a tile
+  user: core
+  <source>
+    *: none
+    erosqnative: "Sleep"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Sleep"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Sleep Timer"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_ADD_TO_LIST
+  desc: quaver: Now Playing menu in Tiles: Add to Playlist, short enough for a tile
+  user: core
+  <source>
+    *: none
+    erosqnative: "Add to List"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Add to List"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Add to Playlist"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_NEW_PLAYLIST_SHORT
+  desc: quaver: Now Playing menu in Tiles: New Playlist, short enough for a tile
+  user: core
+  <source>
+    *: none
+    erosqnative: "New Playlist"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "New Playlist"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "New Playlist"
+  </voice>
+</phrase>

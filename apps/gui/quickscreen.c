@@ -31,6 +31,9 @@
 #include "option_select.h"
 #include "appevents.h"
 #include "statusbar-skinned.h"
+#ifdef QUAVER
+#include "quaver.h"
+#endif
 
  /* 2 lines each for the top, middle, and bottom section = 6 in total.
     With less space, top and bottom sections lose a line = 4 in total. */
@@ -502,6 +505,12 @@ static void quickscreen_main(struct quickscreen * qs)
 /* Entry point for external callers */
 int quickscreen_show(int button_enter)
 {
+#ifdef QUAVER
+    /* quaver: the Now Playing menu replaces the Quickscreen, so every
+     * screen that opened it opens the menu (USA-T10) */
+    (void)button_enter;
+    return quaver_now_playing_menu();
+#endif
     struct quickscreen qs;
     qs.button_enter = button_enter;
     qs.result = QUICKSCREEN_OK;
