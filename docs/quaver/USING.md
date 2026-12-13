@@ -37,7 +37,7 @@ The database only scans `/Music` and `/Playlists`, and it updates itself at boot
 | Menu | Has |
 |------|-----|
 | **Appearance** | *Light / Dark*, *Theme* (see below) |
-| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Date & Time*, *Scrolling*, *Jump Letter* (see [Controls](#controls)) |
+| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Date & Time*, *Scrolling*, *Jump Letter*, *Power Button* (see [Controls](#controls)) |
 | **Sound** | *Volume Limit*, *EQ Preset*, *Balance*, *ReplayGain* (off, track or album gain), *Crossfade* |
 | **About** | Quaver and Rockbox versions, the model, storage used and free, battery |
 | **Advanced** | The complete Rockbox Settings menu, unchanged (Sound, Playback, General and Theme Settings, Time & Date, Main Menu, Manage Settings), then the *Files* browser, *Plugins*, *Recent Bookmarks*, **Shortcuts** and *System* |
@@ -83,6 +83,8 @@ The same in every theme, from the designs:
 | Hold MENU | Context menu for the item | Context menu (*Playing Next*, *Add to playlist*, …) |
 | Prev / Next | | Previous / next song; hold to seek |
 | Volume keys | Volume | Volume |
+| POWER | See [Power button](#power-button) | |
+| Hold POWER | Turns the player off | Stops the song, then turns the player off |
 
 **Quick settings** (hold OK): **Sleep Timer** at the top (Prev; each press adds 15 minutes up to 2 hours, then Off),
 **Shuffle** on the left and **Repeat** on the right (the wheel), and **Enable EQ** at the bottom (Next). BACK closes
@@ -105,6 +107,23 @@ change. Clockwise is the direction that turns the volume up on Now Playing.
 
 Earlier versions (and upstream Rockbox) opened the playlist when you turned the wheel on Now Playing (*View
 Playlist*, the hotkey). It's still in the hold-MENU context menu as *Playing Next*.
+
+#### Power button
+
+*Settings → Behaviour → Power Button* sets what a short press of POWER does:
+
+| Power Button | Short press | Then |
+|--------------|-------------|------|
+| **Screen Off and Lock** (default) | Turns the screen off and locks the buttons, like a phone | The volume keys still change the volume, and the screen stays off. Every other button does nothing. Press POWER again to unlock and turn the screen on |
+| **Turn Off Screen** | Turns the screen off | Any button turns it on again, and that press also does its usual job. POWER only turns it on |
+| **Lock Buttons** | Locks the buttons and shows *Buttons Locked*; the screen stays as it is | Other buttons show *Buttons Locked*. Press POWER again to unlock (*Buttons Unlocked*) |
+
+- Holding POWER turns the player off with any setting, locked or not.
+- When the screen has gone off by itself (*Screen Timeout*), a short press of POWER only turns it on.
+- Plugging in USB unlocks the player and turns the screen on for the USB screen. So does turning off for the sleep
+  timer, *Auto Power Off* or a low battery, so you see the shutdown message.
+- The setting is kept when you turn the player off. You can also set it from your computer: `quaver settings set
+  power-button lock`. The values are `lock`, `screen off` and `screen off and lock`.
 
 ### BACK
 
@@ -176,6 +195,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 17 | Settings are kept | In *Settings → Behaviour* and *Sound*, change Screen Timeout, Auto Power Off, Volume Limit, EQ Preset (Bass) and Crossfade. Turn off and on: each shows the new value, and *Advanced* shows the same values. | |
 | 18 | BACK | Turn the player on while a song was playing: Now Playing. BACK: Home. *Player*, then BACK: Home. *Library → Artists*, an artist, an album, play a song, then BACK four times: the album, the artist, *Artists* and *Library*, each on the item you opened. *Settings → Advanced → Files*, a folder, BACK twice: *Advanced*, on *Files*. Nothing restarts the player. | |
 | 19 | Scrolling | *Theme*: Line. In *Library → Artists*, turn the wheel clockwise: the highlight moves down. *Theme*: Orbit, then Tiles: clockwise now moves the highlight up (the list moves with the wheel). *Settings → Behaviour → Scrolling* shows Natural; pick Standard: clockwise moves the highlight down at once. Change the theme to Line and back, then turn off and on: still Standard. On Now Playing, clockwise still turns the volume up. | |
+| 20 | Power button | *Settings → Behaviour → Power Button* shows *Screen Off and Lock*. Play a song. Press POWER: the screen goes off. Turn the wheel and press OK and BACK: nothing happens, and the screen stays off. Press the volume keys: the volume changes, and the screen stays off. Press POWER: the screen comes on and shows what it did before. Set *Turn Off Screen*: POWER turns the screen off, and any button turns it on. Set *Lock Buttons*: POWER shows *Buttons Locked*, and the wheel does nothing until POWER again. With each setting, hold POWER: the player turns off. Turn it on: the setting is kept. | |
 
 ## Companion
 
@@ -428,7 +448,8 @@ and words as the player's own *Settings*:
 - **Appearance:** Light / Dark (Light, Dark or Scheduled; *Light from* and *Dark from* show when it's Scheduled), Colours (Original, Red, Amber, Green, Violet
   or Pink), Theme.
 - **Behaviour:** Resume on Power On, Screen Brightness, Screen Timeout, Auto Power Off, Scrolling (Natural or
-  Standard; *Theme default* until you pick one, see [Controls](#controls)), Jump Letter.
+  Standard; *Theme default* until you pick one, see [Controls](#controls)), Jump Letter, Power Button (Lock Buttons,
+  Turn Off Screen or Screen Off and Lock).
 - **Sound:** Volume Limit, EQ Preset (Flat, Bass, Treble or Vocal; *Custom* is only set on the player, by tuning the
   equalizer, and shows here as Custom), Balance, ReplayGain, Crossfade.
 - **Advanced:** every other Rockbox setting, from a terminal (below).
@@ -461,7 +482,7 @@ quaver settings restore-profile          queue that copy back (after re-formatti
 
 Plain names:
 - Appearance: `light-dark`, `light-from`, `dark-from`, `colours`, `theme`.
-- Behaviour: `resume`, `brightness`, `screen-timeout`, `auto-power-off`, `scrolling`, `jump-letter`.
+- Behaviour: `resume`, `brightness`, `screen-timeout`, `auto-power-off`, `scrolling`, `jump-letter`, `power-button`.
 - Sound: `volume-limit`, `eq-preset`, `balance`, `replaygain`, `crossfade`.
 
 Anything else uses the Rockbox name from `config.cfg`, in quotes when it has spaces. Values are checked before

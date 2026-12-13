@@ -111,6 +111,10 @@ func TestValidate(t *testing.T) {
 		{"foreground color", "3BE3C4", "3be3c4"},
 		{"start in screen", "WPS", "wps"},
 		{"quaver sleep timer", "30", "30"},
+		{"power button", "Lock Buttons", "lock"}, // USA-T09: the player's labels
+		{"power button", "turn off screen", "screen off"},
+		{"power button", "Screen Off and Lock", "screen off and lock"},
+		{"power button", "screen off", "screen off"},
 		{"font", "/.rockbox/fonts/15-Inter.fnt", "/.rockbox/fonts/15-Inter.fnt"},
 	}
 	for _, c := range ok {
@@ -133,6 +137,8 @@ func TestValidate(t *testing.T) {
 		{"appearance", "scheduled-ish"},
 		{"balance", "loud"},
 		{"quaver sleep timer", "500"},
+		{"power button", "off"},
+		{"power button", "screen"},
 		{"foreground color", "red"},
 		{"no such setting", "1"},
 		{"font", "a\nb"},
@@ -409,5 +415,42 @@ func TestReadApplied(t *testing.T) {
 	write(t, AppliedPath(card), `{"time":`)
 	if _, err := ReadApplied(card); err == nil {
 		t.Fatal("bad json accepted")
+	}
+}
+
+// USA-T09: Behaviour > Power Button. The Mac shows it with the player's
+// labels, defaults to screen off and lock like the firmware, and queues the
+// firmware's own value for the player to apply.
+func TestPowerButton(t *testing.T) {
+	name, err := Resolve("power-button")
+	if err != nil || name != "power button" {
+		t.Fatalf("%q %v", name, err)
+	}
+	it, ok := LookupItem("power-button")
+	if !ok || it.Section != "Behaviour" || it.Label != "Power Button" || !it.Quaver {
+		t.Fatalf("%+v", it)
+	}
+	// after Jump Letter, as on the player
+	i := slices.IndexFunc(Items, func(x Item) bool { return x.Key == "power-button" })
+	if i < 1 || Items[i-1].Key != "jump-letter" {
+		t.Fatalf("at %d", i)
+	}
+	if it.Default != "screen off and lock" || it.Show("") != "" || it.Show(it.Default) != "Screen Off and Lock" ||
+		it.Show("lock") != "Lock Buttons" || it.Show("screen off") != "Turn Off Screen" {
+		t.Fatal("labels")
+	}
+	if it.Next("screen off and lock", 1) != "lock" || it.Next("lock", -1) != "screen off and lock" {
+		t.Fatal("choices don't wrap like the player's list")
+	}
+	card := t.TempDir()
+	write(t, ConfigPath(card), "power button: screen off and lock\n")
+	if err := Queue(card, File{{name, "Lock Buttons"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := Load(PendingPath(card)); !slices.Equal(p, File{{"power button", "lock"}}) {
+		t.Fatalf("pending %q", p)
+	}
+	if err := Queue(card, File{{"power button", "sideways"}}); err == nil {
+		t.Fatal("invalid value queued")
 	}
 }

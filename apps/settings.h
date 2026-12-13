@@ -967,6 +967,8 @@ struct user_settings
      * stops the timer when changed; reset at boot (apps/quaver.c). */
     int quaver_sleep;
     int quaver_eq_preset; /* quaver: enum quaver_eq_preset (USA-T02) */
+    /* quaver: power button (USA-T09): enum quaver_power_button */
+    int quaver_power_button;
 #endif
 };
 

@@ -57,6 +57,9 @@
 
 /*#define LOGF_ENABLE*/
 #include "logf.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver: power button (USA-T09) */
+#endif
 
 #define REPEAT_WINDOW_TICKS HZ/4
 #define ACTION_FILTER_TICKS HZ/2 /* timeout between filtered actions SL/BL */
@@ -874,6 +877,140 @@ static inline int do_auto_softlock(action_last_t *last, action_cur_t *cur)
 
 #endif /* HAS_BUTTON_HOLD */
 
+#if defined(QUAVER) && !defined(HAS_BUTTON_HOLD) && defined(HAVE_BACKLIGHT) \
+    && !defined(BOOTLOADER)
+/* quaver: power button (USA-T09). A short press of POWER does what
+ * Settings > Behaviour > Power button says (enum quaver_power_button):
+ *  - Lock buttons: the stock keylock (do_softlock), with its splash.
+ *  - Turn off screen: the backlight goes off; any button lights it again.
+ *  - Turn off screen and lock (default): the backlight goes off and stays
+ *    off (backlight_on() ignored, the first-keypress filter off so no press
+ *    is eaten), and the buttons are locked except the volume buttons, which
+ *    change the volume in every screen without lighting it. POWER unlocks
+ *    and lights it, in every screen (the raw release, as some contexts
+ *    don't map ACTION_STD_KEYLOCK). USB, power off and reboot unlock it
+ *    too (quaver_power_wake from apps/misc.c).
+ * Holding POWER still powers off (firmware/drivers/button.c), and stops
+ * playback first on Now Playing when unlocked. */
+static bool quaver_off;       /* Turn off screen: POWER turned it off */
+static bool quaver_dark;      /* screen off and locked: kept off */
+static bool quaver_press_off; /* the screen was off when POWER went down */
+static bool quaver_pressed;   /* quaver_press_off is for this press */
+
+/* Was the screen off before this button? The button driver turns it on
+ * as the button goes down, so is_backlight_on() alone may already say on:
+ * also count a screen timeout since the last button. */
+static bool quaver_screen_was_off(const action_last_t *last)
+{
+    if (quaver_off || quaver_dark)
+        return true;
+    int timeout = backlight_get_current_timeout();
+    if (timeout > 0 && TIME_AFTER(current_tick, last->tick + timeout))
+        return true;
+    return !is_backlight_on(false);
+}
+
+static void quaver_set_dark(bool dark)
+{
+    quaver_dark = dark;
+    quaver_off = false;
+    action_last.keys_locked = dark;
+    skin_request_update_locked(dark);
+    if (dark)
+    {
+        set_backlight_filter_keypress(false);
+        backlight_on_ignore(true, 0); /* 0: until unlocked */
+        backlight_off();
+    }
+    else
+    {
+        if (!global_settings.bl_selective_actions) /* else action.c filters */
+            set_backlight_filter_keypress(global_settings.bl_filter_first_keypress);
+        backlight_on_ignore(false, 0);
+        backlight_on();
+    }
+}
+
+void quaver_power_wake(void)
+{
+    quaver_off = false;
+    if (quaver_dark)
+        quaver_set_dark(false);
+}
+
+/* true when the button was handled here (cur->action set) */
+static bool quaver_power_button(action_last_t *last, action_cur_t *cur)
+{
+    int mode = global_settings.quaver_power_button;
+    int button = cur->button;
+
+    if (mode == QUAVER_POWER_LOCK && !quaver_dark)
+        return false; /* stock keylock */
+
+    if (button == BUTTON_POWER) /* going down: remember if it was off */
+    {
+        quaver_press_off = quaver_screen_was_off(last);
+        quaver_pressed = true;
+        if (!quaver_dark)
+            return false;
+        cur->action = ACTION_NONE;
+        return true;
+    }
+
+    if (quaver_dark && button == (BUTTON_POWER|BUTTON_REL)
+        && last->button == BUTTON_POWER) /* short press: unlock */
+    {
+        quaver_pressed = false;
+        quaver_set_dark(false);
+        last->button = BUTTON_NONE;
+        cur->action = ACTION_REDRAW;
+        return true;
+    }
+
+    if (quaver_dark) /* locked: only the volume buttons work */
+    {
+        if (!(button & BUTTON_REL))
+        {
+            if ((button & ~BUTTON_REPEAT) == BUTTON_VOL_UP)
+                adjust_volume(1);
+            else if ((button & ~BUTTON_REPEAT) == BUTTON_VOL_DOWN)
+                adjust_volume(-1);
+        }
+        cur->action = ACTION_NONE;
+        return true;
+    }
+
+    if (cur->action == ACTION_STD_KEYLOCK) /* short press */
+    {
+        bool was_off = quaver_pressed ? quaver_press_off
+                                      : quaver_screen_was_off(last);
+        quaver_pressed = false;
+        if (was_off) /* the press lit it: that's all */
+        {
+            quaver_off = false;
+            backlight_on();
+        }
+        else if (mode == QUAVER_POWER_SCREEN_OFF)
+        {
+            quaver_off = true;
+            backlight_off();
+        }
+        else
+        {
+            quaver_set_dark(true);
+        }
+        last->button = BUTTON_NONE;
+        button_clear_queue();
+        cur->action = was_off ? ACTION_REDRAW : ACTION_NONE;
+        return true;
+    }
+
+    if (button != BUTTON_NONE && !(button & BUTTON_POWER))
+        quaver_off = false; /* any other button lit the screen */
+    return false;
+}
+#endif /* QUAVER: power button */
+
 /*****************************************************
 * do_softlock Handles softlock once action is known
 * selective softlock allows user selected actions to
@@ -888,6 +1025,11 @@ static inline void do_softlock(action_last_t *last, action_cur_t *cur)
     return;
 #else
     int  action = cur->action;
+
+#if defined(QUAVER) && defined(HAVE_BACKLIGHT) && !defined(BOOTLOADER)
+    if (quaver_power_button(last, cur)) /* quaver: power button (USA-T09) */
+        return;
+#endif
 
     /* check to make sure we don't get stuck without a way to unlock - if locked,
      * we can still use unlock_combo to unlock */
@@ -1078,6 +1220,10 @@ static inline int do_backlight(action_last_t *last, action_cur_t *cur, int actio
     {
         return action;
     }
+#if defined(QUAVER) && !defined(HAS_BUTTON_HOLD) && !defined(BOOTLOADER)
+    if (quaver_dark) /* quaver: power button (USA-T09): stays off */
+        return action;
+#endif
 
     bool filtered;
     bool bl_activate = false;

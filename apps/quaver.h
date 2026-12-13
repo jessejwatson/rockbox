@@ -193,6 +193,20 @@ void quaver_default_shortcuts(const char *path);
 
 /* Controls (docs/quaver/USING.md, "Controls") */
 
+/* quaver: power button (USA-T09). Settings > Behaviour > Power button,
+ * what a short press of POWER does ("power button" in config.cfg). Holding
+ * POWER powers off whatever it is. apps/action.c. */
+enum quaver_power_button {
+    QUAVER_POWER_LOCK = 0,          /* lock the buttons (stock keylock) */
+    QUAVER_POWER_SCREEN_OFF,        /* screen off, any button lights it */
+    QUAVER_POWER_SCREEN_OFF_LOCK,   /* screen off and buttons locked, except
+                                       volume; POWER unlocks (default) */
+    QUAVER_POWER_COUNT
+};
+/* Unlock and light the screen if POWER turned it off (USB, power off,
+ * reboot: apps/misc.c) */
+void quaver_power_wake(void);
+
 /* Quickscreen sleep timer setting callback: starts (minutes) or stops (0)
  * the sleep timer */
 void quaver_sleep_changed(int minutes);

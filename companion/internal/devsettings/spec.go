@@ -96,6 +96,11 @@ var Items = []Item{
 		Hidden:  []Choice{{"theme", "Theme default"}}},
 	{Key: "jump-letter", Name: "jump letter", Section: "Behaviour", Label: "Jump Letter", Quaver: true,
 		Choices: yesNo, Default: "on"}, // OFFON_SETTING: the player shows No / Yes
+	// USA-T09: what a short press of the power button does (apps/action.c);
+	// holding it still powers off
+	{Key: "power-button", Name: "power button", Section: "Behaviour", Label: "Power Button", Quaver: true,
+		Default: "screen off and lock", Choices: []Choice{{"lock", "Lock Buttons"}, {"screen off", "Turn Off Screen"},
+			{"screen off and lock", "Screen Off and Lock"}}},
 
 	// volume units and range: firmware/export/eros_qn_codec.h, audiohw.h
 	{Key: "volume-limit", Name: "volume limit", Section: "Sound", Label: "Volume Limit", Min: -74, Max: -2, Step: 2, Unit: "dB", Default: "-2"},

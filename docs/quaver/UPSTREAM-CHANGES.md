@@ -92,6 +92,11 @@ self-contained.
 | `apps/settings_list.c`, `apps/settings.h` | USA-T08 | `scrolling` setting (`quaver_scrolling`): `theme` (default, follows the theme), `natural`, `standard` |
 | `apps/menus/main_menu.c` | USA-T08 | *Settings → Behaviour → Scrolling* (`quaver_scrolling_screen()`, Natural / Standard), before *Jump Letter* |
 | `apps/lang/english.lang` | USA-T08 | Appended `LANG_QUAVER_SCROLLING`, `LANG_QUAVER_SCROLL_NATURAL`, `LANG_QUAVER_SCROLL_STANDARD` (`*: none` for other targets) |
+| `apps/action.c` | USA-T09 | Power button (`quaver_power_button()`, called first in `do_softlock()`): a short press of POWER (`ACTION_STD_KEYLOCK`) does what `power button` says. *Lock* is the stock keylock. *Screen off* turns the backlight off. *Screen off and lock* turns it off, holds it off (`backlight_on_ignore(true, 0)`, the first-keypress filter off) and locks the buttons. While locked, `BUTTON_VOL_UP`/`DOWN` call `adjust_volume()` in every context, and the raw POWER release unlocks it, as some contexts don't map `ACTION_STD_KEYLOCK`. `do_backlight()` (selective backlight) leaves it off. `quaver_power_wake()` unlocks it from outside |
+| `apps/misc.c` | USA-T09 | `default_event_handler_ex()`: `SYS_USB_CONNECTED`, `SYS_POWEROFF` and `SYS_REBOOT` call `quaver_power_wake()`, so the USB screen and the shutdown message show (sleep timer, auto power off, hold POWER, low battery) |
+| `apps/settings_list.c`, `apps/settings.h` | USA-T09 | `power button` setting (`quaver_power_button`: lock, screen off, screen off and lock; default screen off and lock) |
+| `apps/menus/main_menu.c` | USA-T09 | *Settings → Behaviour → Power Button*, after *Jump Letter* |
+| `apps/lang/english.lang` | USA-T09 | Appended `LANG_QUAVER_POWER_BUTTON`, `_POWER_LOCK`, `_POWER_SCREEN_OFF`, `_POWER_SCREEN_OFF_LOCK` (`*: none` for other targets) |
 
 ## Known upstream limitations (not changed)
 
