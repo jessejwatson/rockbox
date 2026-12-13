@@ -80,15 +80,38 @@ type Result struct {
 	Scrobbles                        scrobble.Result
 	Starred, Unstarred               int
 	Took                             time.Duration
+	// Problems are the downloads that failed, by problem (B1-T12), most
+	// first: each with its cause, count, first example and next step.
+	Problems []*Problem `json:",omitempty"`
 }
 
 func (r *Result) String() string {
 	s := fmt.Sprintf("added %d, replaced %d, removed %d, downloaded %s, scrobbled %d, starred %d, unstarred %d in %s",
 		r.Added, r.Replaced, r.Removed, HumanBytes(r.Bytes), r.Scrobbles.Submitted, r.Starred, r.Unstarred, r.Took.Round(time.Second))
 	if r.Failed > 0 {
-		s += fmt.Sprintf(" (%d failed, see the log)", r.Failed)
+		s += fmt.Sprintf(" (%d failed", r.Failed)
+		for i, p := range r.Problems {
+			switch {
+			case len(r.Problems) == 1:
+				s += ": " + strings.ToLower(p.Cause.Label())
+			case i == 0:
+				s += fmt.Sprintf(": %d %s", p.Count, strings.ToLower(p.Cause.Label()))
+			default:
+				s += fmt.Sprintf(", %d %s", p.Count, strings.ToLower(p.Cause.Label()))
+			}
+		}
+		s += ")"
 	}
 	return s
+}
+
+// Problem is the main problem of a sync that finished with failed
+// downloads (the one with the most), or nil.
+func (r *Result) Problem() *Problem {
+	if r == nil || len(r.Problems) == 0 {
+		return nil
+	}
+	return r.Problems[0]
 }
 
 // Session is one sync run on one card.
@@ -119,6 +142,29 @@ type Session struct {
 	removed   []string
 	scrobbled map[string]bool // play-log entries submitted (scrobble.ProcessResume)
 	tmpDir    string          // this session's own folder in .quaver/tmp (see tmp.go)
+	attempted int             // downloads that ended (done or failed), across pauses
+	stopFor   *Problem        // the problem that stopped the downloads early
+}
+
+// where is what Classify needs to know about this session.
+func (s *Session) where() Where {
+	w := Where{Mount: s.Mount, Log: LogPath()}
+	if s.Client != nil {
+		w.Name, w.Server = s.Client.ServerName(), s.Client.BaseURL
+	}
+	return w
+}
+
+// problemErr gives err its problem (see ProblemError): a pause, a stop or
+// a locked card stays as it is.
+func (s *Session) problemErr(err error) error {
+	if err == nil || ProblemOf(err) != nil || errors.Is(err, device.ErrLocked) {
+		return err
+	}
+	if p := Classify(err, s.where()); p != nil {
+		return &ProblemError{Problem: p, Err: err}
+	}
+	return err
 }
 
 // ClientFor builds a client for a device from the computer config and keychain.
@@ -141,10 +187,12 @@ func ClientFor(cfg *config.Config, ks keychain.Store, dev *config.Device) (*subs
 }
 
 // Open locks the card (unless dry run), loads device.yaml and state.json and checks the server.
+// An error says whose side the problem is on (ProblemOf).
 func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryRun bool) (_ *Session, err error) {
 	deps.defaults()
 	s := &Session{Mount: mount, Client: c, DryRun: dryRun, Deps: deps, unlock: func() {}, started: deps.Now(),
 		closed: make(chan struct{}), fetched: map[*Item]bool{}}
+	defer func() { err = s.problemErr(err) }()
 	dev, err := config.LoadDevice(mount)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", mount, err)
@@ -238,14 +286,15 @@ func (s *Session) Status() (st Status, ok bool) {
 // finishStatus marks the published status finished (first call wins).
 func (s *Session) finishStatus(r *Result, err error) {
 	if s.status != nil {
-		s.status.finish(r, err)
+		s.status.finish(r, s.problemErr(err))
 	}
 }
 
 // Prepare uploads scrobbles and favourites, then builds the plan and checks space.
 // A pause interrupts any of these at once; each is redone after the resume.
-func (s *Session) Prepare(ctx context.Context) error {
+func (s *Session) Prepare(ctx context.Context) (err error) {
 	defer s.enter()()
+	defer func() { err = s.problemErr(err) }()
 	if err := s.step(ctx, func(ctx context.Context) error {
 		s.Progress(Event{Phase: "upload"})
 		if s.scrobbled == nil {
@@ -406,6 +455,7 @@ func (s *Session) Execute(ctx context.Context) (*Result, error) {
 		s.status.stage(StageRunning, "", nil)
 	}
 	r, err := s.execute(ctx)
+	err = s.problemErr(err)
 	s.finishStatus(r, err)
 	return r, err
 }
@@ -499,7 +549,11 @@ func (s *Session) cleanupArt() {
 // download fetches the jobs with Workers in parallel. A pause cancels ctx:
 // downloads in flight stop at once and their partial files are deleted; the
 // finished ones are remembered, so a redone download only fetches the rest.
-func (s *Session) download(ctx context.Context, all []*Item) error {
+func (s *Session) download(outer context.Context, all []*Item) error {
+	// a problem that fails most downloads stops them early (see failed)
+	ctx, stopEarly := context.WithCancel(outer)
+	defer stopEarly()
+	s.stopFor = nil
 	total := int64(0)
 	var jobs []*Item
 	for _, j := range all {
@@ -528,9 +582,14 @@ func (s *Session) download(ctx context.Context, all []*Item) error {
 				case ctx.Err() == nil:
 					s.fetched[it] = true // failed: not retried after a pause either
 					s.dlDone++
-					ev.Err = err.Error()
-					s.Result.Failed++
-					s.Log.Error("download failed", "id", it.Song.ID, "path", it.Path, "err", err)
+					p := s.failed(it, err)
+					ev.Err = p.Short()
+					if s.stopFor != nil {
+						stopEarly()
+					}
+				}
+				if err == nil {
+					s.attempted++
 				}
 				ev.Done, ev.Bytes, ev.TotalBytes = s.dlDone, s.dlBytes, total
 				if err == nil || ctx.Err() == nil {
@@ -551,7 +610,59 @@ func (s *Session) download(ctx context.Context, all []*Item) error {
 	}
 	close(ch)
 	wg.Wait()
-	return ctx.Err()
+	if s.stopFor != nil && outer.Err() == nil {
+		p := *s.stopFor
+		s.Log.Error(string(p.Cause)+" problem: sync stopped early", "count", p.Count, "of", s.attempted, "example", p.Example, "detail", p.Detail)
+		return &ProblemError{Problem: &p, Err: errors.New("stopped early: " + p.Message)}
+	}
+	return outer.Err()
+}
+
+// StopAfter is how many downloads must fail with the same problem, and
+// StopShare the share of the downloads so far, before a sync stops early
+// with one summary instead of failing every song the same way. A full,
+// read-only or removed card stops it at the first.
+var (
+	StopAfter = 10
+	StopShare = 0.8
+)
+
+// failed records a failed download under its problem (call with s.mu held);
+// it sets s.stopFor when the downloads should stop early.
+func (s *Session) failed(it *Item, err error) *Problem {
+	s.attempted++
+	s.Result.Failed++
+	p := Classify(err, s.where())
+	if p == nil {
+		p = &Problem{Cause: CauseBug, Message: err.Error(), key: "bug|" + err.Error()}
+	}
+	var agg *Problem
+	for _, q := range s.Result.Problems {
+		if q.key == p.key {
+			agg = q
+			break
+		}
+	}
+	if agg == nil {
+		c := *p
+		c.Count, c.Example = 0, it.Path
+		agg = &c
+		s.Result.Problems = append(s.Result.Problems, agg)
+	}
+	agg.Count++
+	sort.SliceStable(s.Result.Problems, func(i, j int) bool { return s.Result.Problems[i].Count > s.Result.Problems[j].Count })
+	s.Log.Error(string(p.Cause)+" problem: download failed", "id", it.Song.ID, "path", it.Path, "detail", p.Detail, "err", err)
+	switch {
+	case p.key == "card|full" || p.key == "card|readonly" || p.key == "card|removed":
+	case p.Cause != CauseBug && agg.Count >= StopAfter && float64(agg.Count) >= StopShare*float64(s.attempted):
+	default:
+		return p
+	}
+	if s.stopFor == nil {
+		agg.Stopped = true
+		s.stopFor = agg
+	}
+	return p
 }
 
 // fetch downloads one item to tmp, then renames it into place and records it.
@@ -789,7 +900,13 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 		case errors.Is(err, ErrStopped):
 			s.Notify("Quaver sync stopped", name+": progress is saved; the next sync carries on from there")
 		case err != nil:
-			s.Notify("Quaver sync failed", name+": "+err.Error())
+			title := "Quaver sync failed"
+			if p := ProblemOf(err); p != nil {
+				title += ": " + strings.ToLower(p.Cause.Label())
+			}
+			s.Notify(title, name+": "+err.Error())
+		case res.Problem() != nil:
+			s.Notify(fmt.Sprintf("Quaver sync done, %d failed", res.Failed), name+": "+res.Problem().Summary())
 		default:
 			s.Notify("Quaver sync done", name+": "+res.String())
 		}

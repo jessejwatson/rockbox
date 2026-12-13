@@ -55,7 +55,14 @@ type Server struct {
 	StreamTags bool // transcoded output keeps tags
 	Fail5xx    int  // fail the next N requests with 503
 	// OnFile is called before serving download/stream; returning false aborts with 500.
-	OnFile    func(id string) bool
+	OnFile func(id string) bool
+	// FileError, if it returns a status, answers download/stream with that
+	// HTTP status and a Subsonic error body: Navidrome's answer for a file
+	// it can't read is 500 and "Internal Server Error: open /music/...:
+	// permission denied" (B1-T12).
+	FileError func(id string) (status, code int, msg string)
+	// Type is the OpenSubsonic server type in every response ("navidrome").
+	Type      string
 	Downloads int
 	Streams   int
 	Calls     map[string]int
@@ -123,6 +130,9 @@ func (s *Server) SongByID(id string) *Song {
 
 func (s *Server) ok(w http.ResponseWriter, body map[string]any) {
 	r := map[string]any{"status": "ok", "version": "1.16.1", "openSubsonic": true}
+	if s.Type != "" {
+		r["type"] = s.Type
+	}
 	for k, v := range body {
 		r[k] = v
 	}
@@ -131,7 +141,13 @@ func (s *Server) ok(w http.ResponseWriter, body map[string]any) {
 }
 
 func (s *Server) fail(w http.ResponseWriter, code int, msg string) {
+	s.failStatus(w, http.StatusOK, code, msg)
+}
+
+// failStatus is a Subsonic error with an HTTP status.
+func (s *Server) failStatus(w http.ResponseWriter, status, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(map[string]any{"subsonic-response": map[string]any{"status": "failed", "error": map[string]any{"code": code, "message": msg}}})
 }
 
@@ -331,6 +347,12 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		if s.OnFile != nil && !s.OnFile(id) {
 			w.WriteHeader(500)
 			return
+		}
+		if s.FileError != nil {
+			if status, code, msg := s.FileError(id); status != 0 {
+				s.failStatus(w, status, code, msg)
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "audio/octet-stream")
 		if ep == "download" || q.Get("format") == "" || q.Get("format") == "raw" {

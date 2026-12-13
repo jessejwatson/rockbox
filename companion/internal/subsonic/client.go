@@ -26,13 +26,47 @@ const Version = "1.16.1"
 // ErrAuth is returned for bad credentials.
 var ErrAuth = errors.New("server rejected the username, password or API key")
 
-// APIError is a Subsonic error response.
+// APIError is a Subsonic error response: the server answered, and said no.
+// HTTPStatus is the response's status (200 for most servers; Navidrome
+// sends some errors, such as a file it can't read, with a 5xx).
 type APIError struct {
-	Code    int
-	Message string
+	Code       int
+	Message    string
+	HTTPStatus int
 }
 
 func (e *APIError) Error() string { return fmt.Sprintf("subsonic error %d: %s", e.Code, e.Message) }
+
+// HTTPError is an HTTP error status without a Subsonic error body (after
+// the retries, for a 5xx). Body is the start of the response, if any.
+type HTTPError struct {
+	Endpoint string
+	Status   int
+	Body     string
+}
+
+func (e *HTTPError) Error() string {
+	s := fmt.Sprintf("%s: HTTP %d", e.Endpoint, e.Status)
+	if e.Body != "" {
+		s += ": " + e.Body
+	}
+	return s
+}
+
+// errorBody reads the start of an error response: a Subsonic error if it
+// is one, else its text.
+func errorBody(resp *http.Response) (*APIError, string) {
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	var env envelope
+	if json.Unmarshal(b, &env) == nil && env.R.Error != nil {
+		return &APIError{Code: env.R.Error.Code, Message: env.R.Error.Message, HTTPStatus: resp.StatusCode}, ""
+	}
+	t := strings.Join(strings.Fields(string(b)), " ")
+	if len(t) > 200 {
+		t = t[:200] + "…"
+	}
+	return nil, t
+}
 
 // Client talks to one server.
 type Client struct {
@@ -51,6 +85,9 @@ type Client struct {
 	IdleTimeout time.Duration
 
 	exts map[string]bool
+	// ServerType is what the server says it is (OpenSubsonic "type", e.g.
+	// "navidrome"), after Ping; "" for a plain Subsonic server.
+	ServerType string
 }
 
 // New returns a client with sensible timeouts.
@@ -123,8 +160,14 @@ func (c *Client) do(ctx context.Context, endpoint string, params url.Values) (*h
 			continue
 		}
 		if resp.StatusCode >= 500 {
+			// a Subsonic error in a 5xx (Navidrome: "open /music/...:
+			// permission denied") is the server's answer: not retried
+			ae, body := errorBody(resp)
 			resp.Body.Close()
-			last = fmt.Errorf("%s: HTTP %d", endpoint, resp.StatusCode)
+			if ae != nil {
+				return nil, checkError(ae)
+			}
+			last = &HTTPError{Endpoint: endpoint, Status: resp.StatusCode, Body: body}
 			continue
 		}
 		if resp.StatusCode == 401 || resp.StatusCode == 403 {
@@ -132,8 +175,12 @@ func (c *Client) do(ctx context.Context, endpoint string, params url.Values) (*h
 			return nil, ErrAuth
 		}
 		if resp.StatusCode >= 400 {
+			ae, body := errorBody(resp)
 			resp.Body.Close()
-			return nil, fmt.Errorf("%s: HTTP %d", endpoint, resp.StatusCode)
+			if ae != nil {
+				return nil, checkError(ae)
+			}
+			return nil, &HTTPError{Endpoint: endpoint, Status: resp.StatusCode, Body: body}
 		}
 		return resp, nil
 	}
@@ -168,17 +215,38 @@ func checkStatus(r *response) error {
 	if r.Error == nil {
 		return errors.New("subsonic: request failed")
 	}
-	switch r.Error.Code {
+	return checkError(&APIError{Code: r.Error.Code, Message: r.Error.Message, HTTPStatus: http.StatusOK})
+}
+
+// checkError turns the Subsonic login errors into ErrAuth.
+func checkError(e *APIError) error {
+	switch e.Code {
 	case 40, 41, 44:
-		return fmt.Errorf("%w (%s)", ErrAuth, r.Error.Message)
+		return fmt.Errorf("%w (%s)", ErrAuth, e.Message)
 	}
-	return &APIError{r.Error.Code, r.Error.Message}
+	return e
 }
 
 // Ping checks reachability and credentials.
 func (c *Client) Ping(ctx context.Context) error {
-	_, err := c.call(ctx, "ping", nil)
+	r, err := c.call(ctx, "ping", nil)
+	if r != nil && r.Type != "" {
+		c.ServerType = r.Type
+	}
 	return err
+}
+
+// ServerName is the server's name for messages: "Navidrome", or "the
+// server" when it doesn't say.
+func (c *Client) ServerName() string {
+	switch strings.ToLower(c.ServerType) {
+	case "":
+		return "the server"
+	case "navidrome":
+		return "Navidrome"
+	}
+	t := c.ServerType
+	return strings.ToUpper(t[:1]) + t[1:]
 }
 
 // Extensions loads OpenSubsonic extensions (empty for plain Subsonic).

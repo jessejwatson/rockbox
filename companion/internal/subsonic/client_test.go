@@ -98,3 +98,33 @@ func TestAuthAndRetry(t *testing.T) {
 		t.Fatal("expected failure after retries")
 	}
 }
+
+// B1-T12: a 5xx with a Subsonic error body is the server's answer, kept
+// whole and not retried; a bare 5xx is retried, then an HTTPError.
+func TestServerErrors(t *testing.T) {
+	s := fakesub.New()
+	defer s.Close()
+	s.Type = "navidrome"
+	c := s.Client()
+	if err := c.Ping(ctx); err != nil || c.ServerName() != "Navidrome" {
+		t.Fatalf("server name %q %v", c.ServerName(), err)
+	}
+	s.FileError = func(id string) (int, int, string) {
+		return 500, 0, "Internal Server Error: open /music/a.flac: permission denied"
+	}
+	_, err := c.Download(ctx, "s1")
+	var ae *subsonic.APIError
+	if !errors.As(err, &ae) || ae.HTTPStatus != 500 || ae.Message != "Internal Server Error: open /music/a.flac: permission denied" {
+		t.Fatalf("got %v", err)
+	}
+	if n := s.Calls["download"]; n != 1 {
+		t.Fatalf("asked %d times", n)
+	}
+	s.FileError = nil
+	s.Fail5xx = 10
+	_, err = c.Download(ctx, "s1")
+	var he *subsonic.HTTPError
+	if !errors.As(err, &he) || he.Status != 503 || s.Calls["download"] != 1+c.Retries+1 {
+		t.Fatalf("got %v after %d calls", err, s.Calls["download"])
+	}
+}

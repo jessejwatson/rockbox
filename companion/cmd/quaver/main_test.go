@@ -164,3 +164,26 @@ func TestPrintPaused(t *testing.T) {
 		t.Fatalf("%q", b.String())
 	}
 }
+
+// B1-T12: `quaver sync status` says how the last sync ended and why:
+// the cause, the count and first example, the next step.
+func TestPrintSyncStatusProblem(t *testing.T) {
+	now := time.Now()
+	p := &qsync.Problem{Cause: qsync.CauseServer, Message: "Navidrome couldn't read this file", Detail: "/music/a.flac",
+		Next: "Check the music folder permissions on the server.", Count: 312, Example: "Music/A/01 a.flac", Stopped: true}
+	st := &qsync.Status{Finished: true, Updated: now, Err: p.Summary(), Problem: p, Result: &qsync.Result{Failed: 312}}
+	var b strings.Builder
+	printSyncStatus(&b, "/Volumes/H2", st, now)
+	for _, s := range []string{"/Volumes/H2: last sync", "Sync stopped: Server problem: Navidrome couldn't read this file (/music/a.flac)",
+		"312 songs failed, first Music/A/01 a.flac", "The sync stopped early", "Check the music folder permissions",
+		`marked "server problem"`} {
+		if !strings.Contains(b.String(), s) {
+			t.Errorf("no %q in\n%s", s, b.String())
+		}
+	}
+	b.Reset()
+	printSyncStatus(&b, "/Volumes/H2", nil, now)
+	if !strings.Contains(b.String(), "no sync has run") {
+		t.Error(b.String())
+	}
+}

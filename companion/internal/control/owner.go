@@ -237,6 +237,12 @@ func (r *run) end(res *qsync.Result, err error) {
 	r.pre.Result = res
 	if err != nil {
 		r.pre.Err = err.Error()
+		// whose side it's on (B1-T12): a sync that never opened failed on
+		// the server, the connection or the login, as often as not
+		if p := qsync.ProblemOf(err); p != nil {
+			c := *p
+			r.pre.Problem = &c
+		}
 	}
 }
 

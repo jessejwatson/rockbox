@@ -272,6 +272,8 @@ quaver sync [--device PATH] [--dry-run] [--yes]
 quaver sync pause|resume|stop [--device PATH]
                             pause, carry on or stop the sync running on a card
                             (stop --force ends a sync that doesn't answer)
+quaver sync status [--device PATH]
+                            the running sync, or how the last one ended and why
 quaver agent                background watcher (run by brew services)
 quaver install PATH [--force] [--force-stop-sync]
                             copy or update firmware onto a mounted card
@@ -561,6 +563,33 @@ normally don't need changing, so the companion doesn't write them to
 same repo). To override the channel, add `channel: beta` or `channel: stable` to
 `config.yaml`.
 
+### When a sync fails
+
+A failed sync says whose side the problem is on, in the terminal UI, in `quaver sync`, in
+`quaver sync status` and in the notification: the cause, how many songs it hit, the first of them, and
+what to do. The log (`~/Library/Logs/quaver/quaver.log`) has every failure, marked with its cause
+(`server problem: download failed`, …).
+
+| What it says | Whose side | What to do |
+|--------------|------------|------------|
+| **Server problem:** Navidrome couldn't read this file: `/music/…` | The server: it can't read its own music folder (for example folders that are `drwx------` on a NAS) | Check the music folder permissions on the server: the user Navidrome runs as must be able to read every folder and file |
+| **Server problem:** the file is missing on Navidrome's disk, or Navidrome says this song doesn't exist | The server: its library is out of date, or its music folder isn't mounted | Rescan the library in Navidrome, or check its music folder is mounted |
+| **Server problem:** Navidrome returned an error (HTTP 5xx) | The server | Check Navidrome's log |
+| **Can't reach the server:** can't reach Navidrome at `<address>` (refused, not answering, unknown name, certificate not trusted) | The network or the server | Check that Navidrome is running and this computer is on its network (or VPN); check the address in **Servers** |
+| **Login problem:** Navidrome refused the login, or this user isn't allowed to download | The account | Enter the password or API key again in **Servers**; allow downloads for the user in Navidrome |
+| **Player card problem:** the card is full, read-only, can't be written, or was removed | The player's card | Deselect some music or lower the reserve; check the card's lock and the player's USB mode; plug it in again |
+| **Problem on this computer:** its disk is full, or Quaver can't use a file under `~/Library` | This computer | Free some space; check the folder's permissions (it should belong to you) |
+| **Quaver bug:** something unexpected went wrong in Quaver | Quaver | Please report it, with the log (its path is shown) |
+
+A song that fails isn't asked for again in the same sync. When most songs fail with the same problem (10 or
+more, and 80% of those tried so far), the sync stops early with one summary, not a line per song. A full,
+read-only or removed card stops it at the first. The songs that were done are kept, and the next sync carries
+on from there.
+
+After a sync that ended with a server problem or couldn't reach the server, the background agent waits
+before trying that card again: 5 minutes, then 15, then every hour, also if you plug the card in again
+meanwhile. A sync that works ends the wait. To try again at once, sync from `quaver` or `quaver sync`.
+
 ### Troubleshooting
 
 - **Firmware doesn't update to the newest beta**: run `quaver install /Volumes/<card>` and read the first lines.
@@ -572,8 +601,7 @@ same repo). To override the channel, add `channel: beta` or `channel: stable` to
     beta channel.
   - "HTTP 403 … rate limit": GitHub allows 60 unauthenticated API calls an hour. Wait, or set `GITHUB_TOKEN`.
 
-- **"server rejected the username, password or API key"**: edit the server in **Servers** and enter the password
-  or API key again.
+- **A sync failed**: see [When a sync fails](#when-a-sync-fails). `quaver sync status` shows how the last one ended.
 - **Card not detected**: the companion looks in `/Volumes` (macOS) and
   `/run/media/$USER`, `/media/$USER` and `/media` (Linux). Add other mount
   folders to `watch_paths`, or pass `--device PATH`.

@@ -755,3 +755,93 @@ func TestRenderPaused(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+// unreadable makes the fake server Navidrome with 40 more songs it can't
+// read (the real case: its music folders were drwx------).
+func (f *fixture) unreadable() {
+	f.srv.Type = "navidrome"
+	base := f.srv.Songs[0]
+	for i := range 40 {
+		x := base
+		x.ID, x.Title, x.Track = fmt.Sprintf("m%02d", i), fmt.Sprintf("Many %02d", i), i+3
+		f.srv.Songs = append(f.srv.Songs, x)
+	}
+	f.srv.FileError = func(id string) (int, int, string) {
+		return 500, 0, "Internal Server Error: open /music/Alpha/First/" + id + ".flac: permission denied"
+	}
+}
+
+// shot saves a screen's view (ANSI) for the PR's screenshots when
+// QUAVER_TUI_SHOTS names a folder.
+func shot(t *testing.T, m *Model, name string) {
+	if dir := os.Getenv("QUAVER_TUI_SHOTS"); dir != "" {
+		os.WriteFile(filepath.Join(dir, name+".ans"), []byte(m.View()), 0o644)
+	}
+}
+
+func wantSummary(t *testing.T, v string) {
+	t.Helper()
+	for _, s := range []string{"Sync stopped early: Server problem", "Navidrome couldn't read this file: /music/Alpha/First/",
+		"songs failed, first Music/", "Next: Check the music folder permissions on the server", "This isn't a Quaver problem"} {
+		if !strings.Contains(v, s) {
+			t.Fatalf("no %q in\n%s", s, v)
+		}
+	}
+	if n := strings.Count(v, "✗"); n > showFailed {
+		t.Fatalf("%d failed songs listed", n)
+	}
+}
+
+// B1-T12: a sync where the server can't read any file stops early, and the
+// sync screen shows one summary: the cause, the count and first example,
+// the next step.
+func TestSyncScreenServerProblem(t *testing.T) {
+	f := newFixture(t)
+	f.unreadable()
+	m := New(f.env)
+	m.width, m.height = 100, 40
+	ss := openSync(t, m)
+	press(t, m, "enter")
+	if ss.stage != "done" || ss.st.Problem == nil || !ss.st.Problem.Stopped {
+		t.Fatalf("stage %s problem %+v err %v", ss.stage, ss.st.Problem, ss.err)
+	}
+	wantSummary(t, m.View())
+	shot(t, m, "foreground")
+}
+
+// The same summary when the TUI watches a sync another process runs.
+func TestWatchedSyncServerProblem(t *testing.T) {
+	WatchEvery = 5 * time.Millisecond
+	f := newFixture(t)
+	f.unreadable()
+	release := make(chan struct{})
+	f.srv.OnFile = func(string) bool { <-release; return true }
+	bg, err := qsync.Open(context.Background(), f.card, f.srv.Client(), f.env.Deps, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bg.Prepare(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		r, err := bg.Execute(context.Background())
+		bg.Finish(false, r, err)
+		bg.Close()
+		close(done)
+	}()
+	m := New(f.env)
+	m.width, m.height = 100, 40
+	ss := openSync(t, m)
+	if ss.stage != "watching" {
+		t.Fatalf("stage %q, want watching\n%s", ss.stage, m.View())
+	}
+	close(release)
+	<-done
+	pollUntil(t, m, ss, func() bool { return ss.stage == "done" })
+	if !ss.watched || ss.st.Problem == nil {
+		t.Fatalf("watched %v problem %+v", ss.watched, ss.st.Problem)
+	}
+	wantSummary(t, m.View())
+	shot(t, m, "watched")
+}

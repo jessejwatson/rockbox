@@ -19,7 +19,7 @@ func TestAgentDetectsFakeMount(t *testing.T) {
 	var mu sync.Mutex
 	calls := map[string]int{}
 	a := &Agent{Roots: func() []string { return []string{root} }, Interval: 10 * time.Millisecond, Settle: 20 * time.Millisecond,
-		Sync: func(_ context.Context, m string) { mu.Lock(); calls[m]++; mu.Unlock() }}
+		Sync: func(_ context.Context, m string) bool { mu.Lock(); calls[m]++; mu.Unlock(); return false }}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go a.Run(ctx)
@@ -47,6 +47,65 @@ func TestAgentDetectsFakeMount(t *testing.T) {
 	time.Sleep(40 * time.Millisecond)
 	config.NewDevice("x").Save(card)
 	wait(card, 2) // re-inserted
+}
+
+// B1-T12: after a sync with a server or connection problem, the agent
+// syncs the card again only after each back-off wait (not in a tight loop),
+// also when it's plugged in again meanwhile; a good sync ends the waits.
+func TestAgentBacksOff(t *testing.T) {
+	root := t.TempDir()
+	var mu sync.Mutex
+	var at []time.Time
+	a := &Agent{Roots: func() []string { return []string{root} }, Interval: 5 * time.Millisecond, Settle: time.Millisecond,
+		Backoff: []time.Duration{150 * time.Millisecond, 300 * time.Millisecond},
+		Sync: func(_ context.Context, m string) bool {
+			mu.Lock()
+			defer mu.Unlock()
+			at = append(at, time.Now())
+			return len(at) <= 2 // the first two fail on the server's side
+		}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	card := filepath.Join(root, "H2")
+	config.NewDevice("x").Save(card)
+	start := time.Now()
+	go a.Run(ctx)
+	n := func() int { mu.Lock(); defer mu.Unlock(); return len(at) }
+	for n() < 1 {
+		time.Sleep(2 * time.Millisecond)
+	}
+	time.Sleep(60 * time.Millisecond)
+	if n() != 1 {
+		t.Fatalf("synced %d times before the first wait was over", n())
+	}
+	if next, fails := a.Waiting(card); fails != 1 || next.Before(start.Add(150*time.Millisecond)) {
+		t.Fatalf("waiting until %v after %d", next, fails)
+	}
+	// plugged in again during the wait: still waits
+	os.RemoveAll(card)
+	time.Sleep(20 * time.Millisecond)
+	config.NewDevice("x").Save(card)
+	time.Sleep(30 * time.Millisecond)
+	if n() != 1 {
+		t.Fatal("synced again at once when plugged in again")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for n() < 3 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	mu.Lock()
+	got := append([]time.Time(nil), at...)
+	mu.Unlock()
+	if len(got) != 3 || got[1].Sub(got[0]) < 150*time.Millisecond || got[2].Sub(got[1]) < 300*time.Millisecond {
+		t.Fatalf("syncs at %v", got)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n() != 3 {
+		t.Fatal("synced again after a good sync")
+	}
+	if _, fails := a.Waiting(card); fails != 0 {
+		t.Fatal("still backing off after a good sync")
+	}
 }
 
 func TestPID(t *testing.T) {

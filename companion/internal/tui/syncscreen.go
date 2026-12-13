@@ -464,8 +464,12 @@ func (s *syncScreen) render(b *strings.Builder, width int) {
 		recent(b, st.Recent, showRecent, false)
 	case qsync.StageDone:
 		b.WriteString("\n")
-		s.doneView(b)
-		recent(b, st.Recent, len(st.Recent), true)
+		s.doneView(b, width)
+		n := len(st.Recent)
+		if st.Problem != nil {
+			n = showFailed // the summary says how many; a few examples are enough
+		}
+		recent(b, st.Recent, n, true)
 		line(sDim, "Log: "+qsync.LogPath())
 	}
 }
@@ -535,9 +539,34 @@ func (s *syncScreen) progress(b *strings.Builder, width int) {
 	b.WriteString(sDim.Render("  "+e.File) + "\n")
 }
 
-// doneView renders the result or the error of a finished sync.
-func (s *syncScreen) doneView(b *strings.Builder) {
+// showFailed is how many failed songs a finished sync with a problem lists.
+const showFailed = 3
+
+// doneView renders the result or the error of a finished sync: with a
+// problem, its summary (B1-T12).
+func (s *syncScreen) doneView(b *strings.Builder, width int) {
+	p := s.st.Problem
 	switch {
+	case s.err != nil && p != nil:
+		head := "Sync failed: "
+		if p.Stopped {
+			head = "Sync stopped early: "
+		}
+		b.WriteString(sErr.Bold(true).Render("  "+head+p.Cause.Label()) + "\n")
+		problemView(b, p, width)
+		if s.result != nil {
+			b.WriteString(sDim.Render("  So far: "+s.result.String()) + "\n")
+			b.WriteString(sDim.Render("  Progress is saved; the next sync carries on from there.") + "\n")
+		}
+	case s.result != nil && p != nil:
+		b.WriteString(sAccent.Render("  ✓ Done: "+s.result.String()) + "\n\n")
+		b.WriteString(sErr.Bold(true).Render("  Some songs failed: "+p.Cause.Label()) + "\n")
+		problemView(b, p, width)
+		if len(s.result.Problems) > 1 {
+			for _, q := range s.result.Problems[1:] {
+				b.WriteString(sDim.Render(fmt.Sprintf("  Also %d: %s", q.Count, q.Short())) + "\n")
+			}
+		}
 	case s.err != nil:
 		b.WriteString(sErr.Render("  Sync stopped: "+s.err.Error()) + "\n")
 		if s.result != nil {
@@ -545,5 +574,35 @@ func (s *syncScreen) doneView(b *strings.Builder) {
 		}
 	case s.result != nil:
 		b.WriteString(sAccent.Render("  ✓ Done: "+s.result.String()) + "\n")
+	}
+}
+
+// problemView is a problem's message, count and first example, and next step.
+func problemView(b *strings.Builder, p *qsync.Problem, width int) {
+	w := 76
+	if width > 20 {
+		w = min(width-4, 100)
+	}
+	para := func(style lipgloss.Style, text string) {
+		b.WriteString(style.Width(w).Render(text) + "\n")
+	}
+	msg := strings.ToUpper(p.Message[:1]) + p.Message[1:]
+	if p.Detail != "" {
+		msg += ": " + p.Detail
+	}
+	para(sText.PaddingLeft(2), msg)
+	if p.Count > 0 {
+		n := "1 song failed"
+		if p.Count > 1 {
+			n = fmt.Sprintf("%d songs failed", p.Count)
+		}
+		if p.Example != "" {
+			n += ", first " + p.Example
+		}
+		para(sText.PaddingLeft(2), n)
+	}
+	para(sAccent.PaddingLeft(2), "Next: "+p.Next)
+	if p.Cause.NotQuaver() {
+		para(sDim.PaddingLeft(2), "This isn't a Quaver problem.")
 	}
 }
