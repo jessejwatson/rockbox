@@ -522,6 +522,12 @@ to Playlist and Playing Next only show while a song plays or is paused.
   (`do_menu()`) acts on.
 - **Value lists** (`option_select.c`) cancel on MENU and hold MENU, without changing the setting, and leave a
   request for `do_menu()`: the Now Playing menu (`quaver_np_menu_take()`) or Home.
+- **Icons**, for themes that draw them (Orbit's nodes): the closest stock types, `Icon_Menu_setting` on Shuffle, Repeat
+  and Sleep Timer, `Icon_Audio` (a note) on Like, `Icon_Playlist` on Add to Playlist, Playing Next and the playlist
+  picker. No new bitmaps.
+- **Orbit's hint** under the selected item comes from `tools/quaver-orbit-rings.py` (`HINT`): in the list titled
+  "Now Playing" it's *OK to change* on rows with `Icon_Menu_setting` (17), *OK to like* / *OK to unlike* on Like /
+  Liked, and *OK to open* on the rest. Every other list keeps *OK to open*, including settings rows with the same icon.
 - **No nesting.** In the menu's own list, MENU closes it and hold MENU goes Home. In a screen opened from it (Playing
   Next, the playlist picker), MENU does nothing: `quaver_now_playing_menu()` returns at once while it's open.
 - **Like** appends to or removes from `/Playlists/Favourites.m3u8` in the companion's format (`#EXTINF:<s>,<artist> -
@@ -537,6 +543,14 @@ to Playlist and Playing Next only show while a song plays or is paused.
 | Menu | ![](screenshots/now-playing-menu/line-light-menu.png) | ![](screenshots/now-playing-menu/line-dark-menu.png) | ![](screenshots/now-playing-menu/orbit-light-menu.png) | ![](screenshots/now-playing-menu/orbit-dark-menu.png) | ![](screenshots/now-playing-menu/tiles-light-menu.png) | ![](screenshots/now-playing-menu/tiles-dark-menu.png) |
 | OK on Shuffle | ![](screenshots/now-playing-menu/line-light-shuffle-on.png) | ![](screenshots/now-playing-menu/line-dark-shuffle-on.png) | ![](screenshots/now-playing-menu/orbit-light-shuffle-on.png) | ![](screenshots/now-playing-menu/orbit-dark-shuffle-on.png) | ![](screenshots/now-playing-menu/tiles-light-shuffle-on.png) | ![](screenshots/now-playing-menu/tiles-dark-shuffle-on.png) |
 | Add to Playlist | ![](screenshots/now-playing-menu/line-light-picker.png) | ![](screenshots/now-playing-menu/line-dark-picker.png) | ![](screenshots/now-playing-menu/orbit-light-picker.png) | ![](screenshots/now-playing-menu/orbit-dark-picker.png) | ![](screenshots/now-playing-menu/tiles-light-picker.png) | ![](screenshots/now-playing-menu/tiles-dark-picker.png) |
+
+Orbit's hint and icons: the menu (*OK to change*), Like before and after liking (*OK to like*, *OK to unlike*), and a
+Library list and *Settings → Behaviour* (a setting row with the same icon as Shuffle), which still say *OK to open*:
+
+| | Menu | Like | Liked | Library | Behaviour |
+|---|---|---|---|---|---|
+| Light | ![](screenshots/now-playing-menu/orbit-light-menu.png) | ![](screenshots/now-playing-menu/orbit-light-like.png) | ![](screenshots/now-playing-menu/orbit-light-liked.png) | ![](screenshots/now-playing-menu/orbit-light-library.png) | ![](screenshots/now-playing-menu/orbit-light-behaviour.png) |
+| Dark | ![](screenshots/now-playing-menu/orbit-dark-menu.png) | ![](screenshots/now-playing-menu/orbit-dark-like.png) | ![](screenshots/now-playing-menu/orbit-dark-liked.png) | ![](screenshots/now-playing-menu/orbit-dark-library.png) | ![](screenshots/now-playing-menu/orbit-dark-behaviour.png) |
 
 Every row in Tiles (Light, then Dark), with Repeat on One and the longest Sleep Timer value:
 

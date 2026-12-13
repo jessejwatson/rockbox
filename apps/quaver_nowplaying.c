@@ -313,6 +313,27 @@ static const char *np_get_name(int i, void *data, char *buf, size_t len)
     return "";
 }
 
+/* The closest stock icons (themes that draw icons, such as Orbit, show
+ * them): settings for the value rows, playlist for the playlist rows, a
+ * song for Like */
+static enum themable_icons np_get_icon(int i, void *data)
+{
+    struct np_menu *m = data;
+    switch (m->items[i])
+    {
+        case NP_SHUFFLE:
+        case NP_REPEAT:
+        case NP_SLEEP:
+            return Icon_Menu_setting;
+        case NP_LIKE:
+            return Icon_Audio;
+        case NP_ADD:
+        case NP_NEXT:
+            return Icon_Playlist;
+    }
+    return Icon_NOICON;
+}
+
 static void np_shuffle(void)
 {
     const struct settings_list *s = find_setting(&global_settings.playlist_shuffle);
@@ -420,6 +441,12 @@ static const char *np_pick_name(int i, void *data, char *buf, size_t len)
     return buf;
 }
 
+static enum themable_icons np_pick_icon(int i, void *data)
+{
+    (void)i; (void)data;
+    return Icon_Playlist;
+}
+
 /* The new playlist's file name from the keyboard; false if cancelled */
 static bool np_new_playlist(char *path, size_t size)
 {
@@ -451,6 +478,7 @@ static bool np_add_to_playlist(void)
     simplelist_info_init(&info, str(LANG_QUAVER_ADD_TO_PLAYLIST),
                          np_names_count + 1, NULL);
     info.get_name = np_pick_name;
+    info.get_icon = np_pick_icon;
     if (simplelist_show_list(&info))
         return true;
     if (info.selection < 0)
@@ -550,6 +578,7 @@ int quaver_now_playing_menu(void)
 
         simplelist_info_init(&info, str(LANG_NOW_PLAYING), m.count, &m);
         info.get_name = np_get_name;
+        info.get_icon = np_get_icon;
         info.action_callback = np_action;
         info.selection = selected;
         if (simplelist_show_list(&info))

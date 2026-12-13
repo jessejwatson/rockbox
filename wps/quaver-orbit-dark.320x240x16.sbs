@@ -42,7 +42,7 @@
 %Vl(i,90,84,222,24,3)%Vb(080C10)%Vf(EFF3F7)
 %s%LT
 %Vl(i,90,110,222,16,4)%Vb(080C10)%Vf(8C929C)
-%LN · OK to open
+%LN · %?if(%Lt,=,Now Playing)<%?if(%LT,=,Like)<OK to like|%?if(%LT,=,Liked)<OK to unlike|%?if(%LI,=,17)<OK to change|OK to open>>>|OK to open>
 #
 # Neighbour -2
 %Vl(i,20,12,32,32,-)%Vb(080C10)

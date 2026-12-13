@@ -15,6 +15,7 @@ self-contained.
 
 | File | What |
 |------|------|
+| `tools/quaver-orbit-rings.py` (USA-T10) | Orbit's hint under the selected item: *OK to change* / *OK to like* / *OK to unlike* in the Now Playing menu, *OK to open* elsewhere (`HINT`); `wps/quaver-orbit-*.sbs` regenerated |
 | `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic, the sleep timer setting, fast-spin jump letter, `quaver_setting_screen()` (a stock setting under a plainer name), EQ presets (`quaver_eq_apply_preset()`) |
 | `apps/quaver_nowplaying.c` | The Now Playing menu (USA-T10): `quaver_now_playing_menu()`, the playlist writers (`quaver_playlist_has()`, `_add()`, `_remove()`) and the hold-MENU request (`quaver_home_request()`, `_take()`) |
 | `apps/quaver-tagnavi.config` | Quaver database views, installed as `/.rockbox/tagnavi.config` |
