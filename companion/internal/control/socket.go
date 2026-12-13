@@ -33,11 +33,15 @@ import (
 // 104 bytes including the terminator).
 const maxSocketPath = 100
 
+// bindExtra is what listen adds to the socket's folder while it binds it
+// (/.sock-<random>/s, see listen).
+const bindExtra = len("/.sock-") + 20 + len("/s")
+
 // SocketPath is config.Dir()/control.sock, or, if that path is too long for
 // a unix socket, a per-user path in the system temp folder.
 func SocketPath() string {
 	p := filepath.Join(config.Dir(), "control.sock")
-	if len(p) <= maxSocketPath {
+	if len(filepath.Dir(p))+bindExtra <= maxSocketPath {
 		return p
 	}
 	sum := sha256.Sum256([]byte(config.Dir()))
@@ -59,6 +63,12 @@ type listener struct {
 
 // listen serves path: only one process at a time (an flock on path.lock),
 // user-only permissions.
+//
+// The socket is bound in a new private folder (MkdirTemp: 0700), made 0600,
+// then renamed into place, so it's never reachable with looser permissions.
+// It doesn't set the umask for that: the umask is the whole process's, and
+// a sync running meanwhile would create folders on the card without the x
+// bit (B1-T11: "mkdir ...: permission denied").
 func listen(path string) (*listener, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
@@ -72,16 +82,37 @@ func listen(path string) (*listener, error) {
 		return nil, ErrBusy
 	}
 	os.Remove(path) // a socket left by a process that died (we hold the lock)
-	old := syscallUmask(0o177)
-	ln, err := net.Listen("unix", path)
-	syscallUmask(old)
+	ln, err := bindPrivate(path)
 	if err != nil {
 		lf.Close()
 		return nil, err
 	}
-	os.Chmod(path, 0o600)
-	ln.(*net.UnixListener).SetUnlinkOnClose(true)
 	return &listener{Listener: ln, path: path, lock: lf}, nil
+}
+
+// bindPrivate listens on path, user-only from the start (see listen).
+func bindPrivate(path string) (net.Listener, error) {
+	dir, err := os.MkdirTemp(filepath.Dir(path), ".sock-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	tmp := filepath.Join(dir, "s")
+	ln, err := net.Listen("unix", tmp)
+	if err != nil {
+		return nil, err
+	}
+	ul := ln.(*net.UnixListener)
+	ul.SetUnlinkOnClose(false) // its name moves; Close removes path
+	if err := os.Chmod(tmp, 0o600); err != nil {
+		ln.Close()
+		return nil, err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		ln.Close()
+		return nil, err
+	}
+	return ln, nil
 }
 
 func (l *listener) Close() error {
