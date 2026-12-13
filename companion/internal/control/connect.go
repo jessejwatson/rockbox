@@ -186,8 +186,12 @@ func (l *Local) closeWhenIdle(after time.Duration) {
 
 func (l *Local) close() {
 	l.once.Do(func() {
-		close(l.stopped)
+		// stop serving first, then say so: Done means the socket is gone,
+		// so a client that dials after it gets ErrNoOwner (and can become
+		// the owner itself), never a connection the closing listener
+		// drops ("broken pipe"). B1-T14: the other order was the flake.
 		l.Server.Close()
+		close(l.stopped)
 	})
 }
 
