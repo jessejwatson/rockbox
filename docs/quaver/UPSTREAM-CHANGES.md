@@ -133,6 +133,15 @@ self-contained.
 | `apps/root_menu.c` | UTL-T22 | `wpsscrn()`: a resume that ran out of memory waits in `quaver_resume_wait()`, then opens Now Playing (upstream: the OOM splash, then Quaver's Library fallback) |
 | `apps/lang/english.lang` | UTL-T22 | Appended `LANG_QUAVER_RESUMING` ("Resuming…"), `LANG_QUAVER_RESUME_BROWSE` ("BACK to browse meanwhile"), `*: none` for other targets |
 
+## Known issues
+
+- **A status bar skin that can't load can overflow the stack** (upstream code, not changed). If the `.sbs` fails to
+  load for lack of memory, `skin_get_gwps()` → `skin_load()` → `viewportmanager_theme_undo()` → `sb_get_backdrop()`
+  → `skin_get_gwps()` recurses until it crashes. It has only been seen in the simulator, with a database commit
+  taking all memory before startup had loaded the skins, an order the H2 doesn't use. On the H2 it would show as a
+  crash when switching theme or Appearance during a database update. A fix (a reentry guard in `skin_get_gwps()`)
+  and the gdb trace are kept on the local branch `local/skin-sbs-recursion` (UTL-T22).
+
 ## Known upstream limitations (not changed)
 
 - In a level with a format (for example Artists → album), **`[All tracks]`** lists the tracks with that level's format,
