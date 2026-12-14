@@ -234,6 +234,11 @@ If the companion stops reporting for 30 seconds while it's preparing or syncing,
 starts at **Connected** again. Unplug once the screen says *Safe to unplug*: before the computer has ejected the card,
 unplugging can damage what's on it.
 
+While something is happening (the companion preparing, syncing or paused, or the computer copying files to the
+card, for example a firmware update), the screen stays on so you can see the progress. Once the sync is complete or
+stopped, the card is ejected, or nothing has been written for 30 seconds, the screen goes off after the usual
+*Screen Timeout*. Charging only (no card on the computer) is unchanged.
+
 After a firmware update over USB, **restart the player** (hold power to switch it off, then on). Until then it keeps
 running the old firmware, and the theme it loaded at start-up stays in memory. Rockbox only re-reads theme files at
 start-up or when you change the theme. So a theme fix in the update doesn't show yet.
@@ -271,6 +276,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 24 | Database survives reboots | After *Initialize Now*, reboot three times, plug USB in and out, and browse *Library* in the first minutes after each boot, while it adds new songs: *Library* and its rows may show *Committing database [x/y]* first, then open; *Artists* lists each artist once and nothing says *Database is not ready* | |
 | 25 | Library without the database | Delete `.rockbox/database_*.tcd` with the player off, turn it on and open *Library*: *Database is not ready / Initialize Now*. Yes: *Building database… N found*, then *Committing database*. Press BACK and open *Library* again during it: the progress shows again, never the question. When it's done, *Library → Songs* lists every song once. Meanwhile *Settings → Advanced → Files → Playlists → Favourites.m3u8* plays. A favourite whose file is damaged (it ends as soon as it starts) shows *Can't play these songs* once instead of flicking between songs, with Repeat on. | |
 | 26 | First press when the screen is off | *Power Button*: Turn Off Screen. In *Library*, with the highlight on *Artists*, press POWER, then OK: the screen comes on and *Library* still shows (OK again opens *Artists*). Do the same in *Settings* and in the Now Playing menu (MENU on Now Playing). Let the screen go off by itself in *Library* and hold MENU: the screen comes on, and you stay in *Library*. Play a song; on Now Playing, press POWER, then OK: the song pauses straight away (the screen comes on too); OK again plays it. In *Library* with the screen off, press the volume buttons: the volume changes. | |
+| 27 | Screen stays on over USB | *Screen Timeout*: 10 seconds. Plug in and sync with the companion: the screen stays on through *Syncing* (a minute or more), and while *Paused* for a firmware install. After *Sync complete* and *Safe to unplug* it goes off about 10 s later. Plug in again without syncing: it goes off after 10 s. Copy a big file in Finder: it stays on while it copies and goes off about 40 s after the copy ends. Plug in holding a button (charging only): it goes off after 10 s. Set *Screen Timeout* back | |
 
 ## Companion
 
