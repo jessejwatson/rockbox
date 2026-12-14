@@ -458,7 +458,9 @@ static void qvus_prepare(void)
     fd = open(QVUS_PATH, O_WRONLY);
     if (fd < 0)
         return;
-    if (write(fd, want, QVUS_BLOCK) != QVUS_BLOCK)
+    /* committed before the raw read: fsync writes the data and commits
+     * the FAT's cached sectors (close does too) */
+    if (write(fd, want, QVUS_BLOCK) != QVUS_BLOCK || fsync(fd) < 0)
     {
         close(fd);
         return;

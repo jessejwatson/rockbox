@@ -307,6 +307,11 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     usb_acknowledge(SYS_USB_CONNECTED_ACK, seqnum);
     usb_screens_draw(usb_screen_vps_ar);
     handle_usb_events(title);
+#ifdef QUAVER
+    /* quaver: unload the screen's fonts (before the settings and the
+     * playlist load again) and reset the sync status block */
+    quaver_usb_screen_leave(early_usb);
+#endif
 
 #if defined(USB_ENABLE_HID)
     if (global_settings.usb_hid)
@@ -342,8 +347,6 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     in_usb_screen = false;
 #endif
 #ifdef QUAVER
-    /* quaver: reset the sync status block, unload the screen's fonts */
-    quaver_usb_screen_leave(early_usb);
     /* quaver: the computer may have queued settings (after an early USB
      * the boot applies them, once the UI is up) */
     if (!early_usb)
