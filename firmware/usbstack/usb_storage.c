@@ -40,6 +40,12 @@
 #define RAMDISK_SIZE 2048
 #endif
 
+#ifdef QUAVER
+/* quaver: write commands the host made, for the USB screen's "Transferring"
+ * (apps/quaver_usb.c); only ever incremented here, read by the UI thread */
+volatile unsigned int quaver_usb_msc_writes;
+#endif
+
 /* These defaults allow the operation */
 #ifndef USBSTOR_READ_SECTORS_FILTER
 #define USBSTOR_READ_SECTORS_FILTER() ({ 0; })
@@ -635,6 +641,9 @@ static void usb_storage_transfer_complete(int ep,int dir,int status,int length)
                     cur_sense_data.ascq=0;
                     break;
                 }
+#ifdef QUAVER
+                quaver_usb_msc_writes++; /* quaver */
+#endif
 #endif
                 if(next_count==0) {
                     send_csw(UMS_STATUS_GOOD);

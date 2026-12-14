@@ -164,6 +164,8 @@ static void quaver_action_update(unsigned short id, void *data)
 void quaver_init(void)
 {
     add_event(GUI_EVENT_ACTIONUPDATE, quaver_action_update);
+    /* the USB status block: there, and no old sync shown (UTL-T13) */
+    quaver_usb_status_reset();
     /* The Quickscreen's sleep timer shows the timer, which doesn't survive
      * a restart: Off, or the startup timer if one was started */
     global_settings.quaver_sleep =

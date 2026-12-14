@@ -275,6 +275,20 @@ int quaver_jump_letter_timeout(struct gui_synclist *lists, int timeout);
 void quaver_pending_settings(void);
 void quaver_pending_settings_after_usb(void); /* applies at the next action */
 
+/* The themed USB screen and the sync status block (UTL-T13),
+ * apps/quaver_usb.c. /.quaver/usb-status.bin is created and reset at boot
+ * and after USB; the screen enters before the USB acknowledge (finds the
+ * block's sector while the filesystem is still ours), draws into the USB
+ * screen's viewport, ticks every 500 ms and leaves after USB. */
+struct viewport;
+void quaver_usb_status_reset(void);
+void quaver_usb_screen_enter(bool early_usb);
+void quaver_usb_screen_draw(struct viewport *vp);
+void quaver_usb_screen_tick(void);
+void quaver_usb_screen_leave(bool early_usb);
+/* the host's write commands (firmware/usbstack/usb_storage.c) */
+extern volatile unsigned int quaver_usb_msc_writes;
+
 /* Hold BACK in a setting's value list (apps/gui/option_select.c) cancels
  * the change, and the menu it returns to then opens Now Playing, as hold
  * BACK does in the menu itself: the menu doesn't see the rest of the hold,
