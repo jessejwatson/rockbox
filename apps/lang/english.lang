@@ -18407,15 +18407,15 @@
   user: core
   <source>
     *: none
-    erosqnative: "Safe to unplug"
+    erosqnative: "Eject on your computer, then unplug"
   </source>
   <dest>
     *: none
-    erosqnative: "Safe to unplug"
+    erosqnative: "Eject on your computer, then unplug"
   </dest>
   <voice>
     *: none
-    erosqnative: "Safe to unplug"
+    erosqnative: "Eject on your computer, then unplug"
   </voice>
 </phrase>
 <phrase>

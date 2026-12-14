@@ -7,7 +7,7 @@
  *                     \/            \/     \/    \/            \/
  *
  * Quaver: default shortcuts, the Appearance (light/dark/auto) setting and
- * the controls from the designs (Quickscreen sleep timer, jump letter).
+ * the controls from the designs (sleep timer, jump letter).
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -94,11 +94,13 @@ void quaver_appearance_apply(bool force)
 
     if (!force && dark == applied)
         return;
-    applied = dark;
     theme_name(name, sizeof(name), dark);
     snprintf(path, sizeof(path), THEME_DIR "/%s.cfg", name);
+    /* recorded only once loaded: while the computer has the card the file
+     * can't be read, and the Scheduled switch is retried after unplug */
     if (file_exists(path))
     {
+        applied = dark;
         settings_load_config(path, true);
         /* the open screen was drawn with the old theme (the Scheduled
          * switch reloads it from inside any screen) */
@@ -166,8 +168,9 @@ void quaver_init(void)
     add_event(GUI_EVENT_ACTIONUPDATE, quaver_action_update);
     /* the USB status block: there, and no old sync shown (UTL-T13) */
     quaver_usb_status_reset();
-    /* The Quickscreen's sleep timer shows the timer, which doesn't survive
-     * a restart: Off, or the startup timer if one was started */
+    /* The Sleep Timer setting (Behaviour, the Now Playing menu) shows the
+     * timer, which doesn't survive a restart: Off, or the startup timer if
+     * one was started */
     global_settings.quaver_sleep =
         get_sleep_timer_active() ? global_settings.sleeptimer_duration : 0;
 }
@@ -639,6 +642,7 @@ static bool pending_after_usb;
 void quaver_pending_settings_after_usb(void)
 {
     pending_after_usb = true;
+    next_check = current_tick; /* a Scheduled switch missed during USB */
 }
 
 static void pending_settings_tick(void)

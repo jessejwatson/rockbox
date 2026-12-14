@@ -68,6 +68,11 @@ struct usb_screen_vps_t
 int usb_keypad_mode;
 static void draw_usb_keypad_mode(struct viewport *title)
 {
+#ifdef QUAVER
+    /* quaver: the themed USB screen is all that's drawn: no HID keypad
+     * mode label, at the start or after a mode switch (UTL-T15) */
+    (void)title;
+#else
     struct screen *screen = &screens[SCREEN_MAIN];
     struct viewport *last_vp = screen->set_viewport(title);
     screen->clear_viewport();
@@ -75,6 +80,7 @@ static void draw_usb_keypad_mode(struct viewport *title)
     if (title->width > 1)
         screen->puts_scroll(0, 0, str(keypad_mode_name_get(usb_keypad_mode)));
     screen->set_viewport(last_vp);
+#endif
 }
 #endif /* USB_ENABLE_HID */
 

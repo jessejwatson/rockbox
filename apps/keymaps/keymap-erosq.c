@@ -40,9 +40,10 @@ static const struct button_mapping button_context_standard[]  = {
     { ACTION_STD_NEXTREPEAT, BUTTON_NEXT|BUTTON_REPEAT,     BUTTON_NONE },
     { ACTION_STD_OK,         BUTTON_PLAY|BUTTON_REL,        BUTTON_PLAY },
 #ifdef QUAVER
-    /* quaver (USA-T10): MENU opens the Now Playing menu (quickscreen_show()
-     * opens it, apps/quaver_nowplaying.c), hold MENU goes Home and hold OK
-     * is the context menu. Upstream: hold OK the hotkey, MENU the main
+    /* quaver (USA-T10): MENU opens the Now Playing menu, hold MENU goes Home
+     * and hold OK is the context menu. The *_QUICKSCREEN actions keep
+     * Rockbox's names, but quickscreen_show() opens the Now Playing menu
+     * (apps/quaver_nowplaying.c): there's no Quickscreen. Upstream: hold OK the hotkey, MENU the main
      * menu, hold MENU the context menu. */
     { ACTION_STD_CONTEXT,    BUTTON_PLAY|BUTTON_REPEAT,     BUTTON_PLAY },
     { ACTION_STD_CANCEL,     BUTTON_BACK|BUTTON_REL,        BUTTON_BACK },
@@ -154,6 +155,7 @@ static const struct button_mapping button_context_yesno[]  = {
     LAST_ITEM_IN_LIST__NEXTLIST(CONTEXT_STD),
 }; /* button_context_settings_yesno */
 
+/* quaver: unused, nothing opens the stock Quickscreen (see above) */
 static const struct button_mapping button_context_quickscreen[]  = {
     { ACTION_QS_TOP,   BUTTON_PREV|BUTTON_REL,        BUTTON_NONE },
     { ACTION_QS_TOP,   BUTTON_PREV|BUTTON_REPEAT,     BUTTON_NONE },
@@ -177,6 +179,10 @@ static const struct button_mapping button_context_settings_time[] = {
     { ACTION_STD_NEXT,           BUTTON_NEXT|BUTTON_REL,     BUTTON_NEXT },
     { ACTION_STD_NEXTREPEAT,     BUTTON_NEXT|BUTTON_REPEAT,  BUTTON_NEXT },
     { ACTION_STD_CANCEL,         BUTTON_BACK|BUTTON_REL,     BUTTON_BACK },
+#ifdef QUAVER
+    /* quaver: hold BACK cancels too, then Now Playing (apps/menus/time_menu.c) */
+    { ACTION_STD_CANCEL,         BUTTON_BACK|BUTTON_REPEAT,  BUTTON_BACK },
+#endif
     { ACTION_STD_OK,             BUTTON_PLAY|BUTTON_REL,     BUTTON_PLAY },
     { ACTION_SETTINGS_INC,       BUTTON_SCROLL_FWD,          BUTTON_NONE },
     { ACTION_SETTINGS_DEC,       BUTTON_SCROLL_BACK,         BUTTON_NONE },

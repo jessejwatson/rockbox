@@ -1024,7 +1024,8 @@ static void draw_line(const struct view *v, const struct look *l, int W, int H)
     if (v->sub && v->sub[0])
     {
         int n = 1;
-        if (v->state == QVUS_ERROR || v->state == QVUS_PAUSED)
+        if (v->state == QVUS_ERROR || v->state == QVUS_PAUSED ||
+            v->state == QVUS_DONE)
             n = put_wrap(tx, y, tw, AL_LEFT, v->sub, FONT_UI, l->muted,
                          v->state == QVUS_ERROR ? 3 : 2);
         else
@@ -1090,7 +1091,9 @@ static void draw_orbit(const struct view *v, const struct look *l, int W, int H)
         }
     }
 
-    y = cy - 80;
+    /* Sync complete's line wraps (UTL-T15): up a little, so the line under
+     * it is where the circle is wider */
+    y = cy - 80 - (v->state == QVUS_DONE ? 9 : 0);
     s[0] = rrect((cx - tile / 2) * SUB, y * SUB, (cx + tile / 2) * SUB,
                  (y + tile) * SUB, 12 * SUB);
     fill_shapes(s, 1, mix(l->acc, l->bg, 20), cx - tile / 2, y, tile, tile);
@@ -1104,7 +1107,8 @@ static void draw_orbit(const struct view *v, const struct look *l, int W, int H)
     {
         int sh = font_h(usb.font_small);
         int w = chord(r - t, y + 2 * sh - cy) - 32;
-        if (v->state == QVUS_ERROR || v->state == QVUS_PAUSED)
+        if (v->state == QVUS_ERROR || v->state == QVUS_PAUSED ||
+            v->state == QVUS_DONE)
         {
             int n = put_wrap(cx, y, w, AL_CENTRE, v->sub, usb.font_small,
                              l->muted, v->state == QVUS_ERROR ? 3 : 2);
@@ -1163,7 +1167,8 @@ static void draw_tiles(const struct view *v, const struct look *l, int W, int H)
     y += hh;
     if (v->sub && v->sub[0])
     {
-        if (v->state == QVUS_ERROR || v->state == QVUS_PAUSED)
+        if (v->state == QVUS_ERROR || v->state == QVUS_PAUSED ||
+            v->state == QVUS_DONE)
             y += put_wrap(x0 + pad, y, tw, AL_LEFT, v->sub, FONT_UI, l->muted,
                           v->bar >= 0 ? 1 : 2) * (uh + 2);
         else

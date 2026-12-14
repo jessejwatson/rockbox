@@ -41,6 +41,10 @@
 #endif
 #include "font.h"
 #include "system.h"
+#ifdef QUAVER
+#include "button.h"
+#include "quaver.h" /* quaver */
+#endif
 
 #ifdef SAMSUNG_YH820
 #include "splash.h"
@@ -73,6 +77,12 @@ static int timedate_set(void)
     }
 
     result = (int)set_time_screen(str(LANG_SET_TIME), &tm, true);
+#ifdef QUAVER
+    /* quaver: hold BACK cancels like BACK (keymap) and, as everywhere
+     * else, goes on to Now Playing: BACK is still down when it returns */
+    if (!result && (button_status() & BUTTON_BACK))
+        quaver_hold_back_request();
+#endif
 
     if(tm.tm_year != -1) {
         set_time(&tm);

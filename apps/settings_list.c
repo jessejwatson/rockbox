@@ -2645,7 +2645,9 @@ const struct settings_list settings[] = {
                    "scrolling", QUAVER_SCROLLINGS, NULL, QUAVER_SCROLL_COUNT,
                    ID2P(LANG_QUAVER_THEME), ID2P(LANG_QUAVER_SCROLL_NATURAL),
                    ID2P(LANG_QUAVER_SCROLL_STANDARD)),
-    INT_SETTING(F_TIME_SETTING|F_CB_ONLY_IF_CHANGED, quaver_sleep,
+    /* quaver: called on every OK, so picking the time shown starts the
+     * timer too (UTL-T15) */
+    INT_SETTING(F_TIME_SETTING|F_CB_ON_SELECT_ONLY, quaver_sleep,
                 LANG_SLEEP_TIMER, 0, "quaver sleep timer", UNIT_MIN, 0, 120, 15,
                 formatter_time_unit_0_is_off, getlang_time_unit_0_is_off,
                 quaver_sleep_changed),
