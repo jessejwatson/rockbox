@@ -61,6 +61,9 @@ type Server struct {
 	// it can't read is 500 and "Internal Server Error: open /music/...:
 	// permission denied" (B1-T12).
 	FileError func(id string) (status, code int, msg string)
+	// StarIgnored: star and unstar of these ids answer ok and do nothing
+	// (a server that drops a star, B1-T17).
+	StarIgnored map[string]bool
 	// PlaylistError, if it returns a code, fails updatePlaylist and
 	// createPlaylist of the named playlist with that Subsonic error code;
 	// 50 is Navidrome's for a playlist the user doesn't own (B1-T13).
@@ -373,11 +376,25 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		s.ok(w, nil)
 	case "getStarred2":
 		s.ok(w, map[string]any{"starred2": map[string]any{"song": s.songs(func(x Song) bool { return s.Stars[x.ID] })}})
-	case "star":
-		s.Stars[id] = true
-		s.ok(w, nil)
-	case "unstar":
-		delete(s.Stars, id)
+	case "star", "unstar":
+		// as Navidrome (0.65, checked against it for B1-T17): any number
+		// of ids, and an id it doesn't have is "ok" and does nothing (a
+		// star of it never shows in getStarred2). Without an id: error 10.
+		ids := q["id"]
+		if len(ids) == 0 {
+			s.fail(w, 10, "Required id parameter is missing")
+			return
+		}
+		for _, x := range ids {
+			if s.SongByID(x) == nil || s.StarIgnored[x] {
+				continue
+			}
+			if ep == "star" {
+				s.Stars[x] = true
+			} else {
+				delete(s.Stars, x)
+			}
+		}
 		s.ok(w, nil)
 	case "scrobble":
 		t, _ := strconv.ParseInt(q.Get("time"), 10, 64)
