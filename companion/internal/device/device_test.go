@@ -152,10 +152,22 @@ func TestLockRefreshAndOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := ReadLock(m)
-	time.Sleep(100 * time.Millisecond)
-	li := ReadLock(m)
-	if !li.Time.After(first.Time) || !li.Taken().Equal(first.Taken()) {
-		t.Fatalf("not refreshed: %+v then %+v", first, li)
+	// B1-T15: wait for a refresh (a later time) with a deadline, not a fixed
+	// sleep, which slow CI runners overran
+	var li *LockInfo
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		li = ReadLock(m)
+		if li != nil && li.Time.After(first.Time) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not refreshed: %+v then %+v", first, li)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !li.Taken().Equal(first.Taken()) {
+		t.Fatalf("the refresh changed when the lock was taken: %+v then %+v", first, li)
 	}
 	un()
 	if ReadLock(m) != nil {

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	gosync "sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -218,6 +219,9 @@ func TestConfirmerLeavingCancels(t *testing.T) {
 // middle of a download; the sync then completes.
 func TestInstallPausesViaSocket(t *testing.T) {
 	f := newFixture(t)
+	var inFlight atomic.Int32 // downloads that reached the server (they hang on the gate)
+	gated := f.srv.OnFile
+	f.srv.OnFile = func(id string) bool { inFlight.Add(1); return gated(id) }
 	a, err := f.connect(f.opts)
 	if err != nil {
 		t.Fatal(err)
@@ -225,7 +229,7 @@ func TestInstallPausesViaSocket(t *testing.T) {
 	defer a.Close()
 	s, _ := a.Sync(f.card, false)
 	until(t, s, "downloading", func(fr Frame) bool { return fr.Status.Stage == qsync.StageRunning })
-	time.Sleep(50 * time.Millisecond) // downloads in flight, hanging
+	waitFor(t, "a download in flight", func() bool { return inFlight.Load() > 0 })
 	start := time.Now()
 	if err := a.Pause(f.card, qsync.PausedFor); err != nil {
 		t.Fatal(err)

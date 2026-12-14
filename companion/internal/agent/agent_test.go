@@ -3,6 +3,8 @@ package agent
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,11 +16,49 @@ import (
 	"quaver/internal/config"
 )
 
+// logged counts the agent's log messages by text, so a test can wait for
+// what the agent saw ("card removed", "card detected") instead of sleeping
+// for a guess at it (B1-T15).
+type logged struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+func newLogged() *logged { return &logged{n: map[string]int{}} }
+
+func (l *logged) Enabled(context.Context, slog.Level) bool { return true }
+func (l *logged) Handle(_ context.Context, r slog.Record) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.n[r.Message]++
+	return nil
+}
+func (l *logged) WithAttrs([]slog.Attr) slog.Handler { return l }
+func (l *logged) WithGroup(string) slog.Handler      { return l }
+func (l *logged) count(msg string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.n[msg]
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for " + what)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
 func TestAgentDetectsFakeMount(t *testing.T) {
 	root := t.TempDir()
 	var mu sync.Mutex
 	calls := map[string]int{}
+	logs := newLogged()
 	a := &Agent{Roots: func() []string { return []string{root} }, Interval: 10 * time.Millisecond, Settle: 20 * time.Millisecond,
+		Log:  slog.New(logs),
 		Sync: func(_ context.Context, m string) bool { mu.Lock(); calls[m]++; mu.Unlock(); return false }}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -26,9 +66,7 @@ func TestAgentDetectsFakeMount(t *testing.T) {
 	count := func(m string) int { mu.Lock(); defer mu.Unlock(); return calls[m] }
 	wait := func(m string, n int) {
 		t.Helper()
-		for i := 0; i < 200 && count(m) < n; i++ {
-			time.Sleep(5 * time.Millisecond)
-		}
+		waitFor(t, fmt.Sprintf("%d syncs of %s", n, m), func() bool { return count(m) >= n })
 		if count(m) != n {
 			t.Fatalf("%s: want %d syncs, got %d", m, n, count(m))
 		}
@@ -38,13 +76,13 @@ func TestAgentDetectsFakeMount(t *testing.T) {
 	os.MkdirAll(filepath.Join(unmanaged, ".rockbox"), 0o755)
 	config.NewDevice("x").Save(card)
 	wait(card, 1)
-	time.Sleep(80 * time.Millisecond)
-	wait(card, 1) // no re-sync while still mounted
+	time.Sleep(80 * time.Millisecond) // a negative check: nothing happens meanwhile
+	wait(card, 1)                     // no re-sync while still mounted
 	if count(unmanaged) != 0 {
 		t.Fatal("unmanaged card synced")
 	}
 	os.RemoveAll(card)
-	time.Sleep(40 * time.Millisecond)
+	waitFor(t, "the agent to see the card go", func() bool { return logs.count("card removed") >= 1 })
 	config.NewDevice("x").Save(card)
 	wait(card, 2) // re-inserted
 }
@@ -56,7 +94,9 @@ func TestAgentBacksOff(t *testing.T) {
 	root := t.TempDir()
 	var mu sync.Mutex
 	var at []time.Time
+	logs := newLogged()
 	a := &Agent{Roots: func() []string { return []string{root} }, Interval: 5 * time.Millisecond, Settle: time.Millisecond,
+		Log:     slog.New(logs),
 		Backoff: []time.Duration{150 * time.Millisecond, 300 * time.Millisecond},
 		Sync: func(_ context.Context, m string) bool {
 			mu.Lock()
@@ -71,35 +111,39 @@ func TestAgentBacksOff(t *testing.T) {
 	start := time.Now()
 	go a.Run(ctx)
 	n := func() int { mu.Lock(); defer mu.Unlock(); return len(at) }
-	for n() < 1 {
-		time.Sleep(2 * time.Millisecond)
+	waitFor(t, "the first sync", func() bool { return n() >= 1 })
+	waitFor(t, "the first back-off", func() bool { _, fails := a.Waiting(card); return fails >= 1 })
+	mu.Lock()
+	first := at[0]
+	mu.Unlock()
+	// A second sync is wrong only while the first wait (150 ms) lasts. A slow
+	// runner can be past it by the time a check runs, so each check asks
+	// "too many syncs, and still inside the wait"; the times at the end
+	// check the spacing whatever the runner's speed (B1-T15).
+	early := func(c int) bool { return c > 1 && time.Since(first) < 150*time.Millisecond }
+	time.Sleep(60 * time.Millisecond) // a negative check: nothing happens meanwhile
+	if c := n(); early(c) {
+		t.Fatalf("synced %d times before the first wait was over", c)
 	}
-	time.Sleep(60 * time.Millisecond)
-	if n() != 1 {
-		t.Fatalf("synced %d times before the first wait was over", n())
-	}
-	if next, fails := a.Waiting(card); fails != 1 || next.Before(start.Add(150*time.Millisecond)) {
+	if next, fails := a.Waiting(card); fails < 1 || next.Before(start.Add(150*time.Millisecond)) {
 		t.Fatalf("waiting until %v after %d", next, fails)
 	}
 	// plugged in again during the wait: still waits
 	os.RemoveAll(card)
-	time.Sleep(20 * time.Millisecond)
+	waitFor(t, "the agent to see the card go", func() bool { return logs.count("card removed") >= 1 })
 	config.NewDevice("x").Save(card)
-	time.Sleep(30 * time.Millisecond)
-	if n() != 1 {
+	waitFor(t, "the agent to see the card again", func() bool { return logs.count("card detected") >= 2 })
+	if c := n(); early(c) {
 		t.Fatal("synced again at once when plugged in again")
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for n() < 3 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitFor(t, "three syncs", func() bool { return n() >= 3 })
 	mu.Lock()
 	got := append([]time.Time(nil), at...)
 	mu.Unlock()
 	if len(got) != 3 || got[1].Sub(got[0]) < 150*time.Millisecond || got[2].Sub(got[1]) < 300*time.Millisecond {
 		t.Fatalf("syncs at %v", got)
 	}
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(100 * time.Millisecond) // a negative check: nothing happens meanwhile
 	if n() != 3 {
 		t.Fatal("synced again after a good sync")
 	}
