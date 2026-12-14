@@ -4,6 +4,7 @@ package usbstatus
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"os"
 	"path/filepath"
@@ -12,47 +13,28 @@ import (
 	"time"
 )
 
-// golden is a block built by hand from the layout, field by field, not with
-// Encode. Compare with Dwight's sample once it's shared (UTL-T13).
-func golden(t *testing.T) []byte {
-	t.Helper()
-	h := strings.Join([]string{
-		"51565553",         // 0 magic "QVUS"
-		"01",               // 4 version 1
-		"02",               // 5 state: syncing
-		"9a10",             // 6 percent 42.50% = 4250
-		"04030201",         // 8 seq 0x01020304
-		"11000000",         // 12 files done 17
-		"28000000",         // 16 files total 40
-		"8967452301000000", // 20 bytes done 0x0123456789
-		"000000000a000000", // 28 bytes total 0x0a00000000
-	}, "")
-	head, err := hex.DecodeString(h)
+// sampleSHA256 is the sha256 of Dwight's UTL-T13 sample block, as he sent it.
+const sampleSHA256 = "b292728abf1971bfc6275a3161ec3134960975f4c06ae3cf263f2daf613d1a8a"
+
+// The block is byte for byte the firmware's sample (testdata, from
+// UTL-T13): syncing, 40.00%, seq 7, 48 of 120 files, 1234567890 of
+// 3086419725 bytes, an accented title with an en dash.
+func TestEncodeSample(t *testing.T) {
+	want, err := os.ReadFile("testdata/utl-t13-sample.bin")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(head) != 36 {
-		t.Fatalf("header %d bytes", len(head))
+	if sum := sha256.Sum256(want); hex.EncodeToString(sum[:]) != sampleSHA256 || len(want) != BlockSize {
+		t.Fatal("testdata/utl-t13-sample.bin isn't Dwight's sample")
 	}
-	b := make([]byte, 512)
-	copy(b, head)
-	// 36 title: "Sigur Rós – Hoppípolla" (ó c3b3, – e28093, í c3ad)
-	title, _ := hex.DecodeString("53696775722052c3b373" + "20e2809320" + "486f7070c3ad706f6c6c61")
-	copy(b[36:], title)
-	copy(b[156:], "Downloading") // 156 message
-	return b
-}
-
-func TestEncodeGolden(t *testing.T) {
-	b := Block{State: Syncing, Percent: 4250, FilesDone: 17, FilesTotal: 40, BytesDone: 0x0123456789,
-		BytesTotal: 0x0a00000000, Title: "Sigur Rós – Hoppípolla", Message: "Downloading"}
-	got, want := b.Encode(0x01020304), golden(t)
-	if !bytes.Equal(got, want) {
+	b := Block{State: Syncing, Percent: 4000, FilesDone: 48, FilesTotal: 120, BytesDone: 1234567890,
+		BytesTotal: 3086419725, Title: "Sigur Rós – Hoppípolla", Message: "Syncing 48 of 120"}
+	if got := b.Encode(7); !bytes.Equal(got, want) {
 		t.Fatalf("encode:\n%s\nwant:\n%s", hex.Dump(got[:288]), hex.Dump(want[:288]))
 	}
-	back, seq, err := Decode(got)
-	if err != nil || seq != 0x01020304 || back != b {
-		t.Fatalf("decode: %+v %x %v", back, seq, err)
+	back, seq, err := Decode(want)
+	if err != nil || seq != 7 || back != b {
+		t.Fatalf("decode: %+v %d %v", back, seq, err)
 	}
 }
 
@@ -151,6 +133,7 @@ func TestWriterThrottle(t *testing.T) {
 	}
 	c := &clock{t: time.Unix(1000, 0)}
 	w.now, w.after = c.now, c.after
+	w.beat = 0 // see TestWriterHeartbeat
 	var wrote []Block
 	var seqs []uint32
 	w.OnWrite = func(p []byte) {
@@ -200,6 +183,52 @@ func TestWriterThrottle(t *testing.T) {
 	w.Finish(Block{State: None})
 	if _, seq, _ := Decode(mustRead(t, m)); seq != 7 {
 		t.Fatalf("next sync's seq %d", seq)
+	}
+}
+
+// While planning, syncing or paused, the block is written again every
+// Heartbeat with a new seq, though nothing changed, so the firmware never
+// takes it as stale (30 s without a new seq). Done, error and none aren't.
+func TestWriterHeartbeat(t *testing.T) {
+	m := card(t, FileSize)
+	w := Open(m)
+	c := &clock{t: time.Unix(1000, 0)}
+	w.now, w.after = c.now, c.after
+	var seqs []uint32
+	var states []State
+	w.OnWrite = func(p []byte) {
+		b, seq, _ := Decode(p)
+		seqs, states = append(seqs, seq), append(states, b.State)
+	}
+	if Heartbeat > 10*time.Second || Heartbeat <= Every {
+		t.Fatalf("Heartbeat %s: must be over Every and at most 10 s", Heartbeat)
+	}
+	w.Update(Block{State: Syncing, Percent: 100})
+	c.tick(Heartbeat) // a long download: nothing new
+	c.tick(Heartbeat)
+	if len(seqs) != 3 || seqs[2] != 3 {
+		t.Fatalf("syncing heartbeats: seqs %v", seqs)
+	}
+	// a write in between restarts it: the old timer does nothing
+	c.t = c.t.Add(2 * time.Second)
+	w.Update(Block{State: Paused, Percent: 100, Message: "Paused for firmware install"})
+	c.tick(Heartbeat) // fires the old timer (written since: nothing) and the paused one's
+	if len(seqs) != 5 || states[4] != Paused {
+		t.Fatalf("paused heartbeat: seqs %v states %v", seqs, states)
+	}
+	w.Update(Block{State: Done, Percent: 10000})
+	n := len(seqs)
+	c.tick(Heartbeat)
+	c.tick(Heartbeat)
+	if len(seqs) != n {
+		t.Fatalf("done was written again: seqs %v", seqs)
+	}
+	w.Update(Block{State: Planning})
+	w.Finish(Block{State: None})
+	n = len(seqs)
+	c.tick(Heartbeat) // after Finish: nothing
+	if len(seqs) != n {
+		t.Fatal("a heartbeat after Finish")
 	}
 }
 

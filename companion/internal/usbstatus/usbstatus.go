@@ -148,6 +148,13 @@ func Path(mount string) string { return filepath.Join(mount, ".quaver", "usb-sta
 // Every is the shortest time between two writes of the same state.
 var Every = time.Second
 
+// Heartbeat is the longest time between two writes while planning,
+// syncing or paused: the block is written again with a new seq even if
+// nothing changed, because the firmware takes those states as stale after
+// 30 s without a new seq (a long download, a pause). Michael's rule is at
+// least every 10 s.
+var Heartbeat = 5 * time.Second
+
 // Writer writes a sync's blocks to a card: the latest at most once every
 // Every, and every change of state at once. A nil Writer (no file on the
 // card) does nothing.
@@ -162,6 +169,8 @@ type Writer struct {
 	timer   bool // a trailing write is scheduled
 	closed  bool
 	every   time.Duration
+	beat    time.Duration
+	gen     uint64 // writes so far: a heartbeat timer only fires for its own
 	now     func() time.Time
 	after   func(d time.Duration, f func())
 	// OnWrite, if set, gets each block written (for tests).
@@ -183,7 +192,7 @@ func Open(mount string) *Writer {
 		f.Close()
 		return nil
 	}
-	w := &Writer{f: f, every: Every, now: time.Now,
+	w := &Writer{f: f, every: Every, beat: Heartbeat, now: time.Now,
 		after: func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }}
 	// carry on from the seq on the card, so a new sync never repeats one
 	buf := make([]byte, BlockSize)
@@ -249,9 +258,28 @@ func (w *Writer) writeLocked(b Block) {
 		return
 	}
 	w.last, w.lastAt, w.wrote = b, w.now(), true
+	w.gen++
+	if live(b.State) && w.beat > 0 {
+		gen := w.gen
+		w.after(w.beat, func() { w.heartbeat(gen) })
+	}
 	if w.OnWrite != nil {
 		w.OnWrite(block)
 	}
+}
+
+// live reports whether the firmware checks a state for staleness.
+func live(s State) bool { return s == Planning || s == Syncing || s == Paused }
+
+// heartbeat writes the last block again (a new seq) if nothing has been
+// written since the write gen.
+func (w *Writer) heartbeat(gen uint64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.gen != gen || w.pending != nil {
+		return // written since, or a trailing write is due sooner
+	}
+	w.writeLocked(w.last)
 }
 
 // Finish writes b at once (the end of a sync) and closes the file.

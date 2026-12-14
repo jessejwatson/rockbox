@@ -331,3 +331,42 @@ func TestUSBStatusThrottled(t *testing.T) {
 		t.Fatalf("end %+v", end)
 	}
 }
+
+// A long pause (a firmware install) keeps writing, with a new seq, so the
+// player doesn't take the sync for gone.
+func TestUSBStatusHeartbeat(t *testing.T) {
+	old := usbstatus.Heartbeat
+	usbstatus.Heartbeat = 40 * time.Millisecond
+	t.Cleanup(func() { usbstatus.Heartbeat = old })
+	e := newEnv(t)
+	l := usbCard(t, e, 10*time.Millisecond)
+	s, err := Open(context.Background(), e.card, e.srv.Client(), e.deps(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Prepare(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.PublishStage(StagePaused, PausedFor)
+	time.Sleep(300 * time.Millisecond) // nothing happens meanwhile
+	s.PublishStage(StageRunning, "")
+	r, err := s.Execute(context.Background())
+	s.Finish(false, r, err)
+	s.Close()
+	bs, seqs := l.all()
+	paused := 0
+	for i, b := range bs {
+		if b.State == usbstatus.Paused {
+			paused++
+		}
+		if seqs[i] != uint32(i+1) {
+			t.Fatalf("seqs %v", seqs)
+		}
+	}
+	if paused < 4 {
+		t.Fatalf("%d paused writes in 300 ms with a 40 ms heartbeat", paused)
+	}
+	if end, _ := e.onCard(); end.State != usbstatus.Done {
+		t.Fatalf("end %+v", end)
+	}
+}
