@@ -114,6 +114,7 @@
 #include "logf.h"
 #include "panic.h"
 #ifdef QUAVER
+#include "quaver.h" /* quaver */
 #include "events.h"
 #include "timefuncs.h"
 #ifdef HAVE_TAGCACHE
@@ -1951,12 +1952,14 @@ static int alloc_tempbuf(size_t* buflen)
 }
 
 #ifdef QUAVER
-/* quaver: (UTL-T14) "playlist_resume(): OOM" when unplugging USB. When the
- * resume can't allocate, append the allocator's state to QUAVER_OOM_LOG,
- * and a one-line comparison for each resume that works after USB. */
+/* quaver: (UTL-T14) "playlist_resume(): OOM" after a sync. A database
+ * commit holds all free memory until it ends (apps/tagcache.c), and with
+ * auto-update on, one runs at startup after a sync, just as the player
+ * resumes. playlist_resume() waits for it. If an allocation still fails,
+ * the allocator's state is appended to QUAVER_OOM_LOG. */
 #define QUAVER_OOM_LOG ROCKBOX_DIR "/quaver-oom.txt"
-#define QUAVER_OOM_AFTER_USB (10*60*HZ) /* log successes this long after */
 #define QUAVER_OOM_BLOCKS 256
+#define QUAVER_DB_WAIT (5*60*HZ) /* then try anyway */
 
 static long quaver_unplugged = -1; /* tick of the last USB extraction */
 static struct core_block_info quaver_blocks[QUAVER_OOM_BLOCKS];
@@ -1968,6 +1971,36 @@ static void quaver_usb_extracted(unsigned short id, void *data)
     quaver_unplugged = current_tick;
 }
 
+#ifdef HAVE_TAGCACHE
+/* true while the database starts up (it may commit an update left from
+ * before, after a yes/no it shows itself) or a commit holds the memory */
+static bool quaver_database_busy(void)
+{
+    return !tagcache_is_initialized() || quaver_tagcache_holds_memory();
+}
+
+/* Wait until the database isn't busy, or until the deadline */
+static void quaver_wait_for_database(long end)
+{
+    bool shown = false;
+
+    while (quaver_database_busy())
+    {
+        if (TIME_AFTER(current_tick, end))
+            break;
+        /* not over the database's own yes/no at startup */
+        if (!shown && quaver_tagcache_holds_memory())
+        {
+            splash(0, ID2P(LANG_TAGCACHE_INIT));
+            shown = true;
+        }
+        sleep(HZ/10);
+    }
+    if (shown)
+        splash(0, ID2P(LANG_WAIT));
+}
+#endif
+
 static void quaver_oom_heap(int fd, const char *what,
                             const struct core_heap_info *h)
 {
@@ -1978,15 +2011,14 @@ static void quaver_oom_heap(int fd, const char *what,
              h->handles, (unsigned long)h->table_gap);
 }
 
-/* before: the heap as the allocation found it; handle: its result */
-static void quaver_oom_report(const struct core_heap_info *before,
-                              int handle, size_t buflen)
+/* before: the heap as the failed allocation found it */
+static void quaver_oom_report(const struct core_heap_info *before)
 {
+    /* the state the allocation gave up on: before anything can yield */
+    struct core_heap_info after;
+    int n = core_snapshot(&after, quaver_blocks, QUAVER_OOM_BLOCKS);
     long since = quaver_unplugged < 0 ? -1 : current_tick - quaver_unplugged;
     bool in_usb = get_current_activity() == ACTIVITY_USBSCREEN;
-
-    if (handle >= 0 && (since < 0 || since > QUAVER_OOM_AFTER_USB))
-        return; /* a resume that works, not after USB */
 
     int fd = open(QUAVER_OOM_LOG, O_WRONLY|O_CREAT|O_APPEND, 0666);
     if (fd < 0)
@@ -2003,23 +2035,8 @@ static void quaver_oom_report(const struct core_heap_info *before,
     else
         fdprintf(fd, "%ld.%02ld s after USB unplug", since / HZ,
                  (since % HZ) * 100 / HZ);
-    fdprintf(fd, "%s: ", in_usb ? ", in the USB screen" : "");
+    fdprintf(fd, "%s: OOM\n", in_usb ? ", in the USB screen" : "");
 
-    if (handle >= 0)
-    {
-        fdprintf(fd, "resume ok (%lu bytes), free %lu, allocatable %lu, "
-                 "handles %d/%d, table gap %lu\n", (unsigned long)buflen,
-                 (unsigned long)before->available,
-                 (unsigned long)before->allocatable, before->handles_used,
-                 before->handles, (unsigned long)before->table_gap);
-        close(fd);
-        return;
-    }
-
-    fdprintf(fd, "OOM\n");
-    /* the state after the allocation gave up, block by block */
-    struct core_heap_info after;
-    int n = core_snapshot(&after, quaver_blocks, QUAVER_OOM_BLOCKS);
     quaver_oom_heap(fd, "  before", before);
     quaver_oom_heap(fd, "  after", &after);
     fdprintf(fd, "  usb: inserted %d", usb_inserted());
@@ -2035,10 +2052,11 @@ static void quaver_oom_report(const struct core_heap_info *before,
 #endif
 #ifdef HAVE_TAGCACHE
     struct tagcache_stat *tc = tagcache_get_stat();
-    fdprintf(fd, "  tagcache: ready %d, commit step %d, ramcache %d "
-             "(%d bytes), scanned %d, queue %d\n", tc->ready, tc->commit_step,
-             tc->ramcache, tc->ramcache_allocated, tc->processed_entries,
-             tc->queue_length);
+    fdprintf(fd, "  tagcache: initialized %d, ready %d, commit step %d, "
+             "holds memory %d, ramcache %d (%d bytes), scanned %d, "
+             "queue %d\n", tc->initialized, tc->ready, tc->commit_step,
+             quaver_tagcache_holds_memory(), tc->ramcache,
+             tc->ramcache_allocated, tc->processed_entries, tc->queue_length);
 #endif
     /* M movable, S shrinkable, L locked (buflib_ops_locked), P pinned */
     for (int i = 0; i < n; i++)
@@ -3347,6 +3365,15 @@ int playlist_resume(void)
     struct playlist_info* playlist = &current_playlist;
     dc_thread_stop(playlist);
 
+#if defined(QUAVER) && defined(HAVE_TAGCACHE)
+    /* quaver: a database commit holds all free memory until it ends.
+     * Wait for it before the voice back-off below (a commit leaves nothing
+     * allocatable), and again after anything that yields: the dircache
+     * wait, and the allocation's own shrink callbacks */
+    long db_end = current_tick + QUAVER_DB_WAIT;
+db_wait:
+    quaver_wait_for_database(db_end);
+#endif
     if (core_allocatable() < (1 << 10))
         talk_buffer_set_policy(TALK_BUFFER_LOOSE); /* back off voice buffer */
 
@@ -3355,15 +3382,23 @@ int playlist_resume(void)
 #endif
 
 #ifdef QUAVER
+#ifdef HAVE_TAGCACHE
+    if (quaver_database_busy() && TIME_BEFORE(current_tick, db_end))
+        goto db_wait; /* a commit started during the dircache wait */
+#endif
     struct core_heap_info heap_before;
     core_snapshot(&heap_before, NULL, 0);
 #endif
     handle = alloc_tempbuf(&buflen);
-#ifdef QUAVER
-    quaver_oom_report(&heap_before, handle, handle >= 0 ? buflen : 0);
-#endif
     if (handle < 0)
     {
+#ifdef QUAVER
+#ifdef HAVE_TAGCACHE
+        if (quaver_database_busy() && TIME_BEFORE(current_tick, db_end))
+            goto db_wait; /* a commit started while this allocated */
+#endif
+        quaver_oom_report(&heap_before);
+#endif
         splashf(HZ * 2, "%s(): OOM", __func__);
         goto out_nolock;
     }

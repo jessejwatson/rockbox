@@ -95,6 +95,9 @@
 #ifndef __PCTOOL__
 #include "lang.h"
 #include "eeprom_settings.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver */
+#endif
 #endif
 #define USR_CANCEL false
 #else/*!defined(PLUGIN)*/
@@ -5570,6 +5573,15 @@ bool tagcache_is_initialized(void)
 {
     return tc_stat.initialized;
 }
+#ifdef QUAVER
+/* quaver: (UTL-T14) a commit's buffer is core_alloc_maximum() with
+ * buflib_ops_locked: it takes the audio buffer and everything else free,
+ * so nothing can allocate until it's released */
+bool quaver_tagcache_holds_memory(void)
+{
+    return tempbuf_size > 0;
+}
+#endif
 bool tagcache_is_fully_initialized(void)
 {
     return tc_stat.readyvalid;
