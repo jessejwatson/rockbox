@@ -18470,57 +18470,6 @@
   </voice>
 </phrase>
 <phrase>
-  id: LANG_QUAVER_DB_REBUILDING
-  desc: quaver: splash when a broken database is rebuilt by itself (UTL-T19)
-  user: core
-  <source>
-    *: none
-    erosqnative: "Rebuilding the music library…"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Rebuilding the music library…"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Rebuilding the music library"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_QUAVER_DB_REBUILD_FAILED
-  desc: quaver: splash when rebuilding a broken database failed (UTL-T19), line 1
-  user: core
-  <source>
-    *: none
-    erosqnative: "Couldn't rebuild the music library"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Couldn't rebuild the music library"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Couldn't rebuild the music library"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_QUAVER_DB_REBUILD_HOW
-  desc: quaver: splash when rebuilding a broken database failed (UTL-T19), line 2
-  user: core
-  <source>
-    *: none
-    erosqnative: "Try Settings > Advanced > General Settings > Database > Initialize Now"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Try Settings > Advanced > General Settings > Database > Initialize Now"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Try Settings > Advanced > General Settings > Database > Initialize Now"
-  </voice>
-</phrase>
-<phrase>
   id: LANG_QUAVER_DB_UPDATING
   desc: quaver: the music library (database) is being built or updated; Library rows that need it wait
   user: core
@@ -18538,23 +18487,6 @@
   </voice>
 </phrase>
 <phrase>
-  id: LANG_QUAVER_DB_NOT_READY
-  desc: quaver: the music library (database) can't be used and nothing is updating it
-  user: core
-  <source>
-    *: none
-    erosqnative: "Music library isn't ready"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Music library isn't ready"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Music library isn't ready"
-  </voice>
-</phrase>
-<phrase>
   id: LANG_QUAVER_SHORT_PLAYS
   desc: quaver: playback stopped because every song in the playlist ended almost as soon as it started (damaged files)
   user: core
@@ -18569,22 +18501,5 @@
   <voice>
     *: none
     erosqnative: "Can't play these songs: they end as soon as they start"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_QUAVER_DB_DONT_SWITCH_OFF
-  desc: quaver: second line while a database commit runs, with its progress (UTL-T20)
-  user: core
-  <source>
-    *: none
-    erosqnative: "Don't switch off"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Don't switch off"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Don't switch off"
   </voice>
 </phrase>

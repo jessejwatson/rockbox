@@ -297,21 +297,12 @@ extern volatile unsigned int quaver_usb_msc_writes;
 bool quaver_usb_msc_ejected(void);
 
 /* The music library (database) for Library rows that need it (UTL-T18):
- * one splash, "Rebuilding the music library…" while it's built (UTL-T19's
- * strings), "Updating music library…" while a sync's changes are saved,
- * else "Music library isn't ready" and how to rebuild it. Library itself opens
- * without it (apps/root_menu.c): Favourites and Playlists play from their
- * .m3u8 files. */
+ * one splash, "Updating music library…" while it starts up, scans or
+ * commits, else stock's "Database is not ready / Initialize now?" (Yes
+ * rebuilds it). Library itself opens without it (apps/root_menu.c):
+ * Favourites and Playlists play from their .m3u8 files. */
 bool quaver_db_updating(void);
 void quaver_db_splash(void);
-/* (UTL-T20) while a database commit runs: "Updating music library… /
- * Don't switch off" (Rebuilding… when it isn't ready) with step x of y.
- * Returns false, drawing nothing, when no commit runs */
-bool quaver_db_commit_splash(void);
-/* (UTL-T20) A commit takes all the memory it can (apps/tagcache.c), the
- * audio buffer too, which stops playback for good. Called with false
- * before, true after: what played then plays on from where it was */
-void quaver_db_commit_memory(bool done);
 
 /* Hold BACK in a setting's value list (apps/gui/option_select.c) cancels
  * the change, and the menu it returns to then opens Now Playing, as hold
@@ -325,10 +316,6 @@ bool quaver_hold_back_take(void);
 /* Settings > Advanced opens Files, Plugins, Recent Bookmarks and System in
  * place (apps/root_menu.c), so BACK at their top returns to Advanced */
 int quaver_open_root_screen(int screen);
-
-/* UTL-T14: a database commit holds all free memory until it ends
- * (apps/tagcache.c); playlist_resume() waits for it */
-bool quaver_tagcache_holds_memory(void);
 
 #endif /* QUAVER */
 
