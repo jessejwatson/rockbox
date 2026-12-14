@@ -97,6 +97,7 @@
 #include "eeprom_settings.h"
 #ifdef QUAVER
 #include "quaver.h" /* quaver */
+#include "splash.h" /* quaver (UTL-T19) */
 #endif
 #endif
 #define USR_CANCEL false
@@ -718,6 +719,18 @@ static bool check_all_headers(void)
     if ( (fd = open_master_fd(&myhdr, false)) < 0)
         return false;
 
+#if defined(QUAVER) && !defined(__PCTOOL__)
+    /* quaver (UTL-T19): a master file shorter than its entries (cut off
+     * by a power loss or a full card) is broken, not ready */
+    if (ffilesize(fd) < (off_t)(sizeof(struct master_header)
+                               + (off_t)myhdr.tch.entry_count
+                                 * sizeof(struct index_entry)))
+    {
+        logf("master file truncated");
+        close(fd);
+        return false;
+    }
+#endif
     close(fd);
     if (myhdr.dirty)
     {
@@ -735,6 +748,16 @@ static bool check_all_headers(void)
         if ( (fd = open_tag_fd(&tch, tag, false)) < 0)
             return false;
 
+#if defined(QUAVER) && !defined(__PCTOOL__)
+        /* quaver (UTL-T19): an index file shorter than its data */
+        if (ffilesize(fd) < (off_t)(sizeof(struct tagcache_header)
+                                   + (off_t)tch.datasize))
+        {
+            logf("index file %d truncated", tag);
+            close(fd);
+            return false;
+        }
+#endif
         close(fd);
     }
 
@@ -5285,6 +5308,53 @@ static bool NO_INLINE db_file_exists(const char* filename)
     return file_exists(buf);
 }
 
+#ifdef QUAVER
+/* quaver (UTL-T19): the database isn't ready once the startup commit (if
+ * any) has finished or failed: it's missing (a new card), or broken (a
+ * dirty header after a commit that didn't end, a cut-off file, another
+ * format). Rebuild it from scratch, as Initialize Now does: building on
+ * top of a broken database would add every file again (each song twice).
+ * Once per boot: if the rebuild fails too (a card full, a library too
+ * large for memory), say so instead of retrying at every scan. */
+static bool quaver_rebuild_tried = false;
+
+static void quaver_rebuild_database(void)
+{
+    bool broken = db_file_exists(TAGCACHE_FILE_MASTER);
+
+    if (quaver_rebuild_tried)
+    {
+        logf("database still not ready; rebuilt once this boot already");
+        return;
+    }
+    quaver_rebuild_tried = true;
+
+    if (broken)
+        splash(HZ, ID2P(LANG_QUAVER_DB_REBUILDING));
+#ifdef HAVE_TC_RAMCACHE
+    free_ramcache();
+#endif
+    remove_files();
+    remove_db_file(TAGCACHE_FILE_TEMP);
+#ifdef HAVE_EEPROM_SETTINGS
+    remove_db_file(TAGCACHE_STATEFILE);
+#endif
+    tagcache_build();
+#ifdef HAVE_TC_RAMCACHE
+    if (global_settings.tagcache_ram)
+        load_ramcache();
+#endif
+
+    /* a card without songs isn't a failure */
+    if (!tc_stat.ready && (broken || tc_stat.processed_entries > 0))
+    {
+        logf("database rebuild failed");
+        splashf(HZ*4, "%s\n%s", str(LANG_QUAVER_DB_REBUILD_FAILED),
+                str(LANG_QUAVER_DB_REBUILD_HOW));
+    }
+}
+#endif /* QUAVER */
+
 static void tagcache_thread(void)
 {
     struct queue_event ev;
@@ -5292,6 +5362,20 @@ static void tagcache_thread(void)
     cpu_boost(true);
     /* If the previous cache build/update was interrupted, commit
      * the changes first in foreground. */
+#ifdef QUAVER
+    /* quaver (UTL-T19): not on top of a broken database (a dirty header,
+     * a cut-off file, another format): the entries waiting may already be
+     * in it, and committing them would clear the dirty flag over songs
+     * listed twice. The clean rebuild below (quaver_rebuild_database())
+     * scans every file instead. A missing database is fine: it's a first
+     * build, interrupted before its commit. */
+    if (db_file_exists(TAGCACHE_FILE_TEMP)
+        && db_file_exists(TAGCACHE_FILE_MASTER) && !check_all_headers())
+    {
+        logf("broken database: not committing the waiting entries");
+        remove_db_file(TAGCACHE_FILE_TEMP);
+    }
+#endif
     if (db_file_exists(TAGCACHE_FILE_TEMP))
     {
 #if !(defined(__APPLE__) && (CONFIG_PLATFORM & PLATFORM_SDL))
@@ -5386,15 +5470,11 @@ static void tagcache_thread(void)
 #ifdef QUAVER
                 /* quaver: with auto-update on, also build a missing
                  * database, so a freshly synced card needs no
-                 * "Initialize Now" */
+                 * "Initialize Now", and rebuild a broken one (UTL-T19) */
                 if (!check_done && !tc_stat.ready
                     && global_settings.tagcache_autoupdate)
                 {
-                    tagcache_build();
-#ifdef HAVE_TC_RAMCACHE
-                    if (global_settings.tagcache_ram)
-                        load_ramcache();
-#endif
+                    quaver_rebuild_database();
                     check_done = true;
                     break;
                 }

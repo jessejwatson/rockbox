@@ -29,6 +29,9 @@ starts in Home). With nothing to resume (a new card, or a playlist that finished
 | Favourites | Your starred songs (`/Playlists/Favourites.m3u8`): pick one to play the list from there |
 
 The database only scans `/Music` and `/Playlists`, and it updates itself at boot after a sync.
+If it's ever broken (for example the player lost power while it was updating), it rebuilds itself
+at the next boot (*Rebuilding the music library…*), so the Library never stays *Database is not ready*.
+If even that fails, it says so once: use *Settings → Advanced → Database → Initialize Now*.
 
 ### Settings
 
@@ -241,6 +244,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 21 | MENU and hold OK | In *Library → Artists*, on the third artist, press MENU: the Now Playing menu; BACK: the same artist. Hold OK: the context menu. In *Settings → Behaviour*, MENU, then BACK: the same item. In *Settings → Appearance → Colours* and *Settings → About*, MENU, then BACK: the same screen. In *Settings → Behaviour → Screen Timeout*, move to another value and press MENU: *Cancelled*, then the Now Playing menu; BACK: *Behaviour*, and *Screen Timeout* still has its old value. Move again and hold MENU: Home, value unchanged. Hold MENU in *Library → Artists*, in *Settings → Behaviour*, in *Colours*, in *About*, on Now Playing, and in the Now Playing menu opened from each of those: Home each time. Hold MENU at Home: Home stays. With nothing playing (a new card, before you play anything), MENU shows only Shuffle, Repeat and Sleep Timer. | |
 | 22 | USB identity (macOS) | On a Mac with *Allow accessories to connect* on *Ask for new accessories* (System Settings → Privacy & Security). Plug the player in and out 5 times, into the same port and then another one, waiting for the card to mount each time; once holding any button as you plug it in (charging only, no card on the Mac). macOS asks *Allow accessory to connect?* at most once (the first time). On Linux, `lsusb -v -d c502:0023 \| grep iSerial` shows the same 33-character serial each time. A different card gives a different serial, so macOS asks once for it. On Windows, after turning *USB HID* or *USB audio* on or off, the old driver may stay bound to the player (the serial no longer changes with them): remove the device in Device Manager and plug it in again. | |
 | 23 | Safe to unplug | Sync with the companion, *Eject when done* on (the default): *Sync complete*, then *Safe to unplug* once the card disappears from the Mac. Turn *Eject when done* off (**Device settings**) and sync again: *Sync complete* with *Eject on your computer, then unplug*; eject in Finder: *Safe to unplug*. Plug in, don't sync, eject in Finder: *Ejected*, *Safe to unplug*. | |
+| 24 | Broken database rebuilds | Sync, eject, then turn the player off while *Committing database* shows at the next boot (hold POWER). Turn it on: *Rebuilding the music library…*, then *Library → Artists* works, and each album lists its songs once. | |
 
 ## Companion
 
