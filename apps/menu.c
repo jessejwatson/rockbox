@@ -549,6 +549,24 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                     const struct settings_list *setting =
                             find_setting(temp->variable);
 
+#ifdef QUAVER
+                    /* quaver: no "Set as … Quickscreen Item", nothing opens
+                     * the Quickscreen (UTL-T15) */
+                    MENUITEM_STRINGLIST(settings_op_menu,
+                                        ID2P(LANG_ONPLAY_MENU_TITLE), NULL,
+                                        ID2P(LANG_RESET_SETTING),
+                                        ID2P(LANG_ADD_CURRENT_TO_FAVES),
+                                        ID2P(LANG_ADD_TO_FAVES));
+                    static const struct menu_item_ex non_quickscreen_op_menu =
+                    {MT_RETURN_ID|MENU_HAS_DESC|MENU_ITEM_COUNT(1),
+                    { .strings = settings_op_menu_},
+                    {.callback_and_desc = &settings_op_menu__}};
+                    /* the shortcuts take what the Quickscreen took */
+                    if (is_setting_quickscreenable(setting))
+                        context_menu = &settings_op_menu;
+                    else
+                        context_menu = &non_quickscreen_op_menu;
+#else
                     MENUITEM_STRINGLIST(settings_op_menu,
                                         ID2P(LANG_ONPLAY_MENU_TITLE), NULL,
                                         ID2P(LANG_RESET_SETTING),
@@ -576,6 +594,7 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                         context_menu = &non_quickscreen_op_menu;
                     }
 #endif
+#endif /* QUAVER */
                     int msel = do_menu(context_menu, NULL, NULL, false);
 
                     switch (msel)
@@ -587,7 +606,14 @@ int do_menu(const struct menu_item_ex *start_menu, int *start_selected,
                             settings_save();
                             settings_apply(false);
                             break;
-#ifdef HAVE_QUICKSCREEN
+#ifdef QUAVER
+                        case 1: /* add current value to the shortcuts */
+                            shortcuts_add(SHORTCUT_SETTING_APPLY, (void*)setting);
+                            break;
+                        case 2: /* add to the shortcuts */
+                            shortcuts_add(SHORTCUT_SETTING, (void*)setting);
+                            break;
+#elif defined(HAVE_QUICKSCREEN)
                         case 1: /* set as top QS item */
                             global_settings.qs_items[QUICKSCREEN_TOP] = setting;
                             break;

@@ -50,6 +50,9 @@
 #include "menus/exported_menus.h"
 #include "yesno.h"
 #include "playback.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver */
+#endif
 
 #ifdef HAVE_DISK_STORAGE
 #include "storage.h"
@@ -1089,6 +1092,15 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
                     /* play new track */
                     playlist_start(current_track->index, 0, 0);
                     update_playlist(false);
+#ifdef QUAVER
+                    /* quaver: from the Now Playing menu, a picked song
+                     * closes the viewer (UTL-T15, apps/quaver.h) */
+                    if (quaver_np_viewer_open)
+                    {
+                        ret = PLAYLIST_VIEWER_OK;
+                        goto exit;
+                    }
+#endif
                 }
                 else if (warn_on_pl_erase())
                 {

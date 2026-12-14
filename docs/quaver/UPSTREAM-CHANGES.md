@@ -116,6 +116,13 @@ self-contained.
 | `apps/tagcache.c` | UTL-T14 | `quaver_tagcache_holds_memory()`: true while a commit holds its buffer (`core_alloc_maximum()` with `buflib_ops_locked`, which takes the audio buffer and everything else free) |
 | `apps/SOURCES` | UTL-T13 | Build `quaver_usb.c` when `QUAVER` |
 | `apps/lang/english.lang` | UTL-T13 | Appended `LANG_QUAVER_USB_CONNECTED`, `_PLUGGED`, `_TRANSFERRING`, `_SYNCING`, `_PLANNING`, `_FILES`, `_PAUSED`, `_DONE`, `_SAFE`, `_ERROR` (`*: none` for other targets) |
+| `apps/playlist_viewer.c` | UTL-T15 | OK on a song of the current playlist plays it and, while the Now Playing menu's *Playing Next* has the viewer open (`quaver_np_viewer_open`), closes the viewer with `PLAYLIST_VIEWER_OK`, as hold BACK does. Opened from anywhere else the viewer stays open, as upstream |
+| `apps/keymaps/keymap-erosq.c` | UTL-T15 | *Set Time/Date* (`button_context_settings_time`): hold BACK (`BACK\|REPEAT`) → `ACTION_STD_CANCEL` too (only the release was mapped, and the release after a hold doesn't match) |
+| `apps/menus/time_menu.c` | UTL-T15 | `timedate_set()`: a cancel with BACK still down (hold BACK) asks the menu for Now Playing (`quaver_hold_back_request()`) |
+| `apps/menus/main_menu.c` | UTL-T15 | *Behaviour → Sleep Timer* syncs `quaver_sleep` with the timer when shown: Off once it's gone off or been cancelled (*Advanced*), the time left rounded up to 15 minutes if it was started there |
+| `apps/lang/english.lang` | UTL-T15 | `LANG_QUAVER_USB_SAFE` is "Eject on your computer, then unplug" (was "Safe to unplug") |
+| `apps/menu.c` | UTL-T15 | Hold OK on a setting: *Reset Setting*, *Add Current to Shortcuts* and *Add to Shortcuts* only (no "Set as … Quickscreen Item", nothing opens the Quickscreen); the shortcuts still take only what the Quickscreen took. Upstream's menu is kept under `#ifndef QUAVER` |
+| `apps/gui/usb_screen.c` | UTL-T15 | `draw_usb_keypad_mode()` draws nothing: the USB HID keypad mode label ("Presentation", …) no longer covers the themed USB screen, at the start or after a mode switch |
 
 ## Known upstream limitations (not changed)
 

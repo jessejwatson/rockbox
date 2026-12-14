@@ -557,6 +557,7 @@ static int np_action(int action, struct gui_synclist *lists)
 }
 
 static bool np_open;
+bool quaver_np_viewer_open;
 
 int quaver_now_playing_menu(void)
 {
@@ -609,19 +610,27 @@ int quaver_now_playing_menu(void)
                     goto usb;
                 break;
             case NP_NEXT:
-                switch (playlist_viewer())
+            {
+                quaver_np_viewer_open = true;
+                enum playlist_viewer_result r = playlist_viewer();
+                quaver_np_viewer_open = false;
+                switch (r)
                 {
                     case PLAYLIST_VIEWER_USB:
                         goto usb;
                     case PLAYLIST_VIEWER_MAINMENU: /* hold MENU */
                         quaver_home_request();
                         goto done;
-                    case PLAYLIST_VIEWER_OK:       /* a song was picked */
+                    case PLAYLIST_VIEWER_OK:
+                        /* a song was picked, or hold BACK: the menu closes
+                         * and Now Playing opens (from a list too) */
+                        quaver_hold_back_request();
                         goto done;
                     default:
                         break;
                 }
                 break;
+            }
         }
         if (quaver_hold_back_take())
         {

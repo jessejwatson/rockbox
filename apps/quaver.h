@@ -218,6 +218,10 @@ void quaver_sleep_changed(int minutes);
  * (apps/keymaps/keymap-erosq.c). Returns QUICKSCREEN_OK or
  * QUICKSCREEN_IN_USB. */
 int quaver_now_playing_menu(void);
+/* true while the Now Playing menu's Playing Next viewer is open: OK on a song
+ * plays it and closes the viewer with PLAYLIST_VIEWER_OK, as hold BACK does
+ * (apps/playlist_viewer.c) */
+extern bool quaver_np_viewer_open;
 
 /* Playlists the player writes, in the companion's format: "#EXTINF:" and
  * the path relative to /Playlists ("../Music/..."), see
