@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"quaver/internal/config"
 	"quaver/internal/playlist"
 )
 
@@ -267,18 +268,116 @@ func TestPlaylistDryRun(t *testing.T) {
 	}
 }
 
-// The server refuses a playlist edit (the user doesn't own the playlist):
-// the sync stops with a server problem that names the playlist, and the
-// card's file keeps the player's edits for the next try.
-func TestPlaylistEditRefused(t *testing.T) {
+func refuses(names ...string) func(string) int {
+	return func(n string) int {
+		if slices.Contains(names, n) {
+			return 50
+		}
+		return 0
+	}
+}
+
+// The server won't let the user edit a playlist (it isn't theirs): only
+// that playlist is skipped. Its file keeps the player's edits and its base
+// stays; the rest of the sync finishes, with a warning in the result and
+// the status; each later sync tries again.
+func TestPlaylistNotYours(t *testing.T) {
+	e := newEnv(t)
+	e.dev.Playlists = config.Playlists{Mode: "all"}
+	e.save()
+	e.srv.Playlists["Chill"] = []string{"s2"}
+	e.srv.Stars["s5"] = true // s5 is on the card only as a favourite
+	e.mustSync()
+	gymBase := e.state().PlaylistBases["pl-Gym"]
+	e.playerAdd("Gym.m3u8", pS1)
+	e.playerAdd("Gym.m3u8", pS5)
+	e.playerRemove("Gym.m3u8", pS4) // s4 is only on the card for Gym
+	e.playerAdd("Chill.m3u8", pS1)
+	e.playerAdd("Mine.m3u8", pS3)
+	e.playerAdd("Theirs.m3u8", pS3)
+	before, _ := os.ReadFile(filepath.Join(e.card, "Playlists", "Gym.m3u8"))
+	theirs, _ := os.ReadFile(filepath.Join(e.card, "Playlists", "Theirs.m3u8"))
+	e.srv.PlaylistError = refuses("Gym", "Theirs")
+	e.srv.Mu.Lock()
+	e.srv.Playlists["Gym"] = []string{"s3", "s4", "s2"} // changed on the server too
+	delete(e.srv.Stars, "s5")                           // nothing else wants s5 now
+	e.srv.Mu.Unlock()
+
+	r := e.mustSync() // not an error
+	if r.Playlists != 2 {
+		t.Fatalf("playlists updated %d, want 2 (Chill, Mine)", r.Playlists)
+	}
+	if got := e.serverList("Chill"); !slices.Equal(got, []string{"s2", "s1"}) {
+		t.Fatalf("the other playlist: %v", got)
+	}
+	if got := e.serverList("Mine"); !slices.Equal(got, []string{"s3"}) {
+		t.Fatalf("the new playlist: %v", got)
+	}
+	if after, _ := os.ReadFile(filepath.Join(e.card, "Playlists", "Gym.m3u8")); !bytes.Equal(after, before) {
+		t.Fatalf("the refused playlist's file was rewritten:\n%s", after)
+	}
+	if after, _ := os.ReadFile(filepath.Join(e.card, "Playlists", "Theirs.m3u8")); !bytes.Equal(after, theirs) {
+		t.Fatal("the refused new playlist's file was changed")
+	}
+	st := e.state()
+	if b := st.PlaylistBases["pl-Gym"]; !slices.Equal(b.Songs, gymBase.Songs) || b.File != gymBase.File {
+		t.Fatalf("base changed: %+v, was %+v", b, gymBase)
+	}
+	if _, ok := st.Songs["s5"]; !ok || !e.exists(pS5) {
+		t.Fatal("a song in the refused playlist's file was removed from the card")
+	}
+	if len(r.Warnings) != 2 {
+		t.Fatalf("warnings: %+v", r.Warnings)
+	}
+	w := r.Warnings[0]
+	if w.Cause != CauseServer || w.Summary() != "Server problem: the server won't let you edit 'Gym' (it isn't yours). Your changes are kept on the player. Make the playlist yours in the server to send them; each sync tries again." {
+		t.Fatalf("warning: %s", w.Summary())
+	}
+	if !strings.Contains(r.Warnings[1].Message, "'Theirs'") {
+		t.Fatalf("second warning: %+v", r.Warnings[1])
+	}
+	status, _ := ReadStatus(e.dev.ID)
+	if out := status.Outcome(); !strings.Contains(out, "\nWarning: Server problem: the server won't let you edit 'Gym' (it isn't yours). Your changes are kept on the player.") {
+		t.Fatalf("status outcome:\n%s", out)
+	}
+
+	// still refused: the same again, nothing lost
+	r = e.mustSync()
+	if len(r.Warnings) != 2 || r.Playlists != 0 {
+		t.Fatalf("second sync: %d warnings, %d playlists", len(r.Warnings), r.Playlists)
+	}
+	if after, _ := os.ReadFile(filepath.Join(e.card, "Playlists", "Gym.m3u8")); !bytes.Equal(after, before) {
+		t.Fatal("the refused playlist's file was rewritten by the next sync")
+	}
+	// allowed again: the edits go through, merged with the server's
+	e.srv.PlaylistError = nil
+	r = e.mustSync()
+	if len(r.Warnings) != 0 || r.Playlists != 2 {
+		t.Fatalf("after it's allowed: %d warnings, %d playlists", len(r.Warnings), r.Playlists)
+	}
+	if got := e.serverList("Gym"); !slices.Equal(got, []string{"s3", "s2", "s1", "s5"}) {
+		t.Fatalf("Gym after the retry: %v", got)
+	}
+	if got := e.serverList("Theirs"); !slices.Equal(got, []string{"s3"}) {
+		t.Fatalf("Theirs after the retry: %v", got)
+	}
+	if got := e.cardList("Gym.m3u8"); !slices.Equal(got, []string{pS3, pS2, pS1, pS5}) {
+		t.Fatalf("Gym on the card: %v", got)
+	}
+	e.again()
+}
+
+// Another server error for a playlist edit stops the sync before the
+// files are rewritten, with a server problem naming the playlist.
+func TestPlaylistEditFails(t *testing.T) {
 	e := newEnv(t)
 	e.mustSync()
 	e.playerAdd("Gym.m3u8", pS1)
 	before, _ := os.ReadFile(filepath.Join(e.card, "Playlists", "Gym.m3u8"))
-	e.srv.NotOwner = true
+	e.srv.PlaylistError = func(string) int { return 10 }
 	_, err := e.sync(context.Background())
 	p := ProblemOf(err)
-	if p == nil || p.Cause != CauseServer || !strings.Contains(p.Message, "“Gym”") || !strings.Contains(p.Next, "Playlists/Gym.m3u8") {
+	if p == nil || p.Cause != CauseServer || !strings.Contains(p.Message, "'Gym'") || !strings.Contains(p.Next, "Playlists/Gym.m3u8") {
 		t.Fatalf("err %v, problem %+v", err, p)
 	}
 	var pe *PlaylistError
@@ -288,7 +387,7 @@ func TestPlaylistEditRefused(t *testing.T) {
 	if after, _ := os.ReadFile(filepath.Join(e.card, "Playlists", "Gym.m3u8")); !bytes.Equal(after, before) {
 		t.Fatal("the player's edits were overwritten")
 	}
-	e.srv.NotOwner = false
+	e.srv.PlaylistError = nil
 	e.mustSync()
 	if got := e.serverList("Gym"); !slices.Equal(got, []string{"s3", "s4", "s1"}) {
 		t.Fatalf("server after the retry: %v", got)

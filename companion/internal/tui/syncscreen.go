@@ -576,6 +576,12 @@ func (s *syncScreen) doneView(b *strings.Builder, width int) {
 	case s.result != nil:
 		b.WriteString(sAccent.Render("  ✓ Done: "+s.result.String()) + "\n")
 	}
+	if s.result != nil {
+		for _, w := range s.result.Warnings {
+			b.WriteString("\n" + sText.Bold(true).Render("  ⚠ Warning: "+w.Cause.Label()) + "\n")
+			problemView(b, w, width)
+		}
+	}
 }
 
 // problemView is a problem's message, count and first example, and next step.

@@ -4,6 +4,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -116,6 +117,10 @@ func (s *Session) mergePlaylists(ctx context.Context) error {
 		s.Log.Info("playlist edited on the player", "playlist", p.Name, "add", len(m.Add), "remove", len(m.Remove), "dry_run", s.DryRun)
 		if !s.DryRun {
 			if err := s.Client.UpdatePlaylist(ctx, p.ID, m.Add, m.Remove); err != nil {
+				if notYours(err) {
+					s.refuse(p.ID, p.Name, false, dev, err)
+					continue
+				}
 				return &PlaylistError{Name: p.Name, Err: err}
 			}
 		}
@@ -158,6 +163,10 @@ func (s *Session) createPlaylists(ctx context.Context, known map[string]bool, se
 		if !s.DryRun {
 			p, err := s.Client.CreatePlaylist(ctx, name, ids)
 			if err != nil {
+				if notYours(err) {
+					s.refuse("", name, true, ids, err) // the file isn't touched: the next sync tries again
+					continue
+				}
 				return &PlaylistError{Name: name, Created: true, Err: err}
 			}
 			// tracked from now on; saved at once, so it isn't created twice
@@ -168,6 +177,53 @@ func (s *Session) createPlaylists(ctx context.Context, known map[string]bool, se
 		s.Result.Playlists++
 	}
 	return nil
+}
+
+// notYours reports whether the server refused a playlist edit because the
+// user isn't allowed (Navidrome: only a playlist's owner can change it).
+func notYours(err error) bool {
+	var ae *subsonic.APIError
+	return errors.As(err, &ae) && ae.Code == 50
+}
+
+// refuse skips a playlist the server won't let the user change: the rest
+// of the sync carries on, its file and base stay as they are (so the
+// player's edits aren't lost), and the result warns. Each later sync
+// tries again.
+func (s *Session) refuse(id, name string, created bool, songs []string, err error) {
+	s.Log.Warn("server problem: playlist edit refused; the player's changes are kept", "playlist", name, "created", created, "err", err)
+	if id != "" {
+		if s.refused == nil {
+			s.refused = map[string]bool{}
+		}
+		s.refused[id] = true
+	}
+	if s.kept == nil {
+		s.kept = map[string]bool{}
+	}
+	for _, x := range songs {
+		s.kept[x] = true
+	}
+	w := &Problem{Cause: CauseServer, Message: s.serverName() + " won't let you edit '" + name + "' (it isn't yours)",
+		Next: "Your changes are kept on the player. Make the playlist yours in " + s.serverName() + " to send them; each sync tries again.",
+		key:  "server|playlist|" + name}
+	if created {
+		w.Message = s.serverName() + " won't let you create the playlist '" + name + "'"
+		w.Next = "It's kept on the player; each sync tries again."
+	}
+	for _, x := range s.Result.Warnings { // a merge redone after a pause
+		if x.key == w.key {
+			return
+		}
+	}
+	s.Result.Warnings = append(s.Result.Warnings, w)
+}
+
+func (s *Session) serverName() string {
+	if n := s.where().Name; n != "" {
+		return n
+	}
+	return "the server"
 }
 
 // readPlaylist reads a playlist file in Playlists/ as song ids; nil if

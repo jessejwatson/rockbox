@@ -345,9 +345,14 @@ edited only when the card syncs playlists (`playlists: mode` isn't `none`).
 The first sync after upgrading from a version without this sends only the songs you added on the player: songs
 missing from the card's file aren't taken out in Navidrome, since the companion didn't record what it last wrote.
 
-If Navidrome refuses a change (only a playlist's owner can change it), the sync stops with a server problem that
-names the playlist, and the card keeps your changes. Make the playlist yours in Navidrome, or delete its file on the
-player to give up the changes.
+Only a playlist's owner can change it in Navidrome. If you edit someone else's playlist on the player, the sync skips
+just that playlist and finishes the rest. It warns: *Navidrome won't let you edit '<name>' (it isn't yours). Your
+changes are kept on the player.* The file on the card keeps your changes, and so do the songs in it. Each sync tries
+again, so they go through once the playlist is yours. To give them up, delete the file on the player: the next sync
+writes it again from Navidrome.
+
+If Navidrome fails a playlist change for another reason, the sync stops before it rewrites any playlist file, so your
+changes are kept, and the next sync tries again.
 
 ### Fill
 
@@ -602,7 +607,7 @@ what to do. The log (`~/Library/Logs/quaver/quaver.log`) has every failure, mark
 | **Server problem:** Navidrome couldn't read this file: `/music/…` | The server: it can't read its own music folder (for example folders that are `drwx------` on a NAS) | Check the music folder permissions on the server: the user Navidrome runs as must be able to read every folder and file |
 | **Server problem:** the file is missing on Navidrome's disk, or Navidrome says this song doesn't exist | The server: its library is out of date, or its music folder isn't mounted | Rescan the library in Navidrome, or check its music folder is mounted |
 | **Server problem:** Navidrome returned an error (HTTP 5xx) | The server | Check Navidrome's log |
-| **Server problem:** Navidrome won't let this user save the player's changes to the playlist “…” | The server: only a playlist's owner can change it | Make the playlist yours in Navidrome, or delete its file in `Playlists/` on the player to give up the changes (the next sync writes it again) |
+| **Warning: Server problem:** Navidrome won't let you edit '…' (it isn't yours) | The server: only a playlist's owner can change it. The rest of the sync is done; your changes stay on the player | Make the playlist yours in Navidrome (the next sync sends the changes), or delete its file in `Playlists/` on the player to give them up |
 | **Can't reach the server:** can't reach Navidrome at `<address>` (refused, not answering, unknown name, certificate not trusted) | The network or the server | Check that Navidrome is running and this computer is on its network (or VPN); check the address in **Servers** |
 | **Login problem:** Navidrome refused the login, or this user isn't allowed to download | The account | Enter the password or API key again in **Servers**; allow downloads for the user in Navidrome |
 | **Player card problem:** the card is full, read-only, can't be written, or was removed | The player's card | Deselect some music or lower the reserve; check the card's lock and the player's USB mode; plug it in again |

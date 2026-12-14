@@ -82,7 +82,10 @@ type Result struct {
 	// Playlists is how many server playlists the player's edits updated or
 	// created (B1-T13).
 	Playlists int
-	Took      time.Duration
+	// Warnings are problems that didn't fail the sync or a song: a
+	// playlist edit the server refused, kept on the player (B1-T13).
+	Warnings []*Problem `json:",omitempty"`
+	Took     time.Duration
 	// Problems are the downloads that failed, by problem (B1-T12), most
 	// first: each with its cause, count, first example and next step.
 	Problems []*Problem `json:",omitempty"`
@@ -128,9 +131,15 @@ type Session struct {
 	Plan   *Plan
 	Result Result
 
-	unlock    func()
-	status    *statusWriter // nil in a dry run
-	favSongs  []subsonic.Song
+	unlock   func()
+	status   *statusWriter // nil in a dry run
+	favSongs []subsonic.Song
+	// refused are the server playlists (by id) that wouldn't take the
+	// player's edits: their files and bases are left as they are (B1-T13)
+	refused map[string]bool
+	// kept are songs in those playlists' files: not removed from the card,
+	// though the plan doesn't want them, so the files stay whole
+	kept      map[string]bool
 	started   time.Time
 	mu        gosync.Mutex
 	saved     time.Time
@@ -879,7 +888,22 @@ func (s *Session) playlists() error {
 	s.Progress(Event{Phase: "playlists"})
 	keep := map[string]bool{}
 	bases := map[string]device.PlaylistBase{}
+	for id := range s.refused {
+		if b, ok := s.State.PlaylistBases[id]; ok {
+			keep[b.File] = true // the player's edits are in its file
+			bases[id] = b
+		}
+	}
 	for file, ids := range s.Plan.Playlists {
+		if ref, ok := s.Plan.PlaylistIDs[file]; ok && s.refused[ref.ID] {
+			keep[file] = true
+			if _, ok := bases[ref.ID]; !ok {
+				// no base yet (the first sync after upgrading): the file stays
+				// as the player left it, and the next sync tries again
+				s.State.Playlists[file] = path.Join(playlist.Dir, file)
+			}
+			continue
+		}
 		rel := path.Join(playlist.Dir, file)
 		if err := playlist.Write(s.abs(rel), s.entries(ids)); err != nil {
 			return err

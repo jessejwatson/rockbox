@@ -61,9 +61,10 @@ type Server struct {
 	// it can't read is 500 and "Internal Server Error: open /music/...:
 	// permission denied" (B1-T12).
 	FileError func(id string) (status, code int, msg string)
-	// NotOwner: updatePlaylist and createPlaylist fail as Navidrome does
-	// for a playlist the user doesn't own (B1-T13).
-	NotOwner bool
+	// PlaylistError, if it returns a code, fails updatePlaylist and
+	// createPlaylist of the named playlist with that Subsonic error code;
+	// 50 is Navidrome's for a playlist the user doesn't own (B1-T13).
+	PlaylistError func(name string) int
 	// OldCreate: createPlaylist doesn't return the playlist (Subsonic
 	// before 1.14).
 	OldCreate bool
@@ -97,6 +98,13 @@ func New() *Server {
 	s.Cover = Progressive()
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	return s
+}
+
+func (s *Server) playlistCode(name string) int {
+	if s.PlaylistError == nil {
+		return 0
+	}
+	return s.PlaylistError(name)
 }
 
 func ptr(n int64) *int64 { return &n }
@@ -324,11 +332,11 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		s.ok(w, map[string]any{"playlist": map[string]any{"id": id, "name": name, "entry": entries}})
 	case "createPlaylist":
-		if s.NotOwner {
-			s.fail(w, 50, "user not authorized")
+		name := q.Get("name")
+		if code := s.playlistCode(name); code != 0 {
+			s.fail(w, code, "playlist error")
 			return
 		}
-		name := q.Get("name")
 		s.Playlists[name] = append([]string(nil), q["songId"]...)
 		if s.OldCreate {
 			s.ok(w, nil)
@@ -336,11 +344,11 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		s.ok(w, map[string]any{"playlist": map[string]any{"id": "pl-" + name, "name": name, "songCount": len(q["songId"])}})
 	case "updatePlaylist":
-		if s.NotOwner {
-			s.fail(w, 50, "user not authorized")
+		name := strings.TrimPrefix(q.Get("playlistId"), "pl-")
+		if code := s.playlistCode(name); code != 0 {
+			s.fail(w, code, "playlist error")
 			return
 		}
-		name := strings.TrimPrefix(q.Get("playlistId"), "pl-")
 		ids, ok := s.Playlists[name]
 		if !ok {
 			s.fail(w, 70, "not found")

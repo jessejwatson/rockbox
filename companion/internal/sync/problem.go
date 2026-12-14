@@ -226,23 +226,17 @@ func authDetail(err error) string {
 	return ""
 }
 
-// playlistProblem is a server's no to a playlist edit made on the player
-// (B1-T13). The sync stops before the card's playlist files are rewritten,
-// so the edits aren't lost; deleting the file on the player gives up the
-// edits (the next sync writes it again from the server).
+// playlistProblem is a server's error for a playlist edit made on the
+// player (B1-T13), other than "not yours" (a warning: see Session.refuse).
+// The sync stops before the card's playlist files are rewritten, so the
+// edits aren't lost; deleting the file on the player gives them up (the
+// next sync writes it again from the server).
 func playlistProblem(pe *PlaylistError, ae *subsonic.APIError, name string) *Problem {
-	did := "save the player's changes to the playlist “" + pe.Name + "”"
-	if pe.Created {
-		did = "create the playlist “" + pe.Name + "” made on the player"
-	}
+	did := "save the player's changes to the playlist '" + pe.Name + "'"
 	giveUp := "delete Playlists/" + playlistFile(pe.Name) + " on the player: the next sync writes it again from " + name + ", without the player's changes."
 	if pe.Created {
+		did = "create the playlist '" + pe.Name + "' made on the player"
 		giveUp = "rename or delete Playlists/" + playlistFile(pe.Name) + " on the player."
-	}
-	if ae.Code == 50 {
-		return &Problem{Cause: CauseServer, Message: name + " won't let this user " + did, Detail: ae.Message,
-			Next: "Only a playlist's owner can change it. Make it yours in " + name + ", or " + giveUp,
-			key:  "server|playlist|" + pe.Name}
 	}
 	return &Problem{Cause: CauseServer, Message: name + " couldn't " + did, Detail: fmt.Sprintf("%s (code %d)", ae.Message, ae.Code),
 		Next: "Check " + name + "'s log; the sync tries again next time. To give up the changes, " + giveUp,

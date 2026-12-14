@@ -158,7 +158,7 @@ func TestPlaylistEdits(t *testing.T) {
 	if p, err = c.CreatePlaylist(ctx, "Older", []string{"s3"}); err != nil || p.ID != "pl-Older" {
 		t.Fatalf("create on an older server: %+v %v", p, err)
 	}
-	s.NotOwner = true
+	s.PlaylistError = func(string) int { return 50 }
 	var ae *subsonic.APIError
 	if err := c.UpdatePlaylist(ctx, "pl-Gym", []string{"s1"}, nil); !errors.As(err, &ae) || ae.Code != 50 {
 		t.Fatalf("not the owner: %v", err)

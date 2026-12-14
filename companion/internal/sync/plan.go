@@ -204,7 +204,7 @@ func (s *Session) diff(p *Plan) {
 		}
 	}
 	for id, old := range s.State.Songs {
-		if _, ok := p.Wanted[id]; !ok {
+		if _, ok := p.Wanted[id]; !ok && !s.kept[id] {
 			p.Remove = append(p.Remove, id)
 			p.RemoveBytes += old.Size
 		}

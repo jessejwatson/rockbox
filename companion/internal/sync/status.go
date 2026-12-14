@@ -126,6 +126,7 @@ func (st Status) Clone() Status {
 	if st.Result != nil {
 		r := *st.Result
 		r.Problems = cloneProblems(r.Problems)
+		r.Warnings = cloneProblems(r.Warnings)
 		c.Result = &r
 	}
 	if st.Problem != nil {
@@ -154,6 +155,16 @@ func (st *Status) Outcome() string {
 	if st == nil || !st.Finished {
 		return ""
 	}
+	s := st.outcome()
+	if st.Result != nil {
+		for _, w := range st.Result.Warnings {
+			s += "\nWarning: " + w.Summary()
+		}
+	}
+	return s
+}
+
+func (st *Status) outcome() string {
 	switch {
 	case st.Err != "":
 		if st.Problem != nil && st.Problem.Stopped && st.Result != nil {
@@ -343,6 +354,7 @@ func (w *statusWriter) finish(r *Result, err error) {
 	if r != nil {
 		rc := *r
 		rc.Problems = cloneProblems(r.Problems)
+		rc.Warnings = cloneProblems(r.Warnings)
 		w.st.Result = &rc
 		w.st.Problem = rc.Problem()
 	}
