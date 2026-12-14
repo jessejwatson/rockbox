@@ -162,9 +162,11 @@ func sorted(x []string) []string { sort.Strings(x); return x }
 // Remove are what to send the server for that (updatePlaylist: the songs
 // to append, and the indexes in server to remove).
 //
-// The server wins on conflicts: a song removed on the device that the
-// server added again stays, and a song the server removed isn't added
-// back unless the device added it since the base.
+// Per song: a song removed on the device is removed on the server, and a
+// song the server removed isn't added back unless the device added it
+// since the base. A removal on the device wins even if the server removed
+// and re-added the same song since the base: without the server's history
+// that looks unchanged (B1-T18: an accepted edge case).
 type ListMerge struct {
 	Final  []string
 	Add    []string
