@@ -34,6 +34,8 @@ won't switch off: holding POWER until it does cuts the update and breaks the dat
 broken anyway, it rebuilds itself at the next boot (*Rebuilding the music library…*, before anything
 plays), so the Library doesn't stay *Database is not ready*. What was playing when an update
 starts stops for it and then plays on. `/.rockbox/quaver-db.txt` logs each rebuild and failure.
+See `docs/quaver/screenshots/db-update/`: the message in each theme (`*-commit.png`), while POWER
+is held during a rebuild, and playback going on after it.
 If even that fails, it says so once: use *Settings → Advanced → General Settings → Database → Initialize Now*.
 Until it's ready, Library still opens: *Playlists* and *Favourites* play from their files, and the
 other views say *Rebuilding the music library…* (or *Updating music library…* while it saves a sync)
