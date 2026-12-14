@@ -39,6 +39,8 @@ type Env struct {
 	// Connect reaches the owner of the syncs (B1-T10): the agent, another
 	// quaver, or this one, serving the control socket meanwhile.
 	Connect func() (*control.Conn, error)
+	// SelfCheck says when a newer quaver is available (B1-T22); nil: off.
+	SelfCheck *firmware.SelfCheck
 
 	mu     gosync.Mutex
 	locals []*control.Local // this process as the owner
@@ -158,6 +160,29 @@ type Model struct {
 	help   bool
 	status string
 	err    string
+	// update is "quaver X is available: brew upgrade …" (B1-T22), or "".
+	update string
+}
+
+// updateNoticeMsg is a background update check's notice.
+type updateNoticeMsg string
+
+// checkUpdate shows the cached notice at once and, when the cache is
+// stale, refreshes it in the background (the screen never waits).
+func (m *Model) checkUpdate() tea.Cmd {
+	c := m.env.SelfCheck
+	if c == nil {
+		return nil
+	}
+	m.update = c.Notice()
+	if !c.Stale() {
+		return nil
+	}
+	c.Claim()
+	return func() tea.Msg {
+		n, _ := c.Refresh(context.Background())
+		return updateNoticeMsg(n)
+	}
 }
 
 // New returns the root model on the Home screen.
@@ -198,15 +223,21 @@ func (m *Model) fail(err error) {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
+	upd := m.checkUpdate()
 	if i, ok := m.top().(interface{ init(*Model) tea.Cmd }); ok {
-		return i.init(m)
+		return tea.Batch(i.init(m), upd)
 	}
-	return nil
+	return upd
 }
 
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case updateNoticeMsg:
+		if msg != "" {
+			m.update = string(msg)
+		}
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.MouseMsg:

@@ -301,8 +301,11 @@ quaver settings [--device PATH] [list|get|set|discard|export|import|...]
                             "Settings from your Mac")
 quaver config [list | get NAME | set NAME VALUE]
                             the companion's options on this computer:
-                            auto_update_firmware, channel, auto_sync, notify
-quaver version
+                            auto_update_firmware, channel, auto_sync, notify,
+                            update_check
+quaver update-check         check now for a newer quaver
+quaver version              this version and channel, the agent, and a newer
+                            quaver if there is one
 ```
 
 ### First run
@@ -531,6 +534,38 @@ other's files.
 Update the companion itself with `brew upgrade quaver-beta` (or
 `brew upgrade quaver`).
 
+#### New companion versions
+
+When a newer quaver is available, the companion says so, with the command
+to run:
+
+```
+quaver 0.2.1 is available: brew upgrade quaver
+```
+
+- **Where it appears:**
+  - at the end of a CLI command (on stderr, and only in a terminal, not
+    when the output goes to a pipe or a log);
+  - in `quaver version`;
+  - under *Updates* on the terminal UI's Home screen.
+- **Which release it looks for:** the same update feed as the firmware,
+  for the companion's own channel: the `quaver-beta` formula counts betas,
+  `quaver` counts stable releases only. The `brew upgrade` command names
+  the formula you installed. Versions are compared like the firmware's
+  (0.2.0-beta.10 is newer than 0.2.0-beta.9, and 0.2.0 is newer than any
+  0.2.0 beta).
+- **It never slows a command down:** commands only read the last answer,
+  kept in `update-check.json` in the config folder. When that answer is
+  more than a day old, a separate background `quaver update-check` asks
+  the feed (5-second timeout) for the next command.
+  - Offline, nothing is shown, and the feed isn't asked again for an hour.
+  - `quaver update-check` asks at once.
+- **The background agent** never prints it. It sends one notification per
+  new version (if `notify` is on), and restarts itself after you upgrade
+  (see [Install](#install)).
+- **Turning it off:** `quaver config set update_check off`, or set
+  `QUAVER_NO_UPDATE_CHECK=1` in the environment. A `dev` build never checks.
+
 #### Automatic firmware updates
 
 Off by default. Turn it on with `quaver config set auto_update_firmware on`,
@@ -668,6 +703,7 @@ servers:
     url: https://music.example.com
     username: jesse
 auto_update_firmware: false   # see Automatic firmware updates
+# update_check: false         # turns off the new-version notice
 agent:
   auto_sync: true
   notify: true

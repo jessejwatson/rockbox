@@ -57,8 +57,11 @@ type Config struct {
 	Channel string `yaml:"channel,omitempty"`
 	// AutoUpdateFirmware installs a newer firmware from the channel before
 	// each sync, as quaver install does (B1-T21). Off by default.
-	AutoUpdateFirmware bool  `yaml:"auto_update_firmware"`
-	Agent              Agent `yaml:"agent"`
+	AutoUpdateFirmware bool `yaml:"auto_update_firmware"`
+	// UpdateCheck: the CLI and TUI say when a newer quaver is available
+	// (B1-T22). Unset means on; QUAVER_NO_UPDATE_CHECK=1 also turns it off.
+	UpdateCheck *bool `yaml:"update_check,omitempty"`
+	Agent       Agent `yaml:"agent"`
 
 	// FeedNote says how UpdateFeed was chosen (for diagnostics), e.g.
 	// "build default" or "config.yaml (migrated from …)". Not saved.
@@ -148,6 +151,9 @@ func Path() string { return filepath.Join(Dir(), "config.yaml") }
 func Defaults() *Config {
 	return &Config{UpdateFeed: DefaultUpdateFeed, FeedNote: "build default", Agent: Agent{AutoSync: true, Notify: true}}
 }
+
+// UpdateCheckOn says the newer-quaver notice is on (B1-T22).
+func (c *Config) UpdateCheckOn() bool { return c.UpdateCheck == nil || *c.UpdateCheck }
 
 // Load reads the computer config; a missing file yields defaults.
 func Load() (*Config, error) { return LoadFrom(Path()) }
