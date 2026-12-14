@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	gosync "sync"
 	"syscall"
 	"time"
 
@@ -26,9 +27,89 @@ type Agent struct {
 	Roots    func() []string
 	Interval time.Duration // default 3s
 	Settle   time.Duration // default 2s
-	// Sync runs one sync for a mount. It is called at most once per insertion.
-	Sync func(ctx context.Context, mount string)
+	// Sync runs one sync for a mount, once per insertion. It returns
+	// backoff when the sync ended with a server or connection problem
+	// (sync.Cause.Backoff): the agent then syncs that card again only after
+	// the next Backoff wait, while it stays plugged in (or when it's
+	// plugged in again after that), instead of straight away.
+	Sync func(ctx context.Context, mount string) (backoff bool)
 	Log  *slog.Logger
+	// Backoff are the waits after 1, 2, 3, ... failed syncs in a row
+	// (the last repeats). Default DefaultBackoff.
+	Backoff []time.Duration
+	Now     func() time.Time
+
+	mu    gosync.Mutex
+	cards map[string]*card
+}
+
+// DefaultBackoff is the agent's wait after a sync that failed on the
+// server's side or couldn't reach it: 5, 15, then every 60 minutes.
+var DefaultBackoff = []time.Duration{5 * time.Minute, 15 * time.Minute, 60 * time.Minute}
+
+// card is what the agent remembers about a card between syncs.
+type card struct {
+	fails   int       // syncs in a row that ended with a server or connection problem
+	next    time.Time // not before then (zero: whenever)
+	running bool
+	synced  bool // synced since it was plugged in (and not waiting to again)
+}
+
+// Waiting returns when the agent syncs a card again after failed syncs,
+// and how many failed in a row (zero: it isn't waiting).
+func (a *Agent) Waiting(mount string) (time.Time, int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if c := a.cards[mount]; c != nil {
+		return c.next, c.fails
+	}
+	return time.Time{}, 0
+}
+
+// due reports whether a card may sync now, and marks it running if so.
+func (a *Agent) due(mount string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c := a.cards[mount]
+	if c == nil {
+		c = &card{}
+		a.cards[mount] = c
+	}
+	switch {
+	case c.running, !c.next.IsZero() && a.Now().Before(c.next):
+		return false
+	case c.synced && c.next.IsZero(): // once per insertion
+		return false
+	}
+	c.running, c.synced = true, true
+	return true
+}
+
+// removed forgets that a card was synced (it syncs again when plugged in),
+// but not its back-off wait.
+func (a *Agent) removed(mount string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if c := a.cards[mount]; c != nil {
+		c.synced = false
+	}
+}
+
+// done records a sync's outcome: a back-off wait, or none.
+func (a *Agent) done(mount string, backoff bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c := a.cards[mount]
+	c.running = false
+	if !backoff {
+		c.fails, c.next = 0, time.Time{}
+		return
+	}
+	c.fails++
+	wait := a.Backoff[min(c.fails, len(a.Backoff))-1]
+	c.next = a.Now().Add(wait)
+	a.Log.Info("server or connection problem: syncing this card again later", "mount", mount,
+		"failed_in_a_row", c.fails, "at", c.next.Format(time.Kitchen), "wait", wait.String())
 }
 
 // Run polls until ctx is done.
@@ -42,6 +123,17 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.Log == nil {
 		a.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
+	if len(a.Backoff) == 0 {
+		a.Backoff = DefaultBackoff
+	}
+	if a.Now == nil {
+		a.Now = time.Now
+	}
+	a.mu.Lock()
+	if a.cards == nil {
+		a.cards = map[string]*card{}
+	}
+	a.mu.Unlock()
 	present := map[string]bool{}
 	t := time.NewTicker(a.Interval)
 	defer t.Stop()
@@ -52,17 +144,27 @@ func (a *Agent) Run(ctx context.Context) error {
 				continue
 			}
 			seen[c.Mount] = true
-			if present[c.Mount] {
-				continue
+			if !present[c.Mount] {
+				present[c.Mount] = true
+				a.Log.Info("card detected", "mount", c.Mount)
+				if next, _ := a.Waiting(c.Mount); a.Now().Before(next) {
+					a.Log.Info("not syncing yet: the last sync had a server or connection problem", "mount", c.Mount,
+						"at", next.Format(time.Kitchen))
+				}
 			}
-			present[c.Mount] = true
-			a.Log.Info("card detected", "mount", c.Mount)
-			go a.handle(ctx, c.Mount)
+			// a new card, or one whose back-off wait is over
+			if a.due(c.Mount) {
+				if fails := a.fails(c.Mount); fails > 0 {
+					a.Log.Info("syncing again after a server or connection problem", "mount", c.Mount, "failed_in_a_row", fails)
+				}
+				go a.handle(ctx, c.Mount)
+			}
 		}
 		for m := range present {
 			if !seen[m] {
 				a.Log.Info("card removed", "mount", m)
 				delete(present, m)
+				a.removed(m)
 			}
 		}
 		select {
@@ -73,7 +175,16 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 }
 
+func (a *Agent) fails(mount string) int {
+	_, n := a.Waiting(mount)
+	return n
+}
+
+// handle runs one sync of a card (once per insertion, or after a back-off
+// wait), then records whether to back off.
 func (a *Agent) handle(ctx context.Context, mount string) {
+	backoff := false
+	defer func() { a.done(mount, backoff) }()
 	select {
 	case <-ctx.Done():
 		return
@@ -82,7 +193,7 @@ func (a *Agent) handle(ctx context.Context, mount string) {
 	if _, err := os.Stat(config.DevicePath(mount)); err != nil {
 		return // removed while settling
 	}
-	a.Sync(ctx, mount)
+	backoff = a.Sync(ctx, mount)
 }
 
 // PIDPath is where the running agent records its pid (just the number, as

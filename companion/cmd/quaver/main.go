@@ -38,6 +38,8 @@ Usage:
   quaver sync pause|resume|stop [--device PATH]
                               pause, carry on or stop the sync running on a card
                               (stop --force ends a sync that doesn't answer)
+  quaver sync status [--device PATH]
+                              the running sync, or how the last one ended and why
   quaver agent                background watcher (run by brew services)
   quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]
                               copy or update firmware onto a mounted card
@@ -164,6 +166,8 @@ func syncCmd(args []string) error {
 		switch args[0] {
 		case qsync.ReqPause, qsync.ReqResume, qsync.ReqStop:
 			return syncControlCmd(args[0], args[1:])
+		case "status":
+			return syncStatusCmd(os.Stdout, args[1:])
 		}
 	}
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
@@ -215,8 +219,57 @@ func syncCmd(args []string) error {
 	}
 	if res != nil {
 		fmt.Println("Done:", res)
+		if p := res.Problem(); p != nil {
+			fmt.Println(p.Summary())
+		}
 	}
 	return nil
+}
+
+// syncStatusCmd prints a card's running sync, or how its last one ended:
+// the cause, count, first example and next step (B1-T12).
+func syncStatusCmd(w io.Writer, args []string) error {
+	fs := flag.NewFlagSet("sync status", flag.ContinueOnError)
+	devPath := fs.String("device", "", "card mount path")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	mount, err := pickDevice(cfg, *devPath)
+	if err != nil {
+		return err
+	}
+	dev, err := config.LoadDevice(mount)
+	if err != nil {
+		return err
+	}
+	st, err := qsync.ReadStatus(dev.ID)
+	if err != nil {
+		return err
+	}
+	printSyncStatus(w, mount, st, time.Now())
+	return nil
+}
+
+// printSyncStatus is what `quaver sync status` prints.
+func printSyncStatus(w io.Writer, mount string, st *qsync.Status, now time.Time) {
+	switch {
+	case st == nil:
+		fmt.Fprintf(w, "%s: no sync has run from this computer yet.\n", mount)
+	case st.Live(now):
+		fmt.Fprintf(w, "%s: syncing (pid %d, started %s): %s\n", mount, st.PID, st.Started.Local().Format(time.Kitchen), st.ProgressLine())
+	case !st.Finished:
+		fmt.Fprintf(w, "%s: the last sync (started %s) stopped without finishing. Log: %s\n",
+			mount, st.Started.Local().Format("2 Jan 15:04"), qsync.LogPath())
+	default:
+		fmt.Fprintf(w, "%s: last sync %s\n%s\n", mount, st.Updated.Local().Format("2 Jan 15:04"), st.Outcome())
+		if st.Problem != nil {
+			fmt.Fprintf(w, "Details are in the log, marked %q: %s\n", string(st.Problem.Cause)+" problem", qsync.LogPath())
+		}
+	}
 }
 
 // cliProgress prints a sync's events, at most 5 a second.
@@ -415,20 +468,29 @@ func agentCmd() error {
 			}
 			return device.Roots(cfg.Agent.WatchPaths)
 		},
-		Sync: func(ctx context.Context, mount string) {
+		Sync: func(ctx context.Context, mount string) bool {
 			if !cfg.Agent.AutoSync {
 				log.Info("auto_sync is off; not syncing", "mount", mount)
-				return
+				return false
 			}
 			f := agentSync(ctx, owner, mount)
+			p := frameProblem(f, mount)
 			switch {
 			case f.Locked != nil:
 				log.Info("not syncing: the card is locked", "mount", mount, "pid", f.Locked.PID, "host", f.Locked.Host)
+			case f.Status.Err != "" && p != nil:
+				log.Error(string(p.Cause)+" problem: sync failed", "mount", mount, "summary", p.Summary())
 			case f.Status.Err != "":
 				log.Error("sync failed", "mount", mount, "err", f.Status.Err)
+			case f.Status.Result != nil && p != nil:
+				log.Warn(string(p.Cause)+" problem: sync finished with failures", "mount", mount,
+					"result", f.Status.Result.String(), "summary", p.Summary())
 			case f.Status.Result != nil:
 				log.Info("sync finished", "mount", mount, "result", f.Status.Result.String())
 			}
+			// back off after a sync that ended on the server's side or
+			// couldn't reach it (B1-T12): retrying at once won't help
+			return f.Status.Err != "" && p != nil && p.Cause.Backoff()
 		},
 	}
 	err = a.Run(ctx)
@@ -436,6 +498,21 @@ func agentCmd() error {
 		return nil
 	}
 	return err
+}
+
+// frameProblem is the problem a sync's last frame reports. A sync that
+// failed before its session opened (the server can't be reached, a bad
+// login) has it only in the card's status file.
+func frameProblem(f control.Frame, mount string) *qsync.Problem {
+	if f.Status.Problem != nil || f.Status.Err == "" {
+		return f.Status.Problem
+	}
+	if dev, err := config.LoadDevice(mount); err == nil {
+		if st, _ := qsync.ReadStatus(dev.ID); st != nil && st.Finished && st.Err == f.Status.Err {
+			return st.Problem
+		}
+	}
+	return nil
 }
 
 // agentSync runs the agent's sync of a card it found: through the owner

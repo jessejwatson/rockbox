@@ -89,6 +89,7 @@ type apiError struct {
 type response struct {
 	Status       string    `json:"status"`
 	OpenSubsonic bool      `json:"openSubsonic"`
+	Type         string    `json:"type"` // OpenSubsonic: the server, e.g. "navidrome"
 	Error        *apiError `json:"error"`
 	MusicFolders *struct {
 		MusicFolder []MusicFolder `json:"musicFolder"`

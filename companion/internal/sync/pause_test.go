@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	gosync "sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,7 +101,16 @@ func TestInstallPausesSyncAtFileBoundary(t *testing.T) {
 	e := pauseEnv(t)
 	moreSongs(e.srv, 8)
 	var one gosync.Mutex
-	e.srv.OnFile = func(string) bool { one.Lock(); defer one.Unlock(); time.Sleep(150 * time.Millisecond); return true }
+	var hold atomic.Bool // set: downloads wait (none can finish) until it's cleared
+	e.srv.OnFile = func(string) bool {
+		one.Lock()
+		defer one.Unlock()
+		time.Sleep(150 * time.Millisecond)
+		for hold.Load() {
+			time.Sleep(5 * time.Millisecond)
+		}
+		return true
+	}
 	var phases []string
 	var pmu gosync.Mutex
 	deps := e.deps()
@@ -160,17 +170,24 @@ func TestInstallPausesSyncAtFileBoundary(t *testing.T) {
 	if _, err := firmware.Install(e.card, z, ""); err != nil {
 		t.Fatal(err)
 	}
+	// the status leaves paused at once, not at the next finished file, so
+	// a later installer can't take a stale "paused" for an acknowledgement.
+	// No download can finish until the status has left paused (hold), so
+	// this waits for the condition, not for a fixed time (B1-T12: a slow CI
+	// runner took 153 ms, over the old 100 ms limit).
+	hold.Store(true)
 	release()
 	if _, err := os.Stat(PausePath(e.dev.ID)); !os.IsNotExist(err) {
 		t.Fatal("pause request left after release")
 	}
-	// the status leaves paused at once (not at the next finished file), so
-	// a later installer can't take a stale "paused" for an acknowledgement
-	resumed := time.Now()
-	waitFor(t, "the resume", func() bool { st, _ := ReadStatus(e.dev.ID); return st.Stage == StageRunning && st.Note == "" })
-	if d := time.Since(resumed); d > 100*time.Millisecond {
-		t.Fatalf("status still paused %s after the release", d)
+	waitFor(t, "the status to leave paused before another file finishes", func() bool {
+		st, _ := ReadStatus(e.dev.ID)
+		return st.Stage == StageRunning && st.Note == ""
+	})
+	if got := len(e.musicFiles()); got != n {
+		t.Fatalf("%d files on the card when the status left paused, %d before", got, n)
 	}
+	hold.Store(false)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}

@@ -453,3 +453,32 @@ func TestDoneMeansNotServing(t *testing.T) {
 		}
 	}
 }
+
+// B1-T12: a sync that fails as it opens (the server can't be reached, a
+// bad login) reports its problem, with the right cause, in the last frame.
+func TestOpenFailureProblem(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		breakIt func(f *fixture, c *subsonic.Client)
+		cause   qsync.Cause
+	}{
+		{"unreachable", func(f *fixture, c *subsonic.Client) { c.Retries = 0; f.srv.Close() }, qsync.CauseConnect},
+		{"bad login", func(f *fixture, c *subsonic.Client) { c.Password = "wrong" }, qsync.CauseLogin},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.open()
+			cl := f.srv.Client()
+			c.breakIt(f, cl)
+			o := NewOwner(Config{Log: f.opts.Owner.Log, Open: func(ctx context.Context, mount string) (*qsync.Session, error) {
+				return qsync.Open(ctx, mount, cl, qsync.Deps{Notify: func(string, string) {}}, false)
+			}})
+			f.track(o)
+			fr := o.Run(context.Background(), f.card)
+			p := fr.Status.Problem
+			if !fr.End || fr.Status.Err == "" || p == nil || p.Cause != c.cause || fr.Status.Err != p.Summary() {
+				t.Fatalf("frame %+v problem %+v", fr.Status, p)
+			}
+		})
+	}
+}

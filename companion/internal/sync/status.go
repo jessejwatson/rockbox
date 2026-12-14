@@ -39,6 +39,9 @@ type Status struct {
 	Finished bool       `json:"finished"`
 	Result   *Result    `json:"result,omitempty"`
 	Err      string     `json:"error,omitempty"`
+	// Problem is why it failed, or (with a Result) the main reason some
+	// downloads failed: whose side it's on and what to do (B1-T12).
+	Problem *Problem `json:"problem,omitempty"`
 }
 
 // Stages of a sync, as published in Status.Stage.
@@ -122,9 +125,50 @@ func (st Status) Clone() Status {
 	}
 	if st.Result != nil {
 		r := *st.Result
+		r.Problems = cloneProblems(r.Problems)
 		c.Result = &r
 	}
+	if st.Problem != nil {
+		p := *st.Problem
+		c.Problem = &p
+	}
 	return c
+}
+
+func cloneProblems(ps []*Problem) []*Problem {
+	if ps == nil {
+		return nil
+	}
+	out := make([]*Problem, len(ps))
+	for i, p := range ps {
+		c := *p
+		out[i] = &c
+	}
+	return out
+}
+
+// Outcome is how a finished sync ended, in a few lines: the result or the
+// error, and the main problem's summary (cause, count, first example, next
+// step). "" if it isn't finished.
+func (st *Status) Outcome() string {
+	if st == nil || !st.Finished {
+		return ""
+	}
+	switch {
+	case st.Err != "":
+		if st.Problem != nil && st.Problem.Stopped && st.Result != nil {
+			return "Sync stopped: " + st.Problem.Summary() + "\nSo far: " + st.Result.String()
+		}
+		if st.Problem != nil {
+			return "Sync failed: " + st.Problem.Summary()
+		}
+		return "Sync failed: " + st.Err
+	case st.Result != nil && st.Problem != nil:
+		return "Sync done: " + st.Result.String() + "\n" + st.Problem.Summary()
+	case st.Result != nil:
+		return "Sync done: " + st.Result.String()
+	}
+	return "Sync ended."
 }
 
 // ProgressLine is a one-line summary of the event, as the CLI prints it.
@@ -298,10 +342,16 @@ func (w *statusWriter) finish(r *Result, err error) {
 	w.st.Finished, w.st.Stage, w.st.Note = true, StageDone, ""
 	if r != nil {
 		rc := *r
+		rc.Problems = cloneProblems(r.Problems)
 		w.st.Result = &rc
+		w.st.Problem = rc.Problem()
 	}
 	if err != nil {
 		w.st.Err = err.Error()
+		if p := ProblemOf(err); p != nil {
+			c := *p
+			w.st.Problem = &c
+		}
 	}
 	w.flush()
 }
