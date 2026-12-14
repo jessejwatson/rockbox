@@ -199,9 +199,19 @@ GitHub compare API, `quaver...<sha>`):
 exact commit, labelled with its version. So a companion-only branch still builds the firmware. With its tree
 unchanged, that's all cache hits and a relink.
 
-**Timings** (the release job on GitHub's runners, from BRA-T09's PR #TIMINGS_PR):
+**Timings** (GitHub's runners, push to done; the BRA-T09 measurement runs):
 
-TIMINGS_TABLE
+| Run | Compiler cache | Companion checks | Firmware compile | Build release assets | Whole run |
+|-----|----------------|------------------|------------------|----------------------|-----------|
+| Before (UTL-T13, B1-T17, B1-T15 branches) | none | run, ~30 s | | 198–273 s | 288–378 s |
+| CI change only, cold cache | nothing restored (7 of 1676 hits) | skipped | 195 s | 202 s | 252 s |
+| Firmware-only change, warm (the branch's own cache) | 1670 of 1676 hits | skipped | 46 s | 56 s | 106 s |
+| Companion-only change (firmware tree unchanged) | 1670 of 1676 hits | run, 29 s | 46 s | 56 s | 136 s |
+
+The 46 s left in a fully cached build is what ccache can't skip: generating headers, converting bitmaps and
+language files, linking the firmware and the plugins, and the zip. A merge to `quaver` that changes the firmware
+costs about the same in warm-up mode, without the zip. A merge that changes only docs or the companion costs
+nothing beyond the lookups.
 
 ## Toolchain cache and sources
 
