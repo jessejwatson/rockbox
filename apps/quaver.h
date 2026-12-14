@@ -76,6 +76,12 @@ struct tree_context;
 /* returns GO_TO_WPS (something plays), GO_TO_ROOT (USB, menu) or
  * GO_TO_PREVIOUS (back to the Library) */
 int quaver_tagtree_open(struct tree_context *c);
+/* While the database update commits, stock refuses every search
+ * (UTL-T26). Waits for the commit, showing stock's "Committing database
+ * [n/m]" progress. Returns true once a search would work, or at once when
+ * no commit is running (the caller's stock handling then applies), and
+ * false if the user pressed BACK. Read-only: never starts a scan. */
+bool quaver_db_wait(void);
 #endif
 
 /* A stock setting under a plainer name: Rockbox names a setting's menu row

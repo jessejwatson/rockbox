@@ -2234,6 +2234,17 @@ int tagtree_load(struct tree_context* c)
 
     loaded_entries_crc = 0;
 
+#ifdef QUAVER
+    /* quaver (UTL-T26): a search refused while the database update commits
+     * waits for it with progress, then opens the row */
+    if (count == -1 && table != TABLE_ROOT && quaver_db_wait())
+    {
+        cpu_boost(true);
+        count = retrieve_entries(c, 0, true);
+        cpu_boost(false);
+    }
+#endif
+
     if (count == EDIT_TAGTREE)
     {
         /* run the menu editor, then load whatever it saved */
@@ -2589,7 +2600,12 @@ static bool insert_all_playlist(struct tree_context *c,
 
     cpu_boost(true);
 
-    if (!tagcache_search(&tcs, tag_filename))
+    if (!tagcache_search(&tcs, tag_filename)
+#ifdef QUAVER
+        /* quaver (UTL-T26): wait out a commit, then try again */
+        && !(quaver_db_wait() && tagcache_search(&tcs, tag_filename))
+#endif
+       )
     {
         splash(HZ, ID2P(LANG_TAGCACHE_BUSY));
         cpu_boost(false);
@@ -2841,7 +2857,12 @@ bool tagtree_entries_iterate(struct tagcache_search *tcs,
     cpu_boost(true);
     if (!goto_allsubentries(newtable))
         ret = false;
-    else if (tagcache_search(tcs, tag_filename))
+    else if (tagcache_search(tcs, tag_filename)
+#ifdef QUAVER
+             /* quaver (UTL-T26): wait out a commit, then try again */
+             || (quaver_db_wait() && tagcache_search(tcs, tag_filename))
+#endif
+            )
     {
         last_tick = current_tick + HZ/2;
         splash_progress_set_delay(HZ / 2); /* wait 1/2 sec before progress */

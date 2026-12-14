@@ -1007,3 +1007,53 @@ bool quaver_hold_back_take(void)
     hold_back = false;
     return take;
 }
+
+#ifdef HAVE_TAGCACHE
+#include "tagcache.h"
+#include "language.h"
+
+/* see quaver.h (UTL-T26) */
+bool quaver_db_wait(void)
+{
+    struct tagcache_search tcs;
+    /* commit_step is 0 for a moment at both ends of a commit, while it
+     * sets up its buffers and while it writes the master header, but
+     * searches are still refused then; allow that long for the step to
+     * start or the search to come back */
+    long deadline = current_tick + HZ;
+
+    while (true)
+    {
+        int step = tagcache_get_commit_step();
+        int max = tagcache_get_max_commit_step();
+
+        if (step > 0)
+        {
+            if (lang_is_rtl())
+                splash_progress(step, max, "[%d/%d] %s", step, max,
+                                str(LANG_TAGCACHE_INIT));
+            else
+                splash_progress(step, max, "%s [%d/%d]",
+                                str(LANG_TAGCACHE_INIT), step, max);
+            deadline = current_tick + HZ;
+        }
+        else
+        {
+            /* not a commit: leave it to the caller */
+            if (!tagcache_is_usable())
+                return true;
+            if (tagcache_search(&tcs, tag_title))
+            {
+                tagcache_search_finish(&tcs);
+                return true;
+            }
+            if (TIME_AFTER(current_tick, deadline))
+                return true;
+            splash(0, ID2P(LANG_TAGCACHE_INIT));
+        }
+
+        if (action_userabort(HZ/4))
+            return false;
+    }
+}
+#endif /* HAVE_TAGCACHE */
