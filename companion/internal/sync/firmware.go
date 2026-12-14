@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package sync
+
+import (
+	"context"
+	"errors"
+
+	"quaver/internal/firmware"
+)
+
+// B1-T21: with auto_update_firmware on, the firmware is updated before the
+// sync plans (Deps.UpdateFirmware: firmware.Auto.Run). It never stops the
+// sync: a failure is a warning, and the sync goes ahead on the firmware the
+// player has.
+
+// PhaseFirmware is the event while the firmware is checked or installed.
+const PhaseFirmware = "firmware"
+
+// updateFirmware is Prepare's first step. Redone after a pause, it skips
+// an update it already made (and the feed's answer is cached).
+func (s *Session) updateFirmware(ctx context.Context) error {
+	if s.UpdateFirmware == nil || s.DryRun || s.Result.Firmware != "" {
+		return nil
+	}
+	s.Progress(Event{Phase: PhaseFirmware})
+	up, err := s.UpdateFirmware(ctx, s.Mount)
+	if ctx.Err() != nil {
+		return ctx.Err() // a pause (redone) or a stop
+	}
+	if err != nil {
+		p := firmwareProblem(err, up, s.Mount)
+		s.Log.Warn("firmware: automatic update failed; syncing on the current firmware",
+			"cause", p.Cause, "err", err)
+		s.Result.Warnings = append(s.Result.Warnings, p)
+		return nil
+	}
+	if up != nil && up.Installed != "" {
+		s.Result.Firmware = up.Installed
+		s.Log.Info("firmware updated before the sync", "from", up.From, "to", up.Installed)
+	}
+	return nil
+}
+
+// FirmwareNote is what to do after an automatic firmware update, or "".
+// The player asks to reboot when it's unplugged after its firmware file
+// changed (apps/misc.c, check_bootfile).
+func FirmwareNote(version string) string {
+	if version == "" {
+		return ""
+	}
+	return "Firmware updated to " + version + `. When you unplug the player, it asks "Reboot now?": choose Yes to start the new firmware.`
+}
+
+// firmwareProblem says why an automatic update failed, on whose side, and
+// what to do: the sync itself goes ahead.
+func firmwareProblem(err error, up *firmware.Update, mount string) *Problem {
+	stage, version, cause := firmware.StageCheck, "", err
+	var ae *firmware.AutoError
+	if errors.As(err, &ae) {
+		stage, version, cause = ae.Stage, ae.Version, ae.Err
+	}
+	current := "the firmware the player has"
+	if up != nil && up.From != "" {
+		current = "its current firmware (" + up.From + ")"
+	}
+	went := "The sync went ahead on " + current + ". "
+	later := "Quaver tries again at a sync after an hour, or update now with: quaver install " + mount
+	p := &Problem{Detail: cause.Error(), key: "firmware|" + stage}
+	switch stage {
+	case firmware.StageCheck:
+		p.Message = "couldn't check for new firmware"
+	case firmware.StageDownload:
+		p.Message = "couldn't download firmware " + version
+	case firmware.StageVerify:
+		p.Cause, p.Message = CauseServer, "the firmware "+version+" download didn't match its checksum"
+		p.Next = went + "Nothing was installed. " + later
+		return p
+	default:
+		p.Message = "couldn't install firmware " + version + " on the card"
+		if fp := fileProblem(cause, Where{Mount: mount}); fp != nil {
+			p.Cause = fp.Cause
+		} else {
+			p.Cause = CauseBug
+		}
+		// Install writes quaver.version last: the card still says the old
+		// version, so the next update installs it all again
+		finish := "Some of its files may be on the card already: finish with quaver install " + mount
+		switch p.Cause {
+		case CauseCard:
+			p.Next = went + "Check the card has space and isn't read-only. " + finish + "."
+		case CauseMac:
+			p.Next = went + "Check this computer's disk space. " + finish + "."
+		default:
+			p.Next = went + finish + ". Please report it, with the log."
+		}
+		return p
+	}
+	var he *firmware.HTTPError
+	switch {
+	case netProblem(cause, "the update feed", "the update feed") != nil:
+		p.Cause = CauseConnect
+		p.Next = went + "Check this computer's internet connection. " + later
+	case errors.As(cause, &he):
+		p.Cause = CauseServer
+		p.Next = went + "The update feed answered with an error (GitHub limits how often it's asked). " + later
+	default:
+		p.Cause = CauseServer
+		p.Next = went + later
+	}
+	return p
+}

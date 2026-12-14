@@ -298,6 +298,9 @@ quaver status               list detected devices and the last sync
 quaver settings [--device PATH] [list|get|set|discard|export|import|...]
                             the player's own settings (quaver settings help; see
                             "Settings from your Mac")
+quaver config [list | get NAME | set NAME VALUE]
+                            the companion's options on this computer:
+                            auto_update_firmware, channel, auto_sync, notify
 quaver version
 ```
 
@@ -485,7 +488,8 @@ and `quaver` installs stable releases only. `quaver version` shows the
 channel. Installing checks
 the download against `SHA256SUMS` and only overwrites the files in the
 release, so your settings, database and bookmarks are kept. A library sync
-never changes the firmware. Restart the player after installing: until then
+never changes the firmware unless you turn on
+[automatic updates](#automatic-firmware-updates). Restart the player after installing: until then
 it runs the old firmware and keeps the theme it loaded at start-up.
 
 You can install firmware while a sync is running on the card (for example
@@ -525,6 +529,51 @@ other's files.
 
 Update the companion itself with `brew upgrade quaver-beta` (or
 `brew upgrade quaver`).
+
+#### Automatic firmware updates
+
+Off by default. Turn it on with `quaver config set auto_update_firmware on`,
+or press **a** on the **Updates** screen (press it again to turn it off). It
+is saved in `config.yaml` as `auto_update_firmware: true`, and the
+background agent picks the change up at its next sync, with no restart.
+
+When it's on, each sync (the agent's when you plug the card in, `quaver sync`,
+or a sync from the terminal UI) first checks for newer firmware, exactly as
+`quaver install` does without `--force`:
+
+- It uses the same channel and update feed.
+- It checks the download against `SHA256SUMS`.
+- It compares with the card's `.rockbox/quaver.version`, and never reinstalls
+  the same release or installs an older one. A card without a
+  `quaver.version` is left alone: put Quaver on it with `quaver install`.
+
+If there is newer firmware, the sync installs it, logs it, and then carries on.
+While it installs, the player's USB screen shows *Updating firmware*. The
+notification, `quaver sync`, `quaver sync status` and the terminal UI then
+say *Firmware updated to X*. The player doesn't restart by itself: when you
+unplug it, it asks *Boot file changed. Reboot now?*. Choose Yes to start the
+new firmware.
+
+The update feed is checked at most once an hour. A card plugged in again
+within the hour uses the last answer, so plugging in often doesn't keep
+asking GitHub. That includes a failed check: it isn't retried until the
+hour is up. `quaver sync status` shows whether automatic updates are on, the
+newest release found, and when the next check can run. The last check is
+kept in `firmware-check.json` in the config folder.
+
+A failed check or install never stops the sync. The sync goes ahead on the
+current firmware and ends *with a warning* that gives the
+[cause](#when-a-sync-fails):
+
+- **Connection**: this computer is offline.
+- **Server**: the feed refused (for example, GitHub's rate limit), or the
+  download didn't match its checksum. Nothing was installed.
+- **Card**: the card is full or read-only.
+
+If an install stopped part-way, `quaver.version` still names the old firmware,
+because it's written last. Finish the install with `quaver install
+/Volumes/<card>`, or wait for the next automatic update. A dry run
+(`quaver sync --dry-run`) never installs.
 
 ### Settings from your Mac
 
@@ -617,6 +666,7 @@ servers:
   - name: Home
     url: https://music.example.com
     username: jesse
+auto_update_firmware: false   # see Automatic firmware updates
 agent:
   auto_sync: true
   notify: true
@@ -628,7 +678,7 @@ normally don't need changing, so the companion doesn't write them to
 `config.yaml`. An `update_feed` saved by an older companion is rewritten to the
 `…/releases/latest` form on load (any GitHub release, tag or draft URL of the
 same repo). To override the channel, add `channel: beta` or `channel: stable` to
-`config.yaml`.
+`config.yaml`, or run `quaver config set channel beta`.
 
 ### When a sync fails
 

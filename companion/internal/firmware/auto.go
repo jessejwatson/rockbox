@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package firmware
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"quaver/internal/config"
+	"quaver/internal/device"
+)
+
+// B1-T21: with auto_update_firmware on, a sync first installs a newer
+// firmware from the update channel, as quaver install does without
+// --force: the same channel and feed, the SHA256SUMS check, and never the
+// same release again or an older one.
+
+// CheckEvery is how often the feed is asked at most: a card plugged in
+// sooner uses the last answer (plugging in often doesn't hammer the feed).
+var CheckEvery = time.Hour
+
+// Update is what an automatic update did.
+type Update struct {
+	From      string // the card's firmware before ("" unknown)
+	Latest    string // the newest release on the channel ("" not known)
+	Installed string // the version installed, "" if nothing was
+	Cached    bool   // the feed wasn't asked: its last answer is recent
+}
+
+// Update stages, in AutoError.Stage.
+const (
+	StageCheck    = "check"
+	StageDownload = "download"
+	StageVerify   = "verify"
+	StageInstall  = "install"
+)
+
+// AutoError is an automatic update that failed: Stage says where.
+type AutoError struct {
+	Stage   string
+	Version string // the release it was installing ("" at the check)
+	Err     error
+}
+
+func (e *AutoError) Error() string {
+	if e.Version == "" {
+		return "firmware " + e.Stage + ": " + e.Err.Error()
+	}
+	return "firmware " + e.Version + " " + e.Stage + ": " + e.Err.Error()
+}
+
+func (e *AutoError) Unwrap() error { return e.Err }
+
+// Auto updates a card's firmware before a sync.
+type Auto struct {
+	HTTP    *http.Client
+	Feed    string
+	Channel string
+	Cache   string // the last check (JSON); "" never caches
+	Now     func() time.Time
+	Log     *slog.Logger
+}
+
+// NewAuto is the automatic update for cfg, or nil when it's off.
+func NewAuto(cfg *config.Config, log *slog.Logger) *Auto {
+	if !cfg.AutoUpdateFirmware {
+		return nil
+	}
+	return &Auto{
+		HTTP:    &http.Client{Timeout: 10 * time.Minute},
+		Feed:    cfg.UpdateFeed,
+		Channel: cfg.EffectiveChannel(),
+		Cache:   CachePath(),
+		Now:     time.Now,
+		Log:     log,
+	}
+}
+
+// CachePath is where the last feed check is kept.
+func CachePath() string { return filepath.Join(config.Dir(), "firmware-check.json") }
+
+// checkCache is the last feed check: its answer, or its error.
+type checkCache struct {
+	Checked time.Time `json:"checked"`
+	Feed    string    `json:"feed"`
+	Channel string    `json:"channel"`
+	Release *Release  `json:"release,omitempty"`
+	Err     string    `json:"error,omitempty"`
+}
+
+func (a *Auto) log() *slog.Logger {
+	if a.Log == nil {
+		return slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	return a.Log
+}
+
+// latest is the newest release on the channel. Within CheckEvery of the
+// last check (for the same feed and channel) it's that check's answer:
+// rel nil and err nil if that check failed (it was reported then).
+func (a *Auto) latest(ctx context.Context) (rel *Release, cached bool, err error) {
+	now := a.Now()
+	if a.Cache != "" {
+		var c checkCache
+		if b, rerr := os.ReadFile(a.Cache); rerr == nil && json.Unmarshal(b, &c) == nil &&
+			c.Feed == a.Feed && c.Channel == a.Channel && !now.Before(c.Checked) && now.Sub(c.Checked) < CheckEvery {
+			if c.Err != "" {
+				a.log().Info("firmware: the last check failed; not asking the feed again yet",
+					"checked", c.Checked, "err", c.Err, "next", c.Checked.Add(CheckEvery))
+			}
+			return c.Release, true, nil
+		}
+	}
+	rel, err = ForChannel(ctx, a.HTTP, a.Feed, a.Channel)
+	if ctx.Err() != nil {
+		return nil, false, ctx.Err() // a pause or a stop: not a check
+	}
+	if a.Cache != "" {
+		c := checkCache{Checked: now, Feed: a.Feed, Channel: a.Channel, Release: rel}
+		if err != nil {
+			c.Release, c.Err = nil, err.Error()
+		}
+		if b, merr := json.Marshal(c); merr == nil {
+			if werr := config.WriteAtomic(a.Cache, b, 0o644); werr != nil {
+				a.log().Warn("firmware: can't save the check", "err", werr)
+			}
+		}
+	}
+	return rel, false, err
+}
+
+// Run installs a newer firmware on the card at mount, if there's one. It
+// writes only under .rockbox/ (see Install), so the sync that calls it
+// can carry on afterwards. A card whose firmware version is unknown is
+// left alone: quaver install puts Quaver on a card.
+func (a *Auto) Run(ctx context.Context, mount string) (*Update, error) {
+	up := &Update{From: device.FirmwareVersion(mount)}
+	rel, cached, err := a.latest(ctx)
+	up.Cached = cached
+	if err != nil {
+		if ctx.Err() != nil {
+			return up, err
+		}
+		return up, &AutoError{Stage: StageCheck, Err: err}
+	}
+	if rel == nil {
+		return up, nil
+	}
+	up.Latest = strings.TrimPrefix(rel.Tag, "v")
+	switch {
+	case up.From == "":
+		a.log().Info("firmware: the card's version is unknown; not updating it automatically", "latest", up.Latest)
+		return up, nil
+	case Compare(up.From, rel.Tag) >= 0:
+		a.log().Info("firmware: up to date", "card", up.From, "latest", up.Latest, "cached", cached)
+		return up, nil
+	}
+	a.log().Info("firmware: updating", "from", up.From, "to", up.Latest, "channel", a.Channel)
+	dir, err := os.MkdirTemp("", "quaver-fw")
+	if err != nil {
+		return up, &AutoError{Stage: StageDownload, Version: up.Latest, Err: err}
+	}
+	defer os.RemoveAll(dir)
+	zipPath, sumsPath, err := Download(ctx, a.HTTP, rel, dir)
+	if err != nil {
+		if ctx.Err() != nil {
+			return up, ctx.Err()
+		}
+		return up, &AutoError{Stage: StageDownload, Version: up.Latest, Err: err}
+	}
+	if err := Verify(zipPath, sumsPath); err != nil {
+		return up, &AutoError{Stage: StageVerify, Version: up.Latest, Err: err}
+	}
+	n, err := Install(mount, zipPath, up.Latest)
+	if err != nil {
+		return up, &AutoError{Stage: StageInstall, Version: up.Latest, Err: fmt.Errorf("after %d files: %w", n, err)}
+	}
+	up.Installed = device.FirmwareVersion(mount)
+	a.log().Info("firmware: updated", "from", up.From, "to", up.Installed, "files", n)
+	return up, nil
+}
+
+// Hook is sync.Deps.UpdateFirmware: it reads config.yaml at each sync, so
+// turning auto_update_firmware on or off applies to a running agent too.
+func Hook(log *slog.Logger) func(ctx context.Context, mount string) (*Update, error) {
+	return func(ctx context.Context, mount string) (*Update, error) {
+		cfg, err := config.Load()
+		if err != nil {
+			return nil, &AutoError{Stage: StageCheck, Err: err}
+		}
+		a := NewAuto(cfg, log)
+		if a == nil {
+			return nil, nil
+		}
+		return a.Run(ctx, mount)
+	}
+}
+
+// LastCheck is the last feed check an automatic update made (for quaver
+// sync status): when, the newest release it found, or its error.
+func LastCheck() (checked time.Time, latest, errText string, ok bool) {
+	b, err := os.ReadFile(CachePath())
+	if err != nil {
+		return time.Time{}, "", "", false
+	}
+	var c checkCache
+	if json.Unmarshal(b, &c) != nil {
+		return time.Time{}, "", "", false
+	}
+	if c.Release != nil {
+		latest = strings.TrimPrefix(c.Release.Tag, "v")
+	}
+	return c.Checked, latest, c.Err, true
+}

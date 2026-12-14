@@ -21,6 +21,7 @@ import (
 	"quaver/internal/art"
 	"quaver/internal/config"
 	"quaver/internal/device"
+	"quaver/internal/firmware"
 	"quaver/internal/keychain"
 	"quaver/internal/lyrics"
 	"quaver/internal/playlist"
@@ -52,6 +53,9 @@ type Deps struct {
 	Progress  func(Event)
 	Notify    func(title, msg string)
 	Eject     func(mount string) error
+	// UpdateFirmware updates the card's firmware before the plan (B1-T21:
+	// firmware.Auto.Run); nil when auto_update_firmware is off.
+	UpdateFirmware func(ctx context.Context, mount string) (*firmware.Update, error)
 }
 
 func (d *Deps) defaults() {
@@ -87,6 +91,8 @@ type Result struct {
 	// Warnings are problems that didn't fail the sync or a song: a
 	// playlist edit the server refused, kept on the player (B1-T13).
 	Warnings []*Problem `json:",omitempty"`
+	// Firmware is the version installed before the sync (B1-T21), or "".
+	Firmware string `json:",omitempty"`
 	Took     time.Duration
 	// Problems are the downloads that failed, by problem (B1-T12), most
 	// first: each with its cause, count, first example and next step.
@@ -325,6 +331,7 @@ func (s *Session) Status() (st Status, ok bool) {
 // finishStatus marks the published status finished (first call wins).
 func (s *Session) finishStatus(r *Result, err error) {
 	if s.status != nil {
+		s.status.setFirmware(s.Result.Firmware)
 		s.status.finish(r, s.problemErr(err))
 	}
 }
@@ -334,6 +341,9 @@ func (s *Session) finishStatus(r *Result, err error) {
 func (s *Session) Prepare(ctx context.Context) (err error) {
 	defer s.enter()()
 	defer func() { err = s.problemErr(err) }()
+	if err := s.step(ctx, s.updateFirmware); err != nil {
+		return err
+	}
 	if err := s.step(ctx, func(ctx context.Context) error {
 		s.Progress(Event{Phase: "upload"})
 		if s.scrobbled == nil {
@@ -917,19 +927,26 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 		name = filepath.Base(s.Mount)
 	}
 	if notify {
+		// a firmware update (B1-T21) is told whatever happened next
+		fw := ""
+		if n := FirmwareNote(s.Result.Firmware); n != "" {
+			fw = " " + n
+		}
 		switch {
 		case errors.Is(err, ErrStopped):
-			s.Notify("Quaver sync stopped", name+": progress is saved; the next sync carries on from there")
+			s.Notify("Quaver sync stopped", name+": progress is saved; the next sync carries on from there"+fw)
 		case err != nil:
 			title := "Quaver sync failed"
 			if p := ProblemOf(err); p != nil {
 				title += ": " + strings.ToLower(p.Cause.Label())
 			}
-			s.Notify(title, name+": "+err.Error())
+			s.Notify(title, name+": "+err.Error()+fw)
 		case res.Problem() != nil:
-			s.Notify(fmt.Sprintf("Quaver sync done, %d failed", res.Failed), name+": "+res.Problem().Summary()+res.moreWarnings(0))
+			s.Notify(fmt.Sprintf("Quaver sync done, %d failed", res.Failed), name+": "+res.Problem().Summary()+res.moreWarnings(0)+fw)
 		case len(res.Warnings) > 0:
-			s.Notify("Quaver sync done, with a warning", name+": "+res.Warnings[0].Summary()+res.moreWarnings(1))
+			s.Notify("Quaver sync done, with a warning", name+": "+res.Warnings[0].Summary()+res.moreWarnings(1)+fw)
+		case fw != "":
+			s.Notify("Quaver sync done, firmware updated", name+":"+fw+" Sync: "+res.String())
 		default:
 			s.Notify("Quaver sync done", name+": "+res.String())
 		}

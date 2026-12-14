@@ -15,6 +15,7 @@ import (
 	"quaver/internal/config"
 	"quaver/internal/control"
 	"quaver/internal/device"
+	"quaver/internal/firmware"
 	"quaver/internal/keychain"
 	qsync "quaver/internal/sync"
 )
@@ -35,7 +36,7 @@ func ownerConfig(cfg *config.Config, log *slog.Logger) control.Config {
 			if err != nil {
 				return nil, err
 			}
-			return qsync.Open(ctx, mount, c, qsync.Deps{Log: log}, false)
+			return qsync.Open(ctx, mount, c, qsync.Deps{Log: log, UpdateFirmware: firmware.Hook(log)}, false)
 		},
 		Notify: cfg.Agent.Notify,
 		Log:    log,

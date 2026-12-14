@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"quaver/internal/config"
+	"quaver/internal/firmware"
+)
+
+// quaver config (B1-T21): the companion's own options on this computer
+// (config.yaml), as the TUI's Updates screen and the agent's settings use.
+
+const configUsage = `Usage: quaver config [list | get NAME | set NAME VALUE]
+
+  auto_update_firmware on|off  install a newer firmware from the channel
+                               before each sync (default off)
+  channel stable|beta          the firmware update channel
+  auto_sync on|off             the agent syncs a card when it's plugged in
+  notify on|off                desktop notifications when a sync ends
+
+The agent reads the options at each sync.
+`
+
+// option is one companion option: how to show and set it.
+type option struct {
+	name string
+	get  func(c *config.Config) string
+	set  func(c *config.Config, v string) error
+}
+
+func boolOption(name string, field func(c *config.Config) *bool) option {
+	return option{
+		name: name,
+		get:  func(c *config.Config) string { return onOff(*field(c)) },
+		set: func(c *config.Config, v string) error {
+			switch strings.ToLower(v) {
+			case "on", "true", "yes", "1":
+				*field(c) = true
+			case "off", "false", "no", "0":
+				*field(c) = false
+			default:
+				return fmt.Errorf("%s is on or off, not %q", name, v)
+			}
+			return nil
+		},
+	}
+}
+
+var options = []option{
+	boolOption("auto_update_firmware", func(c *config.Config) *bool { return &c.AutoUpdateFirmware }),
+	{
+		name: "channel",
+		get:  func(c *config.Config) string { return c.EffectiveChannel() + " (" + c.ChannelSource() + ")" },
+		set: func(c *config.Config, v string) error {
+			switch v = strings.ToLower(v); v {
+			case config.ChannelStable, config.ChannelBeta:
+				c.Channel = v
+				return nil
+			}
+			return fmt.Errorf("channel is stable or beta, not %q", v)
+		},
+	},
+	boolOption("auto_sync", func(c *config.Config) *bool { return &c.Agent.AutoSync }),
+	boolOption("notify", func(c *config.Config) *bool { return &c.Agent.Notify }),
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
+}
+
+func findOption(name string) (option, error) {
+	for _, o := range options {
+		if o.name == strings.ToLower(name) {
+			return o, nil
+		}
+	}
+	return option{}, fmt.Errorf("unknown option %q\n\n%s", name, configUsage)
+}
+
+func configCmd(args []string) error { return configRun(os.Stdout, args) }
+
+func configRun(w io.Writer, args []string) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	cmd := "list"
+	if len(args) > 0 {
+		cmd, args = args[0], args[1:]
+	}
+	switch cmd {
+	case "list", "ls":
+		for _, o := range options {
+			fmt.Fprintf(w, "%-21s %s\n", o.name, o.get(cfg))
+		}
+		fmt.Fprintf(w, "(%s)\n", config.Path())
+		return nil
+	case "get":
+		if len(args) != 1 {
+			return errors.New(configUsage)
+		}
+		o, err := findOption(args[0])
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(w, o.get(cfg))
+		return nil
+	case "set":
+		if len(args) != 2 {
+			return errors.New(configUsage)
+		}
+		o, err := findOption(args[0])
+		if err != nil {
+			return err
+		}
+		if err := o.set(cfg, args[1]); err != nil {
+			return err
+		}
+		if err := cfg.Save(); err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "%s: %s\n", o.name, o.get(cfg))
+		if o.name == "auto_update_firmware" && cfg.AutoUpdateFirmware {
+			fmt.Fprintf(w, "Each sync first installs a newer %s firmware, if there's one (the feed is checked at most once an hour).\n",
+				cfg.EffectiveChannel())
+		}
+		return nil
+	case "help", "-h", "--help":
+		fmt.Fprint(w, configUsage)
+		return nil
+	}
+	return fmt.Errorf("unknown config command %q\n\n%s", cmd, configUsage)
+}
+
+// printFirmwareAuto is quaver sync status's line about automatic firmware
+// updates (B1-T21): on or off, and the last feed check.
+func printFirmwareAuto(w io.Writer, cfg *config.Config, now time.Time) {
+	if !cfg.AutoUpdateFirmware {
+		fmt.Fprintln(w, "Firmware auto-update: off (turn on: quaver config set auto_update_firmware on)")
+		return
+	}
+	line := "Firmware auto-update: on, " + cfg.EffectiveChannel() + " channel"
+	if checked, latest, errText, ok := firmware.LastCheck(); ok {
+		at := checked.Local().Format("2 Jan 15:04")
+		switch {
+		case errText != "":
+			line += "; the last check (" + at + ") failed: " + errText
+		case latest != "":
+			line += "; newest " + latest + " (checked " + at + ")"
+		}
+		if next := checked.Add(firmware.CheckEvery); now.Before(next) {
+			line += "; next check after " + next.Local().Format("15:04")
+		}
+	}
+	fmt.Fprintln(w, line)
+}

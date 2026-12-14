@@ -55,6 +55,8 @@ func usbBlock(st *Status, dl Event) usbstatus.Block {
 			b.Message = "Uploading play history"
 		case "plan":
 			b.Message = "Planning"
+		case PhaseFirmware:
+			b.Message = "Updating firmware"
 		}
 		return b
 	case StagePlanned:
@@ -151,6 +153,9 @@ func usbFinal(st *Status, dl Event, err error) usbstatus.Block {
 		if r.Failed > 0 {
 			b.Message += fmt.Sprintf(", %d failed", r.Failed)
 		}
+	}
+	if st.Firmware != "" {
+		b.Message = short(b.Message + ". Firmware " + st.Firmware + ": choose Yes to reboot after unplugging")
 	}
 	return b
 }

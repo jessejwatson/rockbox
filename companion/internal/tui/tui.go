@@ -18,6 +18,7 @@ import (
 	"quaver/internal/config"
 	"quaver/internal/control"
 	"quaver/internal/device"
+	"quaver/internal/firmware"
 	"quaver/internal/keychain"
 	"quaver/internal/subsonic"
 	qsync "quaver/internal/sync"
@@ -80,6 +81,9 @@ func (e *Env) connect() (*control.Conn, error) {
 	deps := e.Deps
 	if deps.Log == nil {
 		deps.Log = e.log
+	}
+	if deps.UpdateFirmware == nil {
+		deps.UpdateFirmware = firmware.Hook(deps.Log) // B1-T21
 	}
 	e.mu.Unlock()
 	c, err := control.Connect(control.Options{Version: e.Version, Kind: "tui", Owner: control.Config{

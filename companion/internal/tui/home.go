@@ -164,7 +164,11 @@ func (h *home) view(m *Model) string {
 		srv = strings.Join(names, ", ")
 	}
 	b.WriteString(row(h.cursor == len(h.cards), "Servers: "+srv))
-	b.WriteString(row(h.cursor == len(h.cards)+1, "Updates · companion "+m.env.Version))
+	upd := "Updates · companion " + m.env.Version
+	if m.env.Cfg.AutoUpdateFirmware {
+		upd += " · firmware updates automatically"
+	}
+	b.WriteString(row(h.cursor == len(h.cards)+1, upd))
 	ag := "not running (brew services start " + control.ServiceName() + ")"
 	if m.env.AgentRunning() {
 		ag = "running"

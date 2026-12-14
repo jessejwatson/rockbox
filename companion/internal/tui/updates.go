@@ -48,9 +48,9 @@ func newUpdates(m *Model, mount string) *updates {
 func (u *updates) title() string { return "Updates" }
 func (u *updates) keys() string {
 	if u.mount == "" {
-		return "r check again"
+		return "a automatic updates on/off · r check again"
 	}
-	return "enter install or update the firmware on this card · r check again"
+	return "enter install or update the firmware on this card · a automatic updates on/off · r check again"
 }
 
 func (u *updates) init(m *Model) tea.Cmd {
@@ -133,6 +133,14 @@ func (u *updates) update(m *Model, msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		switch msg.String() {
+		case "a": // B1-T21: saved at once; the agent reads it at each sync
+			cfg := m.env.Cfg
+			cfg.AutoUpdateFirmware = !cfg.AutoUpdateFirmware
+			if err := cfg.Save(); err != nil {
+				cfg.AutoUpdateFirmware = !cfg.AutoUpdateFirmware
+				u.err = err
+			}
+			return nil
 		case "r":
 			u.err, u.result = nil, ""
 			return u.init(m)
@@ -183,7 +191,14 @@ func (u *updates) view(m *Model) string {
 	if u.result != "" {
 		b.WriteString("\n" + sAccent.Render("  ✓ "+u.result) + "\n")
 	}
-	b.WriteString("\n" + sDim.Render("  Firmware is only changed when you ask; library syncs never touch it.") + "\n")
+	if m.env.Cfg.AutoUpdateFirmware {
+		b.WriteString(sText.Render("  Automatic updates: on") + sDim.Render("  (a turns off)") + "\n")
+		b.WriteString("\n" + sDim.Render("  Each sync first installs a newer "+ch+" firmware, if there's one (the feed is checked at most once an hour).") + "\n")
+		b.WriteString(sDim.Render("  If that fails, the sync goes ahead on the firmware the player has, with a warning.") + "\n")
+	} else {
+		b.WriteString(sText.Render("  Automatic updates: off") + sDim.Render("  (a turns on: each sync first installs a newer firmware)") + "\n")
+		b.WriteString("\n" + sDim.Render("  Firmware is only changed when you ask; library syncs never touch it.") + "\n")
+	}
 	b.WriteString(sDim.Render("  Installing while a sync runs pauses the sync between files; it carries on afterwards.") + "\n")
 	return b.String()
 }
