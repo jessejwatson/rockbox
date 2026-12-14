@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	gosync "sync"
@@ -140,7 +141,14 @@ type Session struct {
 	refused map[string]bool
 	// kept are songs in those playlists' files: not removed from the card,
 	// though the plan doesn't want them, so the files stay whole
-	kept      map[string]bool
+	kept map[string]bool
+	// unliked are songs liked on the player that the server didn't star
+	// (B1-T17): they stay in the card's Favourites.m3u8 but out of the
+	// base, so the next sync tries again
+	unliked map[string]bool
+	// favOther are lines in the card's Favourites.m3u8 that aren't songs
+	// Quaver synced: kept in the file (B1-T17)
+	favOther  []string
 	started   time.Time
 	mu        gosync.Mutex
 	saved     time.Time
@@ -376,62 +384,6 @@ func (s *Session) pathIndex() map[string]string {
 		m[strings.ToLower(st.Path)] = id
 	}
 	return m
-}
-
-func (s *Session) mergeFavourites(ctx context.Context) error {
-	var devIDs []string
-	paths, err := playlist.Read(filepath.Join(s.Mount, playlist.Dir, playlist.FavouritesFile))
-	if err == nil {
-		ix := s.pathIndex()
-		devIDs = []string{}
-		for _, p := range paths {
-			if id, ok := ix[strings.ToLower(p)]; ok {
-				devIDs = append(devIDs, id)
-			}
-		}
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-	starred, err := s.Client.Starred(ctx)
-	if err != nil {
-		return err
-	}
-	var srvIDs []string
-	byID := map[string]subsonic.Song{}
-	for _, x := range starred {
-		srvIDs = append(srvIDs, x.ID)
-		byID[x.ID] = x
-	}
-	final, star, unstar := playlist.Merge(s.State.FavouritesBase, devIDs, srvIDs)
-	if !s.DryRun {
-		for _, id := range star {
-			if err := s.Client.Star(ctx, id); err != nil {
-				return fmt.Errorf("star %s: %w", id, err)
-			}
-		}
-		for _, id := range unstar {
-			if err := s.Client.Unstar(ctx, id); err != nil {
-				return fmt.Errorf("unstar %s: %w", id, err)
-			}
-		}
-		if len(star) > 0 {
-			if starred, err = s.Client.Starred(ctx); err != nil {
-				return err
-			}
-			for _, x := range starred {
-				byID[x.ID] = x
-			}
-		}
-	}
-	s.Result.Starred += len(star) // added up: a redone merge has nothing left to send
-	s.Result.Unstarred += len(unstar)
-	s.favSongs = nil
-	for _, id := range final {
-		if x, ok := byID[id]; ok {
-			s.favSongs = append(s.favSongs, x)
-		}
-	}
-	return nil
 }
 
 // saveState writes state.json, throttled unless force.
@@ -928,7 +880,10 @@ func (s *Session) playlists() error {
 		}
 	}
 	if s.Dev.Favourites {
-		ents := s.entries(s.Plan.Favourites)
+		ents := s.entries(append(slices.Clone(s.Plan.Favourites), s.unconfirmed()...))
+		for _, p := range s.favOther {
+			ents = append(ents, playlist.Entry{Path: p, Title: path.Base(p)})
+		}
 		if err := playlist.Write(s.abs(path.Join(playlist.Dir, playlist.FavouritesFile)), ents); err != nil {
 			return err
 		}
