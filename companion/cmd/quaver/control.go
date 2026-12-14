@@ -175,6 +175,12 @@ func lockLine(mount string) string {
 // SIGTERM (it saves its progress), and again after SIGKILL.
 var ForceStopWait = 5 * time.Second
 
+// KillWait is how long a force stop waits for the process to be gone after
+// SIGKILL. It ends as soon as it is; it's long because nothing can delay a
+// SIGKILL except the machine being busy (B1-T12: a loaded CI runner took
+// over the 1 s the tests gave the SIGTERM wait, which this shared).
+var KillWait = 15 * time.Second
+
 // forceStopSync ends the sync that holds the card's lock: politely (a stop
 // request, then SIGTERM, which saves progress), then SIGKILL. A lock whose
 // process is gone is removed. A lock held from another computer isn't
@@ -214,7 +220,7 @@ func forceStopSync(w io.Writer, mount string) error {
 		if err := syscall.Kill(li.PID, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
 			return fmt.Errorf("kill pid %d: %w", li.PID, err)
 		}
-		if !gone(mount, li, ForceStopWait) {
+		if !gone(mount, li, KillWait) {
 			return fmt.Errorf("pid %d is still running after SIGKILL; nothing was installed", li.PID)
 		}
 	}
