@@ -900,3 +900,18 @@ func TestSyncScreenPlaylistWarning(t *testing.T) {
 	}
 	shot(t, m, "playlist-warning")
 }
+
+// Home names this build's brew services formula when the agent isn't
+// running (B1-T18): quaver-beta in a beta build, quaver in a stable one.
+func TestHomeAgentHintFollowsBuildChannel(t *testing.T) {
+	f := newFixture(t)
+	old := config.DefaultChannel
+	defer func() { config.DefaultChannel = old }()
+	for ch, want := range map[string]string{"beta": "quaver-beta", "": "quaver"} {
+		config.DefaultChannel = ch
+		m := New(f.env)
+		if v := m.View(); !strings.Contains(v, "not running (brew services start "+want+")") {
+			t.Errorf("channel %q: %s", ch, v)
+		}
+	}
+}

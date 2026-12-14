@@ -393,3 +393,39 @@ func TestPlaylistEditFails(t *testing.T) {
 		t.Fatalf("server after the retry: %v", got)
 	}
 }
+
+// A sync that finished with a warning says so in the notification
+// (B1-T18): the first warning, and how many more.
+func TestNotificationShowsWarnings(t *testing.T) {
+	e := newEnv(t)
+	var title, body string
+	deps := e.deps()
+	deps.Notify = func(t, b string) { title, body = t, b }
+	s, err := Open(context.Background(), e.card, e.srv.Client(), deps, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	gym := &Problem{Cause: CauseServer, Message: "the server won't let you edit 'Gym' (it isn't yours)",
+		Next: "Your changes are kept on the player."}
+	other := &Problem{Cause: CauseCard, Message: "1 song liked on the player isn't one Quaver synced, so it can't be starred",
+		Next: "They stay liked on the player."}
+
+	s.Finish(true, &Result{Warnings: []*Problem{gym}}, nil)
+	if title != "Quaver sync done, with a warning" || body != "Test: "+gym.Summary() {
+		t.Fatalf("one warning: %q / %q", title, body)
+	}
+	s.Finish(true, &Result{Warnings: []*Problem{gym, other}}, nil)
+	if body != "Test: "+gym.Summary()+" (and 1 more warning)" {
+		t.Fatalf("two warnings: %q", body)
+	}
+	failed := &Problem{Cause: CauseServer, Message: "the server returned an error (HTTP 500)", Count: 1, Next: "Check its log."}
+	s.Finish(true, &Result{Failed: 1, Problems: []*Problem{failed}, Warnings: []*Problem{gym}}, nil)
+	if title != "Quaver sync done, 1 failed" || body != "Test: "+failed.Summary()+" (and 1 warning)" {
+		t.Fatalf("failed and a warning: %q / %q", title, body)
+	}
+	s.Finish(true, &Result{}, nil)
+	if title != "Quaver sync done" || strings.Contains(body, "warning") {
+		t.Fatalf("no warning: %q / %q", title, body)
+	}
+}

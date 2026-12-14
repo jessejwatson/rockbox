@@ -95,12 +95,21 @@ func Connect(o Options) (*Conn, error) {
 	return nil, ErrBusy
 }
 
+// ServiceName is the Homebrew formula (and brew services name) of this
+// build: quaver-beta for a beta build, quaver otherwise.
+func ServiceName() string {
+	if config.BuildChannel() == config.ChannelBeta {
+		return "quaver-beta"
+	}
+	return "quaver"
+}
+
 // restartAgent asks an agent of another version to exit and waits for its
 // successor. It returns a client of the successor, or nil if none came.
 func restartAgent(old *Client, o Options) *Client {
 	fmt.Fprintf(o.Out, "The sync agent (pid %d) runs quaver %s, not %s: restarting it…\n", old.Hello.PID, old.Hello.Version, o.Version)
 	if err := old.Shutdown(); err != nil {
-		fmt.Fprintf(o.Out, "Couldn't restart it (%v). Run: brew services restart quaver-beta (or quaver)\n", err)
+		fmt.Fprintf(o.Out, "Couldn't restart it (%v). Run: brew services restart %s\n", err, ServiceName())
 		return old
 	}
 	deadline := time.Now().Add(o.RestartWait)
@@ -111,13 +120,13 @@ func restartAgent(old *Client, o Options) *Client {
 			continue
 		}
 		if cl.Hello.Version != o.Version {
-			fmt.Fprintf(o.Out, "The agent restarted as quaver %s. Run: brew services restart quaver-beta (or quaver)\n", cl.Hello.Version)
+			fmt.Fprintf(o.Out, "The agent restarted as quaver %s. Run: brew services restart %s\n", cl.Hello.Version, ServiceName())
 		} else if cl.Hello.Kind == "agent" {
 			fmt.Fprintf(o.Out, "The agent now runs quaver %s.\n", cl.Hello.Version)
 		}
 		return cl
 	}
-	fmt.Fprintln(o.Out, "The old agent stopped, but no new one started. Start it with: brew services restart quaver-beta (or quaver)")
+	fmt.Fprintf(o.Out, "The old agent stopped, but no new one started. Start it with: brew services restart %s\n", ServiceName())
 	return nil
 }
 

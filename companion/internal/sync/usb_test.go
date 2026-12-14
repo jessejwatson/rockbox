@@ -171,7 +171,7 @@ func TestUSBStatusAgreesWithStatus(t *testing.T) {
 	}
 	// paused: the progress stays, with why
 	st.Stage, st.Note = StagePaused, PausedFor
-	if b = usbBlock(st, dl); b.State != usbstatus.Paused || b.Message != "Paused for firmware install" || b.Percent != 2500 {
+	if b = usbBlock(st, dl); b.State != usbstatus.Paused || b.Message != "Paused for firmware update" || b.Percent != 2500 {
 		t.Fatalf("%+v", b)
 	}
 	// after the downloads: all done
@@ -206,7 +206,7 @@ func TestUSBStatusPaused(t *testing.T) {
 		if len(states) == 0 || states[len(states)-1] != b.State {
 			states = append(states, b.State)
 		}
-		if b.State == usbstatus.Paused && b.Message != "Paused for firmware install" {
+		if b.State == usbstatus.Paused && b.Message != "Paused for firmware update" {
 			t.Fatalf("paused block %+v", b)
 		}
 	}
@@ -368,5 +368,13 @@ func TestUSBStatusHeartbeat(t *testing.T) {
 	}
 	if end, _ := e.onCard(); end.State != usbstatus.Done {
 		t.Fatalf("end %+v", end)
+	}
+}
+
+// The player's USB block, the terminal UI and `quaver sync` say the same
+// words for a firmware install's pause (B1-T18).
+func TestPausedWordingMatchesTerminal(t *testing.T) {
+	if got, want := pausedMessage(PausedFor), "Paused for firmware update"; got != want {
+		t.Fatalf("USB block says %q, the terminal %q", got, want)
 	}
 }

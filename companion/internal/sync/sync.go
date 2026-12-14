@@ -113,6 +113,23 @@ func (r *Result) String() string {
 	return s
 }
 
+// moreWarnings is " (and N more warnings)" for the warnings after the
+// first shown ones, or "": a notification has room for one problem.
+func (r *Result) moreWarnings(shown int) string {
+	switch n := len(r.Warnings) - shown; {
+	case n <= 0:
+		return ""
+	case n == 1 && shown == 0:
+		return " (and 1 warning)"
+	case n == 1:
+		return " (and 1 more warning)"
+	case shown == 0:
+		return fmt.Sprintf(" (and %d warnings)", n)
+	default:
+		return fmt.Sprintf(" (and %d more warnings)", n)
+	}
+}
+
 // Problem is the main problem of a sync that finished with failed
 // downloads (the one with the most), or nil.
 func (r *Result) Problem() *Problem {
@@ -910,7 +927,9 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 			}
 			s.Notify(title, name+": "+err.Error())
 		case res.Problem() != nil:
-			s.Notify(fmt.Sprintf("Quaver sync done, %d failed", res.Failed), name+": "+res.Problem().Summary())
+			s.Notify(fmt.Sprintf("Quaver sync done, %d failed", res.Failed), name+": "+res.Problem().Summary()+res.moreWarnings(0))
+		case len(res.Warnings) > 0:
+			s.Notify("Quaver sync done, with a warning", name+": "+res.Warnings[0].Summary()+res.moreWarnings(1))
 		default:
 			s.Notify("Quaver sync done", name+": "+res.String())
 		}

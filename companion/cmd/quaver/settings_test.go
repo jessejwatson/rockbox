@@ -130,3 +130,25 @@ func TestSettingsCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The help lists every plain name the spec accepts (B1-T18): it's built
+// from devsettings.Items, so scrolling and power-button can't drift out.
+func TestSettingsHelpListsEveryKey(t *testing.T) {
+	var b strings.Builder
+	if err := settingsRun(&b, []string{"help"}); err != nil {
+		t.Fatal(err)
+	}
+	help := b.String()
+	flat := strings.Join(strings.Fields(help), " ")
+	for _, it := range devsettings.Items {
+		if !strings.Contains(flat, " "+it.Key+",") && !strings.Contains(flat, " "+it.Key+")") &&
+			!strings.Contains(flat, "("+it.Key+",") {
+			t.Errorf("help doesn't list %q", it.Key)
+		}
+	}
+	for _, line := range strings.Split(settingsNamesHelp(), "\n") {
+		if len(line) > 80 {
+			t.Errorf("help line over 80 columns: %q", line)
+		}
+	}
+}

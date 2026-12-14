@@ -331,8 +331,24 @@ func TestAgentNotRestartedFallsBackToLocal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if c.Local == nil || !strings.Contains(out.String(), "brew services restart") {
+	if c.Local == nil || !strings.Contains(out.String(), "brew services restart "+ServiceName()+"\n") {
 		t.Fatalf("local %v\n%s", c.Local != nil, out.String())
+	}
+	if strings.Contains(out.String(), "(or quaver)") {
+		t.Fatalf("names both formulas:\n%s", out.String())
+	}
+}
+
+// The brew services name follows the build's channel (B1-T18): a beta
+// build says quaver-beta, a stable one quaver.
+func TestServiceNameFollowsBuildChannel(t *testing.T) {
+	old := config.DefaultChannel
+	defer func() { config.DefaultChannel = old }()
+	for ch, want := range map[string]string{"beta": "quaver-beta", "": "quaver", "stable": "quaver"} {
+		config.DefaultChannel = ch
+		if got := ServiceName(); got != want {
+			t.Errorf("channel %q: %q, want %q", ch, got, want)
+		}
 	}
 }
 
