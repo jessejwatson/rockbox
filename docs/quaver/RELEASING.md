@@ -14,7 +14,7 @@ Actions runs on this fork on the condition that it doesn't build pointlessly.
 |--------|-----------|
 | Push to any branch except `quaver`, `master`, `main` and `new-rockbox` | A full build and a **beta** prerelease `v<QUAVER_VERSION>-beta.<run number>`, for example `v0.2.0-beta.17` |
 | …a push that only changes `docs/**` or `*.md` files (screenshots included) | Nothing |
-| A new push to a branch whose run is still going | The older run is cancelled; only the newest push builds |
+| A new push to a branch whose run is still going | The older run is cancelled; only the newest push builds. Not on `quaver`: there the running warm-up finishes first (it seeds the compiler cache), then the newest merge runs |
 | Push a tag `vX.Y.Z` that matches `QUAVER_VERSION` | A **stable** release `vX.Y.Z` (tags always build, whatever changed) |
 | Merge or push to `quaver`, the weekly schedule, or *Run workflow* by hand | No release, no tap update. If `quaver` already has the toolchain cache and the compiler cache for this firmware tree, the run ends in seconds. Otherwise it builds and saves what's missing (the firmware is compiled to seed the compiler cache, see [Compiler cache and skipped checks](#compiler-cache-and-skipped-checks)) and lists the betas pruning would delete (dry run). |
 | *Run workflow* by hand with **beta** ticked, on a branch | A **beta** from that branch, exactly as if you had pushed it: `v<QUAVER_VERSION>-beta.<run number>`, the release, the tap update and pruning. A tag ref with beta fails |
@@ -82,6 +82,14 @@ The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
 
 Runs on the same branch or tag cancel each other (`concurrency`), so only the newest push on a branch is built. Runs
 on different branches build in parallel; only their tap updates are serialised (step 6).
+
+`quaver` is the exception (BRA-T10): its warm-up runs seed the compiler cache that every branch restores, and a merge
+that cancelled a compiling seed run left the next branches with a cold cache. So on `quaver` a running run always
+finishes, and a newer merge waits for it (about a minute with a warm cache, ~4 with a cold one). GitHub keeps only one
+waiting run per group: if a third merge lands, it replaces the waiting one, never the running one, so at most two
+run back to back and the newest tree is seeded. A branch pushed while `quaver`'s seed is still running restores the
+previous entry (one merge behind, still mostly hits). The workflow writes `refs/heads/quaver` out in
+`cancel-in-progress` (workflow-level `concurrency` can't read `env`); keep it equal to `MAIN_BRANCH`.
 
 To test the tap script: `tools/quaver-tap-update.sh --self-test` (version order, older/equal/newer, a lost push race,
 against a local git repo; no network or token).
