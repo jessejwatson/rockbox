@@ -18469,3 +18469,54 @@
     erosqnative: "Safe to unplug"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_DB_REBUILDING
+  desc: quaver: splash when a broken database is rebuilt by itself (UTL-T19)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Rebuilding the music library…"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Rebuilding the music library…"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Rebuilding the music library"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DB_REBUILD_FAILED
+  desc: quaver: splash when rebuilding a broken database failed (UTL-T19), line 1
+  user: core
+  <source>
+    *: none
+    erosqnative: "Couldn't rebuild the music library"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Couldn't rebuild the music library"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Couldn't rebuild the music library"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DB_REBUILD_HOW
+  desc: quaver: splash when rebuilding a broken database failed (UTL-T19), line 2
+  user: core
+  <source>
+    *: none
+    erosqnative: "Try Settings > Advanced > Database > Initialize Now"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Try Settings > Advanced > Database > Initialize Now"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Try Settings > Advanced > Database > Initialize Now"
+  </voice>
+</phrase>
