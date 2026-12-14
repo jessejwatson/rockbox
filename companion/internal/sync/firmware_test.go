@@ -103,7 +103,7 @@ func TestFirmwareAutoNewer(t *testing.T) {
 	if v := device.FirmwareVersion(e.card); v != "0.3.0" {
 		t.Fatalf("card says %q", v)
 	}
-	if !strings.HasPrefix(note, "Quaver sync done, firmware updated | ") || !strings.Contains(note, "Firmware updated to 0.3.0.") ||
+	if !strings.HasPrefix(note, "Quaver sync done, firmware updated | ") || !strings.Contains(note, "Updated firmware 0.2.0 → 0.3.0.") ||
 		!strings.Contains(note, "Reboot now?") {
 		t.Fatalf("notification %q", note)
 	}
@@ -186,19 +186,56 @@ func TestFirmwareAutoFailure(t *testing.T) {
 	}
 }
 
-// The feed is asked once an hour at most, also across syncs.
-func TestFirmwareAutoRateLimit(t *testing.T) {
+// B1-T24: offline, the first sync warns that the check failed; the syncs
+// in the next RetryAfter don't ask the feed again (no retry storm), and
+// their notification and status say why the firmware wasn't updated.
+func TestFirmwareAutoOfflineBackOff(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
 	e := newEnv(t)
-	e.fwCard("0.3.0")
+	e.fwCard("0.2.0")
 	f := fakefeed.New(t, "v0.3.0")
+	f.Close()
 	a := e.auto(f)
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.Local)
+	a.Now = func() time.Time { return now }
+	r, err, _, note := e.fwRun(a.Run)
+	if err != nil || len(r.Warnings) != 1 || r.Warnings[0].Cause != CauseConnect ||
+		!strings.Contains(r.Warnings[0].Next, "after 5 minutes") || !strings.HasPrefix(note, "Quaver sync done, with a warning") {
+		t.Fatalf("first: %+v, %v, %q", r, err, note)
+	}
 	for i := 0; i < 3; i++ {
-		if _, err, _, _ := e.fwRun(a.Run); err != nil {
-			t.Fatal(err)
+		now = now.Add(time.Minute)
+		r, err, _, note = e.fwRun(a.Run)
+		want := "Firmware not updated: the check for new firmware at 10:00 failed ("
+		if err != nil || len(r.Warnings) != 0 || !strings.Contains(note, want) ||
+			!strings.Contains(note, "asks again at a sync from 10:05.") {
+			t.Fatalf("sync %d: %+v, %v, %q", i, r, err, note)
+		}
+		st, err := ReadStatus(e.dev.ID)
+		if err != nil || !strings.Contains(st.Outcome(), want) {
+			t.Fatalf("status: %v %q", err, st.Outcome())
 		}
 	}
-	if c, _ := f.Counts(); c != 1 {
-		t.Fatalf("%d feed checks for 3 syncs", c)
+}
+
+// B1-T24: a card whose firmware version is unknown isn't updated, and the
+// notification and status say why (they said nothing before).
+func TestFirmwareAutoUnknownVersion(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	e := newEnv(t)
+	f := fakefeed.New(t, "v0.3.0")
+	r, err, _, note := e.fwRun(e.auto(f).Run)
+	want := "Firmware not updated: the card's firmware version is unknown"
+	if err != nil || r.Firmware != "" || !strings.HasPrefix(note, "Quaver sync done | ") || !strings.Contains(note, want) ||
+		!strings.Contains(note, "quaver install "+e.card) {
+		t.Fatalf("%+v, %v, %q", r, err, note)
+	}
+	if c, d := f.Counts(); c+d != 0 {
+		t.Fatalf("feed asked %d, %d", c, d)
+	}
+	st, err := ReadStatus(e.dev.ID)
+	if err != nil || !strings.Contains(st.Outcome(), want) {
+		t.Fatalf("status: %v %q", err, st.Outcome())
 	}
 }
 
@@ -244,7 +281,7 @@ func TestFirmwareAutoUSBStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Firmware != "0.3.0" || !strings.Contains(st.Outcome(), "Firmware updated to 0.3.0") {
+	if st.Firmware != "0.3.0" || st.FirmwareFrom != "0.2.0" || !strings.Contains(st.Outcome(), "Updated firmware 0.2.0 → 0.3.0") {
 		t.Fatalf("status %+v: %q", st, st.Outcome())
 	}
 }

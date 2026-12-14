@@ -44,8 +44,12 @@ type Status struct {
 	// downloads failed: whose side it's on and what to do (B1-T12).
 	Problem *Problem `json:"problem,omitempty"`
 	// Firmware is the version an automatic update installed before the
-	// sync (B1-T21): kept when the sync then fails.
-	Firmware string `json:"firmware,omitempty"`
+	// sync (B1-T21): kept when the sync then fails. FirmwareFrom is the
+	// card's version before it; FirmwareSkipped why there was no update
+	// (B1-T24).
+	Firmware        string `json:"firmware,omitempty"`
+	FirmwareFrom    string `json:"firmware_from,omitempty"`
+	FirmwareSkipped string `json:"firmware_skipped,omitempty"`
 }
 
 // Stages of a sync, as published in Status.Stage.
@@ -160,7 +164,7 @@ func (st *Status) Outcome() string {
 		return ""
 	}
 	s := st.outcome()
-	if n := FirmwareNote(st.Firmware); n != "" {
+	if n := firmwareNote(st.FirmwareFrom, st.Firmware, st.FirmwareSkipped); n != "" {
 		s += "\n" + n
 	}
 	if st.Result != nil {
@@ -355,13 +359,14 @@ func (w *statusWriter) trailing() {
 }
 
 // finish writes the final status; later calls do nothing.
-// setFirmware records an automatic firmware update (B1-T21) for the
-// finished status: kept when the sync then fails, when there's no Result.
-func (w *statusWriter) setFirmware(v string) {
+// setFirmware records an automatic firmware update (B1-T21), or why there
+// wasn't one (B1-T24), for the finished status: kept when the sync then
+// fails, when there's no Result.
+func (w *statusWriter) setFirmware(r *Result) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !w.done {
-		w.st.Firmware = v
+		w.st.Firmware, w.st.FirmwareFrom, w.st.FirmwareSkipped = r.Firmware, r.FirmwareFrom, r.FirmwareSkipped
 	}
 }
 

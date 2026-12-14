@@ -23,16 +23,21 @@ import (
 // --force: the same channel and feed, the SHA256SUMS check, and never the
 // same release again or an older one.
 
-// CheckEvery is how often the feed is asked at most: a card plugged in
-// sooner uses the last answer (plugging in often doesn't hammer the feed).
-var CheckEvery = time.Hour
+// B1-T24: the feed is asked at every sync (once per plug-in): betas come
+// out several times an hour, so an answer kept for an hour missed them.
+// Only a failed check is kept, for RetryAfter: plugging in again meanwhile
+// (an offline computer, a refusing feed) doesn't ask again.
+var RetryAfter = 5 * time.Minute
 
 // Update is what an automatic update did.
 type Update struct {
 	From      string // the card's firmware before ("" unknown)
 	Latest    string // the newest release on the channel ("" not known)
 	Installed string // the version installed, "" if nothing was
-	Cached    bool   // the feed wasn't asked: its last answer is recent
+	Cached    bool   // the feed wasn't asked: its last check failed recently
+	// Skipped is why the update didn't happen, for the notification and
+	// sync status ("" when it ran, or the card is up to date)
+	Skipped string
 }
 
 // Update stages, in AutoError.Stage.
@@ -103,25 +108,24 @@ func (a *Auto) log() *slog.Logger {
 	return a.Log
 }
 
-// latest is the newest release on the channel. Within CheckEvery of the
-// last check (for the same feed and channel) it's that check's answer:
-// rel nil and err nil if that check failed (it was reported then).
-func (a *Auto) latest(ctx context.Context) (rel *Release, cached bool, err error) {
+// latest is the newest release on the channel, from the feed. Within
+// RetryAfter of a failed check (for the same feed and channel) the feed
+// isn't asked: rel and err are nil, and failed is that check (it was
+// reported then).
+func (a *Auto) latest(ctx context.Context) (rel *Release, failed *checkCache, err error) {
 	now := a.Now()
 	if a.Cache != "" {
 		var c checkCache
-		if b, rerr := os.ReadFile(a.Cache); rerr == nil && json.Unmarshal(b, &c) == nil &&
-			c.Feed == a.Feed && c.Channel == a.Channel && !now.Before(c.Checked) && now.Sub(c.Checked) < CheckEvery {
-			if c.Err != "" {
-				a.log().Info("firmware: the last check failed; not asking the feed again yet",
-					"checked", c.Checked, "err", c.Err, "next", c.Checked.Add(CheckEvery))
-			}
-			return c.Release, true, nil
+		if b, rerr := os.ReadFile(a.Cache); rerr == nil && json.Unmarshal(b, &c) == nil && c.Err != "" &&
+			c.Feed == a.Feed && c.Channel == a.Channel && !now.Before(c.Checked) && now.Sub(c.Checked) < RetryAfter {
+			a.log().Info("firmware: the last check failed; not asking the feed again yet",
+				"checked", c.Checked, "err", c.Err, "next", c.Checked.Add(RetryAfter))
+			return nil, &c, nil
 		}
 	}
 	rel, err = ForChannel(ctx, a.HTTP, a.Feed, a.Channel)
 	if ctx.Err() != nil {
-		return nil, false, ctx.Err() // a pause or a stop: not a check
+		return nil, nil, ctx.Err() // a pause or a stop: not a check
 	}
 	if a.Cache != "" {
 		c := checkCache{Checked: now, Feed: a.Feed, Channel: a.Channel, Release: rel}
@@ -134,7 +138,7 @@ func (a *Auto) latest(ctx context.Context) (rel *Release, cached bool, err error
 			}
 		}
 	}
-	return rel, false, err
+	return rel, nil, err
 }
 
 // Run installs a newer firmware on the card at mount, if there's one. It
@@ -143,8 +147,19 @@ func (a *Auto) latest(ctx context.Context) (rel *Release, cached bool, err error
 // left alone: quaver install puts Quaver on a card.
 func (a *Auto) Run(ctx context.Context, mount string) (*Update, error) {
 	up := &Update{From: device.FirmwareVersion(mount)}
-	rel, cached, err := a.latest(ctx)
-	up.Cached = cached
+	if up.From == "" { // not worth asking the feed
+		up.Skipped = "the card's firmware version is unknown (no .rockbox/quaver.version), so it isn't updated " +
+			"automatically. Install Quaver once with: quaver install " + mount
+		a.log().Info("firmware: the card's version is unknown; not updating it automatically")
+		return up, nil
+	}
+	rel, failed, err := a.latest(ctx)
+	if failed != nil {
+		up.Cached = true
+		up.Skipped = "the check for new firmware at " + failed.Checked.Local().Format("15:04") + " failed (" +
+			failed.Err + "); Quaver asks again at a sync from " + failed.Checked.Add(RetryAfter).Local().Format("15:04")
+		return up, nil
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return up, err
@@ -155,12 +170,8 @@ func (a *Auto) Run(ctx context.Context, mount string) (*Update, error) {
 		return up, nil
 	}
 	up.Latest = strings.TrimPrefix(rel.Tag, "v")
-	switch {
-	case up.From == "":
-		a.log().Info("firmware: the card's version is unknown; not updating it automatically", "latest", up.Latest)
-		return up, nil
-	case Compare(up.From, rel.Tag) >= 0:
-		a.log().Info("firmware: up to date", "card", up.From, "latest", up.Latest, "cached", cached)
+	if Compare(up.From, rel.Tag) >= 0 {
+		a.log().Info("firmware: up to date", "card", up.From, "latest", up.Latest)
 		return up, nil
 	}
 	a.log().Info("firmware: updating", "from", up.From, "to", up.Latest, "channel", a.Channel)
@@ -205,7 +216,8 @@ func Hook(log *slog.Logger) func(ctx context.Context, mount string) (*Update, er
 }
 
 // LastCheck is the last feed check an automatic update made (for quaver
-// sync status): when, the newest release it found, or its error.
+// sync status): when, the newest release it found, or its error (the feed
+// is asked again from checked + RetryAfter).
 func LastCheck() (checked time.Time, latest, errText string, ok bool) {
 	b, err := os.ReadFile(CachePath())
 	if err != nil {

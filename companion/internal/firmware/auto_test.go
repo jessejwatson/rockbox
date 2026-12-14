@@ -66,7 +66,8 @@ func TestAutoInstallsNewer(t *testing.T) {
 }
 
 // Never the same release again, never an older one, and never onto a card
-// whose version isn't known: no download at all.
+// whose version isn't known: no download at all. An unknown version isn't
+// even checked, and says why (B1-T24).
 func TestAutoSameOlderUnknown(t *testing.T) {
 	for _, cardVersion := range []string{"0.3.0", "0.3.1", "0.4.0-beta.2", ""} {
 		f := fakefeed.New(t, "v0.3.0")
@@ -75,76 +76,101 @@ func TestAutoSameOlderUnknown(t *testing.T) {
 		if err != nil || up.Installed != "" {
 			t.Fatalf("card %q: %+v, %v", cardVersion, up, err)
 		}
-		if _, dl := f.Counts(); dl != 0 {
+		checks, dl := f.Counts()
+		if dl != 0 {
 			t.Fatalf("card %q: downloaded %d times", cardVersion, dl)
 		}
 		if v := device.FirmwareVersion(mount); v != cardVersion {
 			t.Fatalf("card %q now says %q", cardVersion, v)
 		}
+		if cardVersion == "" {
+			if checks != 0 || !strings.Contains(up.Skipped, "firmware version is unknown") ||
+				!strings.Contains(up.Skipped, "quaver install "+mount) {
+				t.Fatalf("unknown: %d checks, skipped %q", checks, up.Skipped)
+			}
+		} else if up.Skipped != "" || checks != 1 {
+			t.Fatalf("card %q: %d checks, skipped %q", cardVersion, checks, up.Skipped)
+		}
 	}
 }
 
-// The feed is asked at most once an hour (for the same feed and channel); a
-// card plugged in meanwhile uses the last answer, and still updates.
-func TestAutoRateLimit(t *testing.T) {
-	f := fakefeed.New(t, "v0.3.0")
+// B1-T24: the feed is asked at every run (every sync), however soon after
+// the last one: a release published meanwhile is installed. Before, an
+// answer was kept for an hour, and a newer beta waited for it.
+func TestAutoAsksEveryRun(t *testing.T) {
+	f := fakefeed.New(t, "v0.3.0-beta.1")
 	c := &clock{time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)}
 	a := newAuto(t, f, c)
+	a.Channel = config.ChannelBeta
 	ctx := context.Background()
-
-	if _, err := a.Run(ctx, card(t, "0.3.0")); err != nil {
-		t.Fatal(err)
+	mount := card(t, "0.3.0-beta.1")
+	if up, err := a.Run(ctx, mount); err != nil || up.Installed != "" || up.Latest != "0.3.0-beta.1" {
+		t.Fatalf("first: %+v, %v", up, err)
 	}
-	c.t = c.t.Add(59 * time.Minute)
-	up, err := a.Run(ctx, card(t, "0.2.0"))
-	if err != nil || !up.Cached || up.Installed != "0.3.0" {
-		t.Fatalf("cached run: %+v, %v", up, err)
-	}
-	if checks, _ := f.Counts(); checks != 1 {
-		t.Fatalf("%d feed checks within the hour", checks)
-	}
-	c.t = c.t.Add(2 * time.Minute)
-	if up, err := a.Run(ctx, card(t, "0.3.0")); err != nil || up.Cached {
-		t.Fatalf("after an hour: %+v, %v", up, err)
+	f.Lock()
+	f.Tag = "v0.3.0-beta.2"
+	f.Unlock()
+	c.t = c.t.Add(time.Minute)
+	up, err := a.Run(ctx, mount)
+	if err != nil || up.Cached || up.Installed != "0.3.0-beta.2" {
+		t.Fatalf("a minute later: %+v, %v", up, err)
 	}
 	if checks, _ := f.Counts(); checks != 2 {
-		t.Fatalf("%d feed checks after an hour", checks)
-	}
-	// another channel is another question
-	a.Channel = config.ChannelBeta
-	if up, err := a.Run(ctx, card(t, "0.3.0")); err != nil || up.Cached {
-		t.Fatalf("other channel: %+v, %v", up, err)
-	}
-	if checks, _ := f.Counts(); checks != 3 {
-		t.Fatalf("%d feed checks after a channel change", checks)
-	}
-	// a clock set back doesn't freeze the cache
-	c.t = c.t.Add(-24 * time.Hour)
-	if up, _ := a.Run(ctx, card(t, "0.3.0")); up.Cached {
-		t.Fatal("a check from the future was reused")
+		t.Fatalf("%d feed checks for 2 runs", checks)
 	}
 }
 
-// A failed check is an error once, then isn't asked again for the hour
-// (plugging in again doesn't hammer a feed that's refusing).
+// A failed check is an error once; then, for RetryAfter, the feed isn't
+// asked again (an offline computer plugging in again and again doesn't
+// retry each time), and the update says why it was skipped. After that it
+// asks again.
 func TestAutoFeedFailure(t *testing.T) {
-	f := fakefeed.New(t, "v0.3.0")
-	f.Status = http.StatusForbidden
-	c := &clock{time.Now()}
-	a := newAuto(t, f, c)
-	mount := card(t, "0.2.0")
-	_, err := a.Run(context.Background(), mount)
-	var ae *firmware.AutoError
-	var he *firmware.HTTPError
-	if !errors.As(err, &ae) || ae.Stage != firmware.StageCheck || !errors.As(err, &he) || he.Status != 403 {
-		t.Fatalf("err = %v", err)
-	}
-	up, err := a.Run(context.Background(), mount)
-	if err != nil || up.Installed != "" || !up.Cached {
-		t.Fatalf("second run: %+v, %v", up, err)
-	}
-	if checks, _ := f.Counts(); checks != 1 {
-		t.Fatalf("%d checks", checks)
+	for _, offline := range []bool{false, true} {
+		f := fakefeed.New(t, "v0.3.0")
+		if offline {
+			f.Close()
+		} else {
+			f.Status = http.StatusForbidden
+		}
+		c := &clock{time.Date(2026, 12, 14, 10, 0, 0, 0, time.Local)}
+		a := newAuto(t, f, c)
+		mount := card(t, "0.2.0")
+		_, err := a.Run(context.Background(), mount)
+		var ae *firmware.AutoError
+		if !errors.As(err, &ae) || ae.Stage != firmware.StageCheck {
+			t.Fatalf("offline %v: err = %v", offline, err)
+		}
+		var he *firmware.HTTPError
+		if !offline && (!errors.As(err, &he) || he.Status != 403) {
+			t.Fatalf("err = %v", err)
+		}
+		f.Lock()
+		first := f.Checks
+		f.Unlock()
+		for i := 0; i < 10; i++ { // plugged in again and again for 4½ minutes
+			c.t = c.t.Add(27 * time.Second)
+			up, err := a.Run(context.Background(), mount)
+			if err != nil || up.Installed != "" || !up.Cached ||
+				!strings.Contains(up.Skipped, "the check for new firmware at 10:00 failed") ||
+				!strings.Contains(up.Skipped, "asks again at a sync from 10:05") {
+				t.Fatalf("offline %v, run %d: %+v, %v", offline, i, up, err)
+			}
+		}
+		if checks, _ := f.Counts(); checks != first {
+			t.Fatalf("offline %v: %d more checks while backing off", offline, checks-first)
+		}
+		c.t = c.t.Add(time.Minute) // 10:05:30
+		f.Lock()
+		f.Status = 0
+		f.Unlock()
+		up, err := a.Run(context.Background(), mount)
+		if offline {
+			if !errors.As(err, &ae) || up.Cached {
+				t.Fatalf("offline, after the back-off: %+v, %v", up, err)
+			}
+		} else if err != nil || up.Cached || up.Installed != "0.3.0" {
+			t.Fatalf("after the back-off: %+v, %v", up, err)
+		}
 	}
 }
 

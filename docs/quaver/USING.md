@@ -617,21 +617,25 @@ or a sync from the terminal UI) first checks for newer firmware, exactly as
 - It checks the download against `SHA256SUMS`.
 - It compares with the card's `.rockbox/quaver.version`, and never reinstalls
   the same release or installs an older one. A card without a
-  `quaver.version` is left alone: put Quaver on it with `quaver install`.
+  `quaver.version` is left alone, and the notification says so: put Quaver
+  on it with `quaver install`.
 
 If there is newer firmware, the sync installs it, logs it, and then carries on.
 While it installs, the player's USB screen shows *Updating firmware*. The
-notification, `quaver sync`, `quaver sync status` and the terminal UI then
-say *Firmware updated to X*. The player doesn't restart by itself: when you
-unplug it, it asks *Boot file changed. Reboot now?*. Choose Yes to start the
-new firmware.
+notification, `quaver sync` and `quaver sync status` then say *Updated
+firmware X → Y* (the terminal UI says *Firmware updated to Y*). The player
+doesn't restart by itself: when you unplug it, it asks *Boot file changed.
+Reboot now?*. Choose Yes to start the new firmware.
 
-The update feed is checked at most once an hour. A card plugged in again
-within the hour uses the last answer, so plugging in often doesn't keep
-asking GitHub. That includes a failed check: it isn't retried until the
-hour is up. `quaver sync status` shows whether automatic updates are on, the
-newest release found, and when the next check can run. The last check is
-kept in `firmware-check.json` in the config folder.
+The update feed is asked at every sync, so a beta published minutes ago is
+installed the next time you plug in (it's one request per plug-in). After a
+failed check, such as when this computer is offline, the feed isn't asked again for 5
+minutes, so plugging in again and again doesn't keep retrying. Those syncs
+say *Firmware not updated:* and why, as does a card whose version is unknown.
+`quaver sync status` shows whether automatic updates are on, the last check
+(the newest release found, or why it failed and when it's asked again), and
+the last sync's firmware outcome. The last check is kept in
+`firmware-check.json` in the config folder.
 
 A failed check or install never stops the sync. The sync goes ahead on the
 current firmware and ends *with a warning* that gives the

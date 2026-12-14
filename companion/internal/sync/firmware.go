@@ -5,6 +5,7 @@ package sync
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"quaver/internal/firmware"
 )
@@ -18,15 +19,22 @@ import (
 const PhaseFirmware = "firmware"
 
 // updateFirmware is Prepare's first step. Redone after a pause, it skips
-// an update it already made (and the feed's answer is cached).
+// a check it already finished: one feed request per sync (B1-T24).
 func (s *Session) updateFirmware(ctx context.Context) error {
-	if s.UpdateFirmware == nil || s.DryRun || s.Result.Firmware != "" {
+	if s.UpdateFirmware == nil || s.DryRun || s.fwDone {
 		return nil
 	}
 	s.Progress(Event{Phase: PhaseFirmware})
 	up, err := s.UpdateFirmware(ctx, s.Mount)
 	if ctx.Err() != nil {
 		return ctx.Err() // a pause (redone) or a stop
+	}
+	s.fwDone = true
+	if up != nil {
+		s.Result.FirmwareFrom, s.Result.FirmwareSkipped = up.From, up.Skipped
+		if up.Skipped != "" {
+			s.Log.Info("firmware: not updated", "why", up.Skipped)
+		}
 	}
 	if err != nil {
 		p := firmwareProblem(err, up, s.Mount)
@@ -45,11 +53,27 @@ func (s *Session) updateFirmware(ctx context.Context) error {
 // FirmwareNote is what to do after an automatic firmware update, or "".
 // The player asks to reboot when it's unplugged after its firmware file
 // changed (apps/misc.c, check_bootfile).
-func FirmwareNote(version string) string {
-	if version == "" {
-		return ""
+func FirmwareNote(version string) string { return firmwareNote("", version, "") }
+
+// firmwareNote is the automatic update's outcome for the notification and
+// sync status (B1-T24): "Updated firmware from → to" and what to do, or
+// why it was skipped; "" when the card was up to date (or it's off).
+func firmwareNote(from, to, skipped string) string {
+	switch {
+	case to != "" && from != "":
+		return "Updated firmware " + from + " → " + to + `. When you unplug the player, it asks "Reboot now?": choose Yes to start the new firmware.`
+	case to != "":
+		return "Firmware updated to " + to + `. When you unplug the player, it asks "Reboot now?": choose Yes to start the new firmware.`
+	case skipped != "":
+		return "Firmware not updated: " + skipped + "."
 	}
-	return "Firmware updated to " + version + `. When you unplug the player, it asks "Reboot now?": choose Yes to start the new firmware.`
+	return ""
+}
+
+// FirmwareOutcome is r's automatic firmware update outcome: what was
+// installed, or why nothing was (see firmwareNote); "" if neither.
+func (r *Result) FirmwareOutcome() string {
+	return firmwareNote(r.FirmwareFrom, r.Firmware, r.FirmwareSkipped)
 }
 
 // firmwareProblem says why an automatic update failed, on whose side, and
@@ -65,7 +89,8 @@ func firmwareProblem(err error, up *firmware.Update, mount string) *Problem {
 		current = "its current firmware (" + up.From + ")"
 	}
 	went := "The sync went ahead on " + current + ". "
-	later := "Quaver tries again at a sync after an hour, or update now with: quaver install " + mount
+	later := fmt.Sprintf("Quaver asks again at the next sync after %d minutes, or update now with: quaver install %s",
+		int(firmware.RetryAfter.Minutes()), mount)
 	p := &Problem{Detail: cause.Error(), key: "firmware|" + stage}
 	switch stage {
 	case firmware.StageCheck:

@@ -278,7 +278,7 @@ func printDone(w io.Writer, res *qsync.Result) {
 		return
 	}
 	fmt.Fprintln(w, "Done:", res)
-	if n := qsync.FirmwareNote(res.Firmware); n != "" {
+	if n := res.FirmwareOutcome(); n != "" { // B1-T24: or why it was skipped
 		fmt.Fprintln(w, n)
 	}
 	if p := res.Problem(); p != nil {

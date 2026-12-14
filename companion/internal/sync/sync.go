@@ -91,9 +91,13 @@ type Result struct {
 	// Warnings are problems that didn't fail the sync or a song: a
 	// playlist edit the server refused, kept on the player (B1-T13).
 	Warnings []*Problem `json:",omitempty"`
-	// Firmware is the version installed before the sync (B1-T21), or "".
-	Firmware string `json:",omitempty"`
-	Took     time.Duration
+	// Firmware is the version installed before the sync (B1-T21), or "";
+	// FirmwareFrom the card's version before it. FirmwareSkipped is why
+	// an automatic update didn't happen (B1-T24), or "".
+	Firmware        string `json:",omitempty"`
+	FirmwareFrom    string `json:",omitempty"`
+	FirmwareSkipped string `json:",omitempty"`
+	Took            time.Duration
 	// Problems are the downloads that failed, by problem (B1-T12), most
 	// first: each with its cause, count, first example and next step.
 	Problems []*Problem `json:",omitempty"`
@@ -158,6 +162,7 @@ type Session struct {
 
 	unlock   func()
 	status   *statusWriter // nil in a dry run
+	fwDone   bool          // the firmware update ran (once per sync: B1-T24)
 	favSongs []subsonic.Song
 	// refused are the server playlists (by id) that wouldn't take the
 	// player's edits: their files and bases are left as they are (B1-T13)
@@ -331,7 +336,7 @@ func (s *Session) Status() (st Status, ok bool) {
 // finishStatus marks the published status finished (first call wins).
 func (s *Session) finishStatus(r *Result, err error) {
 	if s.status != nil {
-		s.status.setFirmware(s.Result.Firmware)
+		s.status.setFirmware(&s.Result)
 		s.status.finish(r, s.problemErr(err))
 	}
 }
@@ -929,7 +934,7 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 	if notify {
 		// a firmware update (B1-T21) is told whatever happened next
 		fw := ""
-		if n := FirmwareNote(s.Result.Firmware); n != "" {
+		if n := s.Result.FirmwareOutcome(); n != "" {
 			fw = " " + n
 		}
 		switch {
@@ -945,10 +950,10 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 			s.Notify(fmt.Sprintf("Quaver sync done, %d failed", res.Failed), name+": "+res.Problem().Summary()+res.moreWarnings(0)+fw)
 		case len(res.Warnings) > 0:
 			s.Notify("Quaver sync done, with a warning", name+": "+res.Warnings[0].Summary()+res.moreWarnings(1)+fw)
-		case fw != "":
+		case s.Result.Firmware != "":
 			s.Notify("Quaver sync done, firmware updated", name+":"+fw+" Sync: "+res.String())
 		default:
-			s.Notify("Quaver sync done", name+": "+res.String())
+			s.Notify("Quaver sync done", name+": "+res.String()+fw)
 		}
 	}
 	if err == nil && s.Dev.EjectWhenDone {
