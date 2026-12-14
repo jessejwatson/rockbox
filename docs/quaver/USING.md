@@ -29,8 +29,13 @@ starts in Home). With nothing to resume (a new card, or a playlist that finished
 | Favourites | Your starred songs (`/Playlists/Favourites.m3u8`): pick one to play the list from there |
 
 The database only scans `/Music` and `/Playlists`, and it updates itself at boot after a sync.
-If it's ever broken (for example the player lost power while it was updating), it rebuilds itself
-at the next boot (*Rebuilding the music library…*), so the Library never stays *Database is not ready*.
+While it saves, the player shows *Updating music library… Don't switch off* with its progress, and
+won't switch off: holding POWER until it does cuts the update and breaks the database. If it's ever
+broken anyway, it rebuilds itself at the next boot (*Rebuilding the music library…*, before anything
+plays), so the Library doesn't stay *Database is not ready*. What was playing when an update
+starts stops for it and then plays on. `/.rockbox/quaver-db.txt` logs each rebuild and failure.
+See `docs/quaver/screenshots/db-update/`: the message in each theme (`*-commit.png`), while POWER
+is held during a rebuild, and playback going on after it.
 If even that fails, it says so once: use *Settings → Advanced → General Settings → Database → Initialize Now*.
 Until it's ready, Library still opens: *Playlists* and *Favourites* play from their files, and the
 other views say *Rebuilding the music library…* (or *Updating music library…* while it saves a sync)
@@ -247,7 +252,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 21 | MENU and hold OK | In *Library → Artists*, on the third artist, press MENU: the Now Playing menu; BACK: the same artist. Hold OK: the context menu. In *Settings → Behaviour*, MENU, then BACK: the same item. In *Settings → Appearance → Colours* and *Settings → About*, MENU, then BACK: the same screen. In *Settings → Behaviour → Screen Timeout*, move to another value and press MENU: *Cancelled*, then the Now Playing menu; BACK: *Behaviour*, and *Screen Timeout* still has its old value. Move again and hold MENU: Home, value unchanged. Hold MENU in *Library → Artists*, in *Settings → Behaviour*, in *Colours*, in *About*, on Now Playing, and in the Now Playing menu opened from each of those: Home each time. Hold MENU at Home: Home stays. With nothing playing (a new card, before you play anything), MENU shows only Shuffle, Repeat and Sleep Timer. | |
 | 22 | USB identity (macOS) | On a Mac with *Allow accessories to connect* on *Ask for new accessories* (System Settings → Privacy & Security). Plug the player in and out 5 times, into the same port and then another one, waiting for the card to mount each time; once holding any button as you plug it in (charging only, no card on the Mac). macOS asks *Allow accessory to connect?* at most once (the first time). On Linux, `lsusb -v -d c502:0023 \| grep iSerial` shows the same 33-character serial each time. A different card gives a different serial, so macOS asks once for it. On Windows, after turning *USB HID* or *USB audio* on or off, the old driver may stay bound to the player (the serial no longer changes with them): remove the device in Device Manager and plug it in again. | |
 | 23 | Safe to unplug | Sync with the companion, *Eject when done* on (the default): *Sync complete*, then *Safe to unplug* once the card disappears from the Mac. Turn *Eject when done* off (**Device settings**) and sync again: *Sync complete* with *Eject on your computer, then unplug*; eject in Finder: *Safe to unplug*. Plug in, don't sync, eject in Finder: *Ejected*, *Safe to unplug*. | |
-| 24 | Broken database rebuilds | Sync, eject, then turn the player off while *Committing database* shows at the next boot (hold POWER). Turn it on: *Rebuilding the music library…*, then *Library → Artists* works, and each album lists its songs once. | |
+| 24 | Broken database rebuilds | Sync, eject, then at the next boot hold POWER while *Updating music library… Don't switch off (x/y)* shows: it stays on and shows the same message. Then cut it (hold POWER 10 s, or take the battery out) during it. Turn it on: *Rebuilding the music library…* before the player starts, then *Library → Artists* works, and each album lists its songs once. `/.rockbox/quaver-db.txt` has *rebuilding the database* and *rebuild done* lines. | |
 | 25 | Favourites without the database | Delete `.rockbox/database_*.tcd` with the player off (or use a card whose database is broken), turn it on and open *Library* at once. *Artists* and *Shuffle All* each show one message (*Rebuilding the music library…* while it rebuilds, else *Music library isn't ready*) and the selection stays on that row. *Favourites* and *Playlists* → a playlist play, with Repeat on and off. A favourite whose file is damaged (it ends as soon as it starts) shows *Can't play these songs* once instead of flicking between songs. | |
 
 ## Companion

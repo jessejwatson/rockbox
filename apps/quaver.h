@@ -304,6 +304,14 @@ bool quaver_usb_msc_ejected(void);
  * .m3u8 files. */
 bool quaver_db_updating(void);
 void quaver_db_splash(void);
+/* (UTL-T20) while a database commit runs: "Updating music library… /
+ * Don't switch off" (Rebuilding… when it isn't ready) with step x of y.
+ * Returns false, drawing nothing, when no commit runs */
+bool quaver_db_commit_splash(void);
+/* (UTL-T20) A commit takes all the memory it can (apps/tagcache.c), the
+ * audio buffer too, which stops playback for good. Called with false
+ * before, true after: what played then plays on from where it was */
+void quaver_db_commit_memory(bool done);
 
 /* Hold BACK in a setting's value list (apps/gui/option_select.c) cancels
  * the change, and the menu it returns to then opens Now Playing, as hold

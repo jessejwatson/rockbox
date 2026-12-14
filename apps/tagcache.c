@@ -98,9 +98,13 @@
 #ifdef QUAVER
 #include "quaver.h" /* quaver */
 #include "splash.h" /* quaver (UTL-T19) */
+#include "button.h" /* quaver (UTL-T20) */
 #endif
 #endif
 #define USR_CANCEL false
+#if defined(QUAVER) && !defined(__PCTOOL__)
+#define QUAVER_DB_RECOVERY /* quaver (UTL-T19): the firmware's, not dbtool's */
+#endif
 #else/*!defined(PLUGIN)*/
 #define USR_CANCEL (tc_stat.commit_delayed == true)
 #endif /*!defined(PLUGIN)*/
@@ -602,6 +606,32 @@ static int NO_INLINE open_db_fd(const char* filename, int mode)
                         tc_stat.db_path, filename);
 }
 
+#ifdef QUAVER_DB_RECOVERY
+/* quaver (UTL-T19): what the database recovery and failed commits did,
+ * one line each, in /.rockbox/quaver-db.txt (restarted past 16 KB) */
+#define QUAVER_DB_LOG ROCKBOX_DIR "/quaver-db.txt"
+static void quaver_db_log(const char *fmt, ...)
+{
+    char buf[200];
+    va_list ap;
+    int fd = open(QUAVER_DB_LOG, O_WRONLY|O_CREAT|O_APPEND, 0666);
+
+    if (fd >= 0 && lseek(fd, 0, SEEK_END) > 16*1024)
+    {
+        close(fd);
+        fd = open(QUAVER_DB_LOG, O_WRONLY|O_CREAT|O_TRUNC, 0666);
+    }
+    if (fd < 0)
+        return;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    fdprintf(fd, "%ld.%02ld s after boot: %s\n", current_tick / HZ,
+             (current_tick % HZ) * 100 / HZ, buf);
+    close(fd);
+}
+#endif
+
 static int NO_INLINE remove_db_file(const char* filename)
 {
     char buf[MAX_PATH];
@@ -719,7 +749,7 @@ static bool check_all_headers(void)
     if ( (fd = open_master_fd(&myhdr, false)) < 0)
         return false;
 
-#if defined(QUAVER) && !defined(__PCTOOL__)
+#ifdef QUAVER_DB_RECOVERY
     /* quaver (UTL-T19): a master file shorter than its entries (cut off
      * by a power loss or a full card) is broken, not ready */
     if (ffilesize(fd) < (off_t)(sizeof(struct master_header)
@@ -748,7 +778,7 @@ static bool check_all_headers(void)
         if ( (fd = open_tag_fd(&tch, tag, false)) < 0)
             return false;
 
-#if defined(QUAVER) && !defined(__PCTOOL__)
+#ifdef QUAVER_DB_RECOVERY
         /* quaver (UTL-T19): an index file shorter than its data */
         if (ffilesize(fd) < (off_t)(sizeof(struct tagcache_header)
                                    + (off_t)tch.datasize))
@@ -3013,6 +3043,13 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
     if (tempbuf_left - TAGFILE_ENTRY_AVG_LENGTH * commit_entry_count < 0)
     {
         logf("Buffer way too small!");
+#ifdef QUAVER_DB_RECOVERY
+        quaver_db_log("commit: index %d needs %ld bytes for %ld entries, "
+                      "the buffer has %ld", index_type,
+                      (long)(tempbuf_pos + 8 + TAGFILE_ENTRY_AVG_LENGTH
+                             * commit_entry_count), (long)commit_entry_count,
+                      (long)tempbuf_size);
+#endif
         close(fd);
         return 0;
     }
@@ -3215,6 +3252,12 @@ static int build_index(int index_type, struct tagcache_header *h, int tmpfd)
                 if (error)
                 {
                     logf("insert error");
+#ifdef QUAVER_DB_RECOVERY
+                    quaver_db_log("commit: index %d: the tag data doesn't "
+                                  "fit in the buffer (%ld bytes, %ld "
+                                  "entries)", index_type, (long)tempbuf_size,
+                                  (long)commit_entry_count);
+#endif
                     goto error_exit;
                 }
             }
@@ -3489,10 +3532,17 @@ static bool commit(void)
     tagcache_unload_ramcache();
 #endif
 
+#ifdef QUAVER_DB_RECOVERY
+    bool quaver_commit_drawn = false; /* its progress splash (UTL-T20) */
+#endif
     /* Beyond here, jump to commit_error to undo locks and restore dircache */
     rc = false;
     read_lock++;
 
+#ifdef QUAVER_DB_RECOVERY
+    /* taking the audio buffer stops what plays (UTL-T20) */
+    quaver_db_commit_memory(false);
+#endif
     /* Try to steal every buffer we can :) */
 #ifdef HAVE_DIRCACHE
     if (tempbuf_size == 0)
@@ -3528,6 +3578,9 @@ static bool commit(void)
     if (tempbuf_size == 0)
     {
         logf("delaying commit until next boot");
+#ifdef QUAVER_DB_RECOVERY
+        quaver_db_log("commit: no memory for its buffer; delayed");
+#endif
         tc_stat.commit_delayed = true;
         close(tmpfd);
         goto commit_error;
@@ -3552,6 +3605,11 @@ static bool commit(void)
             continue;
 
         tc_stat.commit_step++;
+#ifdef QUAVER_DB_RECOVERY
+        /* quaver (UTL-T19): a power-off now leaves a broken database */
+        quaver_db_commit_splash();
+        quaver_commit_drawn = true;
+#endif
         ret = build_index(i, &tch, tmpfd);
         if (ret <= 0)
         {
@@ -3628,6 +3686,11 @@ commit_error:
 #endif /* HAVE_TC_RAMCACHE */
 
     read_lock--;
+#ifdef QUAVER_DB_RECOVERY
+    /* the screen under the progress splash redraws (UTL-T20) */
+    if (quaver_commit_drawn)
+        button_queue_post(BUTTON_REDRAW, 0);
+#endif
 
 #ifdef HAVE_DIRCACHE
     /* Resume the dircache, if we stole the buffer. */
@@ -3637,6 +3700,9 @@ commit_error:
         dircache_resume();
     }
 #endif /* HAVE_DIRCACHE */
+#ifdef QUAVER_DB_RECOVERY
+    quaver_db_commit_memory(true); /* it plays on */
+#endif
 
     return rc;
 }
@@ -5308,20 +5374,19 @@ static bool NO_INLINE db_file_exists(const char* filename)
     return file_exists(buf);
 }
 
-#ifdef QUAVER
-/* quaver (UTL-T19): the database isn't ready once the startup commit (if
- * any) has finished or failed: it's missing (a new card), or broken (a
- * dirty header after a commit that didn't end, a cut-off file, another
- * format). Rebuild it from scratch, as Initialize Now does: building on
- * top of a broken database would add every file again (each song twice).
- * Once per boot: if the rebuild fails too (a card full, a library too
- * large for memory), say so instead of retrying at every scan. */
+#ifdef QUAVER_DB_RECOVERY
+/* quaver (UTL-T19): a database that isn't ready is missing (a new card)
+ * or broken: a dirty header after a commit that didn't end (a power-off
+ * during it), a cut-off file, another format. Build it from scratch, as
+ * Initialize Now does (Q_REBUILD): building on top of a broken database
+ * adds every file again (each song twice), and its commit can fail on a
+ * damaged index at every boot. Once per boot: if it fails too, say so
+ * and log why (/.rockbox/quaver-db.txt) instead of retrying at each scan.
+ * why: for the log. */
 static bool quaver_rebuild_tried = false;
 
-static void quaver_rebuild_database(void)
+static void quaver_rebuild_database(const char *why)
 {
-    bool broken = db_file_exists(TAGCACHE_FILE_MASTER);
-
     if (quaver_rebuild_tried)
     {
         logf("database still not ready; rebuilt once this boot already");
@@ -5329,8 +5394,8 @@ static void quaver_rebuild_database(void)
     }
     quaver_rebuild_tried = true;
 
-    if (broken)
-        splash(HZ, ID2P(LANG_QUAVER_DB_REBUILDING));
+    quaver_db_log("rebuilding the database: %s", why);
+    splash(0, ID2P(LANG_QUAVER_DB_REBUILDING));
 #ifdef HAVE_TC_RAMCACHE
     free_ramcache();
 #endif
@@ -5340,20 +5405,23 @@ static void quaver_rebuild_database(void)
     remove_db_file(TAGCACHE_STATEFILE);
 #endif
     tagcache_build();
+    tc_stat.ready = check_all_headers(); /* also if nothing was committed */
 #ifdef HAVE_TC_RAMCACHE
-    if (global_settings.tagcache_ram)
+    if (tc_stat.ready && global_settings.tagcache_ram)
         load_ramcache();
 #endif
 
-    /* a card without songs isn't a failure */
-    if (!tc_stat.ready && (broken || tc_stat.processed_entries > 0))
+    quaver_db_log("rebuild %s: %ld entries", tc_stat.ready ? "done" : "failed",
+                  (long)current_tcmh.tch.entry_count);
+    /* (a card without songs builds an empty database: ready) */
+    if (!tc_stat.ready)
     {
         logf("database rebuild failed");
         splashf(HZ*4, "%s\n%s", str(LANG_QUAVER_DB_REBUILD_FAILED),
                 str(LANG_QUAVER_DB_REBUILD_HOW));
     }
 }
-#endif /* QUAVER */
+#endif /* QUAVER_DB_RECOVERY */
 
 static void tagcache_thread(void)
 {
@@ -5362,21 +5430,27 @@ static void tagcache_thread(void)
     cpu_boost(true);
     /* If the previous cache build/update was interrupted, commit
      * the changes first in foreground. */
-#ifdef QUAVER
-    /* quaver (UTL-T19): not on top of a broken database (a dirty header,
-     * a cut-off file, another format): the entries waiting may already be
-     * in it, and committing them would clear the dirty flag over songs
-     * listed twice. The clean rebuild below (quaver_rebuild_database())
-     * scans every file instead. A missing database is fine: it's a first
-     * build, interrupted before its commit. */
-    if (db_file_exists(TAGCACHE_FILE_TEMP)
-        && db_file_exists(TAGCACHE_FILE_MASTER) && !check_all_headers())
+#ifdef QUAVER_DB_RECOVERY
+    /* quaver (UTL-T19): a broken database (it exists, its headers don't
+     * check out) is rebuilt now, before tagcache_is_initialized(): the
+     * startup resume waits for that (playlist_resume(), UTL-T14), so
+     * nothing plays and the commit gets all the memory (the audio buffer
+     * included). The entries waiting in database_tmp.tcd, if any, aren't
+     * committed on top of it: they may already be in it, and the commit
+     * would clear the dirty flag over songs listed twice. A missing
+     * database is built after startup as before (a new card), and a
+     * database_tmp.tcd without one is a first build to commit. */
+    if (db_file_exists(TAGCACHE_FILE_MASTER) && !check_all_headers())
     {
-        logf("broken database: not committing the waiting entries");
-        remove_db_file(TAGCACHE_FILE_TEMP);
+        quaver_rebuild_database("broken at startup (dirty, cut off "
+                                "or another format)");
+        check_done = true; /* it just scanned every file */
     }
-#endif
+    /* what a rebuild that failed left waiting would fail again */
+    if (db_file_exists(TAGCACHE_FILE_TEMP) && !quaver_rebuild_tried)
+#else
     if (db_file_exists(TAGCACHE_FILE_TEMP))
+#endif
     {
 #if !(defined(__APPLE__) && (CONFIG_PLATFORM & PLATFORM_SDL))
         static const char *lines[] = {ID2P(LANG_TAGCACHE_BUSY),
@@ -5390,6 +5464,17 @@ static void tagcache_thread(void)
             allocate_tempbuf();
             commit();
             free_tempbuf();
+#ifdef QUAVER_DB_RECOVERY
+            /* this boot's attempt: a rebuild now would fail the same way
+             * (the commit had all the memory there is) */
+            if (!check_all_headers())
+            {
+                quaver_rebuild_tried = true;
+                quaver_db_log("the waiting entries couldn't be committed");
+                splashf(HZ*4, "%s\n%s", str(LANG_QUAVER_DB_REBUILD_FAILED),
+                        str(LANG_QUAVER_DB_REBUILD_HOW));
+            }
+#endif
         }
     }
 
@@ -5467,14 +5552,16 @@ static void tagcache_thread(void)
                 check_done = false;
                 /* fallthrough */
             case SYS_TIMEOUT:
-#ifdef QUAVER
+#ifdef QUAVER_DB_RECOVERY
                 /* quaver: with auto-update on, also build a missing
                  * database, so a freshly synced card needs no
                  * "Initialize Now", and rebuild a broken one (UTL-T19) */
                 if (!check_done && !tc_stat.ready
                     && global_settings.tagcache_autoupdate)
                 {
-                    quaver_rebuild_database();
+                    quaver_rebuild_database(
+                        db_file_exists(TAGCACHE_FILE_MASTER) ?
+                        "not ready after startup" : "missing (a new card)");
                     check_done = true;
                     break;
                 }
