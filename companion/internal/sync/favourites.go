@@ -27,6 +27,7 @@ func (s *Session) mergeFavourites(ctx context.Context) error {
 	var devIDs []string
 	file := filepath.Join(s.Mount, playlist.Dir, playlist.FavouritesFile)
 	paths, err := playlist.Read(file)
+	s.favOther = nil
 	if err == nil {
 		ix := s.pathIndex()
 		devIDs = []string{}
@@ -34,7 +35,7 @@ func (s *Session) mergeFavourites(ctx context.Context) error {
 			if id, ok := ix[strings.ToLower(p)]; ok {
 				devIDs = append(devIDs, id)
 			} else {
-				s.Log.Warn("favourites: a line isn't a synced song: left out", "path", p)
+				s.otherLike(p)
 			}
 		}
 	} else if !os.IsNotExist(err) {
@@ -124,6 +125,38 @@ func (s *Session) notStarred(id string) {
 		}
 	}
 	s.Result.Warnings = append(s.Result.Warnings, w)
+}
+
+// otherLike records a line in the card's Favourites.m3u8 that isn't a song
+// Quaver synced (a file put on the card another way, or a path that
+// doesn't match the one Quaver wrote): it can't be starred, so it's a
+// warning. It stays in the file while the file is on the card, so the
+// player keeps showing it liked.
+func (s *Session) otherLike(p string) {
+	if _, err := os.Stat(s.abs(p)); err != nil {
+		s.Log.Warn("favourites: a liked song isn't on the card any more: left out", "path", p)
+		return
+	}
+	s.Log.Warn("favourites: a liked song isn't one Quaver synced: not starred, kept on the player", "path", p)
+	s.favOther = append(s.favOther, p)
+	var w *Problem
+	for _, x := range s.Result.Warnings {
+		if x.key == "card|favourites-other" {
+			w = x
+		}
+	}
+	if w == nil {
+		w = &Problem{Cause: CauseCard, key: "card|favourites-other", Example: p,
+			Next: "Only songs Quaver put on the card can be starred in " + s.serverName() +
+				". They stay liked on the player. If Quaver did put it there, please report it, with the log."}
+		s.Result.Warnings = append(s.Result.Warnings, w)
+	}
+	n := len(s.favOther)
+	w.Message = "1 song liked on the player isn't one Quaver synced, so it can't be starred"
+	if n > 1 {
+		w.Message = fmt.Sprintf("%d songs liked on the player aren't ones Quaver synced, so they can't be starred", n)
+	}
+	w.Detail = "first " + w.Example
 }
 
 // unconfirmed is the songs liked on the player that the server didn't

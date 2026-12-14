@@ -3,6 +3,8 @@
 package sync
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -122,5 +124,37 @@ func TestUnlikeNotUnstarred(t *testing.T) {
 	e.srv.StarIgnored = map[string]bool{"s1": true}
 	if r := e.mustSync(); r.Unstarred != 0 || !e.srv.Stars["s1"] || !slices.Equal(e.cardList("Favourites.m3u8"), []string{pS1}) {
 		t.Fatalf("unstarred %d, still starred %v", r.Unstarred, e.srv.Stars["s1"])
+	}
+}
+
+// A song liked on the player that Quaver didn't sync (copied on by hand)
+// can't be starred: a warning, and it stays liked on the player. A liked
+// line whose file is gone is dropped. Other likes go through.
+func TestLikeNotSynced(t *testing.T) {
+	e := newEnv(t)
+	e.mustSync()
+	own := "Music/Mine/Demo/01 Demo.flac"
+	os.MkdirAll(filepath.Join(e.card, filepath.Dir(own)), 0o755)
+	os.WriteFile(filepath.Join(e.card, own), []byte("flac"), 0o644)
+	e.playerAdd("Favourites.m3u8", own)
+	e.playerAdd("Favourites.m3u8", "Music/Gone/Away/01 Gone.flac")
+	e.playerAdd("Favourites.m3u8", pS2)
+	r := e.mustSync()
+	if r.Starred != 1 || !e.srv.Stars["s2"] || len(r.Warnings) != 1 {
+		t.Fatalf("starred %d, warnings %+v", r.Starred, r.Warnings)
+	}
+	w := r.Warnings[0]
+	if w.Cause != CauseCard || w.Summary() != "Player card problem: 1 song liked on the player isn't one Quaver synced, so it can't be starred (first "+own+
+		"). Only songs Quaver put on the card can be starred in the server. They stay liked on the player. If Quaver did put it there, please report it, with the log." {
+		t.Fatalf("warning: %s", w.Summary())
+	}
+	want := []string{pS2, own}
+	if got := e.cardList("Favourites.m3u8"); !slices.Equal(got, want) {
+		t.Fatalf("Favourites.m3u8: %v, want %v", got, want)
+	}
+	// the same next time, without the line growing
+	r = e.mustSync()
+	if r.Starred != 0 || len(r.Warnings) != 1 || !slices.Equal(e.cardList("Favourites.m3u8"), want) {
+		t.Fatalf("second sync: starred %d, warnings %d, %v", r.Starred, len(r.Warnings), e.cardList("Favourites.m3u8"))
 	}
 }
