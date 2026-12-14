@@ -372,6 +372,13 @@ static bool qvus_locate(qvus_read_fn read, unsigned char *buf, uint64_t start,
  * them (/.quaver/usb-sim-transfer, see quaver_usb_screen_tick) */
 volatile unsigned int quaver_usb_msc_writes;
 #define QVUS_SIM_TRANSFER QVUS_DIR "/usb-sim-transfer"
+/* and the host's eject: /.quaver/usb-sim-ejected (UTL-T17) */
+#define QVUS_SIM_EJECTED QVUS_DIR "/usb-sim-ejected"
+static bool qvus_sim_ejected;
+bool quaver_usb_msc_ejected(void)
+{
+    return qvus_sim_ejected;
+}
 #endif
 
 static unsigned char qvus_buf[QVUS_BLOCK] STORAGE_ALIGN_ATTR;
@@ -516,6 +523,7 @@ static struct {
     bool have;
     long changed;           /* tick of the last new seq or state */
     unsigned writes;        /* quaver_usb_msc_writes at the last tick */
+    bool ejected;           /* the host has ejected the card (UTL-T17) */
     long wrote;             /* tick the host last wrote (0: not yet) */
     int phase;              /* the activity dots */
     struct viewport *vp;    /* the USB screen's main viewport */
@@ -912,7 +920,10 @@ static void get_view(struct view *v)
             break;
         case QVUS_DONE:
             v->head = S(LANG_QUAVER_USB_DONE);
-            v->sub = S(LANG_QUAVER_USB_SAFE);
+            /* the companion ejects the card when it's done (by default);
+             * until the host has, unplugging risks the card (UTL-T17) */
+            v->sub = usb.ejected ? S(LANG_QUAVER_USB_UNPLUG) :
+                                   S(LANG_QUAVER_USB_SAFE);
             strmemccpy(v->line3, s->message, sizeof(v->line3));
             v->bar = 10000;
             v->glyph = GL_CHECK;
@@ -924,6 +935,13 @@ static void get_view(struct view *v)
             break;
         default:
             v->state = QVUS_NONE;
+            if (usb.ejected)
+            {
+                /* ejected without a sync result (a Finder eject) */
+                v->head = S(LANG_QUAVER_USB_EJECTED);
+                v->sub = S(LANG_QUAVER_USB_UNPLUG);
+                break;
+            }
             v->head = S(LANG_QUAVER_USB_CONNECTED);
             v->transferring = usb.wrote &&
                 TIME_BEFORE(current_tick, usb.wrote + QVUS_TRANSFER);
@@ -1091,9 +1109,10 @@ static void draw_orbit(const struct view *v, const struct look *l, int W, int H)
         }
     }
 
-    /* Sync complete's line wraps (UTL-T15): up a little, so the line under
-     * it is where the circle is wider */
-    y = cy - 80 - (v->state == QVUS_DONE ? 9 : 0);
+    /* Sync complete's eject line wraps (UTL-T15): up a little, so the line
+     * under it is where the circle is wider ("Safe to unplug" fits) */
+    y = cy - 80 - (v->state == QVUS_DONE &&
+                   v->sub == S(LANG_QUAVER_USB_SAFE) ? 9 : 0);
     s[0] = rrect((cx - tile / 2) * SUB, y * SUB, (cx + tile / 2) * SUB,
                  (y + tile) * SUB, 12 * SUB);
     fill_shapes(s, 1, mix(l->acc, l->bg, 20), cx - tile / 2, y, tile, tile);
@@ -1273,6 +1292,7 @@ void quaver_usb_screen_enter(bool early_usb)
     usb.changed = current_tick;
     usb.writes = quaver_usb_msc_writes;
     usb.wrote = 0;
+    usb.ejected = false; /* a new connection: not ejected yet */
     usb.phase = 0;
     usb.vp = NULL;
     usb.font_head = usb.font_small = FONT_UI;
@@ -1290,6 +1310,8 @@ void quaver_usb_screen_enter(bool early_usb)
     if (f >= 0)
         usb.font_small = f;
     for (int i = LANG_QUAVER_USB_CONNECTED; i <= LANG_QUAVER_USB_ERROR; i++)
+        cache_glyphs(S(i), usb.font_head);
+    for (int i = LANG_QUAVER_USB_EJECTED; i <= LANG_QUAVER_USB_UNPLUG; i++)
         cache_glyphs(S(i), usb.font_head);
     cache_glyphs(glyphs_text, FONT_UI);
     cache_glyphs(glyphs_text, usb.font_small);
@@ -1316,8 +1338,10 @@ void quaver_usb_screen_tick(void)
 #ifdef SIMULATOR
     if (file_exists(QVUS_SIM_TRANSFER))
         quaver_usb_msc_writes++;
+    qvus_sim_ejected = file_exists(QVUS_SIM_EJECTED);
 #endif
 #endif
+    usb.ejected = quaver_usb_msc_ejected();
     if (quaver_usb_msc_writes != usb.writes)
     {
         usb.writes = quaver_usb_msc_writes;

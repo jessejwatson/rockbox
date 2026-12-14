@@ -195,12 +195,17 @@ appears as a disk. While the computer copies files to it, the screen says **Tran
 When the companion syncs, the screen follows the sync:
 - **Syncing**: the song being copied, how many files are done, and the progress (Line's bar, Orbit's ring, Tiles' dots).
 - **Paused**: for example while a firmware update installs.
-- **Sync complete** with a check mark and *Eject on your computer, then unplug*: eject the card on the computer first.
+- **Sync complete** with a check mark. The companion ejects the card when it's done (*Eject when done* in **Device
+  settings**, on by default), and once the computer has ejected it the line under it says *Safe to unplug*. Until
+  then (*Eject when done* off, or the eject failed) it says *Eject on your computer, then unplug*.
 - **Sync stopped** with a **!**: the companion's reason, for example that it can't reach the music server.
+
+Ejected without a sync result to show (for example in Finder), the screen says **Ejected**, *Safe to unplug*.
 
 If the companion stops reporting for 30 seconds while it's preparing or syncing, the screen goes back to
 **Connected**. **Paused**, **Sync complete** and **Sync stopped** stay until you unplug. The next time you plug in, it
-starts at **Connected** again. Eject the card on the computer before unplugging.
+starts at **Connected** again. Unplug once the screen says *Safe to unplug*: before the computer has ejected the card,
+unplugging can damage what's on it.
 
 After a firmware update over USB, **restart the player** (hold power to switch it off, then on). Until then it keeps
 running the old firmware, and the theme it loaded at start-up stays in memory. Rockbox only re-reads theme files at
@@ -235,6 +240,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 20 | Power button | *Settings → Behaviour → Power Button* shows *Screen Off and Lock*. Play a song. Press POWER: the screen goes off. Turn the wheel and press OK and BACK: nothing happens, and the screen stays off. Press the volume keys: the volume changes, and the screen stays off. Press POWER: the screen comes on and shows what it did before. Set *Turn Off Screen*: POWER turns the screen off, and any button turns it on. Set *Lock Buttons*: POWER shows *Buttons Locked*, and the wheel does nothing until POWER again. With each setting, hold POWER: the player turns off. Turn it on: the setting is kept. | |
 | 21 | MENU and hold OK | In *Library → Artists*, on the third artist, press MENU: the Now Playing menu; BACK: the same artist. Hold OK: the context menu. In *Settings → Behaviour*, MENU, then BACK: the same item. In *Settings → Appearance → Colours* and *Settings → About*, MENU, then BACK: the same screen. In *Settings → Behaviour → Screen Timeout*, move to another value and press MENU: *Cancelled*, then the Now Playing menu; BACK: *Behaviour*, and *Screen Timeout* still has its old value. Move again and hold MENU: Home, value unchanged. Hold MENU in *Library → Artists*, in *Settings → Behaviour*, in *Colours*, in *About*, on Now Playing, and in the Now Playing menu opened from each of those: Home each time. Hold MENU at Home: Home stays. With nothing playing (a new card, before you play anything), MENU shows only Shuffle, Repeat and Sleep Timer. | |
 | 22 | USB identity (macOS) | On a Mac with *Allow accessories to connect* on *Ask for new accessories* (System Settings → Privacy & Security). Plug the player in and out 5 times, into the same port and then another one, waiting for the card to mount each time; once holding any button as you plug it in (charging only, no card on the Mac). macOS asks *Allow accessory to connect?* at most once (the first time). On Linux, `lsusb -v -d c502:0023 \| grep iSerial` shows the same 33-character serial each time. A different card gives a different serial, so macOS asks once for it. On Windows, after turning *USB HID* or *USB audio* on or off, the old driver may stay bound to the player (the serial no longer changes with them): remove the device in Device Manager and plug it in again. | |
+| 23 | Safe to unplug | Sync with the companion, *Eject when done* on (the default): *Sync complete*, then *Safe to unplug* once the card disappears from the Mac. Turn *Eject when done* off (**Device settings**) and sync again: *Sync complete* with *Eject on your computer, then unplug*; eject in Finder: *Safe to unplug*. Plug in, don't sync, eject in Finder: *Ejected*, *Safe to unplug*. | |
 
 ## Companion
 
