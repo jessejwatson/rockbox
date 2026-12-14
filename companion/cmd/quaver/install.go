@@ -58,6 +58,22 @@ func installCmd(args []string) error {
 	if mount == "" {
 		return errors.New("usage: quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]")
 	}
+	// absolute from here on (B1-T23): whatever reads them, and the errors,
+	// name exactly the files given, from the directory quaver was run in
+	for _, p := range []*string{zipPath, sums} {
+		if *p != "" {
+			a, err := filepath.Abs(*p)
+			if err != nil {
+				return err
+			}
+			*p = a
+		}
+	}
+	if *zipPath != "" {
+		if _, err := os.Stat(*zipPath); err != nil {
+			return fmt.Errorf("--zip: %w", err)
+		}
+	}
 	if fi, err := os.Stat(mount); err != nil || !fi.IsDir() {
 		return fmt.Errorf("%s is not a mounted card", mount)
 	}
