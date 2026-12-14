@@ -132,6 +132,65 @@ unsigned core_pin_count(int handle)
     return buflib_pin_count(&core_ctx, handle);
 }
 
+#ifdef QUAVER
+/* quaver: (UTL-T14) see core_alloc.h. Walks the blocks the way
+ * buflib_get_num_blocks() does, but reads only. */
+int core_snapshot(struct core_heap_info *heap,
+                  struct core_block_info *blocks, int max)
+{
+    struct buflib_context *ctx = &core_ctx;
+    int n = 0;
+
+    memset(heap, 0, sizeof *heap);
+    heap->available = buflib_available(ctx);
+    heap->allocatable = buflib_allocatable(ctx);
+#if CONFIG_BUFLIB_BACKEND == BUFLIB_BACKEND_MEMPOOL
+    heap->size = (char *)ctx->handle_table - (char *)ctx->buf_start;
+    heap->handles = ctx->handle_table - ctx->last_handle;
+    for (union buflib_data *h = ctx->handle_table - 1;
+         h >= ctx->last_handle; h--)
+    {
+        if (h->alloc)
+            heap->handles_used++;
+    }
+    heap->table_gap = (char *)ctx->last_handle - (char *)ctx->alloc_end;
+
+    for (union buflib_data *b = ctx->buf_start; b < ctx->alloc_end; )
+    {
+        intptr_t len = b->val < 0 ? -b->val : b->val;
+        if (len == 0)
+            break; /* not a valid heap: stop rather than loop */
+        heap->blocks++;
+        if (n < max)
+        {
+            struct core_block_info *bi = &blocks[n++];
+            bi->offset = (char *)b - (char *)ctx->buf_start;
+            bi->size = len * sizeof(*b);
+            bi->handle = 0;
+            bi->flags = 0;
+            bi->pins = 0;
+            if (b->val > 0)
+            {
+                struct buflib_callbacks *ops = b[BUFLIB_IDX_OPS].ops;
+                bi->handle = ctx->handle_table - b[BUFLIB_IDX_HANDLE].handle;
+                bi->pins = b[BUFLIB_IDX_PIN].pincount;
+                if (!ops || ops->move_callback)
+                    bi->flags |= CORE_BLOCK_MOVABLE;
+                if (ops && ops->shrink_callback)
+                    bi->flags |= CORE_BLOCK_SHRINKABLE;
+                if (ops == &buflib_ops_locked)
+                    bi->flags |= CORE_BLOCK_LOCKED;
+            }
+        }
+        b += len;
+    }
+#else
+    (void)blocks; (void)max;
+#endif
+    return n;
+}
+#endif /* QUAVER */
+
 #ifdef BUFLIB_DEBUG_PRINT
 int core_get_num_blocks(void)
 {

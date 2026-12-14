@@ -47,6 +47,42 @@ void core_check_valid(void);
 /* DO NOT ADD wrappers for buflib_buffer_out/in. They do not call
  * the move callbacks and are therefore unsafe in the core */
 
+#ifdef QUAVER
+/* quaver: (UTL-T14) a read-only snapshot of the core allocator, for the
+ * report written when playlist_resume() can't allocate. Takes no memory
+ * and doesn't yield, so the numbers are consistent with each other. */
+struct core_heap_info
+{
+    size_t size;         /* bytes managed, handle table included */
+    size_t available;    /* core_available() */
+    size_t allocatable;  /* core_allocatable() */
+    int handles;         /* handle table entries */
+    int handles_used;
+    size_t table_gap;    /* free bytes between the last block and the handle
+                          * table: a new handle needs one word of it */
+    int blocks;          /* blocks in the heap (more than were stored if
+                          * the caller's array was too small) */
+};
+
+#define CORE_BLOCK_MOVABLE    0x1
+#define CORE_BLOCK_SHRINKABLE 0x2
+#define CORE_BLOCK_LOCKED     0x4 /* allocated with buflib_ops_locked */
+
+struct core_block_info
+{
+    size_t offset;       /* from the start of the heap */
+    size_t size;         /* bytes, header included */
+    int handle;          /* 0: free space */
+    unsigned flags;      /* CORE_BLOCK_* */
+    unsigned pins;
+};
+
+/* Fills heap, and up to max blocks in heap order. Returns the number of
+ * blocks stored. */
+int core_snapshot(struct core_heap_info *heap,
+                  struct core_block_info *blocks, int max);
+#endif
+
 #ifdef BUFLIB_DEBUG_PRINT
 int core_get_num_blocks(void);
 bool core_print_block_at(int block_num, char* buf, size_t bufsize);

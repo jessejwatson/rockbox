@@ -113,6 +113,13 @@
 #endif
 #include "logf.h"
 #include "panic.h"
+#ifdef QUAVER
+#include "events.h"
+#include "timefuncs.h"
+#ifdef HAVE_TAGCACHE
+#include "tagcache.h"
+#endif
+#endif
 
 #if 0//def ROCKBOX_HAS_LOGDISKF
 #undef DEBUGF
@@ -1943,6 +1950,117 @@ static int alloc_tempbuf(size_t* buflen)
     return core_alloc_maximum(buflen, &buflib_ops_locked);
 }
 
+#ifdef QUAVER
+/* quaver: (UTL-T14) "playlist_resume(): OOM" when unplugging USB. When the
+ * resume can't allocate, append the allocator's state to QUAVER_OOM_LOG,
+ * and a one-line comparison for each resume that works after USB. */
+#define QUAVER_OOM_LOG ROCKBOX_DIR "/quaver-oom.txt"
+#define QUAVER_OOM_AFTER_USB (10*60*HZ) /* log successes this long after */
+#define QUAVER_OOM_BLOCKS 256
+
+static long quaver_unplugged = -1; /* tick of the last USB extraction */
+static struct core_block_info quaver_blocks[QUAVER_OOM_BLOCKS];
+
+static void quaver_usb_extracted(unsigned short id, void *data)
+{
+    (void)id;
+    (void)data;
+    quaver_unplugged = current_tick;
+}
+
+static void quaver_oom_heap(int fd, const char *what,
+                            const struct core_heap_info *h)
+{
+    fdprintf(fd, "%s: size %lu, free %lu, allocatable %lu, blocks %d, "
+             "handles %d/%d, table gap %lu\n", what,
+             (unsigned long)h->size, (unsigned long)h->available,
+             (unsigned long)h->allocatable, h->blocks, h->handles_used,
+             h->handles, (unsigned long)h->table_gap);
+}
+
+/* before: the heap as the allocation found it; handle: its result */
+static void quaver_oom_report(const struct core_heap_info *before,
+                              int handle, size_t buflen)
+{
+    long since = quaver_unplugged < 0 ? -1 : current_tick - quaver_unplugged;
+    bool in_usb = get_current_activity() == ACTIVITY_USBSCREEN;
+
+    if (handle >= 0 && (since < 0 || since > QUAVER_OOM_AFTER_USB))
+        return; /* a resume that works, not after USB */
+
+    int fd = open(QUAVER_OOM_LOG, O_WRONLY|O_CREAT|O_APPEND, 0666);
+    if (fd < 0)
+        return;
+
+#if CONFIG_RTC
+    struct tm *tm = get_time();
+    fdprintf(fd, "%04d-%02d-%02d %02d:%02d:%02d ", tm->tm_year + 1900,
+             tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min, tm->tm_sec);
+#endif
+    fdprintf(fd, "tick %ld, ", current_tick);
+    if (since < 0)
+        fdprintf(fd, "no USB unplug since boot");
+    else
+        fdprintf(fd, "%ld.%02ld s after USB unplug", since / HZ,
+                 (since % HZ) * 100 / HZ);
+    fdprintf(fd, "%s: ", in_usb ? ", in the USB screen" : "");
+
+    if (handle >= 0)
+    {
+        fdprintf(fd, "resume ok (%lu bytes), free %lu, allocatable %lu, "
+                 "handles %d/%d, table gap %lu\n", (unsigned long)buflen,
+                 (unsigned long)before->available,
+                 (unsigned long)before->allocatable, before->handles_used,
+                 before->handles, (unsigned long)before->table_gap);
+        close(fd);
+        return;
+    }
+
+    fdprintf(fd, "OOM\n");
+    /* the state after the allocation gave up, block by block */
+    struct core_heap_info after;
+    int n = core_snapshot(&after, quaver_blocks, QUAVER_OOM_BLOCKS);
+    quaver_oom_heap(fd, "  before", before);
+    quaver_oom_heap(fd, "  after", &after);
+    fdprintf(fd, "  usb: inserted %d", usb_inserted());
+#ifdef HAVE_USBSTACK
+    fdprintf(fd, ", exclusive storage %d", usb_exclusive_storage());
+#endif
+    fdprintf(fd, "\n");
+#ifdef HAVE_DIRCACHE
+    struct dircache_info dc;
+    dircache_get_info(&dc);
+    fdprintf(fd, "  dircache: %s, size %lu, last size %lu\n", dc.statusdesc,
+             (unsigned long)dc.size, (unsigned long)dc.last_size);
+#endif
+#ifdef HAVE_TAGCACHE
+    struct tagcache_stat *tc = tagcache_get_stat();
+    fdprintf(fd, "  tagcache: ready %d, commit step %d, ramcache %d "
+             "(%d bytes), scanned %d, queue %d\n", tc->ready, tc->commit_step,
+             tc->ramcache, tc->ramcache_allocated, tc->processed_entries,
+             tc->queue_length);
+#endif
+    /* M movable, S shrinkable, L locked (buflib_ops_locked), P pinned */
+    for (int i = 0; i < n; i++)
+    {
+        const struct core_block_info *b = &quaver_blocks[i];
+        if (b->handle == 0)
+            fdprintf(fd, "  %9lu %9lu free\n", (unsigned long)b->offset,
+                     (unsigned long)b->size);
+        else
+            fdprintf(fd, "  %9lu %9lu handle %d %s%s%s%s\n",
+                     (unsigned long)b->offset, (unsigned long)b->size,
+                     b->handle, b->flags & CORE_BLOCK_MOVABLE ? "M" : "-",
+                     b->flags & CORE_BLOCK_SHRINKABLE ? "S" : "-",
+                     b->flags & CORE_BLOCK_LOCKED ? "L" : "-",
+                     b->pins ? "P" : "");
+    }
+    if (after.blocks > n)
+        fdprintf(fd, "  (%d more blocks)\n", after.blocks - n);
+    close(fd);
+}
+#endif /* QUAVER */
+
 /*
  * Need no movement protection since all 3 allocations are not passed to
  * other functions which can yield().
@@ -1981,6 +2099,9 @@ void playlist_init(void)
 
     strmemccpy(current_playlist.control_filename, PLAYLIST_CONTROL_FILE,
                sizeof(current_playlist.control_filename));
+#ifdef QUAVER
+    add_event(SYS_EVENT_USB_EXTRACTED, quaver_usb_extracted);
+#endif
 
     strmemccpy(on_disk_playlist.control_filename, PLAYLIST_CONTROL_FILE ".tmp",
                sizeof(on_disk_playlist.control_filename));
@@ -3233,7 +3354,14 @@ int playlist_resume(void)
     dircache_wait(); /* we need the dircache to use the files in the playlist */
 #endif
 
+#ifdef QUAVER
+    struct core_heap_info heap_before;
+    core_snapshot(&heap_before, NULL, 0);
+#endif
     handle = alloc_tempbuf(&buflen);
+#ifdef QUAVER
+    quaver_oom_report(&heap_before, handle, handle >= 0 ? buflen : 0);
+#endif
     if (handle < 0)
     {
         splashf(HZ * 2, "%s(): OOM", __func__);
