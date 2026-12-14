@@ -428,6 +428,18 @@ static bool check_disk_present(IF_MD_NONVOID(int volume))
 #endif
 }
 
+#ifdef QUAVER
+/* quaver: every drive ejected by the host (SCSI START STOP UNIT with eject,
+ * or no card): the USB screen says it's safe to unplug (apps/quaver_usb.c) */
+bool quaver_usb_msc_ejected(void)
+{
+    for (int i = 0; i < storage_num_drives(); i++)
+        if (!ejected[i])
+            return false;
+    return true;
+}
+#endif
+
 #ifdef HAVE_HOTSWAP
 static void usb_storage_notify_hotswap(int volume,bool inserted)
 {

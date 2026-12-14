@@ -18435,3 +18435,37 @@
     erosqnative: "Sync stopped"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_USB_EJECTED
+  desc: quaver: USB screen: heading when the computer has ejected the card and no sync result is shown
+  user: core
+  <source>
+    *: none
+    erosqnative: "Ejected"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Ejected"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Ejected"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_UNPLUG
+  desc: quaver: USB screen: line once the computer has ejected the card
+  user: core
+  <source>
+    *: none
+    erosqnative: "Safe to unplug"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Safe to unplug"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Safe to unplug"
+  </voice>
+</phrase>

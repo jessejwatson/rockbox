@@ -292,6 +292,9 @@ void quaver_usb_screen_tick(void);
 void quaver_usb_screen_leave(bool early_usb);
 /* the host's write commands (firmware/usbstack/usb_storage.c) */
 extern volatile unsigned int quaver_usb_msc_writes;
+/* the host has ejected the card (firmware/usbstack/usb_storage.c; the sim
+ * fakes it with /.quaver/usb-sim-ejected) */
+bool quaver_usb_msc_ejected(void);
 
 /* Hold BACK in a setting's value list (apps/gui/option_select.c) cancels
  * the change, and the menu it returns to then opens Now Playing, as hold
