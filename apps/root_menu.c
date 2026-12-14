@@ -277,6 +277,13 @@ static int browser(void* param)
             }
             if (!tagcache_is_usable())
                 return GO_TO_PREVIOUS;
+#ifdef QUAVER
+            /* quaver (UTL-T26): ready stays true while the boot update
+             * commits, but every search is refused until it ends, so wait
+             * here with the commit's progress; BACK goes Home */
+            if (tagcache_get_commit_step() > 0 && !quaver_db_wait())
+                return GO_TO_PREVIOUS;
+#endif
             if (tagtree_reload_if_pending(tc))
             {
                 last_db_dirlevel = 0;
