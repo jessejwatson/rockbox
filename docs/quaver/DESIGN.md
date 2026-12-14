@@ -570,11 +570,17 @@ the computer owns the card.
 | State (block) | Art | Heading | Under it |
 |---|---|---|---|
 | none, or no block | plug | Connected | To your computer; *Transferring* and three dots while the computer writes |
+| none, or no block, host ejected | plug | Ejected | *Safe to unplug* |
 | planning, syncing | plug | Syncing | The song (*Artist – Title*), else the message, else *Getting ready…*; files done of total; the progress |
 | paused | pause | Paused | The message (e.g. *Paused for firmware install*); files; the progress, greyed |
 | done | check mark | Sync complete | *Eject on your computer, then unplug*; the companion's message (a summary) |
+| done, host ejected | check mark | Sync complete | *Safe to unplug*; the companion's message |
 | error | ! | Sync stopped | The companion's message (its short cause), up to three lines |
 
+- **Ejected** (UTL-T17). `quaver_usb_msc_ejected()` in `firmware/usbstack/usb_storage.c` (a `QUAVER` block) is true
+  once the host has ejected the card (SCSI START STOP UNIT with eject). The companion ejects it after a sync by default
+  (*Eject when done*), so *Sync complete* usually ends on *Safe to unplug*. The sim fakes it with
+  `/.quaver/usb-sim-ejected`.
 - **Stale.** Planning and syncing show as *Connected* again when `seq` hasn't changed for 30 s (the companion
   stopped without saying so). Done and error stay until unplug or a new sync.
 - **Transferring.** `firmware/usbstack/usb_storage.c` counts the host's SCSI writes (`quaver_usb_msc_writes`, in a
@@ -677,7 +683,9 @@ Every state in every theme and mode (sim; the song, message and numbers come fro
 | Transferring | ![](screenshots/usb-screen/line-light-2-transferring.png) | ![](screenshots/usb-screen/line-dark-2-transferring.png) | ![](screenshots/usb-screen/orbit-light-2-transferring.png) | ![](screenshots/usb-screen/orbit-dark-2-transferring.png) | ![](screenshots/usb-screen/tiles-light-2-transferring.png) | ![](screenshots/usb-screen/tiles-dark-2-transferring.png) |
 | Syncing (40%) | ![](screenshots/usb-screen/line-light-3-syncing.png) | ![](screenshots/usb-screen/line-dark-3-syncing.png) | ![](screenshots/usb-screen/orbit-light-3-syncing.png) | ![](screenshots/usb-screen/orbit-dark-3-syncing.png) | ![](screenshots/usb-screen/tiles-light-3-syncing.png) | ![](screenshots/usb-screen/tiles-dark-3-syncing.png) |
 | Paused | ![](screenshots/usb-screen/line-light-4-paused.png) | ![](screenshots/usb-screen/line-dark-4-paused.png) | ![](screenshots/usb-screen/orbit-light-4-paused.png) | ![](screenshots/usb-screen/orbit-dark-4-paused.png) | ![](screenshots/usb-screen/tiles-light-4-paused.png) | ![](screenshots/usb-screen/tiles-dark-4-paused.png) |
-| Done | ![](screenshots/usb-screen/line-light-5-done.png) | ![](screenshots/usb-screen/line-dark-5-done.png) | ![](screenshots/usb-screen/orbit-light-5-done.png) | ![](screenshots/usb-screen/orbit-dark-5-done.png) | ![](screenshots/usb-screen/tiles-light-5-done.png) | ![](screenshots/usb-screen/tiles-dark-5-done.png) |
+| Done, not ejected | ![](screenshots/usb-screen/line-light-5-done.png) | ![](screenshots/usb-screen/line-dark-5-done.png) | ![](screenshots/usb-screen/orbit-light-5-done.png) | ![](screenshots/usb-screen/orbit-dark-5-done.png) | ![](screenshots/usb-screen/tiles-light-5-done.png) | ![](screenshots/usb-screen/tiles-dark-5-done.png) |
+| Done, ejected | ![](screenshots/usb-screen/line-light-5-done-ejected.png) | ![](screenshots/usb-screen/line-dark-5-done-ejected.png) | ![](screenshots/usb-screen/orbit-light-5-done-ejected.png) | ![](screenshots/usb-screen/orbit-dark-5-done-ejected.png) | ![](screenshots/usb-screen/tiles-light-5-done-ejected.png) | ![](screenshots/usb-screen/tiles-dark-5-done-ejected.png) |
+| Ejected | ![](screenshots/usb-screen/line-light-7-ejected.png) | ![](screenshots/usb-screen/line-dark-7-ejected.png) | ![](screenshots/usb-screen/orbit-light-7-ejected.png) | ![](screenshots/usb-screen/orbit-dark-7-ejected.png) | ![](screenshots/usb-screen/tiles-light-7-ejected.png) | ![](screenshots/usb-screen/tiles-dark-7-ejected.png) |
 | Error | ![](screenshots/usb-screen/line-light-6-error.png) | ![](screenshots/usb-screen/line-dark-6-error.png) | ![](screenshots/usb-screen/orbit-light-6-error.png) | ![](screenshots/usb-screen/orbit-dark-6-error.png) | ![](screenshots/usb-screen/tiles-light-6-error.png) | ![](screenshots/usb-screen/tiles-dark-6-error.png) |
 
 With other accents:
