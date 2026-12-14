@@ -5,15 +5,26 @@
 #   SHA256SUMS                         "<sha256>  <filename>" for both
 #
 # Usage: tools/quaver-release.sh <version>      e.g. 0.1.0 (a leading "v" is dropped)
+#        tools/quaver-release.sh --firmware-only  only compile the firmware (CI's compiler cache
+#                                                 warm-up): no zip, nothing in dist/
 # Env:   BUILD_DIR  erosqnative build directory (default build-erosq, configured if missing)
 #        DIST_DIR   output directory (default dist)
 #        JOBS       make -j (default: number of CPUs)
 # Needs the mipsel-elf toolchain on PATH (docs/quaver/BUILDING.md), zip, unzip, git.
+# With ccache on PATH, configure compiles through it (CI keeps its cache, docs/quaver/RELEASING.md).
+# The version is never compiled in: make zip writes .rockbox/quaver.version on every run, so a
+# cached compile can't carry an old one.
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -eu
 
-[ $# -eq 1 ] || { echo "usage: $0 <version>" >&2; exit 2; }
-V=${1#v}
+[ $# -eq 1 ] || { echo "usage: $0 <version> | --firmware-only" >&2; exit 2; }
+FW_ONLY=0
+if [ "$1" = --firmware-only ]; then
+    FW_ONLY=1
+    V=0.0.0
+else
+    V=${1#v}
+fi
 echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$' \
     || { echo "version must be semver, got '$V'" >&2; exit 2; }
 
@@ -26,10 +37,13 @@ CO=quaver-companion-$V.tar.gz
 
 command -v mipsel-elf-gcc >/dev/null \
     || { echo "mipsel-elf-gcc not on PATH, see docs/quaver/BUILDING.md" >&2; exit 1; }
-mkdir -p "$BUILD" "$DIST"
+mkdir -p "$BUILD"
 BUILD=$(cd "$BUILD" && pwd)
-DIST=$(cd "$DIST" && pwd)
-rm -f "$DIST/$FW" "$DIST/$CO" "$DIST/SHA256SUMS"
+if [ "$FW_ONLY" = 0 ]; then
+    mkdir -p "$DIST"
+    DIST=$(cd "$DIST" && pwd)
+    rm -f "$DIST/$FW" "$DIST/$CO" "$DIST/SHA256SUMS"
+fi
 
 # 1. Firmware
 cd "$BUILD"
@@ -37,7 +51,12 @@ if [ ! -f Makefile ]; then
     "$ROOT/tools/configure" --target=erosqnative --type=n >/dev/null
 fi
 grep -q 'erosqnative' Makefile || { echo "$BUILD is not an erosqnative build" >&2; exit 1; }
+start=$(date +%s)
 make -j"$JOBS"
+echo "firmware compiled in $(( $(date +%s) - start )) s"
+if [ "$FW_ONLY" = 1 ]; then
+    exit 0
+fi
 rm -f rockbox.zip
 # 2. buildzip.pl writes .rockbox/quaver.version = "<version>+<git short hash>"
 QUAVER_VERSION=$V make zip

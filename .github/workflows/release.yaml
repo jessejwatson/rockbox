@@ -18,6 +18,14 @@
 # (tools/quaver-toolchain-sources.sh). See docs/quaver/RELEASING.md, "Toolchain cache".
 # quaver is Quaver's main line (PRs go there), master stays plain upstream Rockbox.
 #
+# Compiler cache (BRA-T09): the firmware is compiled through ccache, kept in an Actions cache keyed by the
+# toolchain and the firmware's source tree (every top-level entry but companion/ and docs/). Like the
+# toolchain it's seeded on quaver (warm-up runs build the firmware when quaver has no entry for its tree
+# yet) and branches fall back to the newest entry (restore-keys). Every beta still builds its firmware from
+# its own commit; when the firmware didn't change that is all cache hits and a relink. The companion checks
+# run when the branch changes companion/, on tags and on manual runs; a branch that changes no companion
+# file skips them. See docs/quaver/RELEASING.md,
+# "Compiler cache and skipped checks".#
 # Each release gets quaver-<v>-erosq.zip, quaver-companion-<v>.tar.gz and SHA256SUMS
 # (tools/quaver-release.sh), then the Homebrew tap is updated (tools/quaver-tap-update.sh,
 # needs secrets.HOMEBREW_TAP_TOKEN) and old betas are pruned (the 10 highest versions are kept).
@@ -62,6 +70,8 @@ env:
   RBDEV_DOWNLOAD: /home/runner/rbdev-dl   # rockboxdev.sh skips files already here
   MAIN_BRANCH: quaver
   KEEP_BETAS: "10"
+  CCACHE_DIR: /home/runner/.ccache
+  CCACHE_MAXSIZE: 300M        # one full firmware build is about 25 MB compressed
 
 jobs:
   release:
@@ -125,8 +135,13 @@ jobs:
               channel=beta
               publish=false ;;
           esac
+          # the firmware's sources: the tree of every top-level entry except companion/ and docs/
+          fwtree=$(git ls-tree HEAD | awk -F'\t' '$2 != "companion" && $2 != "docs"' | git hash-object --stdin)
+          tchash="${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}"
           {
-            echo "tckey=rbdev-mipsel-v2-${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}"
+            echo "tckey=rbdev-mipsel-v2-$tchash"
+            echo "ccprefix=ccache-erosq-v1-$tchash-"   # bump v1 to throw every compiler cache away
+            echo "cckey=ccache-erosq-v1-$tchash-$fwtree"
             echo "version=$v"
             echo "tag=v$v"
             echo "channel=$channel"
@@ -146,30 +161,70 @@ jobs:
           key: ${{ steps.v.outputs.tckey }}
           lookup-only: ${{ github.event_name != 'schedule' }}
 
+      - name: Compiler cache lookup (warm-up runs only)
+        # the same for the compiler cache of this firmware tree: a warm-up run builds the firmware only
+        # when quaver has no compiler cache for it yet (a merge that changed the firmware)
+        id: cclook
+        if: steps.v.outputs.publish == 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.v.outputs.cckey }}
+          lookup-only: ${{ github.event_name != 'schedule' }}
+
       - name: Plan
         id: plan
         env:
           PUBLISH: ${{ steps.v.outputs.publish }}
           HIT: ${{ steps.look.outputs.cache-hit }}
+          CCHIT: ${{ steps.cclook.outputs.cache-hit }}
           KEY: ${{ steps.v.outputs.tckey }}
+          CCKEY: ${{ steps.v.outputs.cckey }}
         run: |
           run=true
           if [ "$PUBLISH" = skip ]; then
             run=false
-          elif [ "$PUBLISH" = false ] && [ "$HIT" = true ]; then
+          elif [ "$PUBLISH" = false ] && [ "$HIT" = true ] && [ "$CCHIT" = true ]; then
             run=false
-            msg="Toolchain cache $KEY is already on $GITHUB_REF_NAME: nothing to build."
+            msg="Toolchain cache $KEY and compiler cache $CCKEY are already on $GITHUB_REF_NAME: nothing to build."
             echo "::notice::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
-      - name: Host packages
-        if: steps.plan.outputs.run == 'true'
+      - name: What changed
+        # Companion checks: skipped only when this branch, compared with quaver from where it forked, changes
+        # no file under companion/ (renames out of it count). Tags, manual runs and anything unclear (the
+        # compare fails, or lists 300 files, its limit) run them. The firmware is built on every
+        # publishing run whatever changed: each beta's firmware is built from its own commit (with the
+        # compiler cache, an unchanged firmware is a relink)
+        id: ch
+        if: steps.v.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential perl zip unzip wget texinfo bison flex \
-            libtool-bin libgmp-dev libmpfr-dev libmpc-dev
+          companion=true
+          why="a tag or a manual run"
+          if [ "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE" = push:branch ]; then
+            if gh api "repos/$GITHUB_REPOSITORY/compare/$MAIN_BRANCH...$GITHUB_SHA" > /tmp/compare.json 2> /tmp/compare.err; then
+              n=$(jq '.files | length' /tmp/compare.json)
+              if [ "$n" -ge 300 ]; then
+                why="$n files changed against $MAIN_BRANCH (the compare stops at 300)"
+              elif jq -r '.files[] | .filename, (.previous_filename // empty)' /tmp/compare.json \
+                   | grep -q '^companion/'; then
+                why="the branch changes the companion"
+              else
+                companion=false
+                why="the branch changes no companion file ($n files against $MAIN_BRANCH)"
+              fi
+            else
+              why="couldn't compare with $MAIN_BRANCH: $(head -c 300 /tmp/compare.err)"
+            fi
+          fi
+          msg="Companion checks: $([ "$companion" = true ] && echo run || echo skipped), because $why."
+          echo "::notice::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          echo "companion=$companion" >> "$GITHUB_OUTPUT"
 
       - name: Restore toolchain
         id: tc
@@ -202,6 +257,21 @@ jobs:
             rm -rf "$RBDEV_PREFIX"
             echo "ok=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Host packages
+        # ccache always; the toolchain's build dependencies only when it has to be built
+        if: steps.plan.outputs.run == 'true'
+        env:
+          TCOK: ${{ steps.tcok.outputs.ok }}
+        run: |
+          pkgs="ccache zip unzip"
+          if [ "$TCOK" != true ]; then
+            pkgs="$pkgs build-essential perl wget texinfo bison flex libtool-bin libgmp-dev libmpfr-dev libmpc-dev"
+          fi
+          sudo apt-get update -qq
+          # shellcheck disable=SC2086 # a list of package names
+          sudo apt-get install -y -qq $pkgs
+          ccache --version | head -1
 
       - name: Toolchain sources (cache miss only)
         # the pinned copy in the toolchain-sources release first, upstream mirrors as a fallback;
@@ -246,15 +316,34 @@ jobs:
           path: ${{ env.RBDEV_PREFIX }}
           key: ${{ steps.tc.outputs.cache-primary-key }}
 
+      - name: Restore compiler cache
+        # this firmware tree's entry, else the newest for this toolchain: this branch's own first, then
+        # quaver's. A cold cache (none at all) only makes the build slower
+        id: cc
+        if: steps.plan.outputs.run == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.v.outputs.cckey }}
+          restore-keys: ${{ steps.v.outputs.ccprefix }}
+
+      - name: Build firmware (warm-up runs only)
+        # seeds quaver's compiler cache; no zip, nothing published
+        if: steps.plan.outputs.run == 'true' && steps.v.outputs.publish == 'false'
+        run: |
+          export PATH="$RBDEV_PREFIX/bin:$PATH"
+          ccache -z >/dev/null
+          tools/quaver-release.sh --firmware-only
+
       - name: Set up Go
-        if: steps.v.outputs.publish == 'true'
+        if: steps.v.outputs.publish == 'true' && steps.ch.outputs.companion == 'true'
         uses: actions/setup-go@v5
         with:
           go-version-file: companion/go.mod
           cache-dependency-path: companion/go.sum
 
       - name: Companion checks
-        if: steps.v.outputs.publish == 'true'
+        if: steps.v.outputs.publish == 'true' && steps.ch.outputs.companion == 'true'
         working-directory: companion
         run: |
           go vet ./...
@@ -264,8 +353,33 @@ jobs:
         if: steps.v.outputs.publish == 'true'
         run: |
           export PATH="$RBDEV_PREFIX/bin:$PATH"
+          ccache -z >/dev/null
           tools/quaver-release.sh "${{ steps.v.outputs.version }}"
           cd dist && sha256sum -c SHA256SUMS
+
+      - name: Compiler cache stats
+        if: steps.plan.outputs.run == 'true'
+        env:
+          RESTORED: ${{ steps.cc.outputs.cache-matched-key }}
+          KEY: ${{ steps.v.outputs.cckey }}
+        run: |
+          {
+            echo "### Compiler cache"
+            echo "Restored: ${RESTORED:-nothing (cold cache)}; this tree: $KEY"
+            echo '```'
+            ccache -s
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          ccache -s
+
+      - name: Save compiler cache
+        # under this firmware tree's key, unless that's exactly what was restored. A branch's entry helps
+        # its own later pushes; quaver's (warm-up runs) helps every branch
+        if: steps.plan.outputs.run == 'true' && steps.cc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.v.outputs.cckey }}
 
       - name: Publish GitHub release
         if: steps.v.outputs.publish == 'true'
@@ -384,6 +498,11 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        with:
+          # the tap script and its formula templates only
+          sparse-checkout: |
+            tools
+            packaging
 
       - name: Tap script self-test
         # older/equal/newer versions and a lost push race, against a local git repo
