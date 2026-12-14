@@ -428,11 +428,12 @@ func (s *syncScreen) render(b *strings.Builder, width int) {
 			phase = "connecting"
 		}
 		line(sAccent, "Preparing ("+phase+")…")
-		line(sDim, "Uploading play history and favourites, then planning.")
+		line(sDim, "Uploading play history, favourites and playlist edits, then planning.")
 		return
 	}
 	if p := st.Plan; p != nil {
-		line(sText, fmt.Sprintf("Uploaded %d scrobbles · starred %d · unstarred %d", p.Scrobbles, p.Starred, p.Unstarred))
+		line(sText, fmt.Sprintf("Uploaded %d scrobbles · starred %d · unstarred %d · playlists updated %d",
+			p.Scrobbles, p.Starred, p.Unstarred, p.PlaylistsUpdated))
 		b.WriteString("\n")
 		for _, l := range strings.Split(strings.TrimSpace(p.Summary()), "\n") {
 			line(sText, l)
@@ -574,6 +575,12 @@ func (s *syncScreen) doneView(b *strings.Builder, width int) {
 		}
 	case s.result != nil:
 		b.WriteString(sAccent.Render("  ✓ Done: "+s.result.String()) + "\n")
+	}
+	if s.result != nil {
+		for _, w := range s.result.Warnings {
+			b.WriteString("\n" + sText.Bold(true).Render("  ⚠ Warning: "+w.Cause.Label()) + "\n")
+			problemView(b, w, width)
+		}
 	}
 }
 

@@ -180,6 +180,10 @@ func classify(err error, w Where, name string) *Problem {
 			Next: "Check the username and password (or API key) for " + at + " in Servers."}
 	}
 	var ae *subsonic.APIError
+	var pe *PlaylistError
+	if errors.As(err, &pe) && errors.As(err, &ae) {
+		return playlistProblem(pe, ae, name)
+	}
 	if errors.As(err, &ae) {
 		return apiProblem(ae, name)
 	}
@@ -220,6 +224,23 @@ func authDetail(err error) string {
 		return s[i+1 : len(s)-1]
 	}
 	return ""
+}
+
+// playlistProblem is a server's error for a playlist edit made on the
+// player (B1-T13), other than "not yours" (a warning: see Session.refuse).
+// The sync stops before the card's playlist files are rewritten, so the
+// edits aren't lost; deleting the file on the player gives them up (the
+// next sync writes it again from the server).
+func playlistProblem(pe *PlaylistError, ae *subsonic.APIError, name string) *Problem {
+	did := "save the player's changes to the playlist '" + pe.Name + "'"
+	giveUp := "delete Playlists/" + playlistFile(pe.Name) + " on the player: the next sync writes it again from " + name + ", without the player's changes."
+	if pe.Created {
+		did = "create the playlist '" + pe.Name + "' made on the player"
+		giveUp = "rename or delete Playlists/" + playlistFile(pe.Name) + " on the player."
+	}
+	return &Problem{Cause: CauseServer, Message: name + " couldn't " + did, Detail: fmt.Sprintf("%s (code %d)", ae.Message, ae.Code),
+		Next: "Check " + name + "'s log; the sync tries again next time. To give up the changes, " + giveUp,
+		key:  "server|playlist|" + pe.Name}
 }
 
 // apiProblem is a Subsonic error: the server answered, and said no.

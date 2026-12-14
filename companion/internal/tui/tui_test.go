@@ -845,3 +845,58 @@ func TestWatchedSyncServerProblem(t *testing.T) {
 	wantSummary(t, m.View())
 	shot(t, m, "watched")
 }
+
+// B1-T13: a playlist edit Navidrome refuses (not the user's playlist) is
+// a warning under the result; the sync is done.
+func TestSyncScreenPlaylistWarning(t *testing.T) {
+	f := newFixture(t)
+	f.srv.Type = "navidrome"
+	d, err := config.LoadDevice(f.card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Playlists = config.Playlists{Mode: "all"}
+	d.Save(f.card)
+	bg, err := qsync.Open(context.Background(), f.card, f.srv.Client(), f.env.Deps, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bg.Prepare(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r, err := bg.Execute(context.Background())
+	bg.Finish(false, r, err)
+	bg.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := device.LoadState(f.card)
+	gym := filepath.Join(f.card, "Playlists", "Gym.m3u8")
+	b, err := os.ReadFile(gym)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(gym, append(b, "#EXTINF:200,Alpha - Song s1\n../"+st.Songs["s1"].Path+"\n"...), 0o644)
+	f.srv.PlaylistError = func(name string) int {
+		if name == "Gym" {
+			return 50
+		}
+		return 0
+	}
+	m := New(f.env)
+	m.width, m.height = 100, 40
+	ss := openSync(t, m)
+	press(t, m, "enter")
+	if ss.stage != "done" || ss.err != nil || ss.result == nil || len(ss.result.Warnings) != 1 {
+		t.Fatalf("stage %s err %v result %+v", ss.stage, ss.err, ss.result)
+	}
+	v := m.View()
+	for _, s := range []string{"✓ Done:", "playlists updated 0", "⚠ Warning: Server problem",
+		"Navidrome won't let you edit 'Gym' (it isn't yours)", "Next: Your changes are kept on the player.",
+		"This isn't a Quaver problem"} {
+		if !strings.Contains(v, s) {
+			t.Fatalf("no %q in\n%s", s, v)
+		}
+	}
+	shot(t, m, "playlist-warning")
+}

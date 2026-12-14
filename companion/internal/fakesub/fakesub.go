@@ -61,6 +61,13 @@ type Server struct {
 	// it can't read is 500 and "Internal Server Error: open /music/...:
 	// permission denied" (B1-T12).
 	FileError func(id string) (status, code int, msg string)
+	// PlaylistError, if it returns a code, fails updatePlaylist and
+	// createPlaylist of the named playlist with that Subsonic error code;
+	// 50 is Navidrome's for a playlist the user doesn't own (B1-T13).
+	PlaylistError func(name string) int
+	// OldCreate: createPlaylist doesn't return the playlist (Subsonic
+	// before 1.14).
+	OldCreate bool
 	// Type is the OpenSubsonic server type in every response ("navidrome").
 	Type      string
 	Downloads int
@@ -91,6 +98,13 @@ func New() *Server {
 	s.Cover = Progressive()
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	return s
+}
+
+func (s *Server) playlistCode(name string) int {
+	if s.PlaylistError == nil {
+		return 0
+	}
+	return s.PlaylistError(name)
 }
 
 func ptr(n int64) *int64 { return &n }
@@ -317,6 +331,46 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.ok(w, map[string]any{"playlist": map[string]any{"id": id, "name": name, "entry": entries}})
+	case "createPlaylist":
+		name := q.Get("name")
+		if code := s.playlistCode(name); code != 0 {
+			s.fail(w, code, "playlist error")
+			return
+		}
+		s.Playlists[name] = append([]string(nil), q["songId"]...)
+		if s.OldCreate {
+			s.ok(w, nil)
+			return
+		}
+		s.ok(w, map[string]any{"playlist": map[string]any{"id": "pl-" + name, "name": name, "songCount": len(q["songId"])}})
+	case "updatePlaylist":
+		name := strings.TrimPrefix(q.Get("playlistId"), "pl-")
+		if code := s.playlistCode(name); code != 0 {
+			s.fail(w, code, "playlist error")
+			return
+		}
+		ids, ok := s.Playlists[name]
+		if !ok {
+			s.fail(w, 70, "not found")
+			return
+		}
+		drop := map[int]bool{}
+		for _, v := range q["songIndexToRemove"] {
+			i, err := strconv.Atoi(v)
+			if err != nil || i < 0 || i >= len(ids) {
+				s.fail(w, 0, "bad index "+v)
+				return
+			}
+			drop[i] = true
+		}
+		var out []string
+		for i, x := range ids { // Navidrome: remove first, then add
+			if !drop[i] {
+				out = append(out, x)
+			}
+		}
+		s.Playlists[name] = append(out, q["songIdToAdd"]...)
+		s.ok(w, nil)
 	case "getStarred2":
 		s.ok(w, map[string]any{"starred2": map[string]any{"song": s.songs(func(x Song) bool { return s.Stars[x.ID] })}})
 	case "star":

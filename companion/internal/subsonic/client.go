@@ -394,6 +394,51 @@ func (c *Client) Playlist(ctx context.Context, id string) (*Playlist, error) {
 	return r.Playlist, nil
 }
 
+// UpdatePlaylist adds songs to the end of a playlist and removes the
+// songs at the given indexes (0-based, in the playlist as it is now), in
+// one call: the server removes first, then adds (B1-T13).
+func (c *Client) UpdatePlaylist(ctx context.Context, id string, add []string, remove []int) error {
+	if len(add) == 0 && len(remove) == 0 {
+		return nil
+	}
+	p := url.Values{"playlistId": {id}}
+	for _, s := range add {
+		p.Add("songIdToAdd", s)
+	}
+	for _, i := range remove {
+		p.Add("songIndexToRemove", strconv.Itoa(i))
+	}
+	_, err := c.call(ctx, "updatePlaylist", p)
+	return err
+}
+
+// CreatePlaylist creates a playlist with songs, in order, and returns it.
+// A server that doesn't return it (Subsonic before 1.14) is asked for it
+// by name.
+func (c *Client) CreatePlaylist(ctx context.Context, name string, songs []string) (*Playlist, error) {
+	p := url.Values{"name": {name}}
+	for _, s := range songs {
+		p.Add("songId", s)
+	}
+	r, err := c.call(ctx, "createPlaylist", p)
+	if err != nil {
+		return nil, err
+	}
+	if r.Playlist != nil && r.Playlist.ID != "" {
+		return r.Playlist, nil
+	}
+	all, err := c.Playlists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := len(all) - 1; i >= 0; i-- { // the newest of that name
+		if all[i].Name == name {
+			return &all[i], nil
+		}
+	}
+	return nil, fmt.Errorf("createPlaylist %s: the server didn't return it", name)
+}
+
 // Starred returns starred songs.
 func (c *Client) Starred(ctx context.Context) ([]Song, error) {
 	r, err := c.call(ctx, "getStarred2", nil)
