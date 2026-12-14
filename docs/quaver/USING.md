@@ -14,6 +14,10 @@ in Now Playing at the same song and position (*Settings → Behaviour → Resume
 starts in Home). With nothing to resume (a new card, or a playlist that finished or was cleared),
 **Player** opens the Library instead.
 
+Just after a sync, at power on or when you unplug, the player may be adding the new songs to the Library. That
+takes all its memory for a while (a minute or more on a large card), so it shows *Resuming…* and carries on as soon
+as it's done. Press BACK to browse meanwhile: the song then resumes by itself when the Library update finishes.
+
 **Library** is the database, plus your playlists and favourites:
 
 | View | Shows |

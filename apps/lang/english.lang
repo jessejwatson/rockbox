@@ -18486,3 +18486,37 @@
     erosqnative: "Can't play these songs: they end as soon as they start"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_RESUMING
+  desc: quaver: the resume at startup waits for memory (a database update holds it)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Resuming…"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Resuming…"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Resuming…"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_RESUME_BROWSE
+  desc: quaver: second line under LANG_QUAVER_RESUMING
+  user: core
+  <source>
+    *: none
+    erosqnative: "BACK to browse meanwhile"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "BACK to browse meanwhile"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "BACK to browse meanwhile"
+  </voice>
+</phrase>

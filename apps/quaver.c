@@ -49,6 +49,8 @@
 #include "audio.h"
 #include "playlist.h"
 #include "splash.h"
+#include "core_alloc.h"
+#include "action.h"
 
 /* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
 static int applied = -1;
@@ -207,11 +209,99 @@ static void short_play_tick(void)
     splash(HZ * 3, ID2P(LANG_QUAVER_SHORT_PLAYS));
 }
 
+/* The resume that ran out of memory (UTL-T22): see quaver.h. It's tried
+ * again once this much is allocatable (a commit leaves nothing), every
+ * tenth of a second while "Resuming…" shows, every second in the
+ * background, and given up after ten minutes. */
+#define RESUME_MIN_FREE   (64 * 1024)
+#define RESUME_GIVE_UP    (10 * 60 * HZ)
+static bool resume_retrying;   /* a retry's playlist_resume() runs */
+static bool resume_background; /* BACK left "Resuming…": finish it later */
+static long resume_end, resume_next;
+
+bool quaver_resume_retrying(void)
+{
+    return resume_retrying;
+}
+
+/* One try, if there's memory for it: true once playing. *gone: it ran and
+ * failed anyway (nothing to resume, or out of memory though some was
+ * free, which is logged): stop trying */
+static bool resume_try(bool *gone)
+{
+    *gone = false;
+    if (core_allocatable() < RESUME_MIN_FREE)
+        return false;
+    resume_retrying = true;
+    int ret = playlist_resume();
+    resume_retrying = false;
+    if (ret == -1)
+    {
+        *gone = true;
+        return false;
+    }
+    playlist_resume_track(global_status.resume_index,
+                          global_status.resume_crc32,
+                          global_status.resume_elapsed,
+                          global_status.resume_offset);
+    return true;
+}
+
+bool quaver_resume_wait(void)
+{
+    bool gone;
+
+    resume_background = false;
+    resume_end = current_tick + RESUME_GIVE_UP;
+    while (TIME_BEFORE(current_tick, resume_end))
+    {
+        if (resume_try(&gone))
+            return true;
+        if (gone)
+            return false;
+        /* each time: the status bar's own updates draw over it */
+        splashf(0, "%s\n%s", str(LANG_QUAVER_RESUMING),
+                str(LANG_QUAVER_RESUME_BROWSE));
+        int button = get_action(CONTEXT_STD, HZ/10);
+        if (button == ACTION_STD_CANCEL || button == ACTION_STD_MENU)
+        {
+            resume_background = true;
+            resume_next = current_tick + HZ;
+            return false;
+        }
+        if (default_event_handler(button) == SYS_USB_CONNECTED)
+            return false; /* the files are the computer's now */
+    }
+    return false;
+}
+
+/* The background half: in the UI thread, at each action update */
+static void resume_tick(void)
+{
+    bool gone;
+
+    if (!resume_background || TIME_BEFORE(current_tick, resume_next))
+        return;
+    resume_next = current_tick + HZ;
+    /* something else plays, or too long */
+    if (audio_status() || TIME_AFTER(current_tick, resume_end))
+    {
+        resume_background = false;
+        return;
+    }
+    if (resume_try(&gone) || gone)
+    {
+        resume_background = false;
+        button_queue_post(BUTTON_REDRAW, 0); /* under playlist_resume()'s splash */
+    }
+}
+
 static void quaver_action_update(unsigned short id, void *data)
 {
     (void)id;
     (void)data;
     short_play_tick();
+    resume_tick();
     quaver_appearance_tick();
     pending_settings_tick();
 }

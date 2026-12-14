@@ -309,6 +309,19 @@ bool quaver_hold_back_take(void);
  * place (apps/root_menu.c), so BACK at their top returns to Advanced */
 int quaver_open_root_screen(int screen);
 
+/* (UTL-T22) The resume at startup, or from Player, can't allocate while a
+ * database commit holds all free memory (it does after a sync, for a
+ * minute or more on a large card). playlist_resume() then fails quietly
+ * and quaver_playlist_resume_oom() is true (apps/playlist.c). From there:
+ * quaver_resume_wait() shows "Resuming…" and resumes as soon as there's
+ * memory, true once playing; BACK leaves it (false), and the resume then
+ * finishes in the background, unless something else plays first.
+ * quaver_resume_retrying(): true while one of these retries runs (only
+ * its failure is logged to quaver-oom.txt). */
+bool quaver_playlist_resume_oom(void);
+bool quaver_resume_wait(void);
+bool quaver_resume_retrying(void);
+
 #endif /* QUAVER */
 
 #endif /* _QUAVER_H_ */
