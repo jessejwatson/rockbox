@@ -76,6 +76,8 @@
 #include "cryptomem-sansaconnect.h"
 #elif CONFIG_STORAGE_HAS(ATA)
 #include "ata.h"
+#elif defined(QUAVER) && defined(HAVE_SDMMC_HOST) && CONFIG_STORAGE_HAS(SD)
+#include "sdmmc.h"
 #endif
 
 #ifndef USB_MAX_CURRENT
@@ -435,6 +437,29 @@ static void set_serial_descriptor(void)
     }
     usb_string_iSerial.bLength = 68;
 }
+#elif defined(QUAVER) && defined(HAVE_SDMMC_HOST) && CONFIG_STORAGE_HAS(SD)
+/* quaver (UTL-T16): upstream gives SD targets no serial number at all
+ * (the #else below), so a host can't tell the player from a new device:
+ * macOS's "Allow accessory to connect?" asked again on most connections.
+ * The serial is the card's CID (manufacturer, OEM, name, revision, serial
+ * number, date), like the ATA targets use their disk's serial: the same on
+ * every connection while the card is the same. Without a card it's a fixed
+ * one (all zeros) rather than none. 32 hex digits after the first
+ * character (see usb_core_set_serial_function_id). */
+static void set_serial_descriptor(void)
+{
+    short* p = &usb_string_iSerial.wString[1];
+    uint32_t cid[4] = {0, 0, 0, 0};
+    tCardInfo* card = card_get_info(0);
+
+    if(card && card->initialized > 0)
+        memcpy(cid, card->cid, sizeof(cid));
+    for(int i = 0; i < 4; i++) {
+        for(int j = 28; j >= 0; j -= 4)
+            *p++ = hex[(cid[i] >> j) & 0xF];
+    }
+    usb_string_iSerial.bLength = 2 + 2 * (1 + 32);
+}
 #else
 static void set_serial_descriptor(void)
 {
@@ -590,6 +615,12 @@ static void batch_xfer_complete(int status) {
 
 static void usb_core_set_serial_function_id(void)
 {
+#ifdef QUAVER
+    /* quaver (UTL-T16): the same serial whatever interfaces are on
+     * (charging only or mass storage, HID and USB audio on or off), so the
+     * host sees one device, not a new one per set */
+    usb_string_iSerial.wString[0] = '0';
+#else
     int i, id = 0;
 
     for(i = 0; i < USB_NUM_DRIVERS; i++)
@@ -597,6 +628,7 @@ static void usb_core_set_serial_function_id(void)
             id |= 1 << i;
 
     usb_string_iSerial.wString[0] = hex[id];
+#endif
 }
 
 /* synchronize endpoint initialization state to allocation state */
