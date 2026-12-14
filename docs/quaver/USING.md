@@ -312,6 +312,13 @@ changing anything.
 - **Writes playlists** to `Playlists/*.m3u8`, including `Favourites.m3u8`.
 - **Removes** music and playlists it manages that you no longer selected. It
   never touches files it didn't put there.
+- **Shows its progress on the player.** With firmware that has the USB
+  status screen, the player shows the sync while it's plugged in: preparing,
+  the song and how far it has got, paused, then a check mark when it's done,
+  or the problem and what to do if it failed. A stopped sync clears it. This
+  is the same progress the terminal UI shows, whether the sync runs in the
+  foreground or in the background. Older firmware shows the plain *Connected*
+  screen as before.
 - **Checks space first.** If everything won't fit, it drops fill albums first.
   If it still won't fit, it stops before changing anything.
 
@@ -574,6 +581,7 @@ anything itself.
 | Logs (macOS) | `~/Library/Logs/quaver/` |
 | Logs (Linux) | `~/.local/state/quaver/` |
 | Progress of the running sync | `sync-<device id>.json` in the log folder |
+| Progress for the player's USB screen | `.quaver/usb-status.bin` on the card. The firmware makes it; the companion only updates it |
 
 Example `config.yaml`:
 
