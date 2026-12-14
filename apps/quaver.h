@@ -77,8 +77,9 @@ struct tree_context;
  * GO_TO_PREVIOUS (back to the Library) */
 int quaver_tagtree_open(struct tree_context *c);
 /* While the database update commits, stock refuses every search
- * (UTL-T26). Waits for the commit, showing stock's "Committing database
- * [n/m]" progress. Returns true once a search would work, or at once when
+ * (UTL-T26). Waits for the commit; past the first second it shows one
+ * steady "Committing database" screen with a progress bar, for at least
+ * 1.5 s (UTL-T28). Returns true once a search would work, or at once when
  * no commit is running (the caller's stock handling then applies), and
  * false if the user pressed BACK. Read-only: never starts a scan. */
 bool quaver_db_wait(void);
