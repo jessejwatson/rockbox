@@ -157,7 +157,7 @@ style:
 | Power Button | Short press | Then |
 |--------------|-------------|------|
 | **Screen Off and Lock** (default) | Turns the screen off and locks the buttons, like a phone | The volume keys still change the volume, and the screen stays off. Every other button does nothing. Press POWER again to unlock and turn the screen on |
-| **Turn Off Screen** | Turns the screen off | Any button turns it on again, and that press also does its usual job. POWER only turns it on |
+| **Turn Off Screen** | Turns the screen off | Any button turns it on again (see [When the screen is off](#when-the-screen-is-off) for what that press does). POWER only turns it on |
 | **Lock Buttons** | Locks the buttons and shows *Buttons Locked*; the screen stays as it is | Other buttons show *Buttons Locked*. Press POWER again to unlock (*Buttons Unlocked*) |
 
 - Holding POWER turns the player off with any setting, locked or not.
@@ -166,6 +166,17 @@ style:
   timer, *Auto Power Off* or a low battery, so you see the shutdown message.
 - The setting is kept when you turn the player off. You can also set it from your computer: `quaver settings set
   power-button lock`. The values are `lock`, `screen off` and `screen off and lock`.
+
+#### When the screen is off
+
+When the screen has gone off (by itself after *Screen Timeout*, or with POWER on *Turn Off Screen*):
+- **In a list or menu** (Library, Playlists, Settings, the Now Playing menu…), the first press only turns the screen
+  on, so you see where you are before anything happens. That includes holding a button (holding MENU doesn't go
+  Home) and the first click of the wheel.
+- **On Now Playing**, a press does its job straight away: OK pauses or plays, MENU opens the Now Playing menu, and
+  the wheel changes the volume.
+- **The volume buttons** change the volume on every screen, without the extra press.
+- With *Screen Off and Lock*, every button except the volume buttons and POWER does nothing, as above.
 
 ### BACK
 
@@ -259,6 +270,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 23 | Safe to unplug | Sync with the companion, *Eject when done* on (the default): *Sync complete*, then *Safe to unplug* once the card disappears from the Mac. Turn *Eject when done* off (**Device settings**) and sync again: *Sync complete* with *Eject on your computer, then unplug*; eject in Finder: *Safe to unplug*. Plug in, don't sync, eject in Finder: *Ejected*, *Safe to unplug*. | |
 | 24 | Database survives reboots | After *Initialize Now*, reboot three times, plug USB in and out, and browse *Library* in the first minutes after each boot, while it adds new songs: *Library* and its rows may show *Committing database [x/y]* first, then open; *Artists* lists each artist once and nothing says *Database is not ready* | |
 | 25 | Library without the database | Delete `.rockbox/database_*.tcd` with the player off, turn it on and open *Library*: *Database is not ready / Initialize Now*. Yes: *Building database… N found*, then *Committing database*. Press BACK and open *Library* again during it: the progress shows again, never the question. When it's done, *Library → Songs* lists every song once. Meanwhile *Settings → Advanced → Files → Playlists → Favourites.m3u8* plays. A favourite whose file is damaged (it ends as soon as it starts) shows *Can't play these songs* once instead of flicking between songs, with Repeat on. | |
+| 26 | First press when the screen is off | *Power Button*: Turn Off Screen. In *Library*, with the highlight on *Artists*, press POWER, then OK: the screen comes on and *Library* still shows (OK again opens *Artists*). Do the same in *Settings* and in the Now Playing menu (MENU on Now Playing). Let the screen go off by itself in *Library* and hold MENU: the screen comes on, and you stay in *Library*. Play a song; on Now Playing, press POWER, then OK: the song pauses straight away (the screen comes on too); OK again plays it. In *Library* with the screen off, press the volume buttons: the volume changes. | |
 
 ## Companion
 
