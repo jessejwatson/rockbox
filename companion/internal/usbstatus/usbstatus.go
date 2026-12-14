@@ -30,10 +30,15 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	gosync "sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -80,6 +85,26 @@ const (
 	Done     State = 4
 	Error    State = 5
 )
+
+// String is the state's name, as the log and `quaver sync status --usb`
+// show it.
+func (s State) String() string {
+	switch s {
+	case None:
+		return "none"
+	case Planning:
+		return "planning"
+	case Syncing:
+		return "syncing"
+	case Paused:
+		return "paused"
+	case Done:
+		return "done"
+	case Error:
+		return "error"
+	}
+	return fmt.Sprintf("unknown (%d)", uint8(s))
+}
 
 // Block is what the screen shows.
 type Block struct {
@@ -155,6 +180,11 @@ var Every = time.Second
 // least every 10 s.
 var Heartbeat = 5 * time.Second
 
+// LogEvery is the longest time between two "usb status: writing" lines in
+// the log while the block is written (B1-T19): one line a minute, not one
+// a write.
+var LogEvery = time.Minute
+
 // Writer writes a sync's blocks to a card: the latest at most once every
 // Every, and every change of state at once. A nil Writer (no file on the
 // card) does nothing.
@@ -171,37 +201,97 @@ type Writer struct {
 	every   time.Duration
 	beat    time.Duration
 	gen     uint64 // writes so far: a heartbeat timer only fires for its own
+	log     *slog.Logger
+	logAt   time.Time // the last "usb status" line about writes
+	logged  uint64    // gen at that line
 	now     func() time.Time
 	after   func(d time.Duration, f func())
 	// OnWrite, if set, gets each block written (for tests).
 	OnWrite func(block []byte)
 }
 
+// Why a card's status file isn't used (OpenLog's error).
+var (
+	ErrMissing   = errors.New("no status file (firmware without the USB status screen)")
+	ErrNotFile   = errors.New("not a regular file")
+	ErrWrongSize = errors.New("not 4096 bytes (older firmware)")
+)
+
 // Open opens a card's status file for a sync: nil if there's none, or it
 // isn't a 4096-byte file (older firmware).
 func Open(mount string) *Writer {
+	w, _ := OpenLog(mount, nil)
+	return w
+}
+
+// OpenLog is Open that says why: the error is ErrMissing, ErrNotFile,
+// ErrWrongSize or the open error, and the Writer nil. With a log, it logs
+// one line either way (B1-T19): the path, whether it was found, its size,
+// and the seq on the card or why it's skipped. The Writer logs to it too.
+func OpenLog(mount string, log *slog.Logger) (*Writer, error) {
+	if log == nil {
+		log = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
 	p := Path(mount)
-	if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() || fi.Size() != FileSize {
-		return nil
+	skip := func(size int64, err error) (*Writer, error) {
+		log.Info("usb status: block skipped", "path", p, "found", !errors.Is(err, ErrMissing), "size", size, "why", err.Error())
+		return nil, err
+	}
+	fi, err := os.Lstat(p)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return skip(-1, ErrMissing)
+	case err != nil:
+		return skip(-1, fmt.Errorf("can't read it: %w", err))
+	case !fi.Mode().IsRegular():
+		return skip(fi.Size(), ErrNotFile)
+	case fi.Size() != FileSize:
+		return skip(fi.Size(), ErrWrongSize)
 	}
 	f, err := os.OpenFile(p, os.O_RDWR, 0) // never O_CREATE or O_TRUNC
 	if err != nil {
-		return nil
+		return skip(fi.Size(), fmt.Errorf("can't open it: %s", errText(err)))
 	}
 	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.Size() != FileSize {
 		f.Close()
-		return nil
+		if err != nil {
+			return skip(-1, fmt.Errorf("can't read it: %w", err))
+		}
+		if !fi.Mode().IsRegular() {
+			return skip(fi.Size(), ErrNotFile)
+		}
+		return skip(fi.Size(), ErrWrongSize)
 	}
-	w := &Writer{f: f, every: Every, beat: Heartbeat, now: time.Now,
+	w := &Writer{f: f, every: Every, beat: Heartbeat, now: time.Now, log: log,
 		after: func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }}
 	// carry on from the seq on the card, so a new sync never repeats one
 	buf := make([]byte, BlockSize)
+	onCard := "none"
 	if _, err := f.ReadAt(buf, 0); err == nil {
-		if _, seq, err := Decode(buf); err == nil {
+		if b, seq, err := Decode(buf); err == nil {
 			w.seq = seq
+			onCard = b.State.String()
 		}
 	}
-	return w
+	log.Info("usb status: block found", "path", p, "found", true, "size", int64(FileSize), "seq", w.seq, "state_on_card", onCard)
+	return w, nil
+}
+
+// errText is an error with its errno, if it has one: "… (errno 5, EIO)".
+func errText(err error) string {
+	var no syscall.Errno
+	if errors.As(err, &no) {
+		return fmt.Sprintf("%v (errno %d)", err, uintptr(no))
+	}
+	return err.Error()
+}
+
+// flushName is what File.Sync does: F_FULLFSYNC on macOS, fsync elsewhere.
+func flushName() string {
+	if runtime.GOOS == "darwin" {
+		return "F_FULLFSYNC"
+	}
+	return "fsync"
 }
 
 // Update shows b: now if its state differs from the last written, or the
@@ -250,15 +340,19 @@ func (w *Writer) writeLocked(b Block) {
 	w.seq++
 	block := b.Encode(w.seq)
 	if _, err := w.f.WriteAt(block, 0); err != nil {
+		w.log.Warn("usb status: write failed, no more writes this sync", "op", "pwrite", "seq", w.seq, "err", errText(err))
 		w.closeLocked()
 		return
 	}
 	if err := w.f.Sync(); err != nil {
+		w.log.Warn("usb status: flush failed, no more writes this sync", "op", flushName(), "seq", w.seq, "err", errText(err))
 		w.closeLocked()
 		return
 	}
+	changed := !w.wrote || b.State != w.last.State
 	w.last, w.lastAt, w.wrote = b, w.now(), true
 	w.gen++
+	w.logWrite(b, changed)
 	if live(b.State) && w.beat > 0 {
 		gen := w.gen
 		w.after(w.beat, func() { w.heartbeat(gen) })
@@ -266,6 +360,24 @@ func (w *Writer) writeLocked(b Block) {
 	if w.OnWrite != nil {
 		w.OnWrite(block)
 	}
+}
+
+// logWrite logs a change of state at once, and otherwise one line a
+// LogEvery while the writes go on: the seq, the files and how many writes
+// since the last line.
+func (w *Writer) logWrite(b Block, changed bool) {
+	now := w.now()
+	switch {
+	case changed:
+		w.log.Info("usb status: state", "state", b.State.String(), "seq", w.seq, "percent", float64(b.Percent)/100,
+			"files_done", b.FilesDone, "files_total", b.FilesTotal, "message", b.Message)
+	case now.Sub(w.logAt) >= LogEvery:
+		w.log.Info("usb status: writing", "state", b.State.String(), "seq", w.seq, "percent", float64(b.Percent)/100,
+			"files_done", b.FilesDone, "files_total", b.FilesTotal, "writes", w.gen-w.logged)
+	default:
+		return
+	}
+	w.logAt, w.logged = now, w.gen
 }
 
 // live reports whether the firmware checks a state for staleness.
@@ -303,5 +415,35 @@ func (w *Writer) closeLocked() {
 		w.closed = true
 		w.pending = nil
 		w.f.Close()
+		w.log.Info("usb status: closed", "seq", w.seq, "state", w.last.State.String(), "writes", w.gen)
 	}
+}
+
+// Read is the block on a card now (or in a file of its own, such as a
+// sample): what the player's USB screen reads. The error says why there's
+// none (ErrMissing, ErrNotFile, ErrWrongSize for a card's file, or
+// ErrNotBlock).
+func Read(path string) (b Block, seq uint32, raw []byte, err error) {
+	fi, err := os.Stat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return Block{}, 0, nil, ErrMissing
+	case err != nil:
+		return Block{}, 0, nil, err
+	case !fi.Mode().IsRegular():
+		return Block{}, 0, nil, ErrNotFile
+	case fi.Size() != FileSize && fi.Size() != BlockSize:
+		return Block{}, 0, nil, ErrWrongSize
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return Block{}, 0, nil, err
+	}
+	defer f.Close()
+	raw = make([]byte, BlockSize)
+	if _, err := f.ReadAt(raw, 0); err != nil {
+		return Block{}, 0, nil, err
+	}
+	b, seq, err = Decode(raw)
+	return b, seq, raw, err
 }

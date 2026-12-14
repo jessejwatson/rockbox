@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,8 +47,8 @@ func recordUSB(t *testing.T, every time.Duration) *usbLog {
 	oldOpen, oldEvery := openUSB, usbstatus.Every
 	t.Cleanup(func() { openUSB, usbstatus.Every = oldOpen, oldEvery })
 	usbstatus.Every = every
-	openUSB = func(mount string) *usbstatus.Writer {
-		w := usbstatus.Open(mount)
+	openUSB = func(mount string, log *slog.Logger) *usbstatus.Writer {
+		w, _ := usbstatus.OpenLog(mount, log)
 		if w != nil {
 			w.OnWrite = func(p []byte) {
 				b, seq, err := usbstatus.Decode(p)
@@ -376,5 +377,63 @@ func TestUSBStatusHeartbeat(t *testing.T) {
 func TestPausedWordingMatchesTerminal(t *testing.T) {
 	if got, want := pausedMessage(PausedFor), "Paused for firmware update"; got != want {
 		t.Fatalf("USB block says %q, the terminal %q", got, want)
+	}
+}
+
+// lockedBuf is a log a sync's goroutines write to while the test reads it.
+type lockedBuf struct {
+	mu gosync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuf) Write(p []byte) (int, error) { l.mu.Lock(); defer l.mu.Unlock(); return l.b.Write(p) }
+func (l *lockedBuf) String() string               { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
+
+// B1-T19: the sync's own log (quaver.log) says what the USB status writer
+// found and did: the block found, each state, the close; or why it was
+// skipped.
+func TestUSBStatusLogged(t *testing.T) {
+	for _, withFile := range []bool{true, false} {
+		e := newEnv(t)
+		e.many(3)
+		if withFile {
+			os.MkdirAll(filepath.Join(e.card, ".quaver"), 0o755)
+			os.WriteFile(usbstatus.Path(e.card), make([]byte, usbstatus.FileSize), 0o644)
+		}
+		var log lockedBuf
+		deps := e.deps()
+		deps.Log = slog.New(slog.NewTextHandler(&log, nil))
+		ctx := context.Background()
+		s, err := Open(ctx, e.card, e.srv.Client(), deps, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r *Result
+		if err = s.Prepare(ctx); err == nil {
+			r, err = s.Execute(ctx)
+		}
+		s.Finish(false, r, err)
+		s.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := log.String()
+		if !withFile {
+			if !strings.Contains(out, `msg="usb status: block skipped" path=`+usbstatus.Path(e.card)+" found=false size=-1 why=") ||
+				strings.Contains(out, "usb status: state") {
+				t.Fatalf("no file:\n%s", out)
+			}
+			continue
+		}
+		for _, want := range []string{`msg="usb status: block found" path=` + usbstatus.Path(e.card) + " found=true size=4096",
+			`msg="usb status: state" state=planning`, `msg="usb status: state" state=syncing`,
+			`msg="usb status: state" state=done seq=`, `msg="usb status: closed"`} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("missing %q in:\n%s", want, out)
+			}
+		}
+		if n := strings.Count(out, "usb status:"); n > 12 {
+			t.Fatalf("%d usb status lines for a 3-song sync:\n%s", n, out)
+		}
 	}
 }

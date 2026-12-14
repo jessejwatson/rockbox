@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"unicode/utf8"
 
@@ -18,8 +19,12 @@ import (
 // same Status the status file and the TUI show, at each of its writes (see
 // statusWriter.flush), so they agree; usbstatus throttles the card writes.
 
-// openUSB opens the card's USB status block (a variable for tests).
-var openUSB = usbstatus.Open
+// openUSB opens the card's USB status block (a variable for tests),
+// logging to the sync's log what it found (B1-T19).
+var openUSB = func(mount string, log *slog.Logger) *usbstatus.Writer {
+	w, _ := usbstatus.OpenLog(mount, log)
+	return w
+}
 
 // errNotRun is a session closed before it synced (a quit at the plan).
 var errNotRun = errors.New("ended before syncing")
