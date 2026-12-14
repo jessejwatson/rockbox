@@ -16,7 +16,7 @@ Actions runs on this fork on the condition that it doesn't build pointlessly.
 | …a push that only changes `docs/**` or `*.md` files (screenshots included) | Nothing |
 | A new push to a branch whose run is still going | The older run is cancelled; only the newest push builds |
 | Push a tag `vX.Y.Z` that matches `QUAVER_VERSION` | A **stable** release `vX.Y.Z` (tags always build, whatever changed) |
-| Merge or push to `quaver`, the weekly schedule, or *Run workflow* by hand | No release, no tap update. If `quaver` already has the toolchain cache, the run ends in seconds; otherwise it builds and saves the toolchain and lists the betas pruning would delete (dry run). |
+| Merge or push to `quaver`, the weekly schedule, or *Run workflow* by hand | No release, no tap update. If `quaver` already has the toolchain cache and the compiler cache for this firmware tree, the run ends in seconds. Otherwise it builds and saves what's missing (the firmware is compiled to seed the compiler cache, see [Compiler cache and skipped checks](#compiler-cache-and-skipped-checks)) and lists the betas pruning would delete (dry run). |
 | *Run workflow* by hand with **beta** ticked, on a branch | A **beta** from that branch, exactly as if you had pushed it: `v<QUAVER_VERSION>-beta.<run number>`, the release, the tap update and pruning. A tag ref with beta fails |
 
 **Publishing a beta from `quaver`** (after merges, for example):
@@ -55,9 +55,11 @@ The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
    - **Saving:** the toolchain is saved straight away, and only a working compiler is ever cached.
    - **Key:** `rbdev-mipsel-v2-…` plus the hash of `tools/rockboxdev.sh` and `tools/toolchain-patches/`. Change `v2` in
      the workflow to throw every cached toolchain away.
-3. Runs `go vet ./...` and `go test ./...` in `companion/`.
-4. Runs `tools/quaver-release.sh <version>`, which builds `erosqnative`, checks the zip contents and writes `dist/`,
-   then checks `SHA256SUMS`.
+3. Runs `go vet ./...` and `go test ./...` in `companion/`, unless the branch changes no file under `companion/`
+   (see [Compiler cache and skipped checks](#compiler-cache-and-skipped-checks)).
+4. Restores the compiler cache, then runs `tools/quaver-release.sh <version>`, which builds `erosqnative` through
+   ccache, checks the zip contents and writes `dist/`, then checks `SHA256SUMS`. The run summary shows the cache's
+   hits and misses. The compiler cache is then saved for this firmware tree.
 5. Publishes the GitHub release. A beta is a **prerelease** targeting the pushed commit, and its notes give the
    branch, the short SHA and the commit subject. A stable release is a normal release on the tag, with generated notes.
    If anything in steps 1–4 fails, nothing is published.
@@ -160,6 +162,56 @@ The automatic patch bump is careful:
 A tag that doesn't match `QUAVER_VERSION` fails the run before anything is built. To redo a failed stable release, fix
 the problem and re-run the workflow for the tag. An existing release gets its assets replaced. The patch bump only
 happens once, because a re-run sees that `QUAVER_VERSION` has already moved on.
+
+## Compiler cache and skipped checks
+
+Compiling the whole firmware took about 4.5 of a run's 6 minutes. BRA-T09 cut that down in two ways.
+
+**Compiler cache.** The firmware is compiled through [ccache](https://ccache.dev). `tools/configure` uses ccache
+whenever it's on `PATH`, and the run installs it. The ccache directory (`~/.ccache`, at most 300 MB; one full build is
+about 25 MB) is kept in an Actions cache.
+- **Key:** `ccache-erosq-v1-<toolchain hash>-<firmware tree>`. The firmware tree is a hash of every top-level entry
+  of the commit except `companion/` and `docs/`, so a companion-only change keeps the key. Change `v1` in the
+  workflow to throw every compiler cache away.
+- **Restore:** the exact key, or else the newest entry with the same prefix: this branch's own first, then
+  `quaver`'s (restore-keys).
+- **Save:** under the run's key, unless exactly that key was restored. A branch's entry speeds up its own later
+  pushes. `quaver`'s entry speeds up every new branch.
+- **Seeded on `quaver`:** a merge to `quaver` runs in warm-up mode. If `quaver` has no compiler cache for its new
+  firmware tree, it compiles the firmware (`tools/quaver-release.sh --firmware-only`: no zip, nothing published)
+  and saves it. If the tree's entry is already there (a docs or companion merge), and so is the toolchain, it ends in
+  seconds. The weekly schedule restores it, like the toolchain, so it isn't evicted.
+- **Cold cache:** no entry at all (a new toolchain, eviction, `v1` bumped) only means a full compile, as before. It
+  is saved at the end of the run.
+- **Correct, not stale:** ccache compares each compile's preprocessed input, compiler and flags, so a changed source
+  or header always compiles again. No version is compiled into the firmware. `make zip` writes
+  `.rockbox/quaver.version` (`<version>+<git short hash>`) fresh on every run, and the companion asset is a
+  `git archive` of the commit. So a cached build can't carry an old version.
+
+**Skipped companion checks.** The run compares the pushed commit with `quaver` from where the branch forked (the
+GitHub compare API, `quaver...<sha>`):
+- **Skip:** if no changed or renamed file is under `companion/`, `go vet` and `go test` (and the Go setup) are
+  skipped.
+- **Run:** tags, manual runs, a compare that fails, or one listing 300 files (its limit) run them.
+- **Logged:** the summary says which, and why.
+
+**The firmware is never skipped.** Every published beta must hold a firmware zip and a companion built from that
+exact commit, labelled with its version. So a companion-only branch still builds the firmware. With its tree
+unchanged, that's all cache hits and a relink.
+
+**Timings** (GitHub's runners, push to done; the BRA-T09 measurement runs):
+
+| Run | Compiler cache | Companion checks | Firmware compile | Build release assets | Whole run |
+|-----|----------------|------------------|------------------|----------------------|-----------|
+| Before (UTL-T13, B1-T17, B1-T15 branches) | none | run, ~30 s | | 198–273 s | 288–378 s |
+| CI change only, cold cache | nothing restored (7 of 1676 hits) | skipped | 195 s | 202 s | 252 s |
+| Firmware-only change, warm (the branch's own cache) | 1670 of 1676 hits | skipped | 46 s | 56 s | 106 s |
+| Companion-only change (firmware tree unchanged) | 1670 of 1676 hits | run, 29 s | 46 s | 56 s | 136 s |
+
+The 46 s left in a fully cached build is what ccache can't skip: generating headers, converting bitmaps and
+language files, linking the firmware and the plugins, and the zip. A merge to `quaver` that changes the firmware
+costs about the same in warm-up mode, without the zip. A merge that changes only docs or the companion costs
+nothing beyond the lookups.
 
 ## Toolchain cache and sources
 
