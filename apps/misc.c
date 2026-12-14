@@ -394,13 +394,6 @@ static bool clean_shutdown(enum shutdown_type sd_type,
             if (!tagcache_prepare_shutdown())
             {
                 cancel_shutdown();
-#ifdef QUAVER
-                /* quaver (UTL-T20): why, and the progress (holding POWER
-                 * longer cuts the commit and breaks the database) */
-                if (quaver_db_commit_splash())
-                    sleep(HZ);
-                else
-#endif
                 splash(HZ, ID2P(LANG_TAGCACHE_BUSY));
                 FOR_NB_SCREENS(i)
                     viewportmanager_theme_undo(i, false);

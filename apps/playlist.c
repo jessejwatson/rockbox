@@ -1952,14 +1952,11 @@ static int alloc_tempbuf(size_t* buflen)
 }
 
 #ifdef QUAVER
-/* quaver: (UTL-T14) "playlist_resume(): OOM" after a sync. A database
- * commit holds all free memory until it ends (apps/tagcache.c), and with
- * auto-update on, one runs at startup after a sync, just as the player
- * resumes. playlist_resume() waits for it. If an allocation still fails,
- * the allocator's state is appended to QUAVER_OOM_LOG. */
+/* quaver: (UTL-T14) "playlist_resume(): OOM" after a sync: when the
+ * resume's allocation fails, the allocator's state is appended to
+ * QUAVER_OOM_LOG. */
 #define QUAVER_OOM_LOG ROCKBOX_DIR "/quaver-oom.txt"
 #define QUAVER_OOM_BLOCKS 256
-#define QUAVER_DB_WAIT (5*60*HZ) /* then try anyway */
 
 static long quaver_unplugged = -1; /* tick of the last USB extraction */
 static struct core_block_info quaver_blocks[QUAVER_OOM_BLOCKS];
@@ -1970,38 +1967,6 @@ static void quaver_usb_extracted(unsigned short id, void *data)
     (void)data;
     quaver_unplugged = current_tick;
 }
-
-#ifdef HAVE_TAGCACHE
-/* true while the database starts up (it may commit an update left from
- * before, after a yes/no it shows itself) or a commit holds the memory */
-static bool quaver_database_busy(void)
-{
-    return !tagcache_is_initialized() || quaver_tagcache_holds_memory();
-}
-
-/* Wait until the database isn't busy, or until the deadline */
-static void quaver_wait_for_database(long end)
-{
-    bool shown = false;
-
-    while (quaver_database_busy())
-    {
-        if (TIME_AFTER(current_tick, end))
-            break;
-        /* not over the database's own yes/no at startup; with its
-         * progress, and that switching off now breaks it (UTL-T20) */
-        if (quaver_tagcache_holds_memory())
-        {
-            if (!quaver_db_commit_splash() && !shown)
-                splash(0, ID2P(LANG_QUAVER_DB_UPDATING));
-            shown = true;
-        }
-        sleep(HZ/10);
-    }
-    if (shown)
-        splash(0, ID2P(LANG_WAIT));
-}
-#endif
 
 static void quaver_oom_heap(int fd, const char *what,
                             const struct core_heap_info *h)
@@ -2055,9 +2020,9 @@ static void quaver_oom_report(const struct core_heap_info *before)
 #ifdef HAVE_TAGCACHE
     struct tagcache_stat *tc = tagcache_get_stat();
     fdprintf(fd, "  tagcache: initialized %d, ready %d, commit step %d, "
-             "holds memory %d, ramcache %d (%d bytes), scanned %d, "
+             "ramcache %d (%d bytes), scanned %d, "
              "queue %d\n", tc->initialized, tc->ready, tc->commit_step,
-             quaver_tagcache_holds_memory(), tc->ramcache,
+             tc->ramcache,
              tc->ramcache_allocated, tc->processed_entries, tc->queue_length);
 #endif
     /* M movable, S shrinkable, L locked (buflib_ops_locked), P pinned */
@@ -3367,15 +3332,6 @@ int playlist_resume(void)
     struct playlist_info* playlist = &current_playlist;
     dc_thread_stop(playlist);
 
-#if defined(QUAVER) && defined(HAVE_TAGCACHE)
-    /* quaver: a database commit holds all free memory until it ends.
-     * Wait for it before the voice back-off below (a commit leaves nothing
-     * allocatable), and again after anything that yields: the dircache
-     * wait, and the allocation's own shrink callbacks */
-    long db_end = current_tick + QUAVER_DB_WAIT;
-db_wait:
-    quaver_wait_for_database(db_end);
-#endif
     if (core_allocatable() < (1 << 10))
         talk_buffer_set_policy(TALK_BUFFER_LOOSE); /* back off voice buffer */
 
@@ -3384,10 +3340,6 @@ db_wait:
 #endif
 
 #ifdef QUAVER
-#ifdef HAVE_TAGCACHE
-    if (quaver_database_busy() && TIME_BEFORE(current_tick, db_end))
-        goto db_wait; /* a commit started during the dircache wait */
-#endif
     struct core_heap_info heap_before;
     core_snapshot(&heap_before, NULL, 0);
 #endif
@@ -3395,10 +3347,6 @@ db_wait:
     if (handle < 0)
     {
 #ifdef QUAVER
-#ifdef HAVE_TAGCACHE
-        if (quaver_database_busy() && TIME_BEFORE(current_tick, db_end))
-            goto db_wait; /* a commit started while this allocated */
-#endif
         quaver_oom_report(&heap_before);
 #endif
         splashf(HZ * 2, "%s(): OOM", __func__);
