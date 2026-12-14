@@ -52,6 +52,9 @@ Usage:
   quaver status               list detected devices and the last sync
   quaver settings [--device PATH] [list|get|set|discard|export|import|...]
                               the player's own settings (quaver settings help)
+  quaver config [list|get NAME|set NAME VALUE]
+                              the companion's options on this computer, e.g.
+                              auto_update_firmware on (quaver config help)
   quaver version
 `
 
@@ -113,6 +116,8 @@ func run(args []string) error {
 		return installCmd(args)
 	case "settings":
 		return settingsCmd(args)
+	case "config":
+		return configCmd(args)
 	case "help", "-h", "--help":
 		fmt.Printf(usage, Version)
 		return nil
@@ -254,6 +259,9 @@ func printDone(w io.Writer, res *qsync.Result) {
 		return
 	}
 	fmt.Fprintln(w, "Done:", res)
+	if n := qsync.FirmwareNote(res.Firmware); n != "" {
+		fmt.Fprintln(w, n)
+	}
 	if p := res.Problem(); p != nil {
 		fmt.Fprintln(w, p.Summary())
 	}
@@ -291,6 +299,7 @@ func syncStatusCmd(w io.Writer, args []string) error {
 		return err
 	}
 	printSyncStatus(w, mount, st, time.Now())
+	printFirmwareAuto(w, cfg, time.Now())
 	return nil
 }
 
@@ -380,6 +389,8 @@ func printEvent(w io.Writer, e qsync.Event) {
 		}
 	case "download":
 		fmt.Fprintf(w, "\r\033[Kdownload %d/%d  %s  %s", e.Done, e.Total, qsync.HumanBytes(e.Bytes), e.File)
+	case qsync.PhaseFirmware:
+		fmt.Fprint(w, "\r\033[Kchecking for new firmware…")
 	case "upload", "plan", "playlists":
 		fmt.Fprintf(w, "\r\033[K%s…", e.Phase)
 	default:

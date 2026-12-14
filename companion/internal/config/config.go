@@ -55,7 +55,10 @@ type Config struct {
 	// Channel is the firmware update channel: stable or beta. Empty means
 	// the build's default (see EffectiveChannel).
 	Channel string `yaml:"channel,omitempty"`
-	Agent   Agent  `yaml:"agent"`
+	// AutoUpdateFirmware installs a newer firmware from the channel before
+	// each sync, as quaver install does (B1-T21). Off by default.
+	AutoUpdateFirmware bool  `yaml:"auto_update_firmware"`
+	Agent              Agent `yaml:"agent"`
 
 	// FeedNote says how UpdateFeed was chosen (for diagnostics), e.g.
 	// "build default" or "config.yaml (migrated from …)". Not saved.

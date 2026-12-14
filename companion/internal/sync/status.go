@@ -43,6 +43,9 @@ type Status struct {
 	// Problem is why it failed, or (with a Result) the main reason some
 	// downloads failed: whose side it's on and what to do (B1-T12).
 	Problem *Problem `json:"problem,omitempty"`
+	// Firmware is the version an automatic update installed before the
+	// sync (B1-T21): kept when the sync then fails.
+	Firmware string `json:"firmware,omitempty"`
 }
 
 // Stages of a sync, as published in Status.Stage.
@@ -157,6 +160,9 @@ func (st *Status) Outcome() string {
 		return ""
 	}
 	s := st.outcome()
+	if n := FirmwareNote(st.Firmware); n != "" {
+		s += "\n" + n
+	}
 	if st.Result != nil {
 		for _, w := range st.Result.Warnings {
 			s += "\nWarning: " + w.Summary()
@@ -187,7 +193,7 @@ func (st *Status) outcome() string {
 func (st *Status) ProgressLine() string {
 	e := st.Event
 	switch e.Phase {
-	case "", "upload", "plan":
+	case "", "upload", "plan", PhaseFirmware:
 		ph := e.Phase
 		if ph == "" {
 			ph = "starting"
@@ -349,6 +355,16 @@ func (w *statusWriter) trailing() {
 }
 
 // finish writes the final status; later calls do nothing.
+// setFirmware records an automatic firmware update (B1-T21) for the
+// finished status: kept when the sync then fails, when there's no Result.
+func (w *statusWriter) setFirmware(v string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.done {
+		w.st.Firmware = v
+	}
+}
+
 func (w *statusWriter) finish(r *Result, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
