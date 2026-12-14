@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"quaver/internal/config"
+	"quaver/internal/firmware"
 )
 
 // B1-T21: quaver config sets the companion's options; sync status shows
@@ -56,5 +57,38 @@ func TestConfigAutoUpdateFirmware(t *testing.T) {
 	run("set", "auto_update_firmware", "off")
 	if cfg, _ := config.Load(); cfg.AutoUpdateFirmware {
 		t.Fatal("still on")
+	}
+}
+
+// B1-T24: sync status shows the last firmware check: the newest release
+// found, or the failure and when a sync asks again.
+func TestSyncStatusLastFirmwareCheck(t *testing.T) {
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	cfg := config.Defaults()
+	cfg.AutoUpdateFirmware = true
+	checked := time.Date(2026, 12, 15, 10, 0, 0, 0, time.Local)
+	write := func(doc string) {
+		t.Helper()
+		if err := config.WriteAtomic(firmware.CachePath(), []byte(doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := checked.UTC().Format(time.RFC3339)
+	write(`{"checked":"` + at + `","feed":"f","channel":"beta","release":{"Tag":"v0.2.0-beta.118"}}`)
+	var b bytes.Buffer
+	printFirmwareAuto(&b, cfg, checked.Add(time.Minute))
+	if s := b.String(); !strings.Contains(s, "newest 0.2.0-beta.118 (checked 15 Dec 10:00); checked at every sync") {
+		t.Fatalf("ok check: %q", s)
+	}
+	write(`{"checked":"` + at + `","feed":"f","channel":"beta","error":"dial tcp: no route to host"}`)
+	b.Reset()
+	printFirmwareAuto(&b, cfg, checked.Add(time.Minute))
+	if s := b.String(); !strings.Contains(s, "the last check (15 Dec 10:00) failed: dial tcp: no route to host; asks again at a sync from 10:05") {
+		t.Fatalf("failed check: %q", s)
+	}
+	b.Reset()
+	printFirmwareAuto(&b, cfg, checked.Add(10*time.Minute))
+	if s := b.String(); strings.Contains(s, "asks again") {
+		t.Fatalf("after the back-off: %q", s)
 	}
 }

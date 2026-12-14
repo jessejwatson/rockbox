@@ -161,7 +161,9 @@ func configRun(w io.Writer, args []string) error {
 }
 
 // printFirmwareAuto is quaver sync status's line about automatic firmware
-// updates (B1-T21): on or off, and the last feed check.
+// updates (B1-T21): on or off, and the last feed check. The feed is asked
+// at every sync; after a failed check, not again for firmware.RetryAfter
+// (B1-T24).
 func printFirmwareAuto(w io.Writer, cfg *config.Config, now time.Time) {
 	if !cfg.AutoUpdateFirmware {
 		fmt.Fprintln(w, "Firmware auto-update: off (turn on: quaver config set auto_update_firmware on)")
@@ -173,12 +175,13 @@ func printFirmwareAuto(w io.Writer, cfg *config.Config, now time.Time) {
 		switch {
 		case errText != "":
 			line += "; the last check (" + at + ") failed: " + errText
+			if next := checked.Add(firmware.RetryAfter); now.Before(next) {
+				line += "; asks again at a sync from " + next.Local().Format("15:04")
+			}
 		case latest != "":
 			line += "; newest " + latest + " (checked " + at + ")"
 		}
-		if next := checked.Add(firmware.CheckEvery); now.Before(next) {
-			line += "; next check after " + next.Local().Format("15:04")
-		}
+		line += "; checked at every sync"
 	}
 	fmt.Fprintln(w, line)
 }
