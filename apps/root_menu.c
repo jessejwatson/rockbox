@@ -377,6 +377,11 @@ static int wpsscrn(void* param)
             ret_val = gui_wps_show();
         }
 #ifdef QUAVER
+        /* quaver (UTL-T22): no memory for it, as while a database commit
+         * holds it all after a sync: "Resuming…" until there is; BACK
+         * browses meanwhile, and it then resumes in the background */
+        else if (quaver_playlist_resume_oom() && quaver_resume_wait())
+            ret_val = gui_wps_show();
         else /* quaver: the playlist can't be resumed: open the Library */
             ret_val = GO_TO_DBBROWSER;
 #endif

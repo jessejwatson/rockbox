@@ -1952,11 +1952,23 @@ static int alloc_tempbuf(size_t* buflen)
 }
 
 #ifdef QUAVER
-/* quaver: (UTL-T14) "playlist_resume(): OOM" after a sync: when the
- * resume's allocation fails, the allocator's state is appended to
- * QUAVER_OOM_LOG. */
+/* quaver: (UTL-T14, UTL-T22) "playlist_resume(): OOM" after a sync. A
+ * database commit holds all free memory until it ends (apps/tagcache.c),
+ * and with auto-update on, one runs at startup after a sync, just as the
+ * player resumes (and after USB, when Player is opened). playlist_resume()
+ * fails quietly then: quaver_playlist_resume_oom() says so, and the caller
+ * retries once there's memory (quaver_resume_wait() in apps/quaver.c). If
+ * that retry fails too, though it found memory, the allocator's state is
+ * appended to QUAVER_OOM_LOG. */
 #define QUAVER_OOM_LOG ROCKBOX_DIR "/quaver-oom.txt"
 #define QUAVER_OOM_BLOCKS 256
+
+static bool quaver_resume_oom; /* the last playlist_resume() ran out */
+
+bool quaver_playlist_resume_oom(void)
+{
+    return quaver_resume_oom;
+}
 
 static long quaver_unplugged = -1; /* tick of the last USB extraction */
 static struct core_block_info quaver_blocks[QUAVER_OOM_BLOCKS];
@@ -3332,6 +3344,9 @@ int playlist_resume(void)
     struct playlist_info* playlist = &current_playlist;
     dc_thread_stop(playlist);
 
+#ifdef QUAVER
+    quaver_resume_oom = false;
+#endif
     if (core_allocatable() < (1 << 10))
         talk_buffer_set_policy(TALK_BUFFER_LOOSE); /* back off voice buffer */
 
@@ -3347,9 +3362,15 @@ int playlist_resume(void)
     if (handle < 0)
     {
 #ifdef QUAVER
-        quaver_oom_report(&heap_before);
-#endif
+        /* quaver (UTL-T22): no "OOM" splash; the caller retries once
+         * there's memory (a database commit holds it all for a while).
+         * Logged only if a retry fails: it runs once there's room */
+        quaver_resume_oom = true;
+        if (quaver_resume_retrying())
+            quaver_oom_report(&heap_before);
+#else
         splashf(HZ * 2, "%s(): OOM", __func__);
+#endif
         goto out_nolock;
     }
 
