@@ -19,12 +19,7 @@ import (
 )
 
 // serviceName is the Homebrew formula (and brew services name) of this build.
-func serviceName() string {
-	if config.BuildChannel() == "beta" {
-		return "quaver-beta"
-	}
-	return "quaver"
-}
+func serviceName() string { return control.ServiceName() }
 
 // AgentRestartWait is how long a client waits for brew services to start the
 // new agent after it asked the old one to exit (launchd restarts it after

@@ -187,3 +187,26 @@ func TestPrintSyncStatusProblem(t *testing.T) {
 		t.Error(b.String())
 	}
 }
+
+// `quaver sync` ends with every warning, the same as `quaver sync status`
+// (B1-T18), also when the result comes from the agent through the socket
+// (as JSON).
+func TestSyncPrintsWarnings(t *testing.T) {
+	w := &qsync.Problem{Cause: qsync.CauseServer, Message: "Navidrome won't let you edit 'Gym' (it isn't yours)",
+		Next: "Your changes are kept on the player."}
+	res := &qsync.Result{Added: 2, Warnings: []*qsync.Problem{w}}
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back qsync.Result
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	printDone(&b, &back)
+	want := "Warning: Server problem: Navidrome won't let you edit 'Gym' (it isn't yours). Your changes are kept on the player.\n"
+	if !strings.HasPrefix(b.String(), "Done: ") || !strings.HasSuffix(b.String(), want) {
+		t.Fatalf("%q", b.String())
+	}
+}

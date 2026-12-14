@@ -114,7 +114,7 @@ func phaseMessage(phase string) string {
 func pausedMessage(note string) string {
 	switch note {
 	case PausedFor:
-		return "Paused for firmware install"
+		return "Paused for " + PausedFor // the same words as the terminal and quaver sync
 	case PausedByUser:
 		return "Paused"
 	}

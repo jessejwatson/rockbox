@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"quaver/internal/config"
+	"quaver/internal/control"
 	"quaver/internal/device"
 	"quaver/internal/devsettings"
 	qsync "quaver/internal/sync"
@@ -164,7 +165,7 @@ func (h *home) view(m *Model) string {
 	}
 	b.WriteString(row(h.cursor == len(h.cards), "Servers: "+srv))
 	b.WriteString(row(h.cursor == len(h.cards)+1, "Updates · companion "+m.env.Version))
-	ag := "not running (brew services start quaver)"
+	ag := "not running (brew services start " + control.ServiceName() + ")"
 	if m.env.AgentRunning() {
 		ag = "running"
 		if !m.env.Cfg.Agent.AutoSync {

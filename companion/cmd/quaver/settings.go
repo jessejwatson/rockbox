@@ -12,7 +12,7 @@ import (
 	"quaver/internal/devsettings"
 )
 
-const settingsUsage = `Usage: quaver settings [--device PATH] [command]
+const settingsUsageText = `Usage: quaver settings [--device PATH] [command]
 
   (none) | list           the player's settings, as its Settings menu shows them,
                           then every other setting on the card
@@ -26,11 +26,36 @@ const settingsUsage = `Usage: quaver settings [--device PATH] [command]
   save-profile            keep a copy of this player's settings on this computer
   restore-profile         queue that copy back onto the player
 
-NAME is a plain name (light-dark, light-from, dark-from, colours, theme, resume,
-brightness, screen-timeout, auto-power-off, jump-letter, volume-limit,
-eq-preset, balance, replaygain, crossfade) or, for anything else, the Rockbox setting name as in config.cfg ("start in
-screen"). Quote names and values with spaces.
+%s
 `
+
+// settingsUsage is the help, with every plain name devsettings accepts:
+// built from devsettings.Items, so a new setting can't be left out.
+var settingsUsage = fmt.Sprintf(settingsUsageText, settingsNamesHelp())
+
+// settingsNamesHelp is the NAME paragraph, wrapped to 80 columns.
+func settingsNamesHelp() string {
+	keys := make([]string, len(devsettings.Items))
+	for i, it := range devsettings.Items {
+		keys[i] = it.Key
+	}
+	words := strings.Fields("NAME is a plain name (" + strings.Join(keys, ", ") +
+		`) or, for anything else, the Rockbox setting name as in config.cfg ("start in screen").` +
+		" Quote names and values with spaces.")
+	var b, line strings.Builder
+	for _, w := range words {
+		if line.Len() > 0 && line.Len()+1+len(w) > 80 {
+			b.WriteString(line.String() + "\n")
+			line.Reset()
+		}
+		if line.Len() > 0 {
+			line.WriteByte(' ')
+		}
+		line.WriteString(w)
+	}
+	b.WriteString(line.String())
+	return b.String()
+}
 
 // splitDevice takes --device PATH (or --device=PATH) from anywhere in args.
 func splitDevice(args []string) (dev string, rest []string, err error) {

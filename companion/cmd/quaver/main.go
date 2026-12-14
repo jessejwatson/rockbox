@@ -217,13 +217,24 @@ func syncCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	if res != nil {
-		fmt.Println("Done:", res)
-		if p := res.Problem(); p != nil {
-			fmt.Println(p.Summary())
-		}
-	}
+	printDone(os.Stdout, res)
 	return nil
+}
+
+// printDone is how `quaver sync` ends: the result, the main problem, and
+// every warning (a playlist that isn't yours, a song the server didn't
+// star: B1-T18), the same as `quaver sync status` shows.
+func printDone(w io.Writer, res *qsync.Result) {
+	if res == nil {
+		return
+	}
+	fmt.Fprintln(w, "Done:", res)
+	if p := res.Problem(); p != nil {
+		fmt.Fprintln(w, p.Summary())
+	}
+	for _, x := range res.Warnings {
+		fmt.Fprintln(w, "Warning: "+x.Summary())
+	}
 }
 
 // syncStatusCmd prints a card's running sync, or how its last one ended:

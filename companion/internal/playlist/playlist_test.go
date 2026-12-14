@@ -85,6 +85,12 @@ func TestMergeList(t *testing.T) {
 			[]string{"a", "c"}, nil, []int{1, 3}},
 		{"device adds a song twice", base, []string{"a", "b", "c", "d", "d"}, base, []string{"a", "b", "c", "d"}, []string{"d"}, nil},
 		{"no base: only additions", nil, []string{"a", "d"}, base, []string{"a", "b", "c", "d"}, []string{"d"}, nil},
+		// B1-T18, deliberate: the server removed b and added it again (now at
+		// the end) since the base; the device's removal still wins
+		{"device removes a song the server re-added", base, []string{"a", "c"}, []string{"a", "c", "b"},
+			[]string{"a", "c"}, nil, []int{2}},
+		{"device removes, the server edited other songs", base, []string{"a", "c"}, []string{"a", "b", "c", "y"},
+			[]string{"a", "c", "y"}, nil, []int{1}},
 	}
 	for _, c := range cases {
 		m := MergeList(c.base, c.device, c.server)

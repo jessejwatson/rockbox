@@ -9,7 +9,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"quaver/internal/config"
 	"quaver/internal/control"
 	"quaver/internal/device"
 	"quaver/internal/firmware"
@@ -150,10 +149,7 @@ func (u *updates) update(m *Model, msg tea.Msg) tea.Cmd {
 func (u *updates) view(m *Model) string {
 	var b strings.Builder
 	ch := m.env.Cfg.EffectiveChannel()
-	formula := "quaver"
-	if config.BuildChannel() == config.ChannelBeta {
-		formula = "quaver-beta"
-	}
+	formula := control.ServiceName()
 	b.WriteString(sText.Render("  Companion: "+m.env.Version) + sDim.Render("  (update with: brew upgrade "+formula+")") + "\n")
 	b.WriteString(sText.Render("  Channel: "+ch) + sDim.Render("  (set channel: stable|beta in ~/.config/quaver/config.yaml)") + "\n")
 	if u.mount != "" {
