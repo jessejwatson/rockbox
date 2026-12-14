@@ -23,6 +23,8 @@ const configUsage = `Usage: quaver config [list | get NAME | set NAME VALUE]
   channel stable|beta          the firmware update channel
   auto_sync on|off             the agent syncs a card when it's plugged in
   notify on|off                desktop notifications when a sync ends
+  update_check on|off          say when a newer quaver is available (default on;
+                               QUAVER_NO_UPDATE_CHECK=1 also turns it off)
 
 The agent reads the options at each sync.
 `
@@ -68,6 +70,23 @@ var options = []option{
 	},
 	boolOption("auto_sync", func(c *config.Config) *bool { return &c.Agent.AutoSync }),
 	boolOption("notify", func(c *config.Config) *bool { return &c.Agent.Notify }),
+	{
+		name: "update_check",
+		get:  func(c *config.Config) string { return onOff(c.UpdateCheckOn()) },
+		set: func(c *config.Config, v string) error {
+			var on bool
+			o := boolOption("update_check", func(*config.Config) *bool { return &on })
+			if err := o.set(c, v); err != nil {
+				return err
+			}
+			if on {
+				c.UpdateCheck = nil // the default
+			} else {
+				c.UpdateCheck = &on
+			}
+			return nil
+		},
+	},
 }
 
 func onOff(b bool) string {

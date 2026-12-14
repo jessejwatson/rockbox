@@ -52,6 +52,8 @@ Usage:
   quaver status               list detected devices and the last sync
   quaver settings [--device PATH] [list|get|set|discard|export|import|...]
                               the player's own settings (quaver settings help)
+  quaver update-check         check now for a newer quaver (CLI commands say so
+                              by themselves: at most once a day, in the background)
   quaver config [list|get NAME|set NAME VALUE]
                               the companion's options on this computer, e.g.
                               auto_update_firmware on (quaver config help)
@@ -59,7 +61,19 @@ Usage:
 `
 
 func main() {
-	os.Exit(exitCode(run(os.Args[1:])))
+	args := os.Args[1:]
+	cmd := ""
+	if len(args) > 0 {
+		cmd = args[0]
+	}
+	uc := startUpdateCheck(cmd) // B1-T22
+	code := exitCode(run(args))
+	switch cmd {
+	case "version", "--version", "-v": // prints it itself
+	default:
+		printUpdateNotice(os.Stderr, uc, isTerminal(os.Stderr))
+	}
+	os.Exit(code)
 }
 
 // exitCode is the process's exit status for run's error.
@@ -97,7 +111,7 @@ func run(args []string) error {
 			return err
 		}
 		checkAgent(os.Stdout)
-		return tui.Run(&tui.Env{Cfg: cfg, Version: Version})
+		return tui.Run(&tui.Env{Cfg: cfg, Version: Version, SelfCheck: selfCheck()})
 	case "version", "--version", "-v":
 		ch := config.BuildChannel()
 		if cfg, err := config.Load(); err == nil {
@@ -105,6 +119,9 @@ func run(args []string) error {
 		}
 		fmt.Printf("quaver %s (channel %s)\n", Version, ch)
 		fmt.Printf("sync agent: %s\n", agentLine())
+		if n := selfCheck().Notice(); n != "" {
+			fmt.Println(n)
+		}
 		return nil
 	case "status":
 		return status()
@@ -118,6 +135,8 @@ func run(args []string) error {
 		return settingsCmd(args)
 	case "config":
 		return configCmd(args)
+	case "update-check":
+		return updateCheckCmd(os.Stdout)
 	case "help", "-h", "--help":
 		fmt.Printf(usage, Version)
 		return nil
@@ -597,6 +616,7 @@ func agentCmd() error {
 	if Version != "dev" { // a dev build isn't run by brew services
 		a.Upgrade = agent.NewInstalled(agentLaunchPath(), Version)
 	}
+	go agentUpdateNotices(ctx, log, device.Notify) // B1-T22
 	err = a.Run(ctx)
 	switch {
 	case errors.Is(err, agent.ErrUpgraded) || (errors.Is(err, context.Canceled) && asked.Load()):

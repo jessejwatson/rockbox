@@ -169,6 +169,9 @@ func (h *home) view(m *Model) string {
 		upd += " · firmware updates automatically"
 	}
 	b.WriteString(row(h.cursor == len(h.cards)+1, upd))
+	if m.update != "" { // B1-T22
+		b.WriteString(sAccent.Render("  "+m.update) + "\n")
+	}
 	ag := "not running (brew services start " + control.ServiceName() + ")"
 	if m.env.AgentRunning() {
 		ag = "running"

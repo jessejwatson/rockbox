@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	gosync "sync"
 	"testing"
+	"time"
 )
 
 // Feed serves /repos/o/r/releases/latest, /repos/o/r/releases, the zip and
@@ -25,6 +26,8 @@ type Feed struct {
 	Tag     string // the release, e.g. "v0.3.0"
 	Status  int    // answer the feed with this HTTP status (0: 200)
 	Corrupt bool   // SHA256SUMS doesn't match the zip
+	// Delay holds each feed answer (a slow feed).
+	Delay time.Duration
 	// Checks is the feed requests; Downloads the zip requests.
 	Checks, Downloads int
 }
@@ -74,6 +77,16 @@ func (f *Feed) Zip() []byte {
 }
 
 func (f *Feed) serve(w http.ResponseWriter, r *http.Request) {
+	f.Lock()
+	delay := f.Delay
+	f.Unlock()
+	if delay > 0 {
+		select {
+		case <-time.After(delay):
+		case <-r.Context().Done():
+			return
+		}
+	}
 	f.Lock()
 	defer f.Unlock()
 	doc := map[string]any{
