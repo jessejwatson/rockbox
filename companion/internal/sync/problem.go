@@ -144,7 +144,8 @@ var serverPath = regexp.MustCompile(`(?:open|stat|lstat|read|readdir) (/[^:]+): 
 // Classify says what an error means. A context error (a pause, a stop, a
 // quit) isn't a problem: nil.
 func Classify(err error, w Where) *Problem {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrStopped) || errors.Is(err, device.ErrLocked) {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, ErrStopped) || errors.Is(err, device.ErrLocked) ||
+		errors.Is(err, errNotRun) { // a quit at the plan: not a bug (B1-T16)
 		return nil
 	}
 	if p := ProblemOf(err); p != nil {

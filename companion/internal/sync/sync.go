@@ -40,6 +40,7 @@ type Event struct {
 	Bytes      int64
 	TotalBytes int64
 	Err        string `json:",omitempty"` // a download that failed (File)
+	Song       string `json:",omitempty"` // a download's song, "Artist – Title" (B1-T16)
 }
 
 // Deps are injectable dependencies.
@@ -218,6 +219,7 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 		s.unlock = un
 		// publish progress for other processes (see Status)
 		s.status = newStatusWriter(dev.ID, mount, s.Now)
+		s.status.usb = openUSB(mount)
 		s.status.start()
 		progress := s.Progress
 		s.Progress = func(e Event) {
@@ -273,7 +275,7 @@ func (s *Session) end() {
 // Close releases the lock. A session closed without Finish (cancelled at
 // the plan, or a failed Prepare) is published as ended.
 func (s *Session) Close() {
-	s.finishStatus(nil, errors.New("ended before syncing"))
+	s.finishStatus(nil, errNotRun)
 	s.end()
 }
 
@@ -588,7 +590,7 @@ func (s *Session) download(outer context.Context, all []*Item) error {
 			for it := range ch {
 				n, err := s.fetch(ctx, it)
 				s.mu.Lock()
-				ev := Event{Phase: "download", File: it.Path, Total: len(all)}
+				ev := Event{Phase: "download", File: it.Path, Total: len(all), Song: songTitle(it.Song)}
 				switch {
 				case err == nil:
 					s.fetched[it] = true

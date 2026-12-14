@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"quaver/internal/config"
+	"quaver/internal/usbstatus"
 )
 
 // Status is the progress of a sync, published by the process that holds the
@@ -216,6 +217,9 @@ type statusWriter struct {
 	pending bool   // a trailing write is scheduled
 	resume  string // the stage to go back to after a pause
 	after   func(d time.Duration, f func())
+	// usb is the card's USB status block (B1-T16): nil without one
+	usb *usbstatus.Writer
+	dl  Event // the last download event: the files and bytes it shows
 }
 
 func newStatusWriter(deviceID, mount string, now func() time.Time) *statusWriter {
@@ -274,6 +278,9 @@ func (w *statusWriter) event(e Event) {
 	}
 	phase := w.st.Event.Phase
 	w.st.Event = e
+	if e.Phase == "download" {
+		w.dl = e
+	}
 	if e.File != "" && (e.Phase == "download" || e.Phase == "remove") {
 		w.st.Recent = append(w.st.Recent, Activity{Phase: e.Phase, File: e.File, Err: e.Err})
 		if n := len(w.st.Recent) - RecentItems; n > 0 {
@@ -366,9 +373,13 @@ func (w *statusWriter) finish(r *Result, err error) {
 		}
 	}
 	w.flush()
+	w.usb.Finish(usbFinal(&w.st, w.dl, err))
 }
 
 func (w *statusWriter) flush() {
+	if !w.done {
+		w.usb.Update(usbBlock(&w.st, w.dl))
+	}
 	w.pending = false
 	w.st.Updated = w.now()
 	w.last = w.st.Updated
