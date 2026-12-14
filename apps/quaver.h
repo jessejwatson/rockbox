@@ -302,6 +302,10 @@ bool quaver_hold_back_take(void);
  * place (apps/root_menu.c), so BACK at their top returns to Advanced */
 int quaver_open_root_screen(int screen);
 
+/* UTL-T14: a database commit holds all free memory until it ends
+ * (apps/tagcache.c); playlist_resume() waits for it */
+bool quaver_tagcache_holds_memory(void);
+
 #endif /* QUAVER */
 
 #endif /* _QUAVER_H_ */
