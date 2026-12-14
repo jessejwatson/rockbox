@@ -281,6 +281,22 @@ type State struct {
 	AlbumsArt        map[string]string    `json:"albums_art"`
 	Playlists        map[string]string    `json:"playlists"`
 	FavouritesBase   []string             `json:"favourites_base"`
+	// PlaylistBases are the server playlists as last synced, by server
+	// playlist id: the base of the three-way merge that sends playlist
+	// edits made on the player back to the server (B1-T13). A state from
+	// before B1-T13 has none: the first sync takes the server's list as the
+	// base (nothing missing from the card's file is taken as removed).
+	PlaylistBases map[string]PlaylistBase `json:"playlist_bases,omitempty"`
+}
+
+// PlaylistBase is a server playlist as last synced.
+type PlaylistBase struct {
+	Name  string   `json:"name"`
+	File  string   `json:"file"`  // in Playlists/
+	Songs []string `json:"songs"` // song ids in the card's file, in order
+	// Created: the player made it ("New Playlist…") and a sync created it
+	// on the server, so it's synced even when only selected ones are.
+	Created bool `json:"created,omitempty"`
 }
 
 // StatePath is .quaver/state.json.
@@ -306,6 +322,9 @@ func LoadState(mount string) (*State, error) {
 	}
 	if s.Playlists == nil {
 		s.Playlists = map[string]string{}
+	}
+	if s.PlaylistBases == nil {
+		s.PlaylistBases = map[string]PlaylistBase{}
 	}
 	return s, nil
 }

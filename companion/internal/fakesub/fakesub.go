@@ -61,6 +61,12 @@ type Server struct {
 	// it can't read is 500 and "Internal Server Error: open /music/...:
 	// permission denied" (B1-T12).
 	FileError func(id string) (status, code int, msg string)
+	// NotOwner: updatePlaylist and createPlaylist fail as Navidrome does
+	// for a playlist the user doesn't own (B1-T13).
+	NotOwner bool
+	// OldCreate: createPlaylist doesn't return the playlist (Subsonic
+	// before 1.14).
+	OldCreate bool
 	// Type is the OpenSubsonic server type in every response ("navidrome").
 	Type      string
 	Downloads int
@@ -317,6 +323,46 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.ok(w, map[string]any{"playlist": map[string]any{"id": id, "name": name, "entry": entries}})
+	case "createPlaylist":
+		if s.NotOwner {
+			s.fail(w, 50, "user not authorized")
+			return
+		}
+		name := q.Get("name")
+		s.Playlists[name] = append([]string(nil), q["songId"]...)
+		if s.OldCreate {
+			s.ok(w, nil)
+			return
+		}
+		s.ok(w, map[string]any{"playlist": map[string]any{"id": "pl-" + name, "name": name, "songCount": len(q["songId"])}})
+	case "updatePlaylist":
+		if s.NotOwner {
+			s.fail(w, 50, "user not authorized")
+			return
+		}
+		name := strings.TrimPrefix(q.Get("playlistId"), "pl-")
+		ids, ok := s.Playlists[name]
+		if !ok {
+			s.fail(w, 70, "not found")
+			return
+		}
+		drop := map[int]bool{}
+		for _, v := range q["songIndexToRemove"] {
+			i, err := strconv.Atoi(v)
+			if err != nil || i < 0 || i >= len(ids) {
+				s.fail(w, 0, "bad index "+v)
+				return
+			}
+			drop[i] = true
+		}
+		var out []string
+		for i, x := range ids { // Navidrome: remove first, then add
+			if !drop[i] {
+				out = append(out, x)
+			}
+		}
+		s.Playlists[name] = append(out, q["songIdToAdd"]...)
+		s.ok(w, nil)
 	case "getStarred2":
 		s.ok(w, map[string]any{"starred2": map[string]any{"song": s.songs(func(x Song) bool { return s.Stars[x.ID] })}})
 	case "star":

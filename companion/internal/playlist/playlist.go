@@ -154,3 +154,59 @@ func keys(m map[string]bool) []string {
 }
 
 func sorted(x []string) []string { sort.Strings(x); return x }
+
+// ListMerge is a three-way merge of one playlist (B1-T13), by song id.
+// base is the list as last synced, device the list in the player's file
+// now, server the server's list now. Final is the server's order with
+// what the device removed taken out and what it added at the end; Add and
+// Remove are what to send the server for that (updatePlaylist: the songs
+// to append, and the indexes in server to remove).
+//
+// The server wins on conflicts: a song removed on the device that the
+// server added again stays, and a song the server removed isn't added
+// back unless the device added it since the base.
+type ListMerge struct {
+	Final  []string
+	Add    []string
+	Remove []int
+}
+
+// MergeList merges a playlist. A nil base (never synced with a base:
+// before B1-T13) takes nothing as removed on the device; it only adds what
+// the device has that the server doesn't.
+func MergeList(base, device, server []string) ListMerge {
+	S := set(server)
+	devAdd := device
+	var devDel map[string]bool
+	if base != nil {
+		B, D := set(base), set(device)
+		devDel = diff(B, D)
+		devAdd = nil
+		for _, id := range device {
+			if !B[id] {
+				devAdd = append(devAdd, id)
+			}
+		}
+	}
+	var m ListMerge
+	for i, id := range server {
+		if devDel[id] {
+			m.Remove = append(m.Remove, i)
+			continue
+		}
+		m.Final = append(m.Final, id)
+	}
+	seen := map[string]bool{}
+	for _, id := range devAdd {
+		if S[id] || seen[id] {
+			continue
+		}
+		seen[id] = true
+		m.Add = append(m.Add, id)
+		m.Final = append(m.Final, id)
+	}
+	return m
+}
+
+// Changed reports whether the server needs an update.
+func (m ListMerge) Changed() bool { return len(m.Add) > 0 || len(m.Remove) > 0 }

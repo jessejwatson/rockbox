@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -62,3 +63,36 @@ func TestMerge(t *testing.T) {
 }
 
 func eq(a, b []string) bool { return len(a) == len(b) && (len(a) == 0 || reflect.DeepEqual(a, b)) }
+
+func TestMergeList(t *testing.T) {
+	base := []string{"a", "b", "c"}
+	cases := []struct {
+		name                 string
+		base, device, server []string
+		final, add           []string
+		remove               []int
+	}{
+		{"no change", base, base, base, base, nil, nil},
+		{"device adds", base, []string{"a", "b", "c", "d"}, base, []string{"a", "b", "c", "d"}, []string{"d"}, nil},
+		{"device removes", base, []string{"a", "c"}, base, []string{"a", "c"}, nil, []int{1}},
+		{"device reorders: nothing to send", base, []string{"c", "a", "b"}, base, base, nil, nil},
+		{"both edit", base, []string{"a", "c", "x"}, []string{"a", "b", "c", "y"},
+			[]string{"a", "c", "y", "x"}, []string{"x"}, []int{1}},
+		{"server removed what the device kept", base, base, []string{"a", "c"}, []string{"a", "c"}, nil, nil},
+		{"both add the same", base, []string{"a", "b", "c", "z"}, []string{"a", "b", "c", "z"},
+			[]string{"a", "b", "c", "z"}, nil, nil},
+		{"device removes a song the server has twice", base, []string{"a", "c"}, []string{"a", "b", "c", "b"},
+			[]string{"a", "c"}, nil, []int{1, 3}},
+		{"device adds a song twice", base, []string{"a", "b", "c", "d", "d"}, base, []string{"a", "b", "c", "d"}, []string{"d"}, nil},
+		{"no base: only additions", nil, []string{"a", "d"}, base, []string{"a", "b", "c", "d"}, []string{"d"}, nil},
+	}
+	for _, c := range cases {
+		m := MergeList(c.base, c.device, c.server)
+		if !slices.Equal(m.Final, c.final) || !slices.Equal(m.Add, c.add) || !slices.Equal(m.Remove, c.remove) {
+			t.Errorf("%s: %+v", c.name, m)
+		}
+		if m.Changed() != (len(c.add)+len(c.remove) > 0) {
+			t.Errorf("%s: changed", c.name)
+		}
+	}
+}

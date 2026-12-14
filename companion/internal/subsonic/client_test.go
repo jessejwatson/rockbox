@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -126,5 +127,40 @@ func TestServerErrors(t *testing.T) {
 	var he *subsonic.HTTPError
 	if !errors.As(err, &he) || he.Status != 503 || s.Calls["download"] != 1+c.Retries+1 {
 		t.Fatalf("got %v after %d calls", err, s.Calls["download"])
+	}
+}
+
+// B1-T13: playlist edits made on the player.
+func TestPlaylistEdits(t *testing.T) {
+	s := fakesub.New()
+	defer s.Close()
+	c := s.Client()
+	s.Playlists["Gym"] = []string{"s1", "s2", "s3", "s2"}
+	// remove first (indexes in the list as it is), then add at the end
+	if err := c.UpdatePlaylist(ctx, "pl-Gym", []string{"s5", "s4"}, []int{1, 3}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Playlists["Gym"]; strings.Join(got, ",") != "s1,s3,s5,s4" {
+		t.Fatalf("after update: %v", got)
+	}
+	n := s.Calls["updatePlaylist"]
+	if err := c.UpdatePlaylist(ctx, "pl-Gym", nil, nil); err != nil || s.Calls["updatePlaylist"] != n {
+		t.Fatalf("an empty update was sent: %v", err)
+	}
+	p, err := c.CreatePlaylist(ctx, "Road Trip", []string{"s2", "s1"})
+	if err != nil || p.ID != "pl-Road Trip" || p.Name != "Road Trip" {
+		t.Fatalf("create: %+v %v", p, err)
+	}
+	if got := s.Playlists["Road Trip"]; strings.Join(got, ",") != "s2,s1" {
+		t.Fatalf("created: %v", got)
+	}
+	s.OldCreate = true // the server doesn't return it: found by name
+	if p, err = c.CreatePlaylist(ctx, "Older", []string{"s3"}); err != nil || p.ID != "pl-Older" {
+		t.Fatalf("create on an older server: %+v %v", p, err)
+	}
+	s.NotOwner = true
+	var ae *subsonic.APIError
+	if err := c.UpdatePlaylist(ctx, "pl-Gym", []string{"s1"}, nil); !errors.As(err, &ae) || ae.Code != 50 {
+		t.Fatalf("not the owner: %v", err)
 	}
 }

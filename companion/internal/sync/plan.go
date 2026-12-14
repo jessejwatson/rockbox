@@ -34,8 +34,9 @@ type Plan struct {
 	Remove      []string
 	AddBytes    int64
 	RemoveBytes int64
-	Playlists   map[string][]string // file name -> song ids
-	Favourites  []string            // favourite song ids (merged)
+	Playlists   map[string][]string          // file name -> song ids
+	PlaylistIDs map[string]subsonic.Playlist // file name -> the server playlist (ID, Name)
+	Favourites  []string                     // favourite song ids (merged)
 	FillDropped int
 	Free        uint64
 	Reserve     uint64
@@ -82,7 +83,7 @@ func (s *Session) newItem(song subsonic.Song, source string) *Item {
 }
 
 // buildWanted collects library, playlist, favourite songs.
-func (s *Session) buildWanted(ctx context.Context) (map[string]*Item, map[string][]string, error) {
+func (s *Session) buildWanted(ctx context.Context) (map[string]*Item, map[string][]string, map[string]subsonic.Playlist, error) {
 	c := s.Client
 	wanted := map[string]*Item{}
 	addSong := func(song subsonic.Song, source string) {
@@ -93,29 +94,25 @@ func (s *Session) buildWanted(ctx context.Context) (map[string]*Item, map[string
 	for _, lib := range s.Dev.Libraries {
 		songs, err := c.LibrarySongs(ctx, lib)
 		if err != nil {
-			return nil, nil, fmt.Errorf("library %s: %w", lib, err)
+			return nil, nil, nil, fmt.Errorf("library %s: %w", lib, err)
 		}
 		for _, song := range songs {
 			addSong(song, "library")
 		}
 	}
-	pls := map[string][]string{}
+	pls, refs := map[string][]string{}, map[string]subsonic.Playlist{}
 	if s.Dev.Playlists.Mode != "none" {
 		all, err := c.Playlists(ctx)
 		if err != nil {
-			return nil, nil, err
-		}
-		inc := map[string]bool{}
-		for _, n := range s.Dev.Playlists.Include {
-			inc[strings.ToLower(n)] = true
+			return nil, nil, nil, err
 		}
 		for _, p := range all {
-			if s.Dev.Playlists.Mode == "selected" && !inc[strings.ToLower(p.Name)] {
+			if !s.syncsPlaylist(p) {
 				continue
 			}
 			full, err := c.Playlist(ctx, p.ID)
 			if err != nil {
-				return nil, nil, fmt.Errorf("playlist %s: %w", p.Name, err)
+				return nil, nil, nil, fmt.Errorf("playlist %s: %w", p.Name, err)
 			}
 			var ids []string
 			for _, e := range full.Entry {
@@ -123,12 +120,13 @@ func (s *Session) buildWanted(ctx context.Context) (map[string]*Item, map[string
 				ids = append(ids, e.ID)
 			}
 			pls[playlistFile(p.Name)] = ids
+			refs[playlistFile(p.Name)] = subsonic.Playlist{ID: p.ID, Name: p.Name}
 		}
 	}
 	for _, song := range s.favSongs {
 		addSong(song, "favourite")
 	}
-	return wanted, pls, nil
+	return wanted, pls, refs, nil
 }
 
 // assignPaths gives each item a unique (case-insensitive) path, preferring
@@ -402,6 +400,8 @@ type PlanInfo struct {
 	Scrobbles int `json:"scrobbles"`
 	Starred   int `json:"starred"`
 	Unstarred int `json:"unstarred"`
+	// server playlists the player's edits updated or created (B1-T13)
+	PlaylistsUpdated int `json:"playlists_updated,omitempty"`
 }
 
 // Info summarises p for the sync screen; removed holds the card paths of
@@ -437,6 +437,7 @@ func (p *Plan) Info(removed func(id string) string, r *Result) PlanInfo {
 	}
 	if r != nil {
 		in.Scrobbles, in.Starred, in.Unstarred = r.Scrobbles.Submitted, r.Starred, r.Unstarred
+		in.PlaylistsUpdated = r.Playlists
 	}
 	return in
 }

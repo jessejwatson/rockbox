@@ -132,9 +132,9 @@ style:
 - With nothing playing, it has only Shuffle, Repeat and Sleep Timer.
 - Shuffle and Repeat are kept when you turn the player off. Sleep Timer shows Off again after a restart.
 - The player writes playlists the way the companion does (`#EXTINF` and a path relative to `/Playlists`, such as
-  `../Music/Artist/Album/01 Song.flac`). The companion replaces the playlists it syncs from the server at every sync, so
-  a song you add to one of those on the player goes at the next sync. Playlists you make on the player (*New
-  Playlist…*) stay on the card; they aren't sent to the server.
+  `../Music/Artist/Album/01 Song.flac`). The next sync sends your changes to the server: songs you add to a synced
+  playlist are added in Navidrome, songs you take out are removed, and a playlist you make on the player (*New
+  Playlist…*) is created in Navidrome and synced from then on. See [Playlists on the player](#playlists-on-the-player).
 
 #### Power button
 
@@ -302,8 +302,9 @@ changing anything.
 ### What a sync does
 
 - **Uploads first.** It sends songs you listened to (from the player's
-  playback logs) to the server as scrobbles, then merges favourites both ways.
-  If you changed the same song on both sides, the server wins.
+  playback logs) to the server as scrobbles, then merges favourites and
+  playlists both ways. If you changed the same song on both sides, the server
+  wins.
 - **Copies music** to `Music/<Album Artist>/<Album> (<Year>)/`, with
   `cover.jpg` in each album folder and `.lrc` lyrics if you turned them on.
   Each file's date is set to when it was added to Navidrome, so the player's
@@ -321,6 +322,32 @@ up where it stopped. Only one sync runs at a time per card.
 
 `Playlists/Favourites.m3u8` on the card is your favourites list. Add or remove
 songs on the player, and the next sync stars or unstars them on the server.
+
+### Playlists on the player
+
+Playlists edited on the player sync back too. At the next sync, for each playlist the card syncs:
+
+- Songs you added on the player (*Add to Playlist*) are added to it in Navidrome, at the end.
+- Songs you took out on the player are taken out in Navidrome.
+- Changes made in Navidrome since the last sync are kept as well. The order is Navidrome's, with the songs added on
+  the player at the end; reordering on the player isn't sent.
+- If both sides changed the same song, Navidrome wins. A song removed in Navidrome isn't put back because it's still
+  on the card; a song you took out on the player stays in if Navidrome added it again.
+
+A new `.m3u8` in `Playlists/` (*New Playlist…* on the player) is created in Navidrome with the file's name, and is
+synced from then on, even if the card syncs only selected playlists. Lines that aren't songs the companion put on the
+card are left out (the log says which), and a new playlist with none of those isn't created. A new playlist with the
+name of a Navidrome playlist this card doesn't sync isn't sent.
+
+Deleting a playlist's file on the player doesn't delete it in Navidrome: the next sync writes it again. Playlists are
+edited only when the card syncs playlists (`playlists: mode` isn't `none`).
+
+The first sync after upgrading from a version without this sends only the songs you added on the player: songs
+missing from the card's file aren't taken out in Navidrome, since the companion didn't record what it last wrote.
+
+If Navidrome refuses a change (only a playlist's owner can change it), the sync stops with a server problem that
+names the playlist, and the card keeps your changes. Make the playlist yours in Navidrome, or delete its file on the
+player to give up the changes.
 
 ### Fill
 
@@ -575,6 +602,7 @@ what to do. The log (`~/Library/Logs/quaver/quaver.log`) has every failure, mark
 | **Server problem:** Navidrome couldn't read this file: `/music/…` | The server: it can't read its own music folder (for example folders that are `drwx------` on a NAS) | Check the music folder permissions on the server: the user Navidrome runs as must be able to read every folder and file |
 | **Server problem:** the file is missing on Navidrome's disk, or Navidrome says this song doesn't exist | The server: its library is out of date, or its music folder isn't mounted | Rescan the library in Navidrome, or check its music folder is mounted |
 | **Server problem:** Navidrome returned an error (HTTP 5xx) | The server | Check Navidrome's log |
+| **Server problem:** Navidrome won't let this user save the player's changes to the playlist “…” | The server: only a playlist's owner can change it | Make the playlist yours in Navidrome, or delete its file in `Playlists/` on the player to give up the changes (the next sync writes it again) |
 | **Can't reach the server:** can't reach Navidrome at `<address>` (refused, not answering, unknown name, certificate not trusted) | The network or the server | Check that Navidrome is running and this computer is on its network (or VPN); check the address in **Servers** |
 | **Login problem:** Navidrome refused the login, or this user isn't allowed to download | The account | Enter the password or API key again in **Servers**; allow downloads for the user in Navidrome |
 | **Player card problem:** the card is full, read-only, can't be written, or was removed | The player's card | Deselect some music or lower the reserve; check the card's lock and the player's USB mode; plug it in again |

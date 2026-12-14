@@ -79,15 +79,18 @@ type Result struct {
 	Bytes                            int64
 	Scrobbles                        scrobble.Result
 	Starred, Unstarred               int
-	Took                             time.Duration
+	// Playlists is how many server playlists the player's edits updated or
+	// created (B1-T13).
+	Playlists int
+	Took      time.Duration
 	// Problems are the downloads that failed, by problem (B1-T12), most
 	// first: each with its cause, count, first example and next step.
 	Problems []*Problem `json:",omitempty"`
 }
 
 func (r *Result) String() string {
-	s := fmt.Sprintf("added %d, replaced %d, removed %d, downloaded %s, scrobbled %d, starred %d, unstarred %d in %s",
-		r.Added, r.Replaced, r.Removed, HumanBytes(r.Bytes), r.Scrobbles.Submitted, r.Starred, r.Unstarred, r.Took.Round(time.Second))
+	s := fmt.Sprintf("added %d, replaced %d, removed %d, downloaded %s, scrobbled %d, starred %d, unstarred %d, playlists updated %d in %s",
+		r.Added, r.Replaced, r.Removed, HumanBytes(r.Bytes), r.Scrobbles.Submitted, r.Starred, r.Unstarred, r.Playlists, r.Took.Round(time.Second))
 	if r.Failed > 0 {
 		s += fmt.Sprintf(" (%d failed", r.Failed)
 		for i, p := range r.Problems {
@@ -313,17 +316,22 @@ func (s *Session) Prepare(ctx context.Context) (err error) {
 			return err
 		}
 	}
+	if s.Dev.Playlists.Mode != "none" {
+		if err := s.step(ctx, s.mergePlaylists); err != nil {
+			return err
+		}
+	}
 	return s.step(ctx, s.plan)
 }
 
 // plan builds the plan and checks space.
 func (s *Session) plan(ctx context.Context) error {
 	s.Progress(Event{Phase: "plan"})
-	wanted, pls, err := s.buildWanted(ctx)
+	wanted, pls, refs, err := s.buildWanted(ctx)
 	if err != nil {
 		return err
 	}
-	p := &Plan{Wanted: wanted, Playlists: pls, Reserve: uint64(s.Dev.ReserveMB) << 20}
+	p := &Plan{Wanted: wanted, Playlists: pls, PlaylistIDs: refs, Reserve: uint64(s.Dev.ReserveMB) << 20}
 	for _, f := range s.favSongs {
 		p.Favourites = append(p.Favourites, f.ID)
 	}
@@ -839,6 +847,18 @@ func (s *Session) lyrics(ctx context.Context) error {
 
 func playlistFile(name string) string { return playlist.SafeName(name) }
 
+// onCard is the ids that are on the card (and so in its playlist files):
+// a base, so a song not downloaded isn't taken as removed on the player.
+func (s *Session) onCard(ids []string) []string {
+	out := []string{}
+	for _, id := range ids {
+		if _, ok := s.State.Songs[id]; ok {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 func (s *Session) entries(ids []string) []playlist.Entry {
 	var out []playlist.Entry
 	for _, id := range ids {
@@ -858,6 +878,7 @@ func (s *Session) entries(ids []string) []playlist.Entry {
 func (s *Session) playlists() error {
 	s.Progress(Event{Phase: "playlists"})
 	keep := map[string]bool{}
+	bases := map[string]device.PlaylistBase{}
 	for file, ids := range s.Plan.Playlists {
 		rel := path.Join(playlist.Dir, file)
 		if err := playlist.Write(s.abs(rel), s.entries(ids)); err != nil {
@@ -865,7 +886,15 @@ func (s *Session) playlists() error {
 		}
 		s.State.Playlists[file] = rel
 		keep[file] = true
+		if ref, ok := s.Plan.PlaylistIDs[file]; ok {
+			b := s.State.PlaylistBases[ref.ID]
+			b.Name, b.File, b.Songs = ref.Name, file, s.onCard(ids)
+			bases[ref.ID] = b
+		}
 	}
+	// a playlist no longer synced (deleted on the server, or deselected)
+	// drops its base: if it comes back, the server's list is the base again
+	s.State.PlaylistBases = bases
 	for file, rel := range s.State.Playlists {
 		if !keep[file] {
 			os.Remove(s.abs(rel))
@@ -877,13 +906,7 @@ func (s *Session) playlists() error {
 		if err := playlist.Write(s.abs(path.Join(playlist.Dir, playlist.FavouritesFile)), ents); err != nil {
 			return err
 		}
-		base := []string{}
-		for _, id := range s.Plan.Favourites {
-			if _, ok := s.State.Songs[id]; ok {
-				base = append(base, id)
-			}
-		}
-		s.State.FavouritesBase = base
+		s.State.FavouritesBase = s.onCard(s.Plan.Favourites)
 	}
 	return nil
 }
