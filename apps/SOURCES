@@ -57,6 +57,7 @@ shortcuts.c
 #ifdef QUAVER
 quaver.c /* quaver: appearance setting, default shortcuts */
 quaver_nowplaying.c /* quaver: the Now Playing menu */
+quaver_usb.c /* quaver: the themed USB screen and the sync status block */
 #endif
 status.c
 cuesheet.c

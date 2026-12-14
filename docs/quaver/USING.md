@@ -191,8 +191,17 @@ viewer. The next sync stars or unstars them on the server.
 
 ### USB
 
-When you plug the player into a computer, it shows **Connected / Syncing from your computer** and the card appears as
-a disk. Eject it on the computer before unplugging.
+When you plug the player into a computer, it shows **Connected** in your theme's style and colours, and the card
+appears as a disk. While the computer copies files to it, the screen says **Transferring**.
+
+When the companion syncs, the screen follows the sync:
+- **Syncing**: the song being copied, how many files are done, and the progress (Line's bar, Orbit's ring, Tiles' dots).
+- **Paused**: for example while a firmware update installs.
+- **Sync complete** with a check mark: eject the card on the computer, then unplug.
+- **Sync stopped** with a **!**: the companion's reason, for example that it can't reach the music server.
+
+If the companion stops reporting for 30 seconds, the screen goes back to **Connected**. The next time you plug in, it
+starts at **Connected** again. Eject the card on the computer before unplugging.
 
 After a firmware update over USB, **restart the player** (hold power to switch it off, then on). Until then it keeps
 running the old firmware, and the theme it loaded at start-up stays in memory. Rockbox only re-reads theme files at
@@ -214,7 +223,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 7 | Favourites reach Navidrome | Add a song to *Favourites* on the player, sync. The song is starred in Navidrome. | |
 | 8 | Scrobbles | Play a few songs to the end, sync. They appear in Navidrome's play history. | |
 | 9 | Update keeps settings | Change a setting (for example Dark), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
-| 10 | USB screen | Plug into a computer. The themed "Connected" screen appears and the card mounts. | |
+| 10 | USB screen | Plug into a computer. The themed *Connected* screen appears and the card mounts. Copy a big file in Finder: *Transferring* with moving dots. Run a sync with the companion: *Syncing* with the song, files and progress moving, then *Sync complete* with a check mark. Pause it (or install firmware while it syncs): *Paused*. Turn the Wi-Fi off and sync: *Sync stopped* with the reason. Unplug and plug in again: *Connected*, not the old result. | |
 | 11 | Hold BACK | From *Library → Artists*, Home, *Settings*, a setting's value list (*Screen Timeout*: unchanged) and the file browser, hold BACK: Now Playing opens. | |
 | 12 | Now Playing menu | Play a song. On Now Playing, press MENU: Shuffle, Repeat, Like, Add to Playlist, Sleep Timer and Playing Next, in the theme's list style. OK on Shuffle and Repeat changes the value in place. OK on Sleep Timer twice: 30 min, and *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. *Like*: *Liked*, and after a sync the song is starred in Navidrome; *Liked* again: unstarred after the next sync. *Add to Playlist → New Playlist…*, type a name: the playlist is in *Library → Playlists* with the song. BACK closes the menu. Hold OK on Now Playing opens it too. | |
 | 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |

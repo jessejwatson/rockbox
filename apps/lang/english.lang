@@ -18265,3 +18265,173 @@
     erosqnative: "New Playlist"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_USB_CONNECTED
+  desc: quaver: USB screen: heading when connected with no sync
+  user: core
+  <source>
+    *: none
+    erosqnative: "Connected"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Connected"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Connected"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_PLUGGED
+  desc: quaver: USB screen: line under Connected ("Connected / To your computer")
+  user: core
+  <source>
+    *: none
+    erosqnative: "To your computer"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "To your computer"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "To your computer"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_TRANSFERRING
+  desc: quaver: USB screen: the computer is writing to the card
+  user: core
+  <source>
+    *: none
+    erosqnative: "Transferring"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Transferring"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Transferring"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_SYNCING
+  desc: quaver: USB screen: heading while the companion syncs
+  user: core
+  <source>
+    *: none
+    erosqnative: "Syncing"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Syncing"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Syncing"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_PLANNING
+  desc: quaver: USB screen: the companion is working out the sync
+  user: core
+  <source>
+    *: none
+    erosqnative: "Getting ready…"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Getting ready…"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Getting ready"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_FILES
+  desc: quaver: USB screen: files done of total (two numbers)
+  user: core
+  <source>
+    *: none
+    erosqnative: "%lu of %lu files"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "%lu of %lu files"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_PAUSED
+  desc: quaver: USB screen: heading when the sync is paused
+  user: core
+  <source>
+    *: none
+    erosqnative: "Paused"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Paused"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Paused"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_DONE
+  desc: quaver: USB screen: heading when the sync finished
+  user: core
+  <source>
+    *: none
+    erosqnative: "Sync complete"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Sync complete"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Sync complete"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_SAFE
+  desc: quaver: USB screen: line under Sync complete
+  user: core
+  <source>
+    *: none
+    erosqnative: "Safe to unplug"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Safe to unplug"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Safe to unplug"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_ERROR
+  desc: quaver: USB screen: heading when the sync stopped with a problem
+  user: core
+  <source>
+    *: none
+    erosqnative: "Sync stopped"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Sync stopped"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Sync stopped"
+  </voice>
+</phrase>

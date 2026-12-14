@@ -84,6 +84,9 @@ static void handle_usb_events(struct viewport *title)
     int next_update = 0;
 #endif /* CONFIG_STORAGE_HAS(MMC) */
     int button;
+#ifdef QUAVER
+    long quaver_next = current_tick + HZ/2;
+#endif
 
     /* Don't return until we get SYS_USB_DISCONNECTED */
     while(1)
@@ -105,6 +108,14 @@ static void handle_usb_events(struct viewport *title)
             send_event(GUI_EVENT_ACTIONUPDATE, NULL);
             button = button_get_w_tmo(HZ/2);
         }
+#ifdef QUAVER
+        /* quaver: read the sync status block and redraw, every 500 ms */
+        if (TIME_AFTER(current_tick, quaver_next))
+        {
+            quaver_next = current_tick + HZ/2;
+            quaver_usb_screen_tick();
+        }
+#endif
         if (button == SYS_USB_DISCONNECTED)
             return;
         if (button == SYS_CHARGER_DISCONNECTED)
@@ -218,21 +229,12 @@ static void usb_screens_draw(struct usb_screen_vps_t *usb_screen_vps_ar)
         screen->clear_viewport();
         screen->backlight_on();
 #ifdef QUAVER
-        /* quaver: themed text instead of the USB logo on the main screen */
+        /* quaver: the themed USB screen (apps/quaver_usb.c) instead of the
+         * USB logo on the main screen */
         if (i == SCREEN_MAIN)
         {
-            static const char * const lines[] = {
-                "Connected", "Syncing from your computer" };
-            int h = font_get(parent->font)->height;
-            int y = (parent->height - 2 * h - 6) / 2;
-            for (int n = 0; n < 2; n++)
-            {
-                int w;
-                screen->getstringsize(lines[n], &w, NULL);
-                screen->putsxy((parent->width - w) / 2, y + n * (h + 6),
-                               lines[n]);
-            }
             screen->set_viewport(last_vp);
+            quaver_usb_screen_draw(parent);
             continue;
         }
 #endif
@@ -292,6 +294,11 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     send_event(GUI_EVENT_ACTIONUPDATE, NULL);
 #endif
 
+#ifdef QUAVER
+    /* quaver: find the sync status block and load the screen's fonts while
+     * the filesystem is still ours */
+    quaver_usb_screen_enter(early_usb);
+#endif
     if(!early_usb)
     {
         /* The font system leaves the .fnt fd's open, so we need for force close them all */
@@ -335,6 +342,8 @@ void gui_usb_screen_run(bool early_usb, intptr_t seqnum)
     in_usb_screen = false;
 #endif
 #ifdef QUAVER
+    /* quaver: reset the sync status block, unload the screen's fonts */
+    quaver_usb_screen_leave(early_usb);
     /* quaver: the computer may have queued settings (after an early USB
      * the boot applies them, once the UI is up) */
     if (!early_usb)

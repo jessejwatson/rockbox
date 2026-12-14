@@ -109,6 +109,10 @@ self-contained.
 | `apps/gui/option_select.c` | USA-T10 | MENU (`ACTION_STD_QUICKSCREEN`) cancels a value list like BACK, then asks the menu for the Now Playing menu (`quaver_np_menu_request()`); hold MENU (`ACTION_STD_MENU`, already a cancel upstream) also asks it for Home (`quaver_home_request()`) |
 | `apps/gui/list.c` | USA-T10 | `simplelist_show_list()`: MENU (`ACTION_STD_QUICKSCREEN`) opens the Now Playing menu and shows the list again; hold MENU (`ACTION_STD_MENU`) closes it like BACK with a hold-MENU request. Hold MENU / hold BACK inside the menu close the list with their request |
 | `apps/lang/english.lang` | USA-T10 | Appended `LANG_QUAVER_LIKE`, `_LIKED`, `_UNLIKED`, `_ADD_TO_PLAYLIST`, `_NEW_PLAYLIST`, `_ADDED_TO`, `_ALREADY_IN`, `_PLAYING_NEXT`, and the Tiles words `_SLEEP_SHORT`, `_ADD_TO_LIST`, `_NEW_PLAYLIST_SHORT` (`*: none` for other targets) |
+| `apps/gui/usb_screen.c` | UTL-T13 | The main screen's USB screen is `quaver_usb_screen_draw()` (the themed USB screen with sync status, replacing the release-2 text). `quaver_usb_screen_enter()` before `font_disable_all()` and the USB acknowledge (finds the status block's sector, loads and caches the fonts); `quaver_usb_screen_tick()` every 500 ms in `handle_usb_events()`; `quaver_usb_screen_leave()` at the end (resets the block, unloads the fonts) |
+| `firmware/usbstack/usb_storage.c` | UTL-T13 | Counts the host's successful SCSI writes in `quaver_usb_msc_writes` (in `QUAVER` blocks), for the USB screen's *Transferring* |
+| `apps/SOURCES` | UTL-T13 | Build `quaver_usb.c` when `QUAVER` |
+| `apps/lang/english.lang` | UTL-T13 | Appended `LANG_QUAVER_USB_CONNECTED`, `_PLUGGED`, `_TRANSFERRING`, `_SYNCING`, `_PLANNING`, `_FILES`, `_PAUSED`, `_DONE`, `_SAFE`, `_ERROR` (`*: none` for other targets) |
 
 ## Known upstream limitations (not changed)
 
