@@ -14,7 +14,7 @@ Use a microSD card formatted as **FAT32**. Rockbox can't read exFAT or NTFS, and
 - Linux: `sudo mkfs.vfat -F 32 -n QUAVER /dev/sdX1` (this erases the partition).
 - Windows can't format cards over 32 GB as FAT32 from Explorer. Use a tool such as *guiformat*.
 
-The companion (`quaver`) checks the format and shows these commands too. It never formats anything itself.
+The companion (`quaver`) checks the format and shows how to reformat the card. It never formats anything itself.
 
 ## 2. Bootloader (once)
 
@@ -53,8 +53,8 @@ builds by itself on the next boot. You don't need *Initialize Now*.
 Use the companion (**Updates** screen, or `quaver install /path/to/card`), or extract a newer release zip over the card
 root. Both overwrite only the files in the zip, so your settings (`config.cfg`), database (`*.tcd`), bookmarks and
 playback logs are kept. `.rockbox/quaver.version` shows the installed version (`<version>+<git hash>`).
-The companion can update the firmware while it's syncing the card. The sync pauses between files for the install, then
-carries on (see [USING.md](USING.md#firmware-updates)).
+The companion can update the firmware while it's syncing the card. The sync pauses within a second or two for the
+install, then carries on where it was (see [USING.md](USING.md#firmware-updates)).
 
 ## Going back to upstream Rockbox
 

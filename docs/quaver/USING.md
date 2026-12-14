@@ -21,7 +21,7 @@ starts in Home). With nothing to resume (a new card, or a playlist that finished
 | Shuffle All | Every song, shuffled |
 | Recently Added | Albums, newest first (by the date the companion gives each file, which matches the server) |
 | Artists | Album artists, then their albums oldest first as "Album (Year)", then tracks |
-| Albums | Every album A–Z as "Artist - Album" |
+| Albums | Every album as "Artist - Album", in artist order |
 | Songs | Every song as "Title - Artist" |
 | Most Played / Recently Played | The top 100, from the player's own play counts |
 | Genres | Genre, then album artist, then album |
@@ -36,9 +36,9 @@ The database only scans `/Music` and `/Playlists`, and it updates itself at boot
 
 | Menu | Has |
 |------|-----|
-| **Appearance** | *Light / Dark*, *Theme* (see below) |
+| **Appearance** | *Light / Dark* (with *Light from* and *Dark from* when it's Scheduled), *Colours*, *Theme* (see below) |
 | **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Date & Time*, *Scrolling*, *Jump Letter*, *Power Button* (see [Controls](#controls)) |
-| **Sound** | *Volume Limit*, *EQ Preset*, *Balance*, *ReplayGain* (off, track or album gain), *Crossfade* |
+| **Sound** | *Volume Limit*, *EQ Preset*, *Balance*, *ReplayGain* (Track, Album, Track Gain if Shuffling (the default) or Off), *Crossfade* |
 | **About** | Quaver and Rockbox versions, the model, storage used and free, battery |
 | **Advanced** | The complete Rockbox Settings menu, unchanged (Sound, Playback, General and Theme Settings, Time & Date, Main Menu, Manage Settings), then the *Files* browser, *Plugins*, *Recent Bookmarks*, **Shortcuts** and *System* |
 
@@ -61,13 +61,14 @@ add your own.
   player uses the light version from *Light from* (default 07:00) and the dark version from *Dark from* (default
   19:00), using its clock. Set the clock in *Settings → Behaviour → Date & Time*. The switch happens within half a
   minute of the boundary, while you use the player. (In `config.cfg` Scheduled is still `appearance: auto`.)
+- **Colours:** the accent colour, **Original** (the default), **Red**, **Amber**, **Green**, **Violet** or **Pink**.
 - **Theme:** the style, **Line** (the default), **Orbit** or **Tiles**.
 
-A new card starts in **Line Dark**. Changing Theme or Light / Dark applies the new look at once.
+A new card starts in **Line Dark**. Changing Light / Dark, Colours or Theme applies the new look at once.
 
 Each combination is an ordinary Rockbox theme (`/.rockbox/themes/quaver-<style>-<mode>.cfg`, for example
-`quaver-line-dark.cfg`), so *Advanced → Theme Settings* works as usual. Changing Theme or Light / Dark loads a Quaver
-theme again.
+`quaver-line-dark.cfg`, or `quaver-line-dark-amber.cfg` with a colour other than Original), so *Advanced → Theme
+Settings* works as usual. Changing Light / Dark, Colours or Theme loads a Quaver theme again.
 
 ### Controls
 
@@ -81,18 +82,14 @@ The same in every theme, from the designs:
 | MENU | The **[Now Playing menu](#now-playing-menu)** | The Now Playing menu |
 | Hold MENU | **Home** | Home |
 | BACK | Up one level, to the item you opened | Back to the screen you opened it from (see [BACK](#back)) |
-| Hold BACK | **Jumps to Now Playing** (resumes the last song if nothing is playing) | |
+| Hold BACK | **Jumps to Now Playing** (resumes the last song if nothing is playing; with nothing to resume, opens the Library) | |
 | Prev / Next | | Previous / next song; hold to seek |
 | Volume keys | Volume | Volume |
 | POWER | See [Power button](#power-button) | |
 | Hold POWER | Turns the player off | Stops the song, then turns the player off |
 
-Earlier versions opened quick settings (the Quickscreen) with hold OK and the context menu with hold MENU. The
-Now Playing menu replaces the Quickscreen, and the equalizer is in *Settings → Sound → EQ Preset*.
-
 The jump letter only shows in lists of 30 items or more, on the theme's highlight colour (in Tiles, the Albums blue
-on every tile). Turn it off in *Settings → Behaviour →
-Jump Letter*.
+on every tile). Turn it off in *Settings → Behaviour → Jump Letter*.
 
 **Scrolling** (*Settings → Behaviour → Scrolling*) sets which way lists and menus move when you turn the wheel:
 - **Natural:** the list moves with your finger, as if you were turning the list itself (in Orbit, the arc turns with
@@ -104,8 +101,7 @@ once you've picked one, it stays as you set it when you change the theme. It app
 including a setting's value list. The wheel's volume on Now Playing, Prev / Next and seeking don't
 change. Clockwise is the direction that turns the volume up on Now Playing.
 
-Earlier versions (and upstream Rockbox) opened the playlist when you turned the wheel on Now Playing (*View
-Playlist*, the hotkey). It's *Playing Next* in the Now Playing menu.
+The playlist (upstream's *View Playlist*) is *Playing Next* in the Now Playing menu.
 
 #### Now Playing menu
 
@@ -118,7 +114,7 @@ style:
 | **Repeat: Off / All / One** | The next value. *Repeat Shuffle* and *A-B* (set in *Advanced*) go to Off |
 | **Like** / **Liked** | Adds the song to your favourites (*Liked*), or takes it out (*Removed from Favourites*). The next sync stars or unstars it on the server |
 | **Add to Playlist** | A list of your playlists in `/Playlists` (not Favourites) and **New Playlist…**, which asks for a name. Adds the song at the end unless it's there already (*Added to …*, *Already in …*) |
-| **Sleep Timer: Off / 15 min … 2:00 hr** | Adds 15 minutes, up to 2 hours, then Off. Starts or stops the timer at once |
+| **Sleep Timer: Off / 15 min … 2:00 hr** | The next step: 15 min, 30 min and so on up to 2 hours, then Off. The timer starts again from now with the new time, or stops |
 | **Playing Next** | The queue. BACK returns to the menu; picking a song plays it and closes the menu |
 
 - The values change in place and the menu stays open, so you can press OK again for the next value.
@@ -127,8 +123,8 @@ style:
 - BACK or MENU closes it, back on the screen and item you were on. Hold MENU goes Home, hold BACK goes to Now Playing.
   In *Playing Next* and the playlist list opened from it, MENU does nothing.
 - In a setting's value list (*Screen Timeout*'s choices, for example), MENU and hold MENU first close the list without
-  changing the setting, then open the menu or go Home. Hold OK there moves to the setting's default value, as hold
-  MENU did before; OK keeps it and BACK leaves the setting as it was.
+  changing the setting, then open the menu or go Home. Hold OK there moves to the setting's default value; OK keeps it
+  and BACK leaves the setting as it was.
 - With nothing playing, it has only Shuffle, Repeat and Sleep Timer.
 - Shuffle and Repeat are kept when you turn the player off. Sleep Timer shows Off again after a restart.
 - The player writes playlists the way the companion does (`#EXTINF` and a path relative to `/Playlists`, such as
@@ -200,7 +196,8 @@ When the companion syncs, the screen follows the sync:
 - **Sync complete** with a check mark: eject the card on the computer, then unplug.
 - **Sync stopped** with a **!**: the companion's reason, for example that it can't reach the music server.
 
-If the companion stops reporting for 30 seconds, the screen goes back to **Connected**. The next time you plug in, it
+If the companion stops reporting for 30 seconds while it's preparing or syncing, the screen goes back to
+**Connected**. **Paused**, **Sync complete** and **Sync stopped** stay until you unplug. The next time you plug in, it
 starts at **Connected** again. Eject the card on the computer before unplugging.
 
 After a firmware update over USB, **restart the player** (hold power to switch it off, then on). Until then it keeps
@@ -215,16 +212,16 @@ Run through this after installing a new release on a real player. Restart the pl
 | # | Check | How | Pass |
 |---|-------|-----|------|
 | 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see **Line Dark** and the Quaver Home (Player, Library, Settings) with no setup. *Player* opens the Library. | |
-| 2 | Appearance switching | *Settings → Appearance → Light / Dark*: Light, then Dark. *Theme*: Orbit, Tiles, then Line again. Each change applies at once. With *Light / Dark* Scheduled, set *Dark from* to just after the current time and wait about a minute. | |
+| 2 | Appearance switching | *Settings → Appearance → Light / Dark*: Light, then Dark. *Theme*: Orbit, Tiles, then Line again. Each change applies at once. With *Light / Dark* Scheduled, set *Dark from* to the next half hour (the times go in 30-minute steps) and wait for it: the switch comes within half a minute. | |
 | 3 | Database builds after a sync | Sync with the companion, eject, boot. *Library → Artists* lists the synced artists without *Initialize Now*. | |
 | 4 | Recently Added matches Navidrome | Compare *Library → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
 | 5 | Album art | Play a synced album. Now Playing shows its cover. An album without art shows the note tile. | |
 | 6 | Playlists play | *Library → Playlists → a synced playlist → Play*; *Library → Favourites → a song* plays your favourites. | |
 | 7 | Favourites reach Navidrome | Add a song to *Favourites* on the player, sync. The song is starred in Navidrome. | |
 | 8 | Scrobbles | Play a few songs to the end, sync. They appear in Navidrome's play history. | |
-| 9 | Update keeps settings | Change a setting (for example Dark), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
+| 9 | Update keeps settings | Change a setting (for example Light), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
 | 10 | USB screen | Plug into a computer. The themed *Connected* screen appears and the card mounts. Copy a big file in Finder: *Transferring* with moving dots. Run a sync with the companion: *Syncing* with the song, files and progress moving, then *Sync complete* with a check mark. Pause it (or install firmware while it syncs): *Paused*. Turn the Wi-Fi off and sync: *Sync stopped* with the reason. Unplug and plug in again: *Connected*, not the old result. | |
-| 11 | Hold BACK | From *Library → Artists*, Home, *Settings*, a setting's value list (*Screen Timeout*: unchanged) and the file browser, hold BACK: Now Playing opens. | |
+| 11 | Hold BACK | Play a song first. From *Library → Artists*, Home, *Settings*, a setting's value list (*Screen Timeout*: unchanged) and the file browser, hold BACK: Now Playing opens. | |
 | 12 | Now Playing menu | Play a song. On Now Playing, press MENU: Shuffle, Repeat, Like, Add to Playlist, Sleep Timer and Playing Next, in the theme's list style. OK on Shuffle and Repeat changes the value in place. OK on Sleep Timer twice: 30 min, and *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. *Like*: *Liked*, and after a sync the song is starred in Navidrome; *Liked* again: unstarred after the next sync. *Add to Playlist → New Playlist…*, type a name: the playlist is in *Library → Playlists* with the song. BACK closes the menu. Hold OK on Now Playing opens it too. | |
 | 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |
 | 14 | Jump letter | In *Library → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
@@ -284,11 +281,13 @@ quaver sync pause|resume|stop [--device PATH]
 quaver sync status [--device PATH]
                             the running sync, or how the last one ended and why
 quaver agent                background watcher (run by brew services)
-quaver install PATH [--force] [--force-stop-sync]
+quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]
                             copy or update firmware onto a mounted card
+                            (--zip installs a release zip you downloaded)
 quaver status               list detected devices and the last sync
-quaver settings [--device PATH] [list|get|set|discard|export|import|save-profile|restore-profile]
-                            the player's own settings (see "Settings from your Mac")
+quaver settings [--device PATH] [list|get|set|discard|export|import|...]
+                            the player's own settings (quaver settings help; see
+                            "Settings from your Mac")
 quaver version
 ```
 
@@ -297,9 +296,10 @@ quaver version
 1. Run `quaver`. Open **Servers**, add your server URL, username and password
    (or API key), then test and save. The password or API key goes in the OS
    keychain (service `quaver`), never on the card. When you edit a server later, leave the password blank to keep the saved one.
-2. Plug in the card. A card with `.rockbox/` but no `.quaver/` shows up as a
-   new card. Choose **Set up a new card** to install or update the firmware and
-   create `.quaver/device.yaml`.
+2. Plug in the card. A card with `.rockbox/` but no `.quaver/` shows up on Home
+   as *new card, press enter to set up*. Press enter. In **Set up card**, name the
+   card, then choose *Install or update the Quaver firmware…* and *Create the
+   Quaver sync settings on this card* (`.quaver/device.yaml`).
 3. In **Device settings**, choose the server, libraries, playlists, favourites,
    transcoding, fill, lyrics, art size, reserve space and eject when done.
 4. Choose **Sync**. It shows the plan (adds, removes, sizes) and asks before it
@@ -338,6 +338,14 @@ up where it stopped. Only one sync runs at a time per card.
 
 `Playlists/Favourites.m3u8` on the card is your favourites list. Add or remove
 songs on the player, and the next sync stars or unstars them on the server.
+
+- Only songs the companion put on the card can be starred. Others you like on the
+  player stay liked there, and the sync warns: *N songs liked on the player aren't
+  ones Quaver synced, so they can't be starred*.
+- If the server answers but doesn't star a song, the sync warns (*… didn't star
+  '<song>', liked on the player*). The song stays liked on the player, and each
+  sync tries again.
+- If the server doesn't unstar a song, it stays in your favourites.
 
 ### Playlists on the player
 
@@ -420,7 +428,7 @@ It carries on where it was.
 From any terminal on the same computer:
 
 ```sh
-quaver sync pause      # pauses within a second or two; shows "Paused"
+quaver sync pause      # pauses within a second or two
 quaver sync resume     # carries on where it was
 quaver sync stop       # ends it; progress is saved, and the next sync carries on from there
 ```
@@ -438,9 +446,9 @@ resume it. `quaver sync stop --force` ends a sync that doesn't answer (an
 older version, or a stuck process), the same way as `quaver install
 --force-stop-sync`.
 
-The key line at the bottom shows who runs the sync (the agent, or another
-`quaver` window). Leaving the screen doesn't stop the sync. When it finishes, press `r` to
-sync again.
+Leaving the screen doesn't stop the sync. When you open a sync that another
+program started, the key line at the bottom shows who runs it (the agent, or
+another `quaver` window), and when it finishes you can press `r` to sync again.
 
 `quaver sync` while a sync runs on the card follows it: its plan, then its progress line
 by line, the same as for its own sync, until it finishes. Ctrl-C stops watching, not the
@@ -588,7 +596,7 @@ anything itself.
 | What the player did with them | `.quaver/settings-applied.json` on the card |
 | Saved copies of player settings | `~/.config/quaver/profiles/<device id>.cfg` |
 | Logs (macOS) | `~/Library/Logs/quaver/` |
-| Logs (Linux) | `~/.local/state/quaver/` |
+| Logs (Linux) | `~/.local/state/quaver/` (or `$XDG_STATE_HOME/quaver/`) |
 | Progress of the running sync | `sync-<device id>.json` in the log folder |
 | Progress for the player's USB screen | `.quaver/usb-status.bin` on the card. The firmware makes it; the companion only updates it |
 
@@ -616,7 +624,8 @@ same repo). To override the channel, add `channel: beta` or `channel: stable` to
 
 A failed sync says whose side the problem is on, in the terminal UI, in `quaver sync`, in
 `quaver sync status` and in the notification: the cause, how many songs it hit, the first of them, and
-what to do. The log (`~/Library/Logs/quaver/quaver.log`) has every failure, marked with its cause
+what to do. Warnings (the sync finished, but left something undone, such as a playlist that isn't
+yours) show in the terminal UI and in `quaver sync status`. The log (`quaver.log` in the log folder, see [Files](#files)) has every failure, marked with its cause
 (`server problem: download failed`, …).
 
 | What it says | Whose side | What to do |
@@ -624,11 +633,16 @@ what to do. The log (`~/Library/Logs/quaver/quaver.log`) has every failure, mark
 | **Server problem:** Navidrome couldn't read this file: `/music/…` | The server: it can't read its own music folder (for example folders that are `drwx------` on a NAS) | Check the music folder permissions on the server: the user Navidrome runs as must be able to read every folder and file |
 | **Server problem:** the file is missing on Navidrome's disk, or Navidrome says this song doesn't exist | The server: its library is out of date, or its music folder isn't mounted | Rescan the library in Navidrome, or check its music folder is mounted |
 | **Server problem:** Navidrome returned an error (HTTP 5xx) | The server | Check Navidrome's log |
-| **Warning: Server problem:** Navidrome won't let you edit '…' (it isn't yours) | The server: only a playlist's owner can change it. The rest of the sync is done; your changes stay on the player | Make the playlist yours in Navidrome (the next sync sends the changes), or delete its file in `Playlists/` on the player to give them up |
-| **Can't reach the server:** can't reach Navidrome at `<address>` (refused, not answering, unknown name, certificate not trusted) | The network or the server | Check that Navidrome is running and this computer is on its network (or VPN); check the address in **Servers** |
-| **Login problem:** Navidrome refused the login, or this user isn't allowed to download | The account | Enter the password or API key again in **Servers**; allow downloads for the user in Navidrome |
+| **Server problem:** Navidrome refused the request (HTTP 4xx), or doesn't support this version of the Subsonic API | The server | Check Navidrome's log; update Navidrome |
+| **Server problem:** Navidrome couldn't save the player's changes to the playlist '…', or couldn't create it | The server. The sync stops before it rewrites any playlist file, so your changes stay on the player | Check Navidrome's log; the next sync tries again. To give the changes up, delete (or rename, for a new one) the file in `Playlists/` on the player |
+| **Warning: Server problem:** Navidrome won't let you edit '…' (it isn't yours), or won't let you create the playlist '…' | The server: only a playlist's owner can change it. The rest of the sync is done; your changes stay on the player | Make the playlist yours in Navidrome (the next sync sends the changes), or delete its file in `Playlists/` on the player to give them up |
+| **Warning: Server problem:** Navidrome didn't star '…', liked on the player | The server | Check that Quaver signs in as your own user (**Servers**) and that the song is in the library; each sync tries again |
+| **Warning: Player card problem:** songs liked on the player aren't ones Quaver synced, so they can't be starred | The player's card: those songs weren't put there by the companion | Nothing: they stay liked on the player |
+| **Can't reach the server:** can't reach Navidrome at `<address>` (refused, not answering, unknown name, certificate not trusted), or Navidrome stopped sending data | The network or the server | Check that Navidrome is running and this computer is on its network (or VPN); check the address in **Servers** |
+| **Can't reach the server:** there's no Subsonic server at `<address>` | The address | Check the address in **Servers** (Navidrome's address, without `/rest`) |
+| **Login problem:** Navidrome refused the login, or says this user isn't allowed to do that | The account | Enter the password or API key again in **Servers**; allow downloads for the user in Navidrome |
 | **Player card problem:** the card is full, read-only, can't be written, or was removed | The player's card | Deselect some music or lower the reserve; check the card's lock and the player's USB mode; plug it in again |
-| **Problem on this computer:** its disk is full, or Quaver can't use a file under `~/Library` | This computer | Free some space; check the folder's permissions (it should belong to you) |
+| **Problem on this computer:** its disk is full, or Quaver isn't allowed to use a file on this computer | This computer | Free some space; check the folder's permissions (it should belong to you) |
 | **Quaver bug:** something unexpected went wrong in Quaver | Quaver | Please report it, with the log (its path is shown) |
 
 A song that fails isn't asked for again in the same sync. When most songs fail with the same problem (10 or
@@ -636,9 +650,10 @@ more, and 80% of those tried so far), the sync stops early with one summary, not
 read-only or removed card stops it at the first. The songs that were done are kept, and the next sync carries
 on from there.
 
-After a sync that ended with a server problem or couldn't reach the server, the background agent waits
+After a sync that stopped with a server problem or couldn't reach the server, the background agent waits
 before trying that card again: 5 minutes, then 15, then every hour, also if you plug the card in again
-meanwhile. A sync that works ends the wait. To try again at once, sync from `quaver` or `quaver sync`.
+meanwhile. A sync that finishes with some songs failed doesn't start a wait. When one of the agent's own
+syncs works, the wait ends. To try again at once, sync from `quaver` or `quaver sync`.
 
 ### Troubleshooting
 
@@ -649,7 +664,7 @@ meanwhile. A sync that works ends the wait. To try again at once, sync from `qua
     overrides it.
   - "no stable release yet": the stable channel has nothing to install until the first stable release; use the
     beta channel.
-  - "HTTP 403 … rate limit": GitHub allows 60 unauthenticated API calls an hour. Wait, or set `GITHUB_TOKEN`.
+  - "HTTP 403 … rate limit": GitHub allows 60 unauthenticated API calls an hour. Wait, or set `GITHUB_TOKEN` (or `QUAVER_GITHUB_TOKEN`).
 
 - **A sync failed**: see [When a sync fails](#when-a-sync-fails). `quaver sync status` shows how the last one ended.
 - **Card not detected**: the companion looks in `/Volumes` (macOS) and
