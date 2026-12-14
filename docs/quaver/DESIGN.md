@@ -572,7 +572,7 @@ the computer owns the card.
 | none, or no block | plug | Connected | To your computer; *Transferring* and three dots while the computer writes |
 | planning, syncing | plug | Syncing | The song (*Artist – Title*), else the message, else *Getting ready…*; files done of total; the progress |
 | paused | pause | Paused | The message (e.g. *Paused for firmware install*); files; the progress, greyed |
-| done | check mark | Sync complete | *Safe to unplug*; the companion's message (a summary) |
+| done | check mark | Sync complete | *Eject on your computer, then unplug*; the companion's message (a summary) |
 | error | ! | Sync stopped | The companion's message (its short cause), up to three lines |
 
 - **Stale.** Planning and syncing show as *Connected* again when `seq` hasn't changed for 30 s (the companion
