@@ -289,7 +289,9 @@ void quaver_pending_settings_after_usb(void); /* applies at the next action */
  * apps/quaver_usb.c. /.quaver/usb-status.bin is created and reset at boot
  * and after USB; the screen enters before the USB acknowledge (finds the
  * block's sector while the filesystem is still ours), draws into the USB
- * screen's viewport, ticks every 500 ms and leaves after USB. */
+ * screen's viewport, ticks every 500 ms and leaves after USB. While a
+ * sync or the host's writes are under way the tick keeps the screen on
+ * (UTL-T27). */
 struct viewport;
 void quaver_usb_status_reset(void);
 void quaver_usb_screen_enter(bool early_usb);

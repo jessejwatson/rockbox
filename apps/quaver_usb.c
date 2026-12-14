@@ -49,6 +49,7 @@
 #include "string-extra.h"
 #include "fixedpoint.h"
 #include "quaver.h"
+#include "backlight.h"
 #include "bitmaps/quaver_usb_art.h"
 #endif
 
@@ -366,6 +367,7 @@ static bool qvus_locate(qvus_read_fn read, unsigned char *buf, uint64_t start,
 #define QVUS_PATH QVUS_DIR "/usb-status.bin"
 #define QVUS_STALE (30 * HZ)    /* planning/syncing without a new seq */
 #define QVUS_TRANSFER (2 * HZ)  /* "Transferring" after the last write */
+#define QVUS_AWAKE (30 * HZ)    /* the screen stays on after the last write */
 
 #if defined(SIMULATOR) || !defined(USB_ENABLE_STORAGE)
 /* firmware/usbstack/usb_storage.c counts the host's writes; the sim fakes
@@ -1283,6 +1285,28 @@ static void draw(void)
     lcd_set_viewport(last);
 }
 
+/* --- the backlight (UTL-T27) ---------------------------------------- */
+
+/* true: something is happening, so the screen stays on (backlight_on()
+ * from each tick; no setting changes). A sync that is planning, syncing
+ * or paused, until its block goes stale (the companion rewrites it at
+ * least every 10 s, paused too, so a companion that died stops it), or
+ * host writes without one (a firmware install, a Finder copy) until
+ * QVUS_AWAKE after the last. Not once the host has ejected the card or
+ * the sync is done or failed: the normal backlight timeout applies */
+static bool usb_awake(void)
+{
+    int state = usb.have ? usb.st.state : QVUS_NONE;
+
+    if (usb.ejected || state == QVUS_DONE || state == QVUS_ERROR)
+        return false;
+    if ((state == QVUS_PLANNING || state == QVUS_SYNCING ||
+         state == QVUS_PAUSED) &&
+        TIME_BEFORE(current_tick, usb.changed + QVUS_STALE))
+        return true;
+    return usb.wrote && TIME_BEFORE(current_tick, usb.wrote + QVUS_AWAKE);
+}
+
 /* --- the screen's life --------------------------------------------- */
 
 void quaver_usb_screen_enter(bool early_usb)
@@ -1356,6 +1380,8 @@ void quaver_usb_screen_tick(void)
     }
     else
         usb.have = false;
+    if (usb_awake())
+        backlight_on();
     usb.phase++;
     if (usb.vp)
     {

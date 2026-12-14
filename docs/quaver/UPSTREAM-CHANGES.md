@@ -18,6 +18,7 @@ self-contained.
 | `tools/quaver-orbit-rings.py` (USA-T10) | Orbit's hint under the selected item: *OK to change* / *OK to like* / *OK to unlike* in the Now Playing menu, *OK to open* elsewhere (`HINT`); `wps/quaver-orbit-*.sbs` regenerated |
 | `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic, the sleep timer setting, fast-spin jump letter, `quaver_setting_screen()` (a stock setting under a plainer name), EQ presets (`quaver_eq_apply_preset()`) |
 | `apps/quaver_nowplaying.c` | The Now Playing menu (USA-T10): `quaver_now_playing_menu()`, the playlist writers (`quaver_playlist_has()`, `_add()`, `_remove()`) and the hold-MENU request (`quaver_home_request()`, `_take()`) |
+| `apps/quaver_usb.c` | The themed USB screen and the sync status block (UTL-T13, UTL-T17). UTL-T27: while a sync is planning, syncing or paused (until its block goes stale, 30 s without a new seq), or the host has written in the last 30 s (a firmware install, a Finder copy), each 500 ms tick calls stock's `backlight_on()`, so the screen stays on. Not after the host ejects the card, or once the sync is done or failed; no backlight setting changes |
 | `apps/quaver-tagnavi.config` | Quaver database views, installed as `/.rockbox/tagnavi.config` |
 | `tools/quaver-version.txt` | Version written into `.rockbox/quaver.version` |
 | `tools/quaver-*.sh`, `tools/quaver-testmedia.py` | Font, icon, skin, bitmap, screenshot, test-media and release scripts |
