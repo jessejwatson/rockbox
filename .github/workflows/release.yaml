@@ -57,10 +57,14 @@ on:
 
 # one run per branch or tag: a new push cancels the run still going for the same ref (betas included),
 # so only the newest push on a branch builds. A manual beta has its own group, so a merge to quaver
-# (a cache warm-up) doesn't cancel a beta being published from quaver, and the other way round
+# (a cache warm-up) doesn't cancel a beta being published from quaver, and the other way round.
+# Except on quaver (BRA-T10): its warm-up runs seed the compiler cache, so a running one always
+# finishes. A newer merge waits; GitHub keeps one pending run per group, so a third replaces the
+# waiting one, never the running one. The branch is written out (no env here): keep it equal to
+# MAIN_BRANCH below
 concurrency:
   group: release-${{ github.ref }}${{ inputs.beta && '-beta' || '' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/quaver' }}
 
 permissions:
   contents: write
