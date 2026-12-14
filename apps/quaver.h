@@ -296,6 +296,15 @@ extern volatile unsigned int quaver_usb_msc_writes;
  * fakes it with /.quaver/usb-sim-ejected) */
 bool quaver_usb_msc_ejected(void);
 
+/* The music library (database) for Library rows that need it (UTL-T18):
+ * one splash, "Rebuilding the music library…" while it's built (UTL-T19's
+ * strings), "Updating music library…" while a sync's changes are saved,
+ * else "Music library isn't ready" and how to rebuild it. Library itself opens
+ * without it (apps/root_menu.c): Favourites and Playlists play from their
+ * .m3u8 files. */
+bool quaver_db_updating(void);
+void quaver_db_splash(void);
+
 /* Hold BACK in a setting's value list (apps/gui/option_select.c) cancels
  * the change, and the menu it returns to then opens Now Playing, as hold
  * BACK does in the menu itself: the menu doesn't see the rest of the hold,
