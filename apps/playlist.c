@@ -1988,10 +1988,12 @@ static void quaver_wait_for_database(long end)
     {
         if (TIME_AFTER(current_tick, end))
             break;
-        /* not over the database's own yes/no at startup */
-        if (!shown && quaver_tagcache_holds_memory())
+        /* not over the database's own yes/no at startup; with its
+         * progress, and that switching off now breaks it (UTL-T20) */
+        if (quaver_tagcache_holds_memory())
         {
-            splash(0, ID2P(LANG_TAGCACHE_INIT));
+            if (!quaver_db_commit_splash() && !shown)
+                splash(0, ID2P(LANG_QUAVER_DB_UPDATING));
             shown = true;
         }
         sleep(HZ/10);

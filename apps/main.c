@@ -354,6 +354,15 @@ static void init_tagcache(void)
     {
         int ret = tagcache_get_commit_step();
 
+#ifdef QUAVER
+        /* quaver (UTL-T20): "Updating music library… / Don't switch off"
+         * with the progress (a power-off now breaks the database) */
+        if (ret > 0 && quaver_db_commit_splash())
+        {
+            clear = true;
+            ret = 0; /* drawn */
+        }
+#endif
         if (ret > 0)
         {
 #if 0 /* FIXME: Audio isn't even initialized yet! */

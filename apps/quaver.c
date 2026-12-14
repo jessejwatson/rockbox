@@ -245,10 +245,30 @@ bool quaver_db_updating(void)
 #endif
 }
 
+bool quaver_db_commit_splash(void)
+{
+#ifdef HAVE_TAGCACHE
+    /* a power-off during a commit leaves the database broken (UTL-T19) */
+    struct tagcache_stat *stat = tagcache_get_stat();
+    int step = stat->commit_step, max = tagcache_get_max_commit_step();
+    if (step <= 0)
+        return false;
+    splash_progress(step, max, "%s\n%s (%d/%d)",
+                    str(stat->ready ? LANG_QUAVER_DB_UPDATING
+                                    : LANG_QUAVER_DB_REBUILDING),
+                    str(LANG_QUAVER_DB_DONT_SWITCH_OFF), step, max);
+    return true;
+#else
+    return false;
+#endif
+}
+
 void quaver_db_splash(void)
 {
     /* one press can be refused by several searches: say it once */
     static long quiet_until;
+    if (quaver_db_commit_splash()) /* with its progress (UTL-T20) */
+        return;
     if (TIME_BEFORE(current_tick, quiet_until))
         return;
 
@@ -269,6 +289,45 @@ void quaver_db_splash(void)
     quiet_until = current_tick + HZ;
 }
 
+#ifdef HAVE_TAGCACHE
+/* playback a database commit stopped (UTL-T20), restarted from the UI
+ * thread (the commit runs on the tagcache thread) */
+static int db_play_index;
+static unsigned long db_play_elapsed, db_play_offset;
+static bool db_play_saved;
+static volatile bool db_play_restart;
+
+void quaver_db_commit_memory(bool done)
+{
+    if (!done)
+    {
+        struct mp3entry *id3 = audio_current_track();
+        db_play_saved = audio_status() == AUDIO_STATUS_PLAY && id3;
+        if (db_play_saved)
+        {
+            playlist_get_resume_info(&db_play_index);
+            db_play_elapsed = id3->elapsed;
+            db_play_offset = id3->offset;
+        }
+    }
+    else if (db_play_saved)
+    {
+        db_play_saved = false;
+        /* still playing: the commit found the memory elsewhere */
+        db_play_restart = audio_status() == 0;
+    }
+}
+
+static void db_play_tick(void)
+{
+    if (!db_play_restart)
+        return;
+    db_play_restart = false;
+    if (audio_status() == 0 && playlist_amount() > db_play_index)
+        playlist_start(db_play_index, db_play_elapsed, db_play_offset);
+}
+#endif
+
 static void quaver_action_update(unsigned short id, void *data)
 {
     (void)id;
@@ -276,6 +335,7 @@ static void quaver_action_update(unsigned short id, void *data)
     short_play_tick();
 #ifdef HAVE_TAGCACHE
     db_scan_tick();
+    db_play_tick();
 #endif
     quaver_appearance_tick();
     pending_settings_tick();

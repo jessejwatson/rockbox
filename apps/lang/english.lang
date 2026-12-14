@@ -18571,3 +18571,20 @@
     erosqnative: "Can't play these songs: they end as soon as they start"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_DB_DONT_SWITCH_OFF
+  desc: quaver: second line while a database commit runs, with its progress (UTL-T20)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Don't switch off"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Don't switch off"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Don't switch off"
+  </voice>
+</phrase>
