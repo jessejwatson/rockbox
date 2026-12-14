@@ -355,8 +355,8 @@ Playlists edited on the player sync back too. At the next sync, for each playlis
 - Songs you took out on the player are taken out in Navidrome.
 - Changes made in Navidrome since the last sync are kept as well. The order is Navidrome's, with the songs added on
   the player at the end; reordering on the player isn't sent.
-- If both sides changed the same song, Navidrome wins. A song removed in Navidrome isn't put back because it's still
-  on the card; a song you took out on the player stays in if Navidrome added it again.
+- A song removed in Navidrome isn't put back because it's still on the card. A song you took out on the player is
+  taken out in Navidrome, even if Navidrome removed and added it again since the last sync.
 
 A new `.m3u8` in `Playlists/` (*New Playlist…* on the player) is created in Navidrome with the file's name, and is
 synced from then on, even if the card syncs only selected playlists. Lines that aren't songs the companion put on the
@@ -406,8 +406,8 @@ config folder (only your user can use it).
 If the agent runs a different version from the `quaver` you start (after a
 `brew upgrade`), `quaver` asks it to restart, and brew services starts the new
 version (*restarting it…*). If no new agent starts, `quaver` says so, runs the
-sync itself, and tells you to run `brew services restart quaver-beta` (or
-`quaver`).
+sync itself, and tells you to run `brew services restart quaver-beta`
+(`quaver` with the stable formula).
 
 To watch a sync, run `quaver` and open the card. You see the same screen,
 whichever program runs it:
@@ -625,7 +625,8 @@ same repo). To override the channel, add `channel: beta` or `channel: stable` to
 A failed sync says whose side the problem is on, in the terminal UI, in `quaver sync`, in
 `quaver sync status` and in the notification: the cause, how many songs it hit, the first of them, and
 what to do. Warnings (the sync finished, but left something undone, such as a playlist that isn't
-yours) show in the terminal UI and in `quaver sync status`. The log (`quaver.log` in the log folder, see [Files](#files)) has every failure, marked with its cause
+yours) show in the same places: after the result in `quaver sync`, and in the notification (the first
+one, and how many more). The log (`quaver.log` in the log folder, see [Files](#files)) has every failure, marked with its cause
 (`server problem: download failed`, …).
 
 | What it says | Whose side | What to do |
