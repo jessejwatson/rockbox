@@ -5,7 +5,6 @@ package firmware
 
 import (
 	"archive/zip"
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -218,23 +217,32 @@ func Download(ctx context.Context, hc *http.Client, r *Release, dir string) (zip
 	return zipPath, sumsPath, fetch(ctx, hc, r.SumsURL, sumsPath)
 }
 
-// Verify checks zipPath against a SHA256SUMS file.
+// Verify checks zipPath against a SHA256SUMS file. Both are resolved to
+// absolute paths first, so an error names exactly the files read.
+// SHA256SUMS lines are "<sha256>  <name>" (sha256sum, shasum; "*<name>" in
+// binary mode) or "SHA256 (<name>) = <sha256>" (shasum --tag); a name with
+// a folder ("dist/<zip>", "./<zip>") matches on its last element.
 func Verify(zipPath, sumsPath string) error {
-	f, err := os.Open(sumsPath)
+	zipPath, sumsPath = absPath(zipPath), absPath(sumsPath)
+	b, err := os.ReadFile(sumsPath)
 	if err != nil {
-		return err
+		return fmt.Errorf("read the checksums: %w", err) // the error names the path
 	}
-	defer f.Close()
+	name := filepath.Base(zipPath)
 	want := ""
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		fl := strings.Fields(sc.Text())
-		if len(fl) == 2 && strings.TrimPrefix(fl[1], "*") == filepath.Base(zipPath) {
-			want = strings.ToLower(fl[0])
+	var listed []string
+	for _, line := range strings.Split(strings.TrimPrefix(string(b), "\ufeff"), "\n") {
+		hash, file, ok := sumsLine(line)
+		if !ok {
+			continue
+		}
+		listed = append(listed, file)
+		if file == name {
+			want = strings.ToLower(hash)
 		}
 	}
 	if want == "" {
-		return fmt.Errorf("%s is not listed in SHA256SUMS", filepath.Base(zipPath))
+		return notListed(name, sumsPath, listed)
 	}
 	z, err := os.Open(zipPath)
 	if err != nil {
@@ -246,9 +254,56 @@ func Verify(zipPath, sumsPath string) error {
 		return err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
-		return fmt.Errorf("checksum mismatch for %s: got %s, want %s", filepath.Base(zipPath), got, want)
+		return fmt.Errorf("checksum mismatch for %s: got %s, want %s (from %s)", zipPath, got, want, sumsPath)
 	}
 	return nil
+}
+
+func absPath(p string) string {
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return p
+}
+
+// sumsLine reads one line of a SHA256SUMS file: the hash and the file's
+// name (its last path element).
+func sumsLine(line string) (hash, file string, ok bool) {
+	line = strings.TrimSpace(line)
+	if rest, found := strings.CutPrefix(line, "SHA256 ("); found { // shasum --tag
+		file, hash, ok = strings.Cut(rest, ") = ")
+	} else if i := strings.IndexAny(line, " \t"); i > 0 {
+		hash, file, ok = line[:i], strings.TrimPrefix(strings.TrimLeft(line[i:], " \t"), "*"), true
+	}
+	if !ok || len(hash) != 64 || file == "" {
+		return "", "", false
+	}
+	if _, err := hex.DecodeString(hash); err != nil {
+		return "", "", false
+	}
+	return strings.TrimSpace(hash), path.Base(filepath.ToSlash(file)), true
+}
+
+// notListed says which SHA256SUMS was read and what it lists instead, so a
+// file from another release (or not a checksum file at all) shows at once.
+func notListed(name, sumsPath string, listed []string) error {
+	msg := fmt.Sprintf("%s is not listed in %s", name, sumsPath)
+	switch {
+	case len(listed) == 0:
+		msg += ": it has no checksums (is it a SHA256SUMS file?)"
+	default:
+		other := ""
+		for _, f := range listed {
+			if strings.HasPrefix(f, "quaver-") && strings.HasSuffix(f, "-erosq.zip") {
+				other = f
+			}
+		}
+		msg += ", which lists " + strings.Join(listed, ", ")
+		if other != "" {
+			msg += ": it's the SHA256SUMS of another release. Download the one from the same release as the zip"
+		}
+	}
+	return errors.New(msg)
 }
 
 // protected files in .rockbox are never overwritten if the card already has them.

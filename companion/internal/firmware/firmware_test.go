@@ -131,3 +131,46 @@ func TestCompare(t *testing.T) {
 		t.Fatal("compare")
 	}
 }
+
+// B1-T23: the SHA256SUMS forms sha256sum and shasum write (binary "*",
+// --tag, a folder in the name, CRLF, a BOM) all match; relative paths are
+// read from the working directory; and a SHA256SUMS that isn't the zip's
+// says which file was read and what it lists.
+func TestVerifySumsForms(t *testing.T) {
+	dl := t.TempDir()
+	z := makeZip(t, dl, map[string]string{".rockbox/x": "x"})
+	b, _ := os.ReadFile(z)
+	h := sha256.Sum256(b)
+	sum, name := hex.EncodeToString(h[:]), filepath.Base(z)
+	p := filepath.Join(dl, "SHA256SUMS")
+	for _, body := range []string{
+		sum + "  " + name + "\n",
+		sum + " *" + name + "\n",
+		strings.ToUpper(sum) + "  ./" + name + "\n",
+		sum + "  dist/" + name + "\n",
+		"SHA256 (" + name + ") = " + sum + "\n",
+		"\ufeff" + sum + "  " + name + "\r\n" + strings.Repeat("1", 64) + "  other.tar.gz\r\n",
+		"# comment\n\n" + sum + "\t" + name,
+	} {
+		os.WriteFile(p, []byte(body), 0o644)
+		if err := Verify(z, p); err != nil {
+			t.Fatalf("%q: %v", body, err)
+		}
+	}
+	t.Chdir(dl)
+	if err := Verify(name, "SHA256SUMS"); err != nil {
+		t.Fatalf("relative: %v", err)
+	}
+	os.WriteFile(p, []byte("<html>Not Found</html>\n"), 0o644)
+	if err := Verify(name, "SHA256SUMS"); err == nil || err.Error() != name+" is not listed in "+p+": it has no checksums (is it a SHA256SUMS file?)" {
+		t.Fatalf("not a sums file: %v", err)
+	}
+	os.WriteFile(p, []byte(strings.Repeat("2", 64)+"  quaver-0.9.0-erosq.zip\n"), 0o644)
+	if err := Verify(name, "SHA256SUMS"); err == nil || !strings.Contains(err.Error(), "which lists quaver-0.9.0-erosq.zip: it's the SHA256SUMS of another release") {
+		t.Fatalf("another release: %v", err)
+	}
+	os.Remove(p)
+	if err := Verify(name, "SHA256SUMS"); err == nil || !strings.Contains(err.Error(), p) {
+		t.Fatalf("missing: %v", err)
+	}
+}
