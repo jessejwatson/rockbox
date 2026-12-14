@@ -49,10 +49,6 @@
 #include "audio.h"
 #include "playlist.h"
 #include "splash.h"
-#include "yesno.h"
-#ifdef HAVE_TAGCACHE
-#include "tagcache.h"
-#endif
 
 /* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
 static int applied = -1;
@@ -211,72 +207,11 @@ static void short_play_tick(void)
     splash(HZ * 3, ID2P(LANG_QUAVER_SHORT_PLAYS));
 }
 
-/* The music library: see quaver.h */
-#ifdef HAVE_TAGCACHE
-/* A scan has no flag of its own: its folder count moving. Sampled at every
- * UI action update (several a second while a screen waits for a button) */
-#define DB_SCAN_QUIET (3 * HZ)
-static int db_scan_count = -1;
-static long db_scan_moved = -DB_SCAN_QUIET;
-
-static void db_scan_tick(void)
-{
-    int count = tagcache_get_stat()->processed_entries;
-    if (count != db_scan_count)
-    {
-        if (db_scan_count >= 0)
-            db_scan_moved = current_tick;
-        db_scan_count = count;
-    }
-}
-#endif
-
-bool quaver_db_updating(void)
-{
-#ifdef HAVE_TAGCACHE
-    struct tagcache_stat *stat = tagcache_get_stat();
-    db_scan_tick();
-    return !stat->initialized || !stat->readyvalid || stat->commit_step > 0
-        || TIME_BEFORE(current_tick, db_scan_moved + DB_SCAN_QUIET);
-#else
-    return false;
-#endif
-}
-
-void quaver_db_splash(void)
-{
-    /* one press can be refused by several searches: say it once */
-    static long quiet_until;
-    if (TIME_BEFORE(current_tick, quiet_until))
-        return;
-
-    if (quaver_db_updating())
-        splash(HZ * 2, ID2P(LANG_QUAVER_DB_UPDATING));
-#ifdef HAVE_TAGCACHE
-    else
-    {
-        /* stock's own question (apps/root_menu.c, GO_TO_DBBROWSER) */
-        static const char *lines[] = {ID2P(LANG_TAGCACHE_BUSY),
-                                      ID2P(LANG_TAGCACHE_FORCE_UPDATE)};
-        static const struct text_message message = {lines, 2};
-        if (gui_syncyesno_run(&message, NULL, NULL) == YESNO_YES)
-        {
-            tagcache_rebuild();
-            splash(HZ * 2, ID2P(LANG_QUAVER_DB_UPDATING));
-        }
-    }
-#endif
-    quiet_until = current_tick + HZ;
-}
-
 static void quaver_action_update(unsigned short id, void *data)
 {
     (void)id;
     (void)data;
     short_play_tick();
-#ifdef HAVE_TAGCACHE
-    db_scan_tick();
-#endif
     quaver_appearance_tick();
     pending_settings_tick();
 }

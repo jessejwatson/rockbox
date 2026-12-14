@@ -18470,23 +18470,6 @@
   </voice>
 </phrase>
 <phrase>
-  id: LANG_QUAVER_DB_UPDATING
-  desc: quaver: the music library (database) is being built or updated; Library rows that need it wait
-  user: core
-  <source>
-    *: none
-    erosqnative: "Updating music library…"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Updating music library…"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Updating music library…"
-  </voice>
-</phrase>
-<phrase>
   id: LANG_QUAVER_SHORT_PLAYS
   desc: quaver: playback stopped because every song in the playlist ended almost as soon as it started (damaged files)
   user: core
