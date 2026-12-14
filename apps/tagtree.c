@@ -2244,7 +2244,11 @@ int tagtree_load(struct tree_context* c)
     if (count < 0)
     {
         if (count != RELOAD_TAGTREE)
+#ifdef QUAVER
+            quaver_db_splash(); /* quaver: one clear message (UTL-T18) */
+#else
             splash(HZ, ID2P(LANG_TAGCACHE_BUSY));
+#endif
         else /* unload and re-init tagtree */
         {
             splash(HZ, ID2P(LANG_WAIT));
@@ -2256,6 +2260,11 @@ int tagtree_load(struct tree_context* c)
         }
         c->dirlevel = 0;
         count = load_root(c);
+#ifdef QUAVER
+        /* quaver: stay on the row that was refused, not the first one */
+        if (selected_item_history[0] < count)
+            c->selected_item = selected_item_history[0];
+#endif
     }
 
     /* The _total_ numer of entries available. */
@@ -2301,7 +2310,11 @@ int tagtree_enter(struct tree_context* c, bool is_visible)
          * as it is while the database is being committed */
         if (!dptr)
         {
+#ifdef QUAVER
+            quaver_db_splash(); /* quaver: one clear message (UTL-T18) */
+#else
             splash(HZ, ID2P(LANG_TAGCACHE_BUSY));
+#endif
             return 0;
         }
         seek = dptr->extraseek;
@@ -2445,6 +2458,14 @@ int tagtree_enter(struct tree_context* c, bool is_visible)
                     break;
                 }
                 c->dirlevel--;
+#ifdef QUAVER
+                /* quaver: say why before asking to erase the playlist */
+                if (!tagcache_is_usable())
+                {
+                    quaver_db_splash();
+                    break;
+                }
+#endif
                 /* about to create a new current playlist...
                  allow user to cancel the operation */
                 if (!warn_on_pl_erase())
@@ -2591,7 +2612,11 @@ static bool insert_all_playlist(struct tree_context *c,
 
     if (!tagcache_search(&tcs, tag_filename))
     {
-        splash(HZ, ID2P(LANG_TAGCACHE_BUSY));
+#ifdef QUAVER
+            quaver_db_splash(); /* quaver: one clear message (UTL-T18) */
+#else
+            splash(HZ, ID2P(LANG_TAGCACHE_BUSY));
+#endif
         cpu_boost(false);
         return false;
     } /* NOTE: you need to close this search before returning */
@@ -2875,7 +2900,11 @@ bool tagtree_entries_iterate(struct tagcache_search *tcs,
     }
     else
     {
-        splash(HZ, ID2P(LANG_TAGCACHE_BUSY));
+#ifdef QUAVER
+            quaver_db_splash(); /* quaver: one clear message (UTL-T18) */
+#else
+            splash(HZ, ID2P(LANG_TAGCACHE_BUSY));
+#endif
         ret = false;
     }
     reset_tc_to_prev(dirlevel, selected_item);

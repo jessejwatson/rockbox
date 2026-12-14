@@ -46,6 +46,12 @@
 #include "sound.h"
 #include "settings_list.h"
 #include "button.h"
+#include "audio.h"
+#include "playlist.h"
+#include "splash.h"
+#ifdef HAVE_TAGCACHE
+#include "tagcache.h"
+#endif
 
 /* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
 static int applied = -1;
@@ -155,10 +161,122 @@ void quaver_appearance_tick(void)
 
 static void pending_settings_tick(void);
 
+/* Songs that end as soon as they start (UTL-T18): a damaged or cut-short
+ * file opens, "plays" for a moment and the next one starts; with Repeat on,
+ * a playlist of them flicks between its songs forever. A track that ends on
+ * its own within 2 s, or before a quarter of its length, ended early (a
+ * crossfade only cuts its last seconds). After a whole pass (at least two)
+ * of those, playback stops with a splash. Counted in the audio thread,
+ * acted on in the UI's. */
+#define SHORT_PLAY_MS 2000
+static volatile int short_plays;
+static volatile bool short_stop;
+
+static void short_play_track_finish(unsigned short id, void *data)
+{
+    struct track_event *ev = data;
+    (void)id;
+    if ((ev->flags & TEF_AUTO_SKIP) && ev->id3 &&
+        (ev->id3->elapsed < SHORT_PLAY_MS ||
+         ev->id3->elapsed < ev->id3->length / 4))
+    {
+        int pass = playlist_amount();
+        if (pass < 2)
+            pass = 2;
+        if (++short_plays >= pass)
+        {
+            short_plays = 0;
+            short_stop = true;
+        }
+    }
+    else
+        short_plays = 0;
+}
+
+static void short_play_start(unsigned short id, void *data)
+{
+    (void)id;
+    (void)data;
+    short_plays = 0;
+    short_stop = false;
+}
+
+static void short_play_tick(void)
+{
+    if (!short_stop)
+        return;
+    short_stop = false;
+    audio_stop();
+    splash(HZ * 3, ID2P(LANG_QUAVER_SHORT_PLAYS));
+}
+
+/* The music library: see quaver.h */
+#ifdef HAVE_TAGCACHE
+/* A scan has no flag of its own: its folder count moving. Sampled at every
+ * UI action update (several a second while a screen waits for a button) */
+#define DB_SCAN_QUIET (3 * HZ)
+static int db_scan_count = -1;
+static long db_scan_moved = -DB_SCAN_QUIET;
+
+static void db_scan_tick(void)
+{
+    int count = tagcache_get_stat()->processed_entries;
+    if (count != db_scan_count)
+    {
+        if (db_scan_count >= 0)
+            db_scan_moved = current_tick;
+        db_scan_count = count;
+    }
+}
+#endif
+
+bool quaver_db_updating(void)
+{
+#ifdef HAVE_TAGCACHE
+    struct tagcache_stat *stat = tagcache_get_stat();
+    db_scan_tick();
+    /* commit_delayed: built, but its commit waits for the next boot (it
+     * found no memory to take, as while something plays) */
+    return !stat->initialized || !stat->readyvalid || stat->commit_step > 0
+        || stat->commit_delayed || quaver_tagcache_holds_memory()
+        || TIME_BEFORE(current_tick, db_scan_moved + DB_SCAN_QUIET);
+#else
+    return false;
+#endif
+}
+
+void quaver_db_splash(void)
+{
+    /* one press can be refused by several searches: say it once */
+    static long quiet_until;
+    if (TIME_BEFORE(current_tick, quiet_until))
+        return;
+
+    if (quaver_db_updating())
+    {
+#ifdef HAVE_TAGCACHE
+        /* not ready: a first build, or the rebuild of a broken one
+         * (apps/tagcache.c, UTL-T19); ready: saving a sync's changes */
+        if (!tagcache_get_stat()->ready)
+            splash(HZ * 2, ID2P(LANG_QUAVER_DB_REBUILDING));
+        else
+#endif
+            splash(HZ * 2, ID2P(LANG_QUAVER_DB_UPDATING));
+    }
+    else
+        splashf(HZ * 4, "%s\n%s", str(LANG_QUAVER_DB_NOT_READY),
+                str(LANG_QUAVER_DB_REBUILD_HOW));
+    quiet_until = current_tick + HZ;
+}
+
 static void quaver_action_update(unsigned short id, void *data)
 {
     (void)id;
     (void)data;
+    short_play_tick();
+#ifdef HAVE_TAGCACHE
+    db_scan_tick();
+#endif
     quaver_appearance_tick();
     pending_settings_tick();
 }
@@ -166,6 +284,8 @@ static void quaver_action_update(unsigned short id, void *data)
 void quaver_init(void)
 {
     add_event(GUI_EVENT_ACTIONUPDATE, quaver_action_update);
+    add_event(PLAYBACK_EVENT_TRACK_FINISH, short_play_track_finish);
+    add_event(PLAYBACK_EVENT_START_PLAYBACK, short_play_start);
     /* the USB status block: there, and no old sync shown (UTL-T13) */
     quaver_usb_status_reset();
     /* The Sleep Timer setting (Behaviour, the Now Playing menu) shows the
