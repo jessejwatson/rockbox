@@ -251,15 +251,20 @@ brew services start quaver-beta             # optional: sync whenever the card i
 ```
 
 Update the companion with `brew upgrade quaver-beta` (or `brew upgrade quaver`).
-If you use the background agent, restart it after upgrading, so it runs the new version:
+The background agent restarts itself as the new version: it checks every
+5 minutes and before each sync, and never stops in the middle of a sync (it
+finishes first, and starts no new one meanwhile). The log says *upgrade
+installed*, then *agent exiting to restart*, and brew services starts the new
+version. Before that, the next `quaver`, `quaver sync` or `quaver install`
+notices an agent of another version and restarts it for you (*restarting it…*;
+it can take 10 to 20 seconds). An agent from before this feature doesn't restart
+itself, so after the upgrade that brings it, restart it once yourself. To restart
+it at once:
 
 ```sh
-brew upgrade quaver-beta && brew services restart quaver-beta
+brew services restart quaver-beta
 ```
 
-Otherwise the old agent keeps running until it's restarted. The next `quaver`,
-`quaver sync` or `quaver install` notices an agent of another version and
-restarts it for you (*restarting it…*; it can take 10 to 20 seconds).
 `quaver version` shows the version the agent runs.
 
 To switch, `brew uninstall` one and `brew install` the other.
@@ -689,12 +694,11 @@ syncs works, the wait ends. To try again at once, sync from `quaver` or `quaver 
   A firmware install doesn't need to wait: it pauses the sync (see [Firmware updates](#firmware-updates)).
 - **"another sync is using this card and can't be paused"**: the sync holding the card is from an
   older companion, on another computer, or stuck. Nothing was installed. On this computer, run
-  `quaver install PATH --force-stop-sync`, which stops it (progress is saved) and installs. After a
-  `brew upgrade`, run `brew services restart quaver-beta` (or `quaver`) so the agent runs the new
-  version. A sync on another computer has to finish (or be stopped) there.
+  `quaver install PATH --force-stop-sync`, which stops it (progress is saved) and installs. A sync
+  on another computer has to finish (or be stopped) there.
 - **"download failed … no such file or directory"** (in `.quaver/tmp`) or **"context deadline
   exceeded"** in the log: both are fixed. Each sync now keeps its partial downloads in a folder
   of its own, and downloads and transcodes no longer have a 60-second limit (only a stall of
-  2 minutes with no data fails them). Restart the agent after upgrading (see [Install](#install)).
+  2 minutes with no data fails them).
 - **Not enough space**: lower fill `max_gb`, turn on transcoding, or select
   fewer libraries or playlists.

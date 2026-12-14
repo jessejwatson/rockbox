@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -55,11 +56,30 @@ Usage:
 `
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "quaver:", err)
-		os.Exit(1)
-	}
+	os.Exit(exitCode(run(os.Args[1:])))
 }
+
+// exitCode is the process's exit status for run's error.
+func exitCode(err error) int {
+	switch {
+	case errors.Is(err, errRestart):
+		return exitRestart
+	case err != nil:
+		fmt.Fprintln(os.Stderr, "quaver:", err)
+		return 1
+	}
+	return 0
+}
+
+// errRestart ends the agent so that brew services starts it again: after
+// an upgrade (B1-T20), or when a quaver of another version asks.
+var errRestart = errors.New("restart")
+
+// exitRestart is the agent's exit status for a restart (EX_TEMPFAIL). Not
+// 0: brew services' systemd unit (Linux) has Restart=on-failure, so it
+// only restarts an agent that exits with an error; launchd's KeepAlive
+// (macOS) restarts it whatever the status.
+const exitRestart = 75
 
 func run(args []string) error {
 	qsync.Version = Version
@@ -521,12 +541,17 @@ func agentCmd() error {
 	// the agent owns the syncs and serves the control socket (B1-T10); a
 	// client of another version asks it to exit (stop): brew services
 	// starts the installed version
+	var asked atomic.Bool
 	owner := control.ServeAgent(ctx, control.Options{Path: socketPath(), Version: Version, Owner: ownerConfig(cfg, log)}, func() {
 		log.Info("agent exiting: asked by a quaver of another version")
+		asked.Store(true)
 		stop()
 	})
 	a := &agent.Agent{
 		Log: log,
+		// syncs a terminal UI or quaver sync asked for: an upgrade waits
+		// for them too (B1-T20)
+		Busy: func() bool { return len(owner.Active()) > 0 },
 		Roots: func() []string {
 			if c, err := config.Load(); err == nil {
 				cfg = c
@@ -558,12 +583,24 @@ func agentCmd() error {
 			return f.Status.Err != "" && p != nil && p.Cause.Backoff()
 		},
 	}
+	if Version != "dev" { // a dev build isn't run by brew services
+		a.Upgrade = agent.NewInstalled(agentLaunchPath(), Version)
+	}
 	err = a.Run(ctx)
-	if errors.Is(err, context.Canceled) {
+	switch {
+	case errors.Is(err, agent.ErrUpgraded) || (errors.Is(err, context.Canceled) && asked.Load()):
+		// brew services starts the installed version (see exitRestart)
+		log.Info("agent exiting for brew services to start it again", "exit_status", exitRestart)
+		return errRestart
+	case errors.Is(err, context.Canceled): // stopped (brew services stop, ctrl-c)
 		return nil
 	}
 	return err
 }
+
+// agentLaunchPath is the installed executable the agent watches for an
+// upgrade (a variable for tests).
+var agentLaunchPath = agent.LaunchPath
 
 // frameProblem is the problem a sync's last frame reports. A sync that
 // failed before its session opened (the server can't be reached, a bad

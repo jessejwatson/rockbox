@@ -38,6 +38,17 @@ type Agent struct {
 	// (the last repeats). Default DefaultBackoff.
 	Backoff []time.Duration
 	Now     func() time.Time
+	// Upgrade, if set, is the installed executable (B1-T20): when another
+	// version is installed, the agent starts no more syncs, and once none
+	// is running (its own, or Busy) Run returns ErrUpgraded, so the
+	// service manager starts the new one.
+	Upgrade *Installed
+	// UpgradeEvery is how often it checks while idle; it also checks
+	// before each sync. Default DefaultUpgradeEvery.
+	UpgradeEvery time.Duration
+	// Busy reports syncs this process runs that the agent didn't start
+	// (the control socket's, for a terminal UI or quaver sync).
+	Busy func() bool
 
 	mu    gosync.Mutex
 	cards map[string]*card
@@ -85,6 +96,27 @@ func (a *Agent) due(mount string) bool {
 	return true
 }
 
+// unmark undoes due for a sync that isn't started after all.
+func (a *Agent) unmark(mount string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if c := a.cards[mount]; c != nil {
+		c.running, c.synced = false, false
+	}
+}
+
+// syncing reports whether one of the agent's syncs is running.
+func (a *Agent) syncing() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, c := range a.cards {
+		if c.running {
+			return true
+		}
+	}
+	return false
+}
+
 // removed forgets that a card was synced (it syncs again when plugged in),
 // but not its back-off wait.
 func (a *Agent) removed(mount string) {
@@ -129,6 +161,22 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.Now == nil {
 		a.Now = time.Now
 	}
+	if a.UpgradeEvery == 0 {
+		a.UpgradeEvery = DefaultUpgradeEvery
+	}
+	upgradeTo := "" // the installed version, once it isn't this one
+	nextCheck := a.Now().Add(a.UpgradeEvery)
+	checkUpgrade := func() {
+		if a.Upgrade == nil || upgradeTo != "" {
+			return
+		}
+		nextCheck = a.Now().Add(a.UpgradeEvery)
+		if v, ok := a.Upgrade.Changed(ctx, a.Log); ok {
+			upgradeTo = v
+			a.Log.Info("upgrade installed: the agent restarts once no sync is running", "running", a.Upgrade.Version,
+				"installed", v, "path", a.Upgrade.Path)
+		}
+	}
 	a.mu.Lock()
 	if a.cards == nil {
 		a.cards = map[string]*card{}
@@ -138,6 +186,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	t := time.NewTicker(a.Interval)
 	defer t.Stop()
 	for {
+		if !a.Now().Before(nextCheck) {
+			checkUpgrade()
+		}
 		seen := map[string]bool{}
 		for _, c := range device.Detect(a.Roots()) {
 			if !c.Managed {
@@ -154,6 +205,11 @@ func (a *Agent) Run(ctx context.Context) error {
 			}
 			// a new card, or one whose back-off wait is over
 			if a.due(c.Mount) {
+				checkUpgrade() // before each sync: the new version syncs it
+				if upgradeTo != "" {
+					a.unmark(c.Mount)
+					continue
+				}
 				if fails := a.fails(c.Mount); fails > 0 {
 					a.Log.Info("syncing again after a server or connection problem", "mount", c.Mount, "failed_in_a_row", fails)
 				}
@@ -166,6 +222,12 @@ func (a *Agent) Run(ctx context.Context) error {
 				delete(present, m)
 				a.removed(m)
 			}
+		}
+		// never in the middle of a sync: they finish first
+		if upgradeTo != "" && !a.syncing() && (a.Busy == nil || !a.Busy()) {
+			a.Log.Info("agent exiting to restart as the installed version (brew services starts it)",
+				"running", a.Upgrade.Version, "installed", upgradeTo)
+			return ErrUpgraded
 		}
 		select {
 		case <-ctx.Done():
