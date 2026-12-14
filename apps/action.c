@@ -1009,6 +1009,46 @@ static bool quaver_power_button(action_last_t *last, action_cur_t *cur)
         quaver_off = false; /* any other button lit the screen */
     return false;
 }
+
+/* quaver: screen off (UTL-T25). A press made while the screen was off only
+ * lights it, except on Now Playing (and the USB HID screens), where it still
+ * acts at once (play/pause). The whole press is eaten: its hold repeats
+ * (hold MENU = Home) and its release (lists select on release) too. A wheel
+ * tick has no release, so only that tick. Not here: volume (works while
+ * dark on every screen), POWER (quaver_power_button), screen off and lock
+ * (quaver_dark), the stock keylock. Before do_softlock, which forgets that
+ * POWER turned the screen off; before update_action_last, which moves
+ * last->tick on to this button. Stock's "First Keypress Enables Backlight
+ * Only" still eats the first press everywhere when it is on. */
+static int quaver_waking; /* the buttons of the press that only lit it */
+
+static void quaver_wake_only(const action_last_t *last, action_cur_t *cur)
+{
+    int button = cur->button;
+    int keys = button & ~(BUTTON_REL | BUTTON_REPEAT);
+
+    if (!(button & (BUTTON_REL | BUTTON_REPEAT)))
+        quaver_waking &= ~keys; /* a new press of these */
+    else if (quaver_waking & keys) /* the rest of the waking press */
+    {
+        if (button & BUTTON_REL)
+            quaver_waking &= ~keys;
+        cur->action = ACTION_NONE;
+        return;
+    }
+    if ((button & (BUTTON_REL | BUTTON_REPEAT)) || last->keys_locked
+        || quaver_dark || (keys & (BUTTON_VOL_UP | BUTTON_VOL_DOWN | BUTTON_POWER))
+        || cur->context == CONTEXT_WPS
+        || (cur->context >= CONTEXT_USB_HID
+            && cur->context <= CONTEXT_USB_HID_MODE_MOUSE)
+        || !quaver_screen_was_off(last))
+        return;
+#ifdef HAVE_SCROLLWHEEL
+    if (!(keys & (BUTTON_SCROLL_BACK | BUTTON_SCROLL_FWD)))
+#endif
+        quaver_waking |= keys;
+    cur->action = ACTION_NONE;
+}
 #endif /* QUAVER: power button */
 
 /*****************************************************
@@ -1307,6 +1347,10 @@ static int get_action_worker(action_last_t *last, action_cur_t *cur)
 
     action_code_lookup(last, cur);
 
+#if defined(QUAVER) && !defined(HAS_BUTTON_HOLD) && defined(HAVE_BACKLIGHT) \
+    && !defined(BOOTLOADER)
+    quaver_wake_only(last, cur); /* quaver: screen off (UTL-T25) */
+#endif
     do_softlock(last, cur);
 
     return update_action_last(last, cur);
