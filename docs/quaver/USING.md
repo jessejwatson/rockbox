@@ -29,12 +29,13 @@ starts in Home). With nothing to resume (a new card, or a playlist that finished
 | Favourites | Your starred songs (`/Playlists/Favourites.m3u8`): pick one to play the list from there |
 
 The database is Rockbox's own. It only scans `/Music` and `/Playlists`, and it adds new songs at
-boot and after USB (Database auto-update is on). A new card has no database yet: open a Library view
-such as *Artists* and answer Yes to *Database is not ready / Initialize Now*, or use *Settings →
-Advanced → General Settings → Database → Initialize Now*. While it builds or saves (*Committing
-database* at boot, *Updating music library…* in Library), don't switch the player off: that leaves the database broken until *Initialize Now*.
-Until it's ready, Library still opens: *Playlists* and *Favourites* play from their files, and the
-other views say *Updating music library…* while it's being built, else they ask to initialize it.
+boot and after USB (Database auto-update is on). A new card has no database yet: opening *Library*
+asks *Database is not ready / Initialize Now* (or use *Settings → Advanced → General Settings →
+Database → Initialize Now*). After Yes, *Library* shows *Building database… N found*, then
+*Committing database [x/y]*, and opens when it's done. BACK leaves it building; opening *Library*
+again shows the progress, not the question. Don't switch the player off while it builds or commits:
+that leaves the database broken until *Initialize Now*. Until it's ready, your playlists and
+favourites are in *Settings → Advanced → Files → Playlists*.
 
 ### Settings
 
@@ -226,7 +227,7 @@ Run through this after installing a new release on a real player. Restart the pl
 |---|-------|-----|------|
 | 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see **Line Dark** and the Quaver Home (Player, Library, Settings) with no setup. *Player* opens the Library. | |
 | 2 | Appearance switching | *Settings → Appearance → Light / Dark*: Light, then Dark. *Theme*: Orbit, Tiles, then Line again. Each change applies at once. With *Light / Dark* Scheduled, set *Dark from* to the next half hour (the times go in 30-minute steps) and wait for it: the switch comes within half a minute. | |
-| 3 | Database builds after a sync | On a new card: *Library → Artists*, Yes to *Initialize Now*; *Artists* then lists every artist once. Sync more songs, eject, boot: they appear without *Initialize Now*. | |
+| 3 | Database builds after a sync | On a new card: *Library*, Yes to *Initialize Now*, wait for the progress; *Artists* then lists every artist once. Sync more songs, eject, boot: they appear without *Initialize Now*. | |
 | 4 | Recently Added matches Navidrome | Compare *Library → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
 | 5 | Album art | Play a synced album. Now Playing shows its cover. An album without art shows the note tile. | |
 | 6 | Playlists play | *Library → Playlists → a synced playlist → Play*; *Library → Favourites → a song* plays your favourites. | |
@@ -248,7 +249,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 22 | USB identity (macOS) | On a Mac with *Allow accessories to connect* on *Ask for new accessories* (System Settings → Privacy & Security). Plug the player in and out 5 times, into the same port and then another one, waiting for the card to mount each time; once holding any button as you plug it in (charging only, no card on the Mac). macOS asks *Allow accessory to connect?* at most once (the first time). On Linux, `lsusb -v -d c502:0023 \| grep iSerial` shows the same 33-character serial each time. A different card gives a different serial, so macOS asks once for it. On Windows, after turning *USB HID* or *USB audio* on or off, the old driver may stay bound to the player (the serial no longer changes with them): remove the device in Device Manager and plug it in again. | |
 | 23 | Safe to unplug | Sync with the companion, *Eject when done* on (the default): *Sync complete*, then *Safe to unplug* once the card disappears from the Mac. Turn *Eject when done* off (**Device settings**) and sync again: *Sync complete* with *Eject on your computer, then unplug*; eject in Finder: *Safe to unplug*. Plug in, don't sync, eject in Finder: *Ejected*, *Safe to unplug*. | |
 | 24 | Database survives reboots | After *Initialize Now*, reboot three times, plug USB in and out, and browse *Library* in the first minute after each boot, while it adds new songs (*Updating music library…*): *Artists* lists each artist once and *Library* doesn't say *Database is not ready* | |
-| 25 | Favourites without the database | Delete `.rockbox/database_*.tcd` with the player off (or use a card whose database is broken), turn it on and open *Library* at once. *Artists* and *Shuffle All* each show one message (*Updating music library…* while it's built, else *Database is not ready / Initialize Now* yes/no) and the selection stays on that row. *Favourites* and *Playlists* → a playlist play, with Repeat on and off. A favourite whose file is damaged (it ends as soon as it starts) shows *Can't play these songs* once instead of flicking between songs. | |
+| 25 | Library without the database | Delete `.rockbox/database_*.tcd` with the player off, turn it on and open *Library*: *Database is not ready / Initialize Now*. Yes: *Building database… N found*, then *Committing database*. Press BACK and open *Library* again during it: the progress shows again, never the question. When it's done, *Library → Songs* lists every song once. Meanwhile *Settings → Advanced → Files → Playlists → Favourites.m3u8* plays. A favourite whose file is damaged (it ends as soon as it starts) shows *Can't play these songs* once instead of flicking between songs, with Repeat on. | |
 
 ## Companion
 

@@ -181,17 +181,7 @@ static int browser(void* param)
         break;
 #ifdef HAVE_TAGCACHE
         case GO_TO_DBBROWSER:
-#ifdef QUAVER
-            /* quaver (UTL-T18): Library opens without the database: its
-             * rows come from tagnavi, Favourites and Playlists play from
-             * their .m3u8 files, and a row that needs the database says
-             * so once (quaver_db_splash()). Upstream blocks here with a
-             * yes/no and progress until it's ready, so a broken database
-             * left the whole Library, Favourites included, unreachable. */
-            if (0)
-#else
             if (!tagcache_is_usable())
-#endif
             {
                 bool reinit_attempted = false;
 
@@ -285,10 +275,8 @@ static int browser(void* param)
                     }
                 }
             }
-#ifndef QUAVER
             if (!tagcache_is_usable())
                 return GO_TO_PREVIOUS;
-#endif
             if (tagtree_reload_if_pending(tc))
             {
                 last_db_dirlevel = 0;

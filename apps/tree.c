@@ -781,19 +781,6 @@ static int dirbrowse(void)
             if (id3db && (button == ACTION_STD_OK || button == ACTION_STD_CONTEXT))
             {
                 customaction = tagtree_get_custom_action(&tc);
-#ifdef QUAVER
-                /* quaver: Shuffle All without the database: say why,
-                 * rather than ask to erase the playlist first (UTL-T18) */
-                if (customaction == ONPLAY_CUSTOMACTION_SHUFFLE_SONGS
-                    && !tagcache_is_usable())
-                {
-                    quaver_db_splash();
-                    customaction = ONPLAY_NO_CUSTOMACTION;
-                    button = ACTION_NONE;
-                    restore = true; /* the list, under the splash */
-                }
-                else
-#endif
                 if (customaction == ONPLAY_CUSTOMACTION_SHUFFLE_SONGS)
                 {
                     /* The code to insert shuffled is on the context branch of the switch so we always go here */
