@@ -1010,49 +1010,66 @@ bool quaver_hold_back_take(void)
 
 #ifdef HAVE_TAGCACHE
 #include "tagcache.h"
-#include "language.h"
 
-/* see quaver.h (UTL-T26) */
+/* see quaver.h (UTL-T26, UTL-T28) */
 bool quaver_db_wait(void)
 {
     struct tagcache_search tcs;
+    const long start = current_tick;
     /* commit_step is 0 for a moment at both ends of a commit, while it
      * sets up its buffers and while it writes the master header, but
      * searches are still refused then; allow that long for the step to
      * start or the search to come back */
-    long deadline = current_tick + HZ;
+    long idle_until = current_tick + HZ;
+    long shown_at = 0;
+    bool shown = false;
+    int drawn = -1;
 
     while (true)
     {
         int step = tagcache_get_commit_step();
-        int max = tagcache_get_max_commit_step();
+        bool done = false;
 
         if (step > 0)
+            idle_until = current_tick + HZ;
+        else if (!tagcache_is_usable()) /* not a commit: leave it to the caller */
+            done = true;
+        else if (tagcache_search(&tcs, tag_title))
         {
-            if (lang_is_rtl())
-                splash_progress(step, max, "[%d/%d] %s", step, max,
-                                str(LANG_TAGCACHE_INIT));
-            else
-                splash_progress(step, max, "%s [%d/%d]",
-                                str(LANG_TAGCACHE_INIT), step, max);
-            deadline = current_tick + HZ;
+            tagcache_search_finish(&tcs);
+            done = true;
         }
-        else
+        else if (TIME_AFTER(current_tick, idle_until))
+            done = true;
+
+        /* A short wait shows nothing; once shown, the screen stays up long
+         * enough to read, then the list replaces it */
+        if (done && (!shown || TIME_AFTER(current_tick, shown_at + HZ*3/2)))
+            return true;
+
+        if (!shown && !done && TIME_AFTER(current_tick, start + HZ))
         {
-            /* not a commit: leave it to the caller */
-            if (!tagcache_is_usable())
-                return true;
-            if (tagcache_search(&tcs, tag_title))
-            {
-                tagcache_search_finish(&tcs);
-                return true;
-            }
-            if (TIME_AFTER(current_tick, deadline))
-                return true;
-            splash(0, ID2P(LANG_TAGCACHE_INIT));
+            shown = true;
+            shown_at = current_tick;
         }
 
-        if (action_userabort(HZ/4))
+        if (shown)
+        {
+            /* One steady screen: the same words throughout, so the box
+             * keeps its size, and the bar moves only when a step ends.
+             * The bar shows the steps done, never full: a full bar makes
+             * splash_progress() redraw the whole screen */
+            int max = tagcache_get_max_commit_step();
+            int value = step > 0 ? step - 1 : MAX(drawn, 0);
+            if (value != drawn)
+            {
+                splash_progress_set_delay(0); /* draw now, not rate limited */
+                splash_progress(value, max, "%s", str(LANG_TAGCACHE_INIT));
+                drawn = value;
+            }
+        }
+
+        if (action_userabort(HZ/10))
             return false;
     }
 }
