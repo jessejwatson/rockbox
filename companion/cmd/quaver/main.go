@@ -6,6 +6,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -25,6 +26,7 @@ import (
 	"quaver/internal/keychain"
 	qsync "quaver/internal/sync"
 	"quaver/internal/tui"
+	"quaver/internal/usbstatus"
 )
 
 // Version is set with -ldflags "-X main.Version=...".
@@ -40,6 +42,9 @@ Usage:
                               (stop --force ends a sync that doesn't answer)
   quaver sync status [--device PATH]
                               the running sync, or how the last one ended and why
+  quaver sync status --usb [--device PATH | PATH]
+                              the USB status block on the card, decoded: what
+                              the player's USB screen reads
   quaver agent                background watcher (run by brew services)
   quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]
                               copy or update firmware onto a mounted card
@@ -242,8 +247,12 @@ func printDone(w io.Writer, res *qsync.Result) {
 func syncStatusCmd(w io.Writer, args []string) error {
 	fs := flag.NewFlagSet("sync status", flag.ContinueOnError)
 	devPath := fs.String("device", "", "card mount path")
+	usb := fs.Bool("usb", false, "print the USB status block on the card: what the player's USB screen reads (also takes a card path or a block file)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *usb {
+		return usbStatusCmd(w, *devPath, fs.Arg(0))
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -262,6 +271,51 @@ func syncStatusCmd(w io.Writer, args []string) error {
 		return err
 	}
 	printSyncStatus(w, mount, st, time.Now())
+	return nil
+}
+
+// usbStatusCmd is `quaver sync status --usb [--device PATH | PATH]`
+// (B1-T19): the block on the card, decoded, so you can check what the
+// player's USB screen should be showing. PATH is a card, or a block file
+// (a copy, or a sample).
+func usbStatusCmd(w io.Writer, devPath, arg string) error {
+	target := cmp.Or(arg, devPath)
+	if fi, err := os.Stat(target); target != "" && err == nil && !fi.IsDir() {
+		return printUSBBlock(w, target)
+	}
+	if target == "" {
+		cfg, err := config.Load()
+		if err != nil {
+			return err
+		}
+		if target, err = pickDevice(cfg, ""); err != nil {
+			return err
+		}
+	}
+	return printUSBBlock(w, usbstatus.Path(target))
+}
+
+// printUSBBlock prints the block in a file, field by field.
+func printUSBBlock(w io.Writer, path string) error {
+	b, seq, raw, err := usbstatus.Read(path)
+	switch {
+	case errors.Is(err, usbstatus.ErrNotBlock):
+		fmt.Fprintf(w, "%s: not a status block (magic %q, version %d): the player shows Connected\n", path, raw[:4], raw[4])
+		return nil
+	case err != nil:
+		fmt.Fprintf(w, "%s: %v. The companion doesn't write the USB screen's progress to this card.\n", path, err)
+		return nil
+	}
+	fmt.Fprintf(w, "%s\n", path)
+	fmt.Fprintf(w, "  magic    %s\n", raw[:4])
+	fmt.Fprintf(w, "  version  %d\n", raw[4])
+	fmt.Fprintf(w, "  state    %s (%d)\n", b.State, uint8(b.State))
+	fmt.Fprintf(w, "  seq      %d\n", seq)
+	fmt.Fprintf(w, "  percent  %d.%02d%%\n", b.Percent/100, b.Percent%100)
+	fmt.Fprintf(w, "  files    %d of %d\n", b.FilesDone, b.FilesTotal)
+	fmt.Fprintf(w, "  bytes    %d of %d\n", b.BytesDone, b.BytesTotal)
+	fmt.Fprintf(w, "  title    %s\n", b.Title)
+	fmt.Fprintf(w, "  message  %s\n", b.Message)
 	return nil
 }
 

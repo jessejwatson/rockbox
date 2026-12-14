@@ -244,7 +244,7 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 		s.unlock = un
 		// publish progress for other processes (see Status)
 		s.status = newStatusWriter(dev.ID, mount, s.Now)
-		s.status.usb = openUSB(mount)
+		s.status.usb = openUSB(mount, s.Log)
 		s.status.start()
 		progress := s.Progress
 		s.Progress = func(e Event) {

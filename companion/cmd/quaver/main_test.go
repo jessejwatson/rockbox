@@ -15,6 +15,7 @@ import (
 	"quaver/internal/device"
 	"quaver/internal/fakesub"
 	qsync "quaver/internal/sync"
+	"quaver/internal/usbstatus"
 )
 
 func TestCommands(t *testing.T) {
@@ -208,5 +209,48 @@ func TestSyncPrintsWarnings(t *testing.T) {
 	want := "Warning: Server problem: Navidrome won't let you edit 'Gym' (it isn't yours). Your changes are kept on the player.\n"
 	if !strings.HasPrefix(b.String(), "Done: ") || !strings.HasSuffix(b.String(), want) {
 		t.Fatalf("%q", b.String())
+	}
+}
+
+// `quaver sync status --usb` decodes the block (B1-T19): Dwight's sample,
+// a card with it, a card without it, and one with a file that isn't a
+// block.
+func TestSyncStatusUSB(t *testing.T) {
+	sample, err := os.ReadFile("../../internal/usbstatus/testdata/utl-t13-sample.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "  magic    QVUS\n  version  1\n  state    syncing (2)\n  seq      7\n  percent  40.00%\n" +
+		"  files    48 of 120\n  bytes    1234567890 of 3086419725\n  title    Sigur Rós – Hoppípolla\n" +
+		"  message  Syncing 48 of 120\n"
+	var b strings.Builder
+	if err := syncStatusCmd(&b, []string{"--usb", "../../internal/usbstatus/testdata/utl-t13-sample.bin"}); err != nil {
+		t.Fatal(err)
+	}
+	if b.String() != "../../internal/usbstatus/testdata/utl-t13-sample.bin\n"+want {
+		t.Fatalf("sample:\n%s", b.String())
+	}
+
+	card := t.TempDir()
+	os.MkdirAll(filepath.Join(card, ".quaver"), 0o755)
+	os.WriteFile(usbstatus.Path(card), append(sample, make([]byte, usbstatus.FileSize-len(sample))...), 0o644)
+	for _, args := range [][]string{{"--usb", card}, {"--usb", "--device", card}} {
+		b.Reset()
+		if err := syncStatusCmd(&b, args); err != nil || b.String() != usbstatus.Path(card)+"\n"+want {
+			t.Fatalf("%v: %v\n%s", args, err, b.String())
+		}
+	}
+
+	b.Reset()
+	none := t.TempDir()
+	syncStatusCmd(&b, []string{"--usb", none})
+	if !strings.Contains(b.String(), "no status file") {
+		t.Fatalf("no file: %s", b.String())
+	}
+	b.Reset()
+	os.WriteFile(usbstatus.Path(card), make([]byte, usbstatus.FileSize), 0o644)
+	syncStatusCmd(&b, []string{"--usb", card})
+	if !strings.Contains(b.String(), `not a status block (magic "\x00\x00\x00\x00", version 0)`) {
+		t.Fatalf("zeros: %s", b.String())
 	}
 }

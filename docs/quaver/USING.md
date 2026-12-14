@@ -280,6 +280,9 @@ quaver sync pause|resume|stop [--device PATH]
                             (stop --force ends a sync that doesn't answer)
 quaver sync status [--device PATH]
                             the running sync, or how the last one ended and why
+quaver sync status --usb [--device PATH | PATH]
+                            the USB status block on the card, decoded: what the
+                            player's USB screen reads
 quaver agent                background watcher (run by brew services)
 quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]
                             copy or update firmware onto a mounted card
@@ -668,6 +671,12 @@ syncs works, the wait ends. To try again at once, sync from `quaver` or `quaver 
   - "HTTP 403 … rate limit": GitHub allows 60 unauthenticated API calls an hour. Wait, or set `GITHUB_TOKEN` (or `QUAVER_GITHUB_TOKEN`).
 
 - **A sync failed**: see [When a sync fails](#when-a-sync-fails). `quaver sync status` shows how the last one ended.
+- **The player's USB screen doesn't show the sync** (only *Connected* or *Transferring*): run
+  `quaver sync status --usb /Volumes/<card>` while it syncs. It prints the block the player reads: its state
+  (*syncing*, with the seq going up from one run to the next), percent, files, song and message. If it says there's
+  no status file, or the file isn't 4096 bytes, the firmware on the card doesn't have the USB status screen: update
+  it and restart the player. The log has a line for each sync, `usb status: block found` or `usb status: block
+  skipped` with the reason, then one for each change of state, one a minute while it syncs, and any write error.
 - **Card not detected**: the companion looks in `/Volumes` (macOS) and
   `/run/media/$USER`, `/media/$USER` and `/media` (Linux). Add other mount
   folders to `watch_paths`, or pass `--device PATH`.
