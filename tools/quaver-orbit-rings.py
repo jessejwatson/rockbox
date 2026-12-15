@@ -263,8 +263,12 @@ IND, IND_ICON = 24, 16             # disc and icon size
 BOX_LIKE = (12, 208, IND, IND)
 BOX_SHUF = (260, 208, IND, IND)
 BOX_REP = (288, 208, IND, IND)
+# The sleep timer's time left right of the heart (B1-T27, %Qs), in the
+# status font: "1h 15min" is 48 px, the room left of the ring's tiles
+# (x 90 in these rows). Its 14 px line is centred on the heart.
+BOX_SLEEP = (41, 214, 49, 14)
 BOXES = (BOX_ART, BOX_HUB, BOX_TITLE, BOX_ARTIST, BOX_TIME, BOX_VOL, BOX_VOLLBL,
-         BOX_LIKE, BOX_SHUF, BOX_REP)
+         BOX_LIKE, BOX_SHUF, BOX_REP, BOX_SLEEP)
 
 
 def polar(x, y):
@@ -583,16 +587,19 @@ def wps(mode, c, tiles):
     box = lambda b: '%d,%d,%d,%d' % b
     s += """\
 #
-# Like, shuffle and repeat. After the ring's viewport, whose box the
-# shuffle one overlaps (not its tiles): a full redraw clears the ring's
-# box first.
+# Like, the sleep timer's time left (%Qs, empty when off), shuffle and
+# repeat. After the ring's viewport, whose box the shuffle one overlaps
+# (not its tiles): a full redraw clears the ring's box first.
 %V({like},-)%Vb({bg})
 %xd(L,%Qf)
+%V({sleep},2)%Vb({bg})%Vf({mute})
+%Qs
 %V({shuf},-)%Vb({bg})
 %xd(S,%ps)
 %V({rep},-)%Vb({bg})
 %xd(R,%mm)
-""".format(like=box(BOX_LIKE), shuf=box(BOX_SHUF), rep=box(BOX_REP), **c)
+""".format(like=box(BOX_LIKE), shuf=box(BOX_SHUF), rep=box(BOX_REP),
+           sleep=box(BOX_SLEEP), **c)
     s += """\
 #
 # Centre: art, track and play state, or the volume while it changes.

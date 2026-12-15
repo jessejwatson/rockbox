@@ -405,6 +405,30 @@ void quaver_sleep_changed(int minutes)
     set_sleeptimer_duration(minutes);
 }
 
+/* Orbit's Now Playing, next to the heart (see quaver.h) */
+const char *quaver_sleep_left(char *buf, size_t size)
+{
+    if (!get_sleep_timer_active())
+        return NULL;
+    int left = get_sleep_timer();
+    if (left < 0)
+        left = 0;
+    if (left < 60)
+    {
+        snprintf(buf, size, "%ds", left);
+        return buf;
+    }
+    int mins = (left + 59) / 60;    /* rounded up, as a countdown reads */
+    int h = mins / 60, m = mins % 60;
+    if (h == 0)
+        snprintf(buf, size, "%dmin", m);
+    else if (m == 0 || h >= 10)     /* "10h 59min" is wider than the box */
+        snprintf(buf, size, "%dh", h);
+    else
+        snprintf(buf, size, "%dh %dmin", h, m);
+    return buf;
+}
+
 /* Fast-spin jump letter (see quaver.h) */
 static long jl_last_step;   /* tick of the last wheel step */
 static int jl_fast_steps;   /* fast steps in a row */

@@ -296,6 +296,29 @@ icon in the ink, like the ring menu's nodes. They only show state; MENU still op
 - The shuffle viewport overlaps the ring viewport's box, not its tiles. It comes after it in the skin, so a full
   redraw clears the ring's box first.
 
+**Sleep timer** (B1-T27, a user request). While the sleep timer runs, the time left shows to the right of the heart:
+
+- **Format:** *1h 15min*, *1h*, *5min*, and *45s* under a minute. The minutes round up, as a countdown reads: it shows
+  *5min* until 4:00 is left. From 10 hours it shows hours only. Nothing shows when the timer is off.
+- **Box:** a 49 × 14 viewport at (41, 214), its line centred on the heart. The text is in the status font (JetBrains
+  Mono 14, the playlist position's) and the secondary colour, like the top line.
+- **Fit:** *1h 15min* is 48 px wide. In these rows the ring's nearest tiles start at x 90, so the box ends at 89 (the
+  generator's overlap check includes it).
+- **`%Qs`** is a Quaver skin tag: `quaver_sleep_left()` (`apps/quaver.c`) formats stock `get_sleep_timer()` (seconds
+  left), and returns nothing when `get_sleep_timer_active()` is false. It's a dynamic tag, refreshed with the elapsed
+  time (`%pc`); no extra full redraws.
+- **Memory:** text only, no glyph, so no new bitmap. Buflib handles 136 → 136, parse tree 519,464 → 520,144 bytes
+  (Orbit Dark, simulator).
+
+Simulator, timer set at boot (`set_sleeptimer_duration()`), about 25 s before each shot:
+
+| | Off | 1h 15min | 5min | Under a minute |
+|---|---|---|---|---|
+| Dark | ![](screenshots/orbit/sleep/dark-off.png) | ![](screenshots/orbit/sleep/dark-75.png) | ![](screenshots/orbit/sleep/dark-5.png) | ![](screenshots/orbit/sleep/dark-1.png) |
+| Light | ![](screenshots/orbit/sleep/light-off.png) | ![](screenshots/orbit/sleep/light-75.png) | ![](screenshots/orbit/sleep/light-5.png) | ![](screenshots/orbit/sleep/light-1.png) |
+| Dark, amber | ![](screenshots/orbit/sleep/dark-amber-off.png) | ![](screenshots/orbit/sleep/dark-amber-75.png) | ![](screenshots/orbit/sleep/dark-amber-5.png) | ![](screenshots/orbit/sleep/dark-amber-1.png) |
+| Light, pink | ![](screenshots/orbit/sleep/light-pink-off.png) | ![](screenshots/orbit/sleep/light-pink-75.png) | ![](screenshots/orbit/sleep/light-pink-5.png) | ![](screenshots/orbit/sleep/light-pink-1.png) |
+
 Simulator, a long title playing: all off and not liked; shuffle on with Repeat All; Repeat One; liked (straight after
 *Like* in the menu). [MENU still opens the menu](screenshots/orbit/indicators/dark-menu.png).
 

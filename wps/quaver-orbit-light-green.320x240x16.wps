@@ -142,11 +142,13 @@
 %?bp<%Vf(107539)|>
 %bl(2,2,18,7,-,noborder)
 #
-# Like, shuffle and repeat. After the ring's viewport, whose box the
-# shuffle one overlaps (not its tiles): a full redraw clears the ring's
-# box first.
+# Like, the sleep timer's time left (%Qs, empty when off), shuffle and
+# repeat. After the ring's viewport, whose box the shuffle one overlaps
+# (not its tiles): a full redraw clears the ring's box first.
 %V(12,208,24,24,-)%Vb(EFEFEF)
 %xd(L,%Qf)
+%V(41,214,49,14,2)%Vb(EFEFEF)%Vf(5A616B)
+%Qs
 %V(260,208,24,24,-)%Vb(EFEFEF)
 %xd(S,%ps)
 %V(288,208,24,24,-)%Vb(EFEFEF)

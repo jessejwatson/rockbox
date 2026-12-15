@@ -225,6 +225,11 @@ void quaver_power_wake(void);
 /* Sleep timer setting callback (the Now Playing menu's Sleep Timer):
  * starts (minutes) or stops (0) the sleep timer */
 void quaver_sleep_changed(int minutes);
+/* The sleep timer's time left for the skins' %Qs (B1-T27): "1h 15min",
+ * "1h", "5min" (minutes rounded up), "45s" under a minute; hours only from
+ * 10 h. NULL when the timer is off. Reads stock get_sleep_timer_active()
+ * and get_sleep_timer() (seconds left). */
+const char *quaver_sleep_left(char *buf, size_t size);
 
 /* Now Playing menu (USA-T10), apps/quaver_nowplaying.c: Shuffle, Repeat,
  * Like, Add to playlist, Sleep Timer and Playing Next, as a themed list.
