@@ -530,6 +530,7 @@ static struct {
     int phase;              /* the activity dots */
     struct viewport *vp;    /* the USB screen's main viewport */
     int font_head, font_small;
+    int font_mid, font_big, font_unit; /* Line only (B1-T36) */
 } usb;
 
 /* --- anti-aliased shapes --------------------------------------------- */
@@ -762,6 +763,11 @@ static void get_look(struct look *l)
 
 #define FONT_HEAD_LINE  FONT_DIR "/23-Inter-SemiBold.fnt"
 #define FONT_SMALL      FONT_DIR "/15-Inter.fnt"
+/* Line (B1-T36): Now Playing's artist, big time and length fonts. The Line
+ * skins have them loaded already, so font_load() only counts them again */
+#define FONT_MID_LINE   FONT_DIR "/17-Inter.fnt"
+#define FONT_BIG_LINE   FONT_DIR "/64-Inter-SemiBold-Digits.fnt"
+#define FONT_UNIT_LINE  FONT_DIR "/25-Inter-SemiBold.fnt"
 
 /* While USB runs the font files are closed, so only cached glyphs draw:
  * cache the ones the screen is likely to need while they can load */
@@ -1009,62 +1015,85 @@ static void draw_dots(int x, int y, const struct look *l)
     }
 }
 
-/* a capsule bar, x..x+w at y, thickness t, filled to bar (x100 %) */
-static void draw_bar(int x, int y, int w, int t, int bar, unsigned fill,
-                     unsigned track)
+/* Line's progress, as on its Now Playing: 20 rounded segments at y (px),
+ * filled to bar (x100 %); the segment it ends in fills partly, as the
+ * skin's %pb(...,image,...) does */
+static void draw_segs(int y, int bar, unsigned fill, unsigned empty)
 {
-    int r = t * SUB / 2, yc = y * SUB + r;
-    struct shape s = seg(x * SUB + r, yc, (x + w) * SUB - r, yc, r);
-    fill_shapes(&s, 1, track, x, y, w, t);
-    if (bar > 0)
+    const int pitch = QUAVER_LINE_SEG_W + QUAVER_LINE_SEG_GAP;
+    const int w = QUAVER_LINE_SEGS * pitch - QUAVER_LINE_SEG_GAP;
+    int fx = QUAVER_LINE_SEG_X + (int)((int64_t)w * bar / 10000);
+
+    for (int i = 0; i < QUAVER_LINE_SEGS; i++)
     {
-        int fw = (int)((int64_t)w * bar / 10000);
-        if (fw < t)
-            fw = t;
-        s = seg(x * SUB + r, yc, (x + fw) * SUB - r, yc, r);
-        fill_shapes(&s, 1, fill, x, y, fw, t);
+        int x = QUAVER_LINE_SEG_X + i * pitch;
+        struct shape sh = rrect(x * SUB, y * SUB, (x + QUAVER_LINE_SEG_W) * SUB,
+                                (y + QUAVER_LINE_SEG_H) * SUB,
+                                SUB * QUAVER_LINE_SEG_R_X2 / 2);
+        int on = bar <= 0 ? 0 : MIN(fx - x, QUAVER_LINE_SEG_W);
+        if (on < QUAVER_LINE_SEG_W)
+            fill_shapes(&sh, 1, empty, x, y, QUAVER_LINE_SEG_W, QUAVER_LINE_SEG_H);
+        if (on > 0)
+            fill_shapes(&sh, 1, fill, x, y, on, QUAVER_LINE_SEG_H);
     }
 }
 
+/* Line (B1-T36): laid out like Line's Now Playing (screen y, the
+ * viewport starts under the status bar): the 78 px art (rounded, radius
+ * 7) at 16, 34; the heading, the line under it and the files at x 106 in
+ * Now Playing's title, artist and album fonts; while a sync runs, the
+ * percentage in the big time's digits at y 116 and the segments at 192 */
 static void draw_line(const struct view *v, const struct look *l, int W, int H)
 {
-    const int m = 16, art = 92;
-    int tx = m + art + 16, tw = W - tx - m;
-    int hh = font_h(usb.font_head), uh = font_h(FONT_UI);
-    struct shape sq = rrect(m * SUB, 10 * SUB, (m + art) * SUB, (10 + art) * SUB, 0);
+    const int m = 16, art = 78, top = usb.vp->y;
+    const int ay = 34 - top, tx = m + art + 12, tw = W - tx - m;
+    unsigned sec = QUAVER_LINE_SECONDARY(l->dark);
+    unsigned div = QUAVER_LINE_DIVIDER(l->dark);
+    int mh = font_h(usb.font_mid) + 2;
+    struct shape sq = rrect(m * SUB, ay * SUB, (m + art) * SUB, (ay + art) * SUB,
+                            7 * SUB);
+    bool big = v->bar >= 0 && v->state != QVUS_DONE;
     int y;
+    (void)H;
 
-    fill_shapes(&sq, 1, l->acc, m, 10, art, art);
-    draw_glyph(v->glyph, m + art / 2, 10 + art / 2, art * 3 / 4, l->ink, l->acc);
+    fill_shapes(&sq, 1, l->acc, m, ay, art, art);
+    draw_glyph(v->glyph, m + art / 2, ay + art / 2, art * 3 / 4, l->ink, l->acc);
 
-    y = 14;
-    put_fit(tx, y, tw, AL_LEFT, v->head, usb.font_head, l->fg);
-    y += hh + 2;
+    put_fit(tx, ay, tw, AL_LEFT, v->head, usb.font_head, l->fg);
+    y = 64 - top;
     if (v->sub && v->sub[0])
     {
         int n = 1;
-        if (v->state == QVUS_ERROR || v->state == QVUS_PAUSED ||
-            v->state == QVUS_DONE)
-            n = put_wrap(tx, y, tw, AL_LEFT, v->sub, FONT_UI, l->muted,
+        if (v->state == QVUS_ERROR || (v->state == QVUS_DONE) ||
+            (v->state == QVUS_PAUSED && !big))
+            n = put_wrap(tx, y, tw, AL_LEFT, v->sub, usb.font_mid, sec,
                          v->state == QVUS_ERROR ? 3 : 2);
         else
         {
             int w = put_fit(tx, y, tw - (v->transferring ? 34 : 0), AL_LEFT,
-                            v->sub, FONT_UI, l->muted);
+                            v->sub, usb.font_mid, sec);
             if (v->transferring)
-                draw_dots(tx + w + 8, y + uh / 2 + 1, l);
+                draw_dots(tx + w + 8, y + mh / 2, l);
         }
-        y += n * (uh + 2);
+        y += 22 + (n - 1) * mh; /* Now Playing: artist 64, album 86 */
     }
     if (v->line3[0])
-        put_fit(tx, y + 2, tw, AL_LEFT, v->line3, usb.font_small, l->muted);
+        put_fit(tx, y, tw, AL_LEFT, v->line3, usb.font_small, sec);
 
     if (v->bar >= 0)
     {
-        int by = H - 34;
-        draw_bar(m, by, W - 2 * m, 3, v->bar, v->bar_muted ? l->muted : l->acc,
-                 l->track);
-        put_fit(W - m, by + 10, 60, AL_RIGHT, v->pct, usb.font_small, l->muted);
+        if (big)
+        {
+            char num[8];
+            snprintf(num, sizeof(num), "%d", v->bar / 100);
+            int by = 116 - top;
+            int w = put_fit(m, by, 200, AL_LEFT, num, usb.font_big, l->fg);
+            /* on the digits' baseline, as "/ 4:19" after the time */
+            put_fit(m + w + 6, by + font_get(usb.font_big)->ascent -
+                    font_get(usb.font_unit)->ascent, 60, AL_LEFT, "%",
+                    usb.font_unit, sec);
+        }
+        draw_segs(192 - top, v->bar, v->bar_muted ? sec : l->acc, div);
     }
 }
 
@@ -1249,6 +1278,7 @@ void quaver_usb_screen_enter(bool early_usb)
     usb.phase = 0;
     usb.vp = NULL;
     usb.font_head = usb.font_small = FONT_UI;
+    usb.font_mid = usb.font_big = usb.font_unit = FONT_UI;
     qvus_located = false;
     if (early_usb) /* no filesystem: "Connected" only */
         return;
@@ -1267,6 +1297,24 @@ void quaver_usb_screen_enter(bool early_usb)
         cache_glyphs(S(i), usb.font_head);
     cache_glyphs(glyphs_text, FONT_UI);
     cache_glyphs(glyphs_text, usb.font_small);
+
+    struct look l;
+    get_look(&l);
+    if (l.style == QUAVER_THEME_LINE)
+    {
+        f = font_load(FONT_MID_LINE);
+        if (f >= 0)
+            usb.font_mid = f;
+        f = font_load(FONT_BIG_LINE);
+        if (f >= 0)
+            usb.font_big = f;
+        f = font_load(FONT_UNIT_LINE);
+        if (f >= 0)
+            usb.font_unit = f;
+        cache_glyphs(glyphs_text, usb.font_mid);
+        cache_glyphs("0123456789", usb.font_big);
+        cache_glyphs("%", usb.font_unit);
+    }
 }
 
 void quaver_usb_screen_draw(struct viewport *vp)
@@ -1328,7 +1376,14 @@ void quaver_usb_screen_leave(bool early_usb)
         font_unload(usb.font_head);
     if (usb.font_small != FONT_UI)
         font_unload(usb.font_small);
+    if (usb.font_mid != FONT_UI)
+        font_unload(usb.font_mid);
+    if (usb.font_big != FONT_UI)
+        font_unload(usb.font_big);
+    if (usb.font_unit != FONT_UI)
+        font_unload(usb.font_unit);
     usb.font_head = usb.font_small = FONT_UI;
+    usb.font_mid = usb.font_big = usb.font_unit = FONT_UI;
     if (!early_usb)
         quaver_usb_status_reset();
 }

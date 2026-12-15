@@ -58,6 +58,25 @@
 #define QUAVER_DARK_SEP     LCD_RGBPACK(0x2c, 0x2c, 0x2f)
 #define QUAVER_DARK_ACC     LCD_RGBPACK(0xff, 0x6a, 0x2b) /* accent */
 
+/* Line's screens drawn in code (the USB screen, the sleep timer picker)
+ * match its Now Playing (docs/quaver/DESIGN.md, "Line Now Playing"):
+ * - the progress: 20 segments, each 10 x 10 px with corner radius 2.5,
+ *   4 px apart, 276 px from x 22 (segon.bmp / segoff.bmp); filled ones
+ *   in the accent, empty ones in the divider colour;
+ * - the secondary text and the divider of Line's palette */
+#define QUAVER_LINE_SEGS        20
+#define QUAVER_LINE_SEG_W       10
+#define QUAVER_LINE_SEG_H       10
+#define QUAVER_LINE_SEG_GAP     4
+#define QUAVER_LINE_SEG_R_X2    5   /* corner radius x 2: 2.5 px */
+#define QUAVER_LINE_SEG_X \
+    ((LCD_WIDTH - (QUAVER_LINE_SEGS * QUAVER_LINE_SEG_W + \
+                   (QUAVER_LINE_SEGS - 1) * QUAVER_LINE_SEG_GAP)) / 2)
+#define QUAVER_LINE_DIVIDER(dark) \
+    ((dark) ? LCD_RGBPACK(0x2c, 0x2c, 0x2f) : LCD_RGBPACK(0xda, 0xda, 0xd4))
+#define QUAVER_LINE_SECONDARY(dark) \
+    ((dark) ? LCD_RGBPACK(0x9a, 0x9a, 0x94) : LCD_RGBPACK(0x66, 0x66, 0x5f))
+
 /* Home (root menu): Player, Library (database), Settings. Playlists and
  * Favourites are in the Library (apps/quaver-tagnavi.config); Files,
  * Plugins, System and Shortcuts live in Settings > Advanced. */
