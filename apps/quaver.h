@@ -25,6 +25,8 @@
 #include "config.h"
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
+#include "fs_defines.h" /* MAX_PATH (the resume cards) */
 
 /* QV(upstream, quaver): pick the Quaver default when QUAVER is defined in
  * the target config (firmware/export/config/erosqnative.h). */
@@ -509,6 +511,70 @@ struct gui_synclist;
 const char *quaver_podcasts_detail(const struct gui_synclist *l, int item,
                                    char *buf, size_t size);
 bool quaver_podcasts_played(const struct gui_synclist *l, int item);
+
+/* Resume cards (B1-T57, apps/quaver_resume.c; the cards are B1-T58): the
+ * player remembers the last music and the last podcast episode apart, across
+ * power off, whatever played since. Home → Player still resumes whatever
+ * played last (stock's resume).
+ *
+ * Music: the playlist music last played from (an album, an artist, a
+ * playlist, Favourites, Shuffle All, Songs, a database view, a folder) with
+ * its order and shuffle, its track and the position in it. Kept in
+ * /.quaver/last-music.control (a copy of stock's playlist control file, so
+ * stock's playlist_resume() restores it exactly) and
+ * /.quaver/last-music.state (the track, position, context label), saved as
+ * music stops being what plays (an episode starts, stop, USB, power off)
+ * and every 30 s while it plays. Podcasts: the episode played last
+ * (/.quaver/last-episode); its position is podcasts.state's.
+ *
+ * Both are UI-thread only. get() is cheap (a copy of what's kept in RAM; no
+ * file read after the first call), so a card can call it as it draws.
+ * Nothing resumable (a fresh card, the music's playlist or every one of its
+ * songs gone, the episode deleted): has is false, and the card is hidden.
+ * A song gone since is skipped to the next one there. */
+#define QUAVER_RESUME_TEXT 96
+struct quaver_resume_info {
+    bool has;               /* false: nothing to resume; the rest is empty */
+    char title[QUAVER_RESUME_TEXT];  /* the song's title (else its file
+                                        name); the episode's title */
+    char artist[QUAVER_RESUME_TEXT]; /* the song's artist; the show */
+    char album[QUAVER_RESUME_TEXT];  /* the song's album; the show */
+    /* where it plays from, for the card's caption:
+     * music: "<Album> · <Artist>" (an album's songs), "<Playlist>"
+     * (Favourites, a playlist), "Shuffle All", "Songs", "<Artist>", the
+     * database view's or folder's name; "Music" when not known.
+     * podcast: the show */
+    char label[QUAVER_RESUME_TEXT];
+    char path[MAX_PATH];    /* the song's or episode's file */
+    /* a cover image file next to it (cover.jpg, folder.jpg …, as stock's
+     * album art search finds it; the show's cover.jpg), "" if none: the
+     * song's embedded art is then the only art (read it from path) */
+    char cover[MAX_PATH];
+    unsigned long elapsed;  /* ms into the track: where play starts */
+    unsigned long length;   /* ms, 0 if not known */
+    int index;              /* music: the track's place in the playlist's
+                               play order, from 0; podcast: 0 */
+    int count;              /* music: the playlist's length; podcast: 1 */
+    bool played;            /* podcast: played to its end (it then starts
+                               from 0); music: false */
+};
+/* Fills *info and returns info->has. */
+bool quaver_resume_music_get(struct quaver_resume_info *info);
+bool quaver_resume_podcast_get(struct quaver_resume_info *info);
+/* Plays it: the music's playlist restored with the same order and shuffle,
+ * from the saved track and position (a song gone since: the next one
+ * there), at the music speed (B1-T52); the episode alone from its saved
+ * position, at the podcast speed. If it's what plays already (or is
+ * paused) it carries on. Saves the music first if music plays. Returns
+ * GO_TO_WPS (it plays: show Now Playing), GO_TO_ROOT (USB came during it:
+ * go Home) or GO_TO_PREVIOUS (it couldn't: has is false now, or BACK left
+ * the wait while a database commit holds the memory, UTL-T22: it then
+ * finishes in the background). */
+int quaver_resume_music_play(void);
+int quaver_resume_podcast_play(void);
+/* Changes whenever either one's info changes (a save, a play, USB): a
+ * card drawn from get() needs drawing again. */
+unsigned int quaver_resume_generation(void);
 
 #endif /* QUAVER */
 
