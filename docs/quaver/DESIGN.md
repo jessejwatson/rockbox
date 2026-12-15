@@ -580,6 +580,43 @@ Firmware for Line's list skin (B1-T34). Code in `apps/quaver_list.c`, hooks in `
   with it off they're empty past the first/last item and the skin can tell an end of the list is in view. An explicit
   `wrap` / `nowrap` behaves as stock (Orbit uses `nowrap`).
 
+## Podcasts (B1-T43)
+
+Library → Podcasts, the firmware half of podcasts (the companion fills `/Podcasts`, B1-T40). Code in
+`apps/quaver_podcasts.c`; the Library row is a third Quaver tagnavi kind, `%podcasts` (`apps/tagtree.c`).
+
+**Card contract** (shared with B1-T40, not to change): `/Podcasts/<Show>/<YYYY-MM-DD> <Title>.<ext>`,
+`/Podcasts/<Show>/cover.jpg`, and `/.quaver/podcasts.state`, written only by the firmware: UTF-8, one line per
+episode, `<path>\t<position_ms>\t<length_ms>\t<played 0|1>`, the path from the card root
+(`/Podcasts/<Show>/<file>`), `#` lines comments (the firmware writes one header). No line = new. Written to
+`podcasts.state.tmp` and renamed over the file (a rename replaces it at once; a temp file left by a power cut is
+taken as the state at boot). Lines for files that are gone are dropped at boot and after USB.
+
+**Lists:** stock simplelists, so the skins draw them (Line's B1-T34 look, Orbit's ring), with the jump buttons,
+BACK, hold BACK, MENU and the scrolling direction of every list. Shows by name, with `%Qd` = *N new* (episodes not played).
+Episodes newest first (file names in reverse: the date leads), the title without date and extension, `%Qd` =
+*date · New / N min left / Played* and `%Qg` set for played. Hold OK (`ACTION_STD_CONTEXT`) opens a one-row list,
+*Mark as played* or *Mark as unplayed*. No database: `/Podcasts` isn't in the scan paths (`/Music:/Playlists`).
+
+**Playing:** OK makes a one-track playlist (`playlist_create()`, `playlist_insert_track()`, `playlist_start()` at
+the saved position; codecs resume by time). The music's playlist is replaced, as any play from the Library: stock's
+*Erase dynamic playlist?* warning applies, and *Player* then resumes the episode. Kept alone:
+
+- Stock's *Keep current track when replacing playlist* (on by default) would keep a playing episode and put new
+  music after it: when an episode that played alone gets company, the firmware skips on to the music.
+- With Repeat One / All a one-track playlist starts again: an episode that ended alone is stopped instead.
+- An episode that starts from elsewhere (stock's resume at power on, Files) is moved to its own position when
+  that is later than where it started: stock's resume point is saved before the final stop at power off.
+
+**Saving the position:** `PLAYBACK_EVENT_TRACK_FINISH` (stop, skip, end, and the `audio_stop()` of a power off; in
+the audio thread, as stock's playback log), the action update (every 30 s while an episode plays, and as it
+pauses). Within 30 s of the end, or at the end, the episode is played and its position goes back to 0. A mutex
+guards the file and its cache (the audio thread writes too).
+
+**Memory:** nothing is allocated when the lists open or an episode plays (an allocation while music plays shrinks
+the audio buffer, which restarts playback, B1-T31). Static: the names pool 24 KB (128 shows, 512 episodes a show),
+the state cache 16 KB (1024 episodes, by path checksum).
+
 ## Files
 
 | File | Made by |

@@ -61,6 +61,7 @@ quaver_usb.c /* quaver: the themed USB screen and the sync status block */
 quaver_boot.c /* quaver: the boot screen */
 quaver_sleep.c /* quaver: the Sleep Timer picker */
 quaver_list.c /* quaver: Line's list jump buttons and track numbers */
+quaver_podcasts.c /* quaver: Library → Podcasts (B1-T43) */
 #endif
 status.c
 cuesheet.c

@@ -92,7 +92,7 @@
  * them with quaver_tagtree_open() inside the database browser, so BACK
  * returns to the same Library row. */
 #define QUAVER_CUSTOMACTION_PLAYLISTS 0x70
-#define QUAVER_CUSTOMACTION_PLAYLIST  0x71
+#define QUAVER_CUSTOMACTION_PLAYLIST  0x71 /* and "Podcasts" %podcasts */
 #ifdef HAVE_TAGCACHE
 struct tree_context;
 /* returns GO_TO_WPS (something plays), GO_TO_ROOT (USB, menu) or
@@ -435,6 +435,24 @@ bool quaver_resume_retrying(void);
 /* (UTL-T29) BACK left the wait: the resume finishes in the background
  * (Player then returns to Home) */
 bool quaver_resume_pending(void);
+
+/* Library → Podcasts (B1-T43), apps/quaver_podcasts.c. The card:
+ * /Podcasts/<Show>/<YYYY-MM-DD> <Title>.<ext>; each episode's position and
+ * played state in /.quaver/podcasts.state ("<path>\t<position_ms>\t
+ * <length_ms>\t<played 0|1>", written only by the firmware). An episode
+ * plays alone from its own position; it is played at its end or within
+ * 30 s of it. */
+int quaver_podcasts_screen(void);  /* GO_TO_WPS, GO_TO_ROOT, GO_TO_PREVIOUS */
+void quaver_podcasts_init(void);   /* quaver_init(): the position saves */
+void quaver_podcasts_tick(void);   /* each action update: 30 s, pause */
+void quaver_podcasts_prune(void);  /* boot, after USB: gone episodes */
+/* %Qd / %Qg: a podcast list row's detail line ("2026-03-01 · 23 min
+ * left", "3 new") and whether the episode is played; NULL / false in any
+ * other list */
+struct gui_synclist;
+const char *quaver_podcasts_detail(const struct gui_synclist *l, int item,
+                                   char *buf, size_t size);
+bool quaver_podcasts_played(const struct gui_synclist *l, int item);
 
 #endif /* QUAVER */
 

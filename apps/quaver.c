@@ -391,6 +391,7 @@ static void quaver_action_update(unsigned short id, void *data)
     (void)id;
     (void)data;
     short_play_tick();
+    quaver_podcasts_tick(); /* B1-T43: an episode's position */
     resume_tick();
     quaver_appearance_tick();
     pending_settings_tick();
@@ -401,6 +402,7 @@ void quaver_init(void)
     add_event(GUI_EVENT_ACTIONUPDATE, quaver_action_update);
     add_event(PLAYBACK_EVENT_TRACK_FINISH, short_play_track_finish);
     add_event(PLAYBACK_EVENT_START_PLAYBACK, short_play_start);
+    quaver_podcasts_init(); /* B1-T43: episode positions, pruned */
     /* the USB status block: there, and no old sync shown (UTL-T13) */
     quaver_usb_status_reset();
     /* The Sleep Timer setting (Behaviour, the Now Playing menu) shows the
@@ -921,6 +923,7 @@ void quaver_pending_settings_after_usb(void)
     pending_after_usb = true;
     next_check = current_tick; /* a Scheduled switch missed during USB */
     quaver_liked_forget(); /* a sync may have changed Favourites */
+    quaver_podcasts_prune(); /* B1-T43: episodes a sync removed */
 }
 
 static void pending_settings_tick(void)

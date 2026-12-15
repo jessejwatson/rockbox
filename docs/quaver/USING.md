@@ -247,6 +247,32 @@ Now Playing opened from *Settings* returns to the top of *Settings*, not to the 
 menu](#now-playing-menu) (MENU, then *Like*); *Liked* there takes it out again. You can also remove songs in the playlist
 viewer. The next sync stars or unstars them on the server.
 
+### Podcasts
+
+*Library → Podcasts* lists your shows, from `/Podcasts` on the card (the companion puts them there; each show is a
+folder of episodes named `<YYYY-MM-DD> <Title>`). With no shows it says *No podcasts — subscribe in the Quaver
+app*. Podcasts aren't in the Library's database, so episodes never show up in Songs, Albums or Shuffle All.
+
+- **Shows:** each show with the number of episodes you haven't finished (*3 new*: not played yet, started ones included). OK opens it.
+- **Episodes:** newest first. Each shows its title and, under it, its date and a mark: *New* (not started),
+  *23 min left* (in progress) or *Played* (greyed).
+- **OK** plays that episode, on its own: nothing else of the show, and no music, follows it. It starts where you
+  left it (a played episode starts again from the beginning). OK on the episode that is already playing just opens
+  Now Playing.
+- **Hold OK** on an episode: *Mark as played* or *Mark as unplayed* (unplayed makes it *New* again).
+- BACK, hold BACK, MENU, the wheel and the jump buttons work as in the other lists.
+
+Every episode keeps its own place: play music, another episode, or turn the player off, and the episode carries on
+from where you stopped it. The place is saved when you stop, pause or skip, when the player turns off, and every
+30 s while it plays. An episode counts as played when it ends or when you stop it in its last 30 seconds.
+With Repeat on, an episode still plays once.
+
+**Player** carries on with whatever played last: after an episode, that's the episode (at its own place), not the
+music you had before. Starting music while an episode plays moves straight on to the music (the episode keeps its
+place).
+
+The places are in `/.quaver/podcasts.state`, which the companion reads (see [Files](#files)).
+
 ### Play history and scrobbles
 
 *Settings → Advanced → Playback Settings → Logging* (`play log`) is on by default. The player writes each song you play to
@@ -321,6 +347,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 30 | Line Now Playing | *Theme*: Line, Dark. Play a song: the time in big digits with "/ length" after it, and 20 segments under it, filling in the accent as the song plays (hold Next to seek: they follow). A song without art shows the orange tile, one with art its cover with rounded corners. A long title scrolls. Bottom: a grey heart, "Next · <song>", grey shuffle and repeat. Turn the wheel: the volume in dB and the segments filled up to it; stop, and the time is back after two seconds with nothing left over. MENU → Shuffle, Repeat (All, then One), Like, Sleep Timer: each icon turns the accent colour at once (One has a 1), and the time left shows by the heart. Turn the player off and on: it resumes into this screen and plays. Do it again in Light and with another colour. | |
 | 31 | Line lists | *Theme*: Line, Dark. Open *Library*: "Library" large with its icon above *Shuffle All*, which is in the middle in the accent colour, larger, with no bar. Turn the wheel down: the list moves and the item you're on stays in the middle; at the third item the name moves into the header as "LIBRARY". Go to *Favourites*, the last item: *Jump to top* with an arrow shows below it. Turn on, three slow steps: *Jump to top* is in the middle in the accent colour, *Favourites* above it; OK: back at *Shuffle All*. Turn up three slow steps: *Jump to bottom* in the middle, "Library" above it; OK: *Favourites*. Open an album: grey track numbers before the titles; a long title scrolls. Open *Settings*: the same look. Do it again in Light and with another colour. | |
 | 32 | Line Home | *Theme*: Line, Dark, then Light. At Home with nothing playing: the note tile, *Nothing playing / Pick some music in the Library*, empty segments. Turn the wheel: the accent border moves between the card, *Library* and *Settings*, and nothing else changes; three more steps past *Settings* or *Player* stay there. OK on each: Now Playing (or the Library with nothing to resume), *Library*, *Settings*. Play a song with a cover, hold MENU: its cover with rounded corners, title, artist, album, and the segments filling as it plays. A song without a cover shows the tile. Back in *Library* or *Settings*, turn three steps past the end: the jump buttons are there. | |
+| 33 | Podcasts | Make `/Podcasts/<Show>/2026-03-01 First.mp3` and `2026-03-02 Second.mp3` by hand (any songs, renamed), boot. *Library → Podcasts*: the show with *2 new*; open it: *Second* above *First*, each *New*. Play *Second* for a minute, then play an album: back in *Podcasts* it says *… min left*; OK resumes it where you stopped. Turn the player off and on, play music, then *Second* again: same place. Let an episode end (or skip to its last 30 s and stop): *Played*, greyed, and it doesn't repeat. Hold OK: *Mark as unplayed* makes it *New*. Check `/.quaver/podcasts.state` on the card: one line per episode, `path⇥position_ms⇥length_ms⇥played`. In Line and Orbit, Light and Dark. | |
 
 ## Companion
 

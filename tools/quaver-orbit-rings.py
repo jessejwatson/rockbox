@@ -148,6 +148,9 @@ HINT = ('%?if(%Lt,=,Now Playing)<'
         '%?if(%LT,=,Liked)<OK to unlike|'
         '%?if(%LI,=,{})<OK to change|OK to open>>>'
         '|OK to open>').format(ICON_MENU_SETTING)
+# Podcasts (B1-T43): a podcast row's detail line (%Qd: "2026-03-03 · 12 min
+# left", "3 new") replaces "N · hint"; it is empty in every other list
+HINT_LINE = '%?Qd<%Qd|%LN · {hint}>'.format(hint=HINT)
 
 # ---------------------------------------------------------------- icons
 
@@ -522,8 +525,8 @@ def sbs(mode, c):
 %Vl(i,90,84,222,24,3)%Vb({bg})%Vf({fg})
 %s%LT
 %Vl(i,90,110,222,16,4)%Vb({bg})%Vf({mute})
-%LN · {hint}
-""".format(sx=node_spots()[0][2], sy=node_spots()[0][3], hint=HINT, **c)
+{hint}
+""".format(sx=node_spots()[0][2], sy=node_spots()[0][3], hint=HINT_LINE, **c)
     labels = {sp[5]: sp[0] for sp in node_spots()}
     for k, nx, ny, tx, ty in rows:
         col = c['fg'] if abs(k) == 1 else c['mute']
