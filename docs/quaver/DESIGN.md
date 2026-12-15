@@ -718,7 +718,8 @@ music's; Home → Player stays stock's and resumes whichever played last.
 **Label.** A new playlist (a copy that isn't the saved one, nor the saved one grown) takes a new caption; the same
 playlist resumed (by stock at boot, or by the card) keeps its own. The caption comes from:
 
-- a playlist file's name (no extension), or a folder's (a pick in Files);
+- a playlist file's name, as *Playlist: Road Trip* (no extension; Favourites stays *Favourites*), or a folder's (a
+  pick in Files);
 - else the database list the user was in: its title (an album's, an artist's, *Songs*), or the menu row's name for
   a row that plays from the menu itself (*Shuffle All*, `quaver_tagtree_menu_row()` in `apps/tagtree.c`);
 - else *Music*.
@@ -747,6 +748,7 @@ action and appends both infos, what plays and the playlist's order to `/.quaver/
 - `dump`;
 - `music`, `podcast`: the play calls;
 - `folder <dir>\t<index>\t<ms>\t<seed>`: a folder from a track, shuffled if `seed` isn't 0;
+- `playlist <dir>\t<file>`: a playlist file;
 - `episode <path>`.
 
 ## Files

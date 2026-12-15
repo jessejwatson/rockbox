@@ -397,7 +397,19 @@ static void label_from_context(char *buf, size_t size)
                     !strcasecmp(pl->filename + len - 4, ".pls"));
         /* the database's is "/": no name */
         if (base_name(pl->filename, buf, size, file)[0])
+        {
+            /* a playlist file, as "Playlist: Road Trip" (the card can't
+             * tell it from a folder or an artist); Favourites stays bare */
+            const char *slash = strrchr(pl->filename, '/');
+            if (file && strcasecmp(slash ? slash + 1 : pl->filename,
+                                   QUAVER_FAVOURITES_NAME))
+            {
+                char name[QUAVER_RESUME_TEXT];
+                strmemccpy(name, buf, sizeof(name));
+                snprintf(buf, size, "Playlist: %s", name);
+            }
             return;
+        }
     }
 #ifdef HAVE_TAGCACHE
     if (db_label[0])
@@ -863,6 +875,17 @@ void quaver_resume_test_tick(void)
         r = quaver_resume_podcast_play();
     else if (!strncmp(cmd, "folder ", 7))
         test_folder(cmd + 7);
+    else if (!strncmp(cmd, "playlist ", 9))
+    {
+        /* "playlist <dir>\t<file>": a playlist file, as Files plays it */
+        char *file = strchr(cmd + 9, '\t');
+        if (file && warn_on_pl_erase())
+        {
+            *file++ = '\0';
+            if (playlist_create(cmd + 9, file) != -1)
+                playlist_start(0, 0, 0);
+        }
+    }
     else if (!strncmp(cmd, "episode ", 8))
         r = quaver_podcasts_play(cmd + 8) ? GO_TO_WPS : GO_TO_PREVIOUS;
     fd = open(TEST_OUT, O_WRONLY | O_CREAT | O_APPEND, 0666);

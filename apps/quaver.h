@@ -541,8 +541,8 @@ struct quaver_resume_info {
     char artist[QUAVER_RESUME_TEXT]; /* the song's artist; the show */
     char album[QUAVER_RESUME_TEXT];  /* the song's album; the show */
     /* where it plays from, for the card's caption:
-     * music: "<Album> · <Artist>" (an album's songs), "<Playlist>"
-     * (Favourites, a playlist), "Shuffle All", "Songs", "<Artist>", the
+     * music: "<Album> · <Artist>" (an album's songs), "Playlist: <Name>"
+     * (a playlist file), "Favourites", "Shuffle All", "Songs", "<Artist>", the
      * database view's or folder's name; "Music" when not known.
      * podcast: the show */
     char label[QUAVER_RESUME_TEXT];
