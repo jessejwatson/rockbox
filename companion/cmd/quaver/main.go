@@ -437,6 +437,8 @@ func printSyncStatus(w io.Writer, mount string, st *qsync.Status, now time.Time)
 	switch {
 	case st == nil:
 		fmt.Fprintf(w, "%s: no sync has run from this computer yet.\n", mount)
+	case st.Live(now) && st.UpdatingFirmware(): // B1-T56: the ProgressLine says it
+		fmt.Fprintf(w, "%s: sync (pid %d, started %s): %s\n", mount, st.PID, st.Started.Local().Format(time.Kitchen), st.ProgressLine())
 	case st.Live(now):
 		fmt.Fprintf(w, "%s: syncing (pid %d, started %s): %s\n", mount, st.PID, st.Started.Local().Format(time.Kitchen), st.ProgressLine())
 	case !st.Finished:
@@ -462,8 +464,11 @@ func cliProgress(w io.Writer) func(qsync.Event) {
 	}
 }
 
-// printEvent prints one progress line (over the previous one).
+// printEvent prints one progress line (over the previous one), headed as
+// the player's USB screen is (B1-T56): "Updating firmware" while the
+// automatic update installs, "Paused", else "Syncing".
 func printEvent(w io.Writer, e qsync.Event) {
+	const syncing = "\r\033[KSyncing: "
 	switch e.Phase {
 	case qsync.PhasePaused:
 		if e.File == "" {
@@ -472,17 +477,17 @@ func printEvent(w io.Writer, e qsync.Event) {
 			fmt.Fprintf(w, "\r\033[KPaused for %s", e.File)
 		}
 	case "download":
-		fmt.Fprintf(w, "\r\033[Kdownload %d/%d  %s  %s", e.Done, e.Total, qsync.HumanBytes(e.Bytes), e.File)
+		fmt.Fprintf(w, syncing+"download %d/%d  %s  %s", e.Done, e.Total, qsync.HumanBytes(e.Bytes), e.File)
 	case qsync.PhaseFirmware:
 		if e.File == "" {
-			fmt.Fprint(w, "\r\033[Kchecking for new firmware…")
+			fmt.Fprint(w, syncing+"checking for new firmware…")
 		} else { // B1-T53: installing
-			fmt.Fprint(w, "\r\033[Kfirmware "+progressLine(e.Percent, e.File))
+			fmt.Fprint(w, "\r\033[K"+qsync.FirmwareUpdating+" "+progressLine(e.Percent, e.File))
 		}
 	case "upload", "plan", "playlists":
-		fmt.Fprintf(w, "\r\033[K%s…", e.Phase)
+		fmt.Fprintf(w, syncing+"%s…", e.Phase)
 	default:
-		fmt.Fprintf(w, "\r\033[K%s %d/%d %s", e.Phase, e.Done, e.Total, e.File)
+		fmt.Fprintf(w, syncing+"%s %d/%d %s", e.Phase, e.Done, e.Total, e.File)
 	}
 }
 

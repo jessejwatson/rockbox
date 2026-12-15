@@ -467,7 +467,7 @@ func TestUSBStatusYieldsToInstall(t *testing.T) {
 	inst.Progress(firmware.Progress{Step: firmware.StepCopy, Text: "Copying 3 of 9 files", Fraction: 0.5})
 	time.Sleep(300 * time.Millisecond)
 	during, _ := l.all()
-	if onCard, _ := e.onCard(); onCard.Kind != usbstatus.KindFirmware || onCard.Title != "Copying 3 of 9 files" || onCard.Percent != 5000 {
+	if onCard, _ := e.onCard(); onCard.Kind != usbstatus.KindFirmware || onCard.Title != "Updating firmware: Copying 3 of 9 files" || onCard.Percent != 5000 {
 		t.Fatalf("the install's block was overwritten: %+v", onCard)
 	}
 	inst.Finish("0.3.0", nil)

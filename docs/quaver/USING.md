@@ -322,7 +322,9 @@ appears as a disk. While the computer copies files to it, the screen says **Tran
 
 When the companion syncs, the screen follows the sync:
 - **Syncing**: the song being copied, how many files are done, and the progress (Line's bar, Orbit's ring).
-- **Paused**: for example while a firmware update installs.
+- **Updating firmware**: a firmware install, with its step and progress, for example the automatic update before
+  a sync (then *Syncing*).
+- **Paused**: for example while a sync waits for a firmware update to install.
 - **Sync complete** with a check mark. The companion ejects the card when it's done (*Eject when done* in **Device
   settings**, on by default), and once the computer has ejected it the line under it says *Safe to unplug*. Until
   then (*Eject when done* off, or the eject failed) it says *Eject on your computer, then unplug*.
@@ -864,15 +866,22 @@ copy that went wrong is installed again next time. The bar is the work done: the
 by how slow they are (writing to the card counts most; a small file costs about as much as its bytes do),
 so it doesn't jump or stand still. It never goes back, and it reaches 100 % only when the install is done.
 
+Wherever it shows, an install is headed **Updating firmware**:
+
 - `quaver install` shows it on one line, as `quaver sync` does:
-  `[██████████░░░░░░░░░░░░░░]  42%  Copying 412 of 980 files`.
-- The **Updates** screen shows a bar like the sync screen's, with the percent and the step.
-- The **automatic update** before a sync shows the same bar (`firmware` in `quaver sync`, *Preparing:
-  updating the player's firmware* on the sync screen), then the sync's own progress.
+  `Updating firmware [██████████░░░░░░░░░░░░░░]  42%  Copying 412 of 980 files`.
+- The **Updates** screen says *Updating firmware to* the release, with a bar like the sync screen's, the
+  percent and the step.
+- The **automatic update** before a sync shows the same bar under *Updating firmware*: the sync screen's
+  title, its first line, and `quaver sync`'s line (`quaver status` says *updating firmware* too). Once the
+  install is done and the sync proper starts, they say *Syncing* again. The check for an update, before it,
+  is part of the sync: *Syncing: checking for new firmware*.
 - The player's **USB screen** shows *Updating firmware* with the step and the bar, in your theme, then
-  *Firmware installed* and *Reboot when asked*, or *Update failed* and why. A player whose firmware is from
-  before this showed it as *Syncing* with the same step and bar. While a sync is running on the card, the
-  screen shows the sync until it pauses for the install, and the sync again when it carries on.
+  *Firmware installed* and *Reboot when asked*, or *Update failed* and why. The automatic update goes back to
+  *Syncing* when the sync starts. The firmware running during an update is the one being replaced: if it's
+  older than the USB screen's *Updating firmware*, it heads the install *Syncing*, with *Updating firmware:*
+  and the step under it. While a sync is running on the card, an install from **Updates** or `quaver install`
+  shows the sync until it pauses for the install, then the install, and the sync again when it carries on.
 
 You can install firmware while a sync is running on the card (for example
 the background agent's). The firmware is downloaded and checked first. The
@@ -963,7 +972,8 @@ or a sync from the terminal UI) first checks for newer firmware, exactly as
   on it with `quaver install`.
 
 If there is newer firmware, the sync installs it, logs it, and then carries on.
-While it installs, the player's USB screen shows *Updating firmware*. The
+While it installs, the player's USB screen, the sync screen and `quaver sync` say *Updating firmware*, then
+*Syncing* once the sync starts. The
 notification, `quaver sync` and `quaver sync status` then say *Updated
 firmware X → Y* (the terminal UI says *Firmware updated to Y*). The player
 doesn't restart by itself: when you unplug it, it asks *Boot file changed.

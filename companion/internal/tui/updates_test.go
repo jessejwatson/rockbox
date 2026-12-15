@@ -227,7 +227,7 @@ func TestSyncScreenFirmwareProgress(t *testing.T) {
 	var b strings.Builder
 	s.render(&b, 100)
 	v := b.String()
-	for _, want := range []string{"updating the player's firmware", "42%  Copying 412 of 980 files", "█"} {
+	for _, want := range []string{"Updating firmware on the player, before the sync", "42%  Copying 412 of 980 files", "█"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("no %q in\n%s", want, v)
 		}
@@ -237,5 +237,45 @@ func TestSyncScreenFirmwareProgress(t *testing.T) {
 	s.render(&b, 100)
 	if v := b.String(); !strings.Contains(v, "Preparing (firmware)") || strings.Contains(v, "%") {
 		t.Fatalf("checking:\n%s", v)
+	}
+}
+
+// B1-T56: the sync screen's heading is "Updating firmware" while the
+// automatic update installs, and "Syncing" before (the check) and after,
+// as on the player's USB screen. A watched background sync's too.
+func TestSyncScreenTitleUpdatingFirmware(t *testing.T) {
+	f := newFixture(t)
+	m := New(f.env)
+	for _, watched := range []bool{false, true} {
+		s := newSyncScreen(m, f.card)
+		if watched {
+			s.stage, s.live, s.watched = "watching", true, true
+		}
+		for _, c := range []struct {
+			stage string
+			ev    qsync.Event
+			want  string
+		}{
+			{qsync.StagePreparing, qsync.Event{Phase: qsync.PhaseFirmware}, "Syncing"}, // checking for one
+			{qsync.StagePreparing, qsync.FirmwareEvent(firmware.Progress{Step: firmware.StepDownload, Text: "Downloading 2 of 6 MB", Fraction: 0.1}), "Updating firmware"},
+			{qsync.StagePreparing, qsync.FirmwareEvent(firmware.Progress{Step: firmware.StepCopy, Text: "Copying 3 of 9 files", Fraction: 0.6}), "Updating firmware"},
+			{qsync.StagePreparing, qsync.FirmwareEvent(firmware.Progress{Step: firmware.StepDone, Text: "Installed 0.3.0 (9 files)", Fraction: 1}), "Updating firmware"},
+			{qsync.StagePreparing, qsync.Event{Phase: "upload"}, "Syncing"}, // the sync proper
+			{qsync.StageRunning, qsync.Event{Phase: "download", Done: 1, Total: 3}, "Syncing"},
+			{qsync.StagePaused, qsync.Event{Phase: qsync.PhasePaused}, "Paused"},
+			{qsync.StageDone, qsync.Event{}, "Sync"},
+		} {
+			s.st.Stage, s.st.Event = c.stage, c.ev
+			if got := s.title(); got != c.want {
+				t.Errorf("watched %v, %s %+v: %q, want %q", watched, c.stage, c.ev, got, c.want)
+			}
+		}
+	}
+	// in the breadcrumb
+	s := newSyncScreen(m, f.card)
+	s.st.Event = qsync.FirmwareEvent(firmware.Progress{Step: firmware.StepCopy, Text: "Copying", Fraction: 0.5})
+	m.stack = append(m.stack, s)
+	if v := m.View(); !strings.Contains(v, "Home › Updating firmware") {
+		t.Fatal(v)
 	}
 }

@@ -1101,9 +1101,16 @@ the computer owns the card.
 | done | check mark | Sync complete | *Eject on your computer, then unplug*; the companion's message (a summary) |
 | done, host ejected | check mark | Sync complete | *Safe to unplug*; the companion's message |
 | error | ! | Sync stopped | The companion's message (its short cause), up to three lines |
-| planning, syncing; kind firmware | plug | Updating firmware | The step (*Copying 412 of 980 files*), else *Getting ready…*; the progress from 0 % |
+| planning, syncing; kind firmware | plug | Updating firmware | The step: the title without its *Updating firmware:* (*Copying 412 of 980 files*), else *Getting ready…*; the progress from 0 % |
 | done; kind firmware | check mark | Firmware installed | As a sync's: *Eject on your computer, then unplug* or *Safe to unplug*; the companion's message (*Reboot when asked (firmware 0.3.0)*) |
 | error; kind firmware | ! | Update failed | The companion's message (*Firmware not installed: …*) |
+
+The automatic update before a sync (B1-T56), left to right: the check (a sync's block: *Syncing*), the download and
+the copy (*Updating firmware* and the step), the same block on firmware from before the block's kind (B1-T53: it
+heads every block *Syncing*, so the title says *Updating firmware:* before the step, and firmware that knows the
+kind drops it), then the sync proper (*Syncing*). Line light and dark, Orbit light and dark:
+
+![The USB screen during an automatic update](screenshots/usb-auto-update.png)
 
 - **Ejected** (UTL-T17). `quaver_usb_msc_ejected()` in `firmware/usbstack/usb_storage.c` (a `QUAVER` block) is true
   once the host has ejected the card (SCSI START STOP UNIT with eject). The companion ejects it after a sync by default

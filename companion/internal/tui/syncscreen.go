@@ -115,7 +115,24 @@ func newSyncScreen(m *Model, mount string) *syncScreen {
 		bar: progress.New(progress.WithSolidFill(string(cAccent.Dark)), progress.WithoutPercentage())}
 }
 
-func (s *syncScreen) title() string { return "Sync" }
+// title is the screen's heading, as the player's USB screen heads it
+// (B1-T56): "Updating firmware" while the automatic update installs, then
+// "Syncing" (or "Paused"); "Sync" at the plan, at the end, and for a sync
+// that doesn't publish its progress.
+func (s *syncScreen) title() string {
+	if s.stage == "released" || s.stage == "watching" && !s.live {
+		return "Sync"
+	}
+	switch {
+	case s.st.UpdatingFirmware():
+		return qsync.FirmwareUpdating
+	case s.st.Stage == "" || s.st.Stage == qsync.StagePreparing || s.st.Stage == qsync.StageRunning:
+		return "Syncing"
+	case s.st.Stage == qsync.StagePaused:
+		return "Paused"
+	}
+	return "Sync"
+}
 
 // capturing keeps q/esc for the screen at the plan (esc cancels it) and
 // while connecting.
@@ -427,8 +444,8 @@ func (s *syncScreen) render(b *strings.Builder, width int) {
 		if phase == "" {
 			phase = "connecting"
 		}
-		if phase == qsync.PhaseFirmware && st.Event.File != "" { // B1-T53: the automatic update installs
-			line(sAccent, "Preparing: updating the player's firmware…")
+		if st.UpdatingFirmware() { // B1-T53: the automatic update installs
+			line(sAccent, qsync.FirmwareUpdating+" on the player, before the sync…")
 			firmwareProgress(b, &s.bar, width, st.Event.Percent, st.Event.File)
 			line(sDim, "Then the sync: uploading play history, favourites and playlist edits, and planning.")
 			return

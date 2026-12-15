@@ -168,9 +168,9 @@ func (u *updates) install(m *Model) tea.Cmd {
 // apply installs a verified zip. A sync running on the card is paused between
 // files for the install, then carries on (sync.HoldForInstall).
 func (u *updates) apply(m *Model, dl downloadedMsg) tea.Cmd {
-	u.busy = "Installing " + u.rel.Tag + "…"
+	u.busy = qsync.FirmwareUpdating + " to " + u.rel.Tag + "…" // B1-T56: as every surface says it
 	if device.ReadLock(u.mount) != nil {
-		u.busy = "Pausing the sync, then installing " + u.rel.Tag + "…"
+		u.busy = "Pausing the sync, then updating firmware to " + u.rel.Tag + "…"
 	}
 	rel, mount, version, run := u.rel, u.mount, m.env.Version, dl.run
 	return run.start(func() tea.Msg {

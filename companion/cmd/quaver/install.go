@@ -217,7 +217,7 @@ func installProgress(w io.Writer) (show func(firmware.Progress), end func()) {
 			return
 		}
 		last, step, open = time.Now(), p.Step, true
-		fmt.Fprint(w, "\r\033[K"+progressLine(p.Percent(), p.Text))
+		fmt.Fprint(w, "\r\033[K"+qsync.FirmwareUpdating+" "+progressLine(p.Percent(), p.Text)) // B1-T56
 	}
 	end = func() {
 		if open {
