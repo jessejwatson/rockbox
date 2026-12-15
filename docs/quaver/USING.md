@@ -156,6 +156,13 @@ style:
 20 segments in your accent colour. While you change the volume, the time and segments show the volume in dB
 instead, the segments filled up to it, and come back two seconds after you stop. The next song is at the bottom, between the
 heart and the shuffle and repeat icons.
+
+**Line's lists** keep the item you're on in the middle of the screen, in larger type and your accent colour, and
+the list moves past it. At the top of a list its name is above the first item, large, with its icon; scroll down and
+it moves away with the list, and the name shows small in the header instead. In an album, each song's track number
+is in small grey type before its title. Below the last item is **Jump to top**: keep turning past the last item to select
+it, and OK takes you back to the first. Keep turning up past the first item and **Jump to bottom** appears above it;
+OK takes you to the last. The buttons are in lists of three items or more, with *List Wraparound* off. Home, Settings and every other list look the same.
 - Shuffle and Repeat are kept when you turn the player off. Sleep Timer shows Off again after a restart.
 - *Settings → Behaviour → Sleep Timer* opens the same picker for the same timer.
 - The player writes playlists the way the companion does (`#EXTINF` and a path relative to `/Playlists`, such as
@@ -307,6 +314,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 28 | Orbit indicators | *Theme*: Orbit, Dark. Play a song that isn't in Favourites: bottom left a grey heart, bottom right two grey icons (shuffle, repeat). MENU → *Shuffle*: OK, BACK: the shuffle icon turns the accent colour. MENU → *Repeat*: OK (All), BACK: the repeat icon is coloured; again (One): the icon changes to one loop with a 1; again (Off): grey. MENU → *Like*: OK, BACK: the heart fills in the accent colour at once; *Liked* again: grey. Next song and back: still right. Sync a favourite from the server, unplug: its heart shows filled. Do it again in Light and with another colour. MENU still opens the menu; the icons never cover the ring or a long title. | |
 | 29 | Orbit sleep timer | *Theme*: Orbit, Dark. Play a song: nothing next to the heart. MENU → *Sleep Timer*: OK five times (1:15 hr), BACK: next to the heart *1h 15min*. MENU → *Sleep Timer* until *Off*: the text goes. Set 15 min and wait: *15min*, *14min*, … down to *1min*, then seconds, *59s* … (the player then turns off). Do it again in Light and with another colour. The text never covers the ring. | |
 | 30 | Line Now Playing | *Theme*: Line, Dark. Play a song: the time in big digits with "/ length" after it, and 20 segments under it, filling in the accent as the song plays (hold Next to seek: they follow). A song without art shows the orange tile, one with art its cover with rounded corners. A long title scrolls. Bottom: a grey heart, "Next · <song>", grey shuffle and repeat. Turn the wheel: the volume in dB and the segments filled up to it; stop, and the time is back after two seconds with nothing left over. MENU → Shuffle, Repeat (All, then One), Like, Sleep Timer: each icon turns the accent colour at once (One has a 1), and the time left shows by the heart. Turn the player off and on: it resumes into this screen and plays. Do it again in Light and with another colour. | |
+| 31 | Line lists | *Theme*: Line, Dark. Open *Library*: "Library" large with its icon above *Shuffle All*, which is in the middle in the accent colour, larger, with no bar. Turn the wheel down: the list moves and the item you're on stays in the middle; at the third item the name moves into the header as "LIBRARY". Go to *Favourites*, the last item: *Jump to top* with an arrow shows below it. Turn on, three slow steps: *Jump to top* is in the middle in the accent colour, *Favourites* above it; OK: back at *Shuffle All*. Turn up three slow steps: *Jump to bottom* in the middle, "Library" above it; OK: *Favourites*. Open an album: grey track numbers before the titles; a long title scrolls. Open *Settings*: the same look. Do it again in Light and with another colour. | |
 
 ## Companion
 

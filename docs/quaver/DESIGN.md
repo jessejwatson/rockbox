@@ -19,8 +19,8 @@ typography, one list, one highlight, nothing else on screen.
 | Text: titles, list rows                | `#121212` | `#F2F2EE` |
 | Secondary: header, artist, times, icons off | `#66665F` | `#9A9A94` |
 | Divider: empty progress segments, art card | `#DADAD4` | `#2C2C2F` |
-| Accent: highlight bar, fallback art, filled segments, icons on | `#FF6A2B` | `#FF6A2B` |
-| Text on the accent                     | `#111111` | `#111111` |
+| Accent: the selected list item, fallback art, filled segments, icons on | `#FF6A2B` | `#FF6A2B` |
+| Text on the accent (the fallback art's disc) | `#111111` | `#111111` |
 
 A card without `config.cfg` boots into Line Dark, whose colours are the compiled defaults (see
 [Naming contract](#naming-contract)).
@@ -33,11 +33,12 @@ sizes are for a 260 px screen; Line scales them by 320/260 ≈ 1.23. Inter stand
 
 | Font                        | Used for                                                    |
 |-----------------------------|-------------------------------------------------------------|
-| `19-Inter.fnt`              | UI font: list rows (design: Inter 15 px)                    |
+| `19-Inter.fnt`              | UI font: screens Rockbox draws itself (value lists, plugins); the skinned lists use the fonts below |
 | `13-Inter-MediumCaps.fnt`   | Header: section title and clock (design: mono 10 px, capitals, tracked) |
-| `23-Inter-SemiBold.fnt`     | Now Playing title (design: Space Grotesk 600, 18 px)        |
-| `17-Inter.fnt`              | Now Playing artist (13 px)                                  |
-| `15-Inter.fnt`              | Now Playing album, the next song, the sleep timer's time left (11–12 px) |
+| `23-Inter-SemiBold.fnt`     | Now Playing title (design: Space Grotesk 600, 18 px), the selected list item |
+| `29-Inter-Bold.fnt`         | Line: the list title above the first item                    |
+| `17-Inter.fnt`              | Now Playing artist (13 px), list items next to the selected one, the selected item's track number |
+| `15-Inter.fnt`              | Now Playing album, the next song, the sleep timer's time left (11–12 px), track numbers in lists |
 | `25-Inter-SemiBold.fnt`     | Line: the track length after the big time ("/ 4:19"), "dB" after the volume |
 | `64-Inter-SemiBold-Digits.fnt` | Line: the big elapsed time (design: 600, 56 px), and Line's volume. Only space to colon, tabular digits |
 
@@ -48,16 +49,98 @@ seconds tick.
 
 ## Layout (Line)
 
-- **Header** (`.sbs`, top 30 px): the section title (`%Lt`) on the left and the clock on the right, in the secondary
-  colour.
-- **Lists**: drawn by the skin (`%Lb`), 296 px wide with 12 px side margins, six 34 px rows, words only (no icons).
-  The selected row sits on a rounded accent bar (radius 10, chevron on the right, `select.bmp`) with `#111111` text.
-  The text uses the line gradient style (`%Vs(gradient)`, start = end = accent), so it sits on the bar without a
-  background box.
+- **Header** (`.sbs`, top 30 px), as on Now Playing: the list title (`%Lt`) on the left once the large title has
+  scrolled away, the clock, and the battery at x 278, in the secondary colour.
+- **Lists** (B1-T34): the selection stays in the middle of the screen and the list moves past it, with the list's
+  title large above the first item and jump buttons at the ends. See [Line lists](#line-lists).
 - **Now Playing** (`.wps`, its own header instead of the status bar): the big-time player (B1-T28), see
   [Line Now Playing](#line-now-playing).
 - **USB**: the themed USB screen, see [USB screen](#usb-screen) (UTL-T13).
-- **Settings and other lists** use the same list style.
+- **Settings, Home and every other list** use the same list style. Home (the root menu) is a list titled "Quaver"
+  with no icon: *Player*, *Library*, *Settings*, in the list style below. Its own redesign is B1-T35.
+  ![](screenshots/line/lists/dark-home.png) ![](screenshots/line/lists/light-home.png)
+
+### Line lists
+
+The `.sbs` is written by `tools/quaver-line-lists.py`, light and dark. Its comments and this section say why it's
+built the way it is.
+
+**One item, neighbours by offset.** As in Orbit, the list area (`%Vi(-,0,30,320,210,1)`) holds one item
+(`%Lb(i,320,210)`), so the selected item never moves. `%LT(offset,nowrap)` draws the items around it. `nowrap`
+leaves a row empty past either end of the list.
+
+| Row | y (top) | Font | Colour |
+|---|---|---|---|
+| two above | 42 | `17-Inter` | secondary |
+| one above | 76 | `17-Inter` | text |
+| **selected** | 108 (centred on 120, the middle of the screen) | `23-Inter-SemiBold` | **accent**, no bar or background; scrolls when long |
+| one below | 148 | `17-Inter` | text |
+| two and three below | 182, 216 | `17-Inter` | secondary |
+
+Text starts at x 48 in every list. To its left is a 26 px column (x 16 to 42, right-aligned) for **track numbers**:
+`%Qn(offset)` is a track's number and `%Qm(offset)` the rest of its name (B1-T33). The number is in the secondary
+colour: `15-Inter` beside a neighbour, `17-Inter` beside the selected item, on the same baseline as the title. Where
+there's no number (`%Qn` empty), the row shows `%LT` and the column stays empty. The title's icon sits in the same
+column, so the list's text and the title line up.
+
+**Title.** With the first item selected, the list title (`%Lt`, `29-Inter-Bold`, text colour) is above it, at
+y 50, with its icon on the left: `%Li` as a frame of `titles.bmp` (24 px, below). One item down, it moves up into the
+row two above (y 34). One more, it's gone, and the header shows the title in small capitals instead. The title doesn't
+scroll; a long one is cut at the right margin (see *Scrolling* below).
+
+**Jump buttons** (firmware B1-T33, `%Qj`: 0 an item is selected, 1 *Jump to top*, 2 *Jump to bottom*). Each has a 16 px
+arrow (`jump.bmp`, Line's 24-unit stroke icons as on Now Playing) left of its label, centred on the screen.
+
+- **Jump to top**, with the last item selected: under it, in the secondary colour, centred between the middle of
+  the screen and the bottom (label at y 177). With the last item one row up, it's one row further down (y 213).
+  Only where the firmware has the button: 3 items or more (`%LT(-2,nowrap)` set at the last item) and list
+  wraparound off (`%LT(1)` without `nowrap` wraps as the list does, so it's empty past the end).
+- **Jump to top** selected (`%Qj` = 1): in the middle, like a selected item (`23-Inter-SemiBold`, accent, accent
+  arrow). The selection stays on the last item, so `%LT` is the last item, drawn one row up, and the row above it is
+  `%LT(-1)`.
+- **Jump to bottom** selected (`%Qj` = 2): in the middle, the same way, with the list title above it and the first
+  items below it (`%LT`, `%LT(1)`, `%LT(2)`). It isn't drawn at any other time.
+
+**Why every viewport is a one-branch `%?and(...)<…>`.** The list draws all its viewports in turn, and they overlap:
+each row exists once per `%Qj` state, and the title and the buttons share rows with items. A viewport whose text is
+drawn clears its line first, and so does one whose two-branch conditional (`%?x<a|>`) changes value and lands on the
+empty branch, wiping whatever was drawn there before it. A false one-branch conditional draws nothing and clears
+nothing. The conditions are built from `%and`, `%or` and `%if`. An empty tag is tested as `%if(tag,<,1)`, which is true
+for an empty value: a non-number is 1 when set, and a track number is at least 1. `%Qj` is compared as a number,
+counting from 1 like every numeric tag (`%if(%Qj,=,1)` is an item, 2 *Jump to top*, 3 *Jump to bottom*). Images are
+drawn before the text, because hiding an image clears its rectangle.
+
+**Scrolling.** Only the selected item scrolls, and its viewport is the last one in the file. The list draws every
+viewport of the selected item through one copy (`selected_item_vp` in `apps/gui/bitmap/list-skinned.c`). A
+scrolling line keeps a pointer to that copy, so it is drawn with the last viewport's position. With the title
+scrolling too, both lines were drawn in the same place. A per-viewport copy in the firmware would let the title
+scroll.
+
+**Accent.** The selected text is `%Vf(<accent>)`. `tools/quaver-accents.py` swaps it for each variant. With the
+original orange in Light the selected text has 2.59:1 against the page (WCAG asks 3:1 for large text). It is bold and
+larger than its neighbours, and the other swatches all have at least 4.5:1.
+
+**Memory** (Line Dark, simulator, both skins loaded, measured with a temporary print in `skin_load`):
+
+| | before (bar list) | after |
+|---|---:|---:|
+| core buflib handles | 31 | 34 |
+| `.sbs` skin handles | 2 | 4 |
+| `.sbs` parse tree | 5,424 B | 59,648 B |
+| `.sbs` images | 25,160 B | 48,845 B |
+
+The three new handles are `jump.bmp`, `titles.bmp` and the `29-Inter-Bold` font. `select.bmp` is gone. The other
+fonts are shared with Now Playing. The tree is larger because the skin has 45 small viewports (six rows times
+three `%Qj` states, plus the numbers, the title and the buttons). It's buflib memory, not a fixed buffer.
+
+**Screens** (simulator with B1-T33's buttons, list wraparound off; the wheel turned three steps past an end to reach a button):
+
+| | Top of a list | Middle | Last item | Jump to top | Jump to bottom | An album | Settings |
+|---|---|---|---|---|---|---|---|
+| Dark | ![](screenshots/line/lists/dark-top.png) | ![](screenshots/line/lists/dark-middle.png) | ![](screenshots/line/lists/dark-last.png) | ![](screenshots/line/lists/dark-jumptop.png) | ![](screenshots/line/lists/dark-jumpbottom.png) | ![](screenshots/line/lists/dark-tracks.png) | ![](screenshots/line/lists/dark-settings.png) |
+| Light | ![](screenshots/line/lists/light-top.png) | ![](screenshots/line/lists/light-middle.png) | ![](screenshots/line/lists/light-last.png) | ![](screenshots/line/lists/light-jumptop.png) | ![](screenshots/line/lists/light-jumpbottom.png) | ![](screenshots/line/lists/light-tracks.png) | ![](screenshots/line/lists/light-settings.png) |
+| Dark, green | ![](screenshots/line/lists/dark-green-top.png) | ![](screenshots/line/lists/dark-green-middle.png) | ![](screenshots/line/lists/dark-green-last.png) | ![](screenshots/line/lists/dark-green-jumptop.png) | ![](screenshots/line/lists/dark-green-jumpbottom.png) | ![](screenshots/line/lists/dark-green-tracks.png) | ![](screenshots/line/lists/dark-green-settings.png) |
+| Light, pink | ![](screenshots/line/lists/light-pink-top.png) | ![](screenshots/line/lists/light-pink-middle.png) | ![](screenshots/line/lists/light-pink-last.png) | ![](screenshots/line/lists/light-pink-jumptop.png) | ![](screenshots/line/lists/light-pink-jumpbottom.png) | ![](screenshots/line/lists/light-pink-tracks.png) | ![](screenshots/line/lists/light-pink-settings.png) |
 
 ### Line Now Playing
 
@@ -107,10 +190,9 @@ The long title (*An Extremely Long Song Title That Keeps Going*) scrolls; the fi
 |--------|-----|-----------|
 | Fast-spin jump letter | Skins can't see wheel speed or show an overlay on lists | covered by UTL-T05 (controls) |
 | Wheel sets volume on Now Playing | Key mapping is firmware (keymap), not skin | covered by UTL-T05 (controls) |
-| Semibold (600) text on the highlight | A list row's font is fixed per viewport, and a second viewport would clear the first | regular weight |
 | Item count in the list header ("ARTISTS 132") | No skin tag for a list's length | the clock, as on the main menu |
-| "Settings" in the secondary colour on the main menu | Skins can't style one particular item | all rows in the text colour |
-| Chevron only on items that open something | Skins can't tell a folder from a track | the chevron on every highlighted row |
+| "Settings" in the secondary colour on the main menu | Skins can't style one particular item | rows by distance from the selection |
+| A long list title that scrolls | Only one viewport of the selected list item can scroll ([Line lists](#line-lists)) | the selected item scrolls; the title is cut |
 | Space Grotesk and JetBrains Mono | Quaver ships only Inter | Inter at matching sizes |
 
 ### Line next to the design
@@ -120,7 +202,7 @@ The design (left, 260 px) and the simulator (right, 320×240):
 | | Light | Dark |
 |---|---|---|
 | Main menu | ![](screenshots/line/compare/main-menu-light.png) | ![](screenshots/line/compare/main-menu-dark.png) |
-| A list | ![](screenshots/line/compare/list-light.png) | ![](screenshots/line/compare/list-dark.png) |
+| A list (Line's earlier lists, before B1-T34) | ![](screenshots/line/compare/list-light.png) | ![](screenshots/line/compare/list-dark.png) |
 | Now Playing (Line's earlier player, before B1-T28) | ![](screenshots/line/compare/now-playing-light.png) | ![](screenshots/line/compare/now-playing-dark.png) |
 
 ## Rounded album art
@@ -175,8 +257,10 @@ For Orbit, the last column is halfway through a 33-minute track (the ring is the
 
 `icons/quaver_line_{light,dark}.16x16.bmp` and the matching `quaver_line_viewers_{light,dark}` strips are generated
 from the public-domain Tango 16×16 strips by `tools/quaver-icons.sh`. Strokes keep their alpha and light fills fade
-out, and everything takes Line's secondary text colour. Line's skinned lists show no icons; the strips are for
-screens that draw Rockbox's standard list instead, such as plugins.
+out, and everything takes Line's secondary text colour. Line's skinned lists show no icons next to items; the strips are
+for screens that draw Rockbox's standard list instead, such as plugins. The list title's icon is
+`wps/quaver-line-<mode>/titles.bmp`: the Tango 24×24 strip treated the same way in the text colour, drawn by
+`tools/quaver-theme-bitmaps.sh`.
 
 ## Naming contract
 
@@ -397,8 +481,9 @@ Firmware for Line's list skin (B1-T34). Code in `apps/quaver_list.c`, hooks in `
 
 | File | Made by |
 |------|---------|
-| `wps/quaver-line-light.320x240x16.{wps,sbs}` | by hand, from the Line design |
-| `wps/quaver-line-dark.320x240x16.{wps,sbs}` | `tools/quaver-skins.sh` (colour swap of the light files) |
+| `wps/quaver-line-light.320x240x16.wps` | by hand, from the Line design |
+| `wps/quaver-line-dark.320x240x16.wps` | `tools/quaver-skins.sh` (colour swap of the light file) |
+| `wps/quaver-line-<mode>.320x240x16.sbs` | `tools/quaver-line-lists.py` (both modes) |
 | `wps/quaver-line-<mode>/*.bmp` | `tools/quaver-theme-bitmaps.sh` (needs `rsvg-convert`) |
 | `wps/quaver-line-<mode>/artc-*.bmp` | `tools/quaver-art-corners.py` (Orbit's are made by `tools/quaver-orbit-rings.py`, which calls it) |
 | `wps/quaver-orbit-<mode>.320x240x16.{wps,sbs}`, `wps/quaver-orbit-<mode>/*.bmp` | `tools/quaver-orbit-rings.py` (both modes) |
@@ -411,7 +496,7 @@ Firmware for Line's list skin (B1-T34). Code in `apps/quaver_list.c`, hooks in `
 | `docs/quaver/screenshots/<style>/<mode>/*.png` | `tools/quaver-screenshots.sh build-sim` |
 | `docs/quaver/screenshots/line/compare/*.png` | design render next to the simulator screenshot |
 
-Edit the light skins, then run `tools/quaver-skins.sh` to regenerate the dark ones.
+Edit the light `.wps`, then run `tools/quaver-skins.sh` to regenerate the dark one. Line's `.sbs` comes from `tools/quaver-line-lists.py`.
 
 ## Appearance
 
@@ -509,8 +594,9 @@ applies and saves (`appearance accent` in `config.cfg`), and **Back** leaves the
 
 **What the accent is**, per theme:
 
-- **Line:** the list selection bar (`%Vg` in the `.sbs`, the selector colours in the cfg), `select.bmp`, the
-  no-art tile `noart.bmp`, and on Now Playing the filled segments and the indicators when on.
+- **Line:** the selected list item's text (`%Vf` in the `.sbs`) and the selected jump button's arrow (`jump.bmp`),
+  the no-art tile `noart.bmp`, and on Now Playing the filled segments and the indicators when on. The cfg's
+  selector colours are only for screens Rockbox draws itself.
 - **Orbit:** the selected node, the hub, the progress and volume arc, the battery when charging, and the no-art note.
 
 **Ink** is what's drawn *on* the accent: Line's selection text and chevron, Orbit's
@@ -544,7 +630,7 @@ each shared bitmap once:
 
 | Variant folder | Keeps |
 |---|---|
-| Line | `select.bmp`, `noart.bmp`, `segon.bmp`, `like.bmp`, `shuffle.bmp`, `repeat.bmp` |
+| Line | `jump.bmp`, `noart.bmp`, `segon.bmp`, `like.bmp`, `shuffle.bmp`, `repeat.bmp` |
 | Orbit | `nodesel.bmp`, `hub.bmp`, `artnone.bmp`, `like.bmp`, `shuffle.bmp`, `repeat.bmp` and 92 of the 104 ring tiles (every one the arc crosses) |
 
 The release zip grew from 10.8 MB to 12.1 MB with the 30 variants. Unpacked, the themes on the card grew from 5.4 MB

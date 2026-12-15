@@ -149,13 +149,16 @@ def report():
 
 def line_skin(style, mode, a, text):
     """A Line variant skin from the base skin: the accent, and the ink
-    right after it (%Vg(acc,acc,ink) or %Vb(acc)%Vf(ink))."""
+    right after it (%Vg(acc,acc,ink) or %Vb(acc)%Vf(ink)), or text in the
+    accent (%Vf(acc))."""
     base_acc, base_ink = accent(style, mode, 'original')
     acc, ink = accent(style, mode, a)
     t = text
     t = t.replace('%%Vg(%s,%s,%s)' % (base_acc, base_acc, base_ink),
                   '%%Vg(%s,%s,%s)' % (acc, acc, ink))
     t = t.replace('%%Vb(%s)%%Vf(%s)' % (base_acc, base_ink), '%%Vb(%s)%%Vf(%s)' % (acc, ink))
+    # text in the accent on the page (Line's selected list item, B1-T34)
+    t = re.sub(r'%%Vf\(%s\)' % base_acc, '%%Vf(%s)' % acc, t)
     if base_acc in t:
         sys.exit('%s %s: the accent %s is used in a way this tool does not know'
                  % (style, mode, base_acc))
