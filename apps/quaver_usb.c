@@ -12,7 +12,7 @@
  * block is reset to zeros, so an old "done" never shows on the next
  * connect.
  *
- * The screen follows the theme (Line, Orbit, Tiles; light and dark; the
+ * The screen follows the theme (Line, Orbit; light and dark; the
  * accent): the art (a USB-C plug, a check mark, pause, "!"), the ring and
  * bars are drawn here as anti-aliased shapes in the theme's colours.
  *
@@ -724,19 +724,19 @@ struct look {
 /* the theme in use, from its name: quaver-<style>-<mode>[-<accent>] */
 static void get_look(struct look *l)
 {
-    static const char *const styles[] = { "line", "orbit", "tiles" };
+    static const char *const styles[QUAVER_THEME_COUNT] = { "line", "orbit" };
     static const char *const accents[] = QUAVER_ACCENT_NAMES;
     const char *name = global_settings.wps_file;
     int accent = 0;
 
-    l->style = QUAVER_THEME_LINE;
+    l->style = QUAVER_THEME_ORBIT;
     l->dark = true;
     l->fg = global_settings.fg_color;
     l->bg = global_settings.bg_color;
     if (!strncmp(name, "quaver-", 7))
     {
         const char *p = name + 7;
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < QUAVER_THEME_COUNT; i++)
         {
             size_t n = strlen(styles[i]);
             if (!strncmp(p, styles[i], n) && p[n] == '-')
@@ -761,7 +761,6 @@ static void get_look(struct look *l)
 /* --- text ---------------------------------------------------------- */
 
 #define FONT_HEAD_LINE  FONT_DIR "/23-Inter-SemiBold.fnt"
-#define FONT_HEAD_TILES FONT_DIR "/29-Inter-Bold.fnt"
 #define FONT_SMALL      FONT_DIR "/15-Inter.fnt"
 
 /* While USB runs the font files are closed, so only cached glyphs draw:
@@ -1160,73 +1159,6 @@ static void draw_orbit(const struct view *v, const struct look *l, int W, int H)
     }
 }
 
-static void draw_tiles(const struct view *v, const struct look *l, int W, int H)
-{
-    const int x0 = 12, y0 = 4, pad = 16, art = 64;
-    int x1 = W - 12, y1 = H - 8, tw = x1 - x0 - 2 * pad;
-    unsigned surface = l->dark ? mix(l->fg, l->bg, 8) : LCD_RGBPACK(255, 255, 255);
-    unsigned track = l->dark ? mix(l->fg, l->bg, 20) : mix(l->fg, surface, 12);
-    int hh = font_h(usb.font_head), uh = font_h(FONT_UI), sh = font_h(usb.font_small);
-    struct shape s;
-    int y;
-
-    /* the tile, as in the Tiles menu, with the art in its corner */
-    s = rrect(x0 * SUB, y0 * SUB, x1 * SUB, y1 * SUB, 18 * SUB);
-    fill_shapes(&s, 1, surface, x0, y0, x1 - x0, y1 - y0);
-    s = rrect((x0 + pad) * SUB, (y0 + pad) * SUB, (x0 + pad + art) * SUB,
-              (y0 + pad + art) * SUB, 14 * SUB);
-    fill_shapes(&s, 1, l->acc, x0 + pad, y0 + pad, art, art);
-    draw_glyph(v->glyph, x0 + pad + art / 2, y0 + pad + art / 2, art * 3 / 4,
-               l->ink, l->acc);
-    if (v->pct[0])
-        put_fit(x1 - pad, y0 + pad - 4, 120, AL_RIGHT, v->pct, usb.font_head,
-                l->fg);
-
-    /* heading and line under it, full width under the art */
-    y = y0 + pad + art + 8;
-    put_fit(x0 + pad, y, tw, AL_LEFT, v->head, usb.font_head, l->fg);
-    y += hh;
-    if (v->sub && v->sub[0])
-    {
-        if (v->state == QVUS_ERROR || v->state == QVUS_PAUSED ||
-            v->state == QVUS_DONE)
-            y += put_wrap(x0 + pad, y, tw, AL_LEFT, v->sub, FONT_UI, l->muted,
-                          v->bar >= 0 ? 1 : 2) * (uh + 2);
-        else
-        {
-            int w = put_fit(x0 + pad, y, tw - (v->transferring ? 34 : 0), AL_LEFT,
-                            v->sub, FONT_UI, l->muted);
-            if (v->transferring)
-                draw_dots(x0 + pad + w + 8, y + uh / 2 + 1, l);
-            y += uh + 2;
-        }
-    }
-
-    if (v->bar >= 0)
-    {
-        /* the segmented bar of Tiles' Now Playing, inside the tile */
-        const int n = 20, gap = 4, d = 9;
-        int bx = x0 + pad, bw = x1 - pad - bx;
-        int step = (bw + gap) / n, by = y1 - pad - d;
-        int lit = (v->bar * n + 5000) / 10000;
-        bx += (bw - (step * n - gap)) / 2;
-        for (int i = 0; i < n; i++)
-        {
-            int sx = bx + i * step;
-            s = rrect(sx * SUB, by * SUB, (sx + step - gap) * SUB, (by + d) * SUB,
-                      d * SUB / 2);
-            fill_shapes(&s, 1, i < lit ? (v->bar_muted ? l->muted : l->acc) : track,
-                        sx, by, step - gap, d);
-        }
-        if (v->line3[0])
-            put_fit(x0 + pad, by - sh - 6, tw, AL_LEFT, v->line3, usb.font_small,
-                    l->muted);
-    }
-    else if (v->line3[0])
-        put_fit(x0 + pad, y1 - pad - sh, tw, AL_LEFT, v->line3, usb.font_small,
-                l->muted);
-}
-
 static bool str_same(const char *a, const char *b)
 {
     return (!a || !b) ? a == b : !strcmp(a, b);
@@ -1271,9 +1203,6 @@ static void draw(void)
     {
         case QUAVER_THEME_ORBIT:
             draw_orbit(&v, &l, vp->width, vp->height);
-            break;
-        case QUAVER_THEME_TILES:
-            draw_tiles(&v, &l, vp->width, vp->height);
             break;
         default:
             draw_line(&v, &l, vp->width, vp->height);
@@ -1326,8 +1255,7 @@ void quaver_usb_screen_enter(bool early_usb)
 
     qvus_prepare();
 
-    int f = font_load(global_settings.quaver_theme == QUAVER_THEME_TILES ?
-                      FONT_HEAD_TILES : FONT_HEAD_LINE);
+    int f = font_load(FONT_HEAD_LINE);
     if (f >= 0)
         usb.font_head = f;
     f = font_load(FONT_SMALL);
@@ -1343,8 +1271,8 @@ void quaver_usb_screen_enter(bool early_usb)
 
 void quaver_usb_screen_draw(struct viewport *vp)
 {
-    /* everything under the status bar: the themes' UI viewports leave
-     * room for things (Tiles' page dots) the USB screen doesn't show */
+    /* everything under the status bar: a theme's UI viewport may leave
+     * room for things the USB screen doesn't show */
     static struct viewport full;
     full = *vp;
     full.x = 0;

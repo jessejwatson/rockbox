@@ -2,7 +2,7 @@
 # Quaver: rebuild the Inter .fnt files in fonts/ with tools/convttf.c.
 # Needs a C compiler, FreeType (pkg-config freetype2) and the Inter OTF
 # files (Debian/Ubuntu: fonts-inter, macOS: brew install --cask font-inter).
-# The Line capitals and Tiles tabular-digit fonts also need python3 with fontTools
+# The Line capitals and tabular-digit fonts also need python3 with fontTools
 # (Debian/Ubuntu: python3-fonttools, or pip install fonttools).
 #
 # Usage: tools/quaver-fonts.sh [inter-font-dir]
@@ -44,7 +44,7 @@ for t in f["cmap"].tables:
 f.save(sys.argv[2])
 PY
 
-# Tiles' Now Playing time: Inter SemiBold with tabular (equal-width) digits,
+# Line's Now Playing time: Inter SemiBold with tabular (equal-width) digits,
 # so the length after the elapsed time doesn't move as the seconds tick.
 # Written as Inter-SemiBoldTab.otf.
 python3 -I - "$INTER/Inter-SemiBold.otf" "$TMP/Inter-SemiBoldTab.otf" <<'PY'
@@ -65,8 +65,6 @@ mk 24 SemiBold 25-Inter-SemiBold  # titles (Now Playing)
 mk 12 MediumCaps 13-Inter-MediumCaps "-c 1 -l 8250"  # header: section title, clock (tracked)
 mk 16 Regular    17-Inter                    # Now Playing artist
 mk 22 SemiBold   23-Inter-SemiBold           # Now Playing title
-# Tiles theme
-mk 28 Bold       29-Inter-Bold               # tile names, Now Playing title
 mk 62 SemiBoldTab 64-Inter-SemiBold-Digits "-s 32 -l 58"  # Now Playing time: space to colon, tabular
 # Fast-spin jump letter (apps/quaver.c): space to Z only, which covers '#', the
 # digits and the capitals (the firmware capitalises the letter). Shipped by

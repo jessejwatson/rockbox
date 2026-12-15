@@ -4,8 +4,8 @@
 #define QUAVER_USB_ART_H
 
 /* [style][mode][accent]: the accent, and the ink drawn on it
- * (style: line, orbit, tiles; mode: light, dark; accent: original, red, amber, green, violet, pink) */
-#define QUAVER_USB_STYLES 3
+ * (style: line, orbit; mode: light, dark; accent: original, red, amber, green, violet, pink) */
+#define QUAVER_USB_STYLES 2
 #define QUAVER_USB_MODES 2
 #define QUAVER_USB_ACCENTS 6
 static const unsigned quaver_usb_accent[QUAVER_USB_STYLES][QUAVER_USB_MODES][QUAVER_USB_ACCENTS][2] = {
@@ -43,24 +43,6 @@ static const unsigned quaver_usb_accent[QUAVER_USB_STYLES][QUAVER_USB_MODES][QUA
             { LCD_RGBPACK(0x3d, 0xd3, 0x7a), LCD_RGBPACK(0x0d, 0x0e, 0x12) }, /* green */
             { LCD_RGBPACK(0xb1, 0x97, 0xfc), LCD_RGBPACK(0x0d, 0x0e, 0x12) }, /* violet */
             { LCD_RGBPACK(0xff, 0x7e, 0xb6), LCD_RGBPACK(0x0d, 0x0e, 0x12) }, /* pink */
-        },
-    },
-    { /* tiles */
-        { /* light */
-            { LCD_RGBPACK(0x3d, 0x5a, 0xfe), LCD_RGBPACK(0xff, 0xff, 0xff) }, /* original */
-            { LCD_RGBPACK(0xc8, 0x10, 0x2e), LCD_RGBPACK(0xff, 0xff, 0xff) }, /* red */
-            { LCD_RGBPACK(0xa1, 0x5c, 0x00), LCD_RGBPACK(0xff, 0xff, 0xff) }, /* amber */
-            { LCD_RGBPACK(0x13, 0x77, 0x3a), LCD_RGBPACK(0xff, 0xff, 0xff) }, /* green */
-            { LCD_RGBPACK(0x7a, 0x3f, 0xe0), LCD_RGBPACK(0xff, 0xff, 0xff) }, /* violet */
-            { LCD_RGBPACK(0xc0, 0x26, 0x7a), LCD_RGBPACK(0xff, 0xff, 0xff) }, /* pink */
-        },
-        { /* dark */
-            { LCD_RGBPACK(0x3d, 0x5a, 0xfe), LCD_RGBPACK(0xff, 0xff, 0xff) }, /* original */
-            { LCD_RGBPACK(0xff, 0x6b, 0x6b), LCD_RGBPACK(0x11, 0x11, 0x11) }, /* red */
-            { LCD_RGBPACK(0xff, 0xb2, 0x24), LCD_RGBPACK(0x11, 0x11, 0x11) }, /* amber */
-            { LCD_RGBPACK(0x3d, 0xd3, 0x7a), LCD_RGBPACK(0x11, 0x11, 0x11) }, /* green */
-            { LCD_RGBPACK(0xb1, 0x97, 0xfc), LCD_RGBPACK(0x11, 0x11, 0x11) }, /* violet */
-            { LCD_RGBPACK(0xff, 0x7e, 0xb6), LCD_RGBPACK(0x11, 0x11, 0x11) }, /* pink */
         },
     },
 };

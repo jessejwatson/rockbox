@@ -17400,7 +17400,7 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_THEME
-  desc: quaver: Theme style setting (line/orbit/tiles)
+  desc: quaver: Theme style setting (line/orbit)
   user: core
   <source>
     *: none
@@ -17447,23 +17447,6 @@
   <voice>
     *: none
     erosqnative: "Orbit"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_QUAVER_THEME_TILES
-  desc: quaver: Theme style
-  user: core
-  <source>
-    *: none
-    erosqnative: "Tiles"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Tiles"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Tiles"
   </voice>
 </phrase>
 <phrase>
@@ -18212,57 +18195,6 @@
   <voice>
     *: none
     erosqnative: "Playing Next"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_QUAVER_SLEEP_SHORT
-  desc: quaver: Now Playing menu in Tiles: Sleep Timer, short enough for a tile
-  user: core
-  <source>
-    *: none
-    erosqnative: "Sleep"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Sleep"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Sleep Timer"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_QUAVER_ADD_TO_LIST
-  desc: quaver: Now Playing menu in Tiles: Add to Playlist, short enough for a tile
-  user: core
-  <source>
-    *: none
-    erosqnative: "Add to List"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Add to List"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Add to Playlist"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_QUAVER_NEW_PLAYLIST_SHORT
-  desc: quaver: Now Playing menu in Tiles: New Playlist, short enough for a tile
-  user: core
-  <source>
-    *: none
-    erosqnative: "New Playlist"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "New Playlist"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "New Playlist"
   </voice>
 </phrase>
 <phrase>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Quaver: rounded corners for album art, and the Tiles no-art placeholder.
+# Quaver: rounded corners for album art, and the no-art placeholder.
 #
 # Rockbox draws album art (%Cd) as a rectangle, first in its viewport, then
 # the viewport's images (%xd) over it. A skin image with an alpha channel
@@ -14,13 +14,12 @@
 # non-square art are a neutral card with the same rounded corners.
 # See docs/quaver/DESIGN.md, "Rounded album art".
 #
-# Writes, for each theme and mode, into wps/quaver-<theme>-<mode>/:
+# Writes, for each theme and mode in THEMES, into wps/quaver-<theme>-<mode>/:
 #   artc-tl.bmp, artc-tr.bmp, artc-bl.bmp, artc-br.bmp   r x r corners
-#   artnone.bmp (Tiles)  the no-art placeholder: an accent-tinted rounded
-#                        tile with a note in the accent colour
-# and, for each accent variant (tools/quaver-accents.py), the Tiles
-# placeholder in wps/quaver-tiles-<mode>-<accent>/ (the corners don't
-# depend on the accent: variants load the base theme's).
+# (the corners don't depend on the accent: variants load the base theme's).
+# With --accent, also artnone.bmp, the no-art placeholder: an accent-tinted
+# rounded tile with a note in the accent colour (Orbit's, through
+# tools/quaver-orbit-rings.py, which loads this file as a module).
 # Pure Python, no dependencies, so a re-run is byte-identical.
 #
 # Usage: tools/quaver-art-corners.py         all the themes in THEMES below
@@ -40,15 +39,11 @@ MAGENTA = (255, 0, 255)
 # theme: art box size, corner radius, and per mode the page colour (the
 # skin's %Vb), the art box surface (the art viewport's %Vb), the accent
 THEMES = {
-    # Line: 78 px art on Now Playing (B1-T28, the Tiles player's size),
+    # Line: 78 px art on Now Playing (B1-T28),
     # radius 7 like its noart.bmp (quaver-theme-bitmaps.sh)
-    "line": {"size": 78, "radius": 7, "placeholder": False,
+    "line": {"size": 78, "radius": 7,
              "light": ("F4F4F1", "DADAD4", "FF6A2B"),
              "dark": ("0F0F10", "2C2C2F", "FF6A2B")},
-    # Tiles: a 78 px art tile, radius 10 (the tiles' 12 % rounding)
-    "tiles": {"size": 78, "radius": 10, "placeholder": True,
-              "light": ("F6F5F2", "E7E5E0", "3D5AFE"),
-              "dark": ("101010", "232323", "3D5AFE")},
 }
 
 
@@ -172,30 +167,10 @@ def main():
         return
     for theme, t in THEMES.items():
         for mode in ("light", "dark"):
-            page, surface, accent = (rgb(h) for h in t[mode])
+            page, surface, _ = (rgb(h) for h in t[mode])
             d = os.path.join(ROOT, "wps", "quaver-%s-%s" % (theme, mode))
             corners(d, t["size"], t["radius"], page, surface)
-            if t["placeholder"]:
-                placeholder(d, t["size"], t["radius"], page, accent)
-            print("wps/quaver-%s-%s: artc-{tl,tr,bl,br}.bmp%s" % (theme, mode, ", artnone.bmp" if t["placeholder"] else ""))
-    acc = accents()
-    for style, mode, name in acc.variants():
-        t = THEMES.get(style)
-        if not t or not t["placeholder"]:
-            continue
-        d = os.path.join(ROOT, "wps", "quaver-%s-%s-%s" % (style, mode, name))
-        placeholder(d, t["size"], t["radius"], rgb(t[mode][0]), rgb(acc.accent(style, mode, name)[0]))
-    print("wps/quaver-tiles-<mode>-<accent>: artnone.bmp")
-
-
-def accents():
-    """tools/quaver-accents.py, loaded as a module."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "quaver_accents", os.path.join(ROOT, "tools", "quaver-accents.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+            print("wps/quaver-%s-%s: artc-{tl,tr,bl,br}.bmp" % (theme, mode))
 
 
 if __name__ == "__main__":

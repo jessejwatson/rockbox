@@ -445,7 +445,7 @@ static const char* quaver_time_formatter(char *buffer, size_t buffer_size,
 
 #define DEFAULT_BACKDROP    BACKDROP_DIR "/cabbiev2.bmp"
 
-/* quaver: boot straight into the Quaver Line Dark theme without a config.cfg */
+/* quaver: boot straight into the Quaver Orbit Dark theme without a config.cfg */
 #ifdef QUAVER
 #undef DEFAULT_WPSNAME
 #undef DEFAULT_SBSNAME
@@ -2608,10 +2608,9 @@ const struct settings_list settings[] = {
      * QUAVER_APPLY_ON_SELECT: no live preview; the theme loads once, when a
      * different value is confirmed (UTL-T06) */
     CHOICE_SETTING(QUAVER_APPLY_ON_SELECT, quaver_theme, LANG_QUAVER_THEME,
-                   QUAVER_THEME_LINE, "appearance theme", QUAVER_THEME_STYLES,
+                   QUAVER_THEME_ORBIT, "appearance theme", QUAVER_THEME_STYLES,
                    quaver_appearance_changed, QUAVER_THEME_COUNT,
-                   ID2P(LANG_QUAVER_THEME_LINE), ID2P(LANG_QUAVER_THEME_ORBIT),
-                   ID2P(LANG_QUAVER_THEME_TILES)),
+                   ID2P(LANG_QUAVER_THEME_LINE), ID2P(LANG_QUAVER_THEME_ORBIT)),
     /* quaver: Colours, the accent swatch (USA-T03). The menu shows it with
      * quaver_colours_screen(), each swatch in its own colour */
     CHOICE_SETTING(QUAVER_APPLY_ON_SELECT, quaver_accent, LANG_QUAVER_COLOURS,

@@ -30,12 +30,12 @@ func TestParseLikeFirmware(t *testing.T) {
 		"wps: /.rockbox/wps/quaver-orbit-dark.wps\n" +
 		"   # indented comment\n" +
 		"volume:-20\r\n" +
-		"appearance theme: tiles\n"
+		"appearance theme: line\n"
 	f, err := Parse(strings.NewReader(in))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := File{{"appearance theme", "tiles"}, {"wps", "/.rockbox/wps/quaver-orbit-dark.wps"}, {"volume", "-20"}}
+	want := File{{"appearance theme", "line"}, {"wps", "/.rockbox/wps/quaver-orbit-dark.wps"}, {"volume", "-20"}}
 	if !slices.Equal(f, want) {
 		t.Fatalf("got %q", f)
 	}
@@ -236,7 +236,7 @@ func TestScrolling(t *testing.T) {
 
 func TestItemShowNext(t *testing.T) {
 	th, _ := LookupItem("theme")
-	if th.Show("orbit") != "Orbit" || th.Next("tiles", 1) != "line" || th.Next("line", -1) != "tiles" {
+	if th.Show("orbit") != "Orbit" || th.Next("orbit", 1) != "line" || th.Next("line", -1) != "orbit" {
 		t.Fatal("theme")
 	}
 	lf, _ := LookupItem("light-from")
@@ -326,7 +326,7 @@ func TestQueueAndDiscard(t *testing.T) {
 func TestExportImport(t *testing.T) {
 	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
 	a, b := t.TempDir(), t.TempDir()
-	write(t, ConfigPath(a), "appearance theme: tiles\nappearance: light\nrepeat: one\n")
+	write(t, ConfigPath(a), "appearance theme: line\nappearance: light\nrepeat: one\n")
 	write(t, ResumePath(a), "volume: -24\n")
 	write(t, PendingPath(a), "shuffle: on\n")
 	out := filepath.Join(t.TempDir(), "h2.cfg")
@@ -335,7 +335,7 @@ func TestExportImport(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	got, _ := Load(out)
-	want := File{{"appearance theme", "tiles"}, {"appearance", "light"}, {"repeat", "one"}, {"volume", "-24"}, {"shuffle", "on"}}
+	want := File{{"appearance theme", "line"}, {"appearance", "light"}, {"repeat", "one"}, {"volume", "-24"}, {"shuffle", "on"}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("export %q", got)
 	}

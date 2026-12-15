@@ -13,9 +13,9 @@
  * bar in the theme's colours and accent, with the time large in the middle
  * and the value's place on the ladder shown round or under it: in Orbit
  * the volume display's ring of 60 ticks, filled clockwise from 12; in Line
- * a bar of 20 segments like Tiles' progress bar (B1-T29). Tiles keeps the
- * ring in a round window over the list. The Now Playing menu's Sleep Timer
- * row and Settings > Behaviour > Sleep Timer open it.
+ * a bar of 20 segments like its Now Playing progress bar (B1-T29). The
+ * Now Playing menu's Sleep Timer row and Settings > Behaviour > Sleep Timer
+ * open it.
  *
  * The ladder: Off, 30s, 1, 2, 3, 4, 5min, every 5 min to 1h, then every
  * 15 min to 12h.
@@ -98,18 +98,6 @@ const char *quaver_sleep_format(char *buf, size_t size, int seconds,
     return buf;
 }
 
-/* Tiles' row: "Sleep: 11h45m" fits a tile, "Sleep: 11h 45min" doesn't */
-const char *quaver_sleep_format_short(char *buf, size_t size, int seconds)
-{
-    int h = seconds / 3600, m = seconds / 60 % 60;
-
-    if (seconds >= 3600 && m)
-        snprintf(buf, size, "%dh%dm", h, m);
-    else
-        quaver_sleep_format(buf, size, seconds, NULL);
-    return buf;
-}
-
 /* Starts (seconds) or stops (0) the stock sleep timer. Whole minutes go
  * through set_sleeptimer_duration(); 30s needs seconds
  * (quaver_set_sleep_timer_seconds(), firmware/powermgmt.c). */
@@ -152,10 +140,10 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
 
 #define SUB 8 /* coordinates in 1/8 px */
 
-enum { SH_DISC, SH_RING, SH_SEG, SH_RRECT };
+enum { SH_SEG, SH_RRECT };
 struct shape {
     int type;
-    int x0, y0, x1, y1, r, r2; /* 1/8 px */
+    int x0, y0, x1, y1, r; /* 1/8 px */
 };
 
 static bool shape_in(const struct shape *s, int x, int y)
@@ -163,13 +151,6 @@ static bool shape_in(const struct shape *s, int x, int y)
     long dx = x - s->x0, dy = y - s->y0;
     switch (s->type)
     {
-        case SH_DISC: /* centre x0,y0, radius r */
-            return dx * dx + dy * dy <= (long)s->r * s->r;
-        case SH_RING: /* centre x0,y0, radii r..r2 */
-        {
-            long d2 = dx * dx + dy * dy;
-            return d2 >= (long)s->r * s->r && d2 <= (long)s->r2 * s->r2;
-        }
         case SH_RRECT: /* x0,y0 - x1,y1, corner radius r */
         {
             if (x < s->x0 || x > s->x1 || y < s->y0 || y > s->y1)
@@ -246,19 +227,6 @@ static void fill_shape(const struct shape *sh, unsigned colour,
     lcd_set_drawmode(DRMODE_SOLID);
 }
 
-/* a solid disc, no edge blending: for redrawing inside the window */
-static void clear_disc(int cx, int cy, int r, unsigned colour)
-{
-    lcd_set_foreground(colour);
-    for (int dy = -r; dy <= r; dy++)
-    {
-        int w = 0;
-        while ((w + 1) * (w + 1) + dy * dy <= r * r)
-            w++;
-        lcd_hline(cx - w, cx + w, cy + dy);
-    }
-}
-
 /* --- colours (as in apps/quaver_usb.c) -------------------------------- */
 
 static unsigned mix(unsigned a, unsigned b, int pct) /* pct of a */
@@ -278,10 +246,10 @@ struct look {
 /* the theme in use, from its name: quaver-<style>-<mode>[-<accent>] */
 static void get_look(struct look *l)
 {
-    static const char *const styles[] = { "line", "orbit", "tiles" };
+    static const char *const styles[QUAVER_THEME_COUNT] = { "line", "orbit" };
     static const char *const accents[] = QUAVER_ACCENT_NAMES;
     const char *name = global_settings.wps_file;
-    int style = QUAVER_THEME_LINE, accent = 0;
+    int style = QUAVER_THEME_ORBIT, accent = 0;
     bool dark = true;
 
     l->fg = global_settings.fg_color;
@@ -289,7 +257,7 @@ static void get_look(struct look *l)
     if (!strncmp(name, "quaver-", 7))
     {
         const char *p = name + 7;
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < QUAVER_THEME_COUNT; i++)
         {
             size_t n = strlen(styles[i]);
             if (!strncmp(p, styles[i], n) && p[n] == '-')
@@ -314,20 +282,17 @@ static void get_look(struct look *l)
 
 /* --- the picker ------------------------------------------------------- */
 
-/* Orbit and Tiles: Orbit's volume ring, radius 100 round (160, 131), 60
- * ticks 14 px long. Orbit clears the whole screen under the status bar,
- * like its volume display; Tiles (to be removed) keeps a round window, a
- * disc a little larger than the ring. */
+/* Orbit: its volume ring, radius 100 round (160, 131), 60 ticks 14 px
+ * long, on the whole screen under the status bar, like its volume
+ * display. */
 #define CX       (LCD_WIDTH / 2)
 #define CY       131
 #define R_OUT    100
 #define R_TICK   86
-#define R_WIN    106
 #define TICKS    60
 
 /* Line: the time large, SLEEP TIMER under it and a segmented bar, the
- * geometry of Tiles' Now Playing bar (segon.bmp), which Line's Now Playing
- * uses too: 20 segments 10 x 10 px, 4 px apart, corner radius 2.5, 276 px
+ * geometry of Line's Now Playing bar (segon.bmp): 20 segments 10 x 10 px, 4 px apart, corner radius 2.5, 276 px
  * from x 22. Empty segments are Line's divider colour. */
 #define SEGS       20
 #define SEG_W      10
@@ -348,12 +313,11 @@ static void get_look(struct look *l)
  * found by path. Every font it uses is in that theme's .wps or .sbs. A
  * font that isn't there (a card without it) falls back to the UI font. */
 #define FONT_DIGITS_ORBIT FONT_DIR "/58-InterDisplay-Medium.fnt" /* Orbit .wps: the volume */
-#define FONT_DIGITS_BIG   FONT_DIR "/64-Inter-SemiBold-Digits.fnt" /* Line, Tiles .wps */
+#define FONT_DIGITS_BIG   FONT_DIR "/64-Inter-SemiBold-Digits.fnt" /* Line .wps */
 #define FONT_TITLE_ORBIT  FONT_DIR "/23-InterDisplay-SemiBold.fnt" /* Orbit .sbs/.wps */
 #define FONT_MONO_ORBIT   FONT_DIR "/14-JetBrainsMono-Medium.fnt"  /* Orbit: VOLUME dB */
 #define FONT_TITLE_LINE   FONT_DIR "/23-Inter-SemiBold.fnt"        /* Line .wps */
-#define FONT_CAPS         FONT_DIR "/13-Inter-MediumCaps.fnt"      /* Line, Tiles .sbs */
-#define FONT_BOLD_TILES   FONT_DIR "/29-Inter-Bold.fnt"            /* Tiles .sbs */
+#define FONT_CAPS         FONT_DIR "/13-Inter-MediumCaps.fnt"      /* Line .sbs */
 
 static struct {
     int big, unit, caption;     /* font ids, FONT_UI if not loaded */
@@ -463,20 +427,15 @@ static void put_value(int idx, int baseline, int maxw)
     lcd_set_drawmode(DRMODE_SOLID);
 }
 
-/* Orbit and Tiles: the ring of ticks and the time in it */
+/* Orbit: the ring of ticks and the time in it */
 static void draw_ring(int idx)
 {
     const struct look *l = &pk.l;
     int C = CX * SUB + SUB / 2, M = CY * SUB + SUB / 2;
     int filled = ladder_fill(idx, TICKS);
 
-    if (l->style == QUAVER_THEME_ORBIT)
-    {
-        lcd_set_foreground(l->bg);
-        lcd_fillrect(0, pk.top, LCD_WIDTH, LCD_HEIGHT - pk.top);
-    }
-    else
-        clear_disc(CX, CY, R_WIN - 2, l->bg);
+    lcd_set_foreground(l->bg);
+    lcd_fillrect(0, pk.top, LCD_WIDTH, LCD_HEIGHT - pk.top);
 
     for (int t = 0; t < TICKS; t++)
     {
@@ -534,20 +493,6 @@ static void pk_draw(int idx)
     lcd_update_rect(0, pk.top, LCD_WIDTH, LCD_HEIGHT - pk.top);
 }
 
-/* Tiles' round window's edge, over what's on the screen */
-static void pk_frame(void)
-{
-    const struct look *l = &pk.l;
-    int C = CX * SUB + SUB / 2, M = CY * SUB + SUB / 2;
-    int box = 2 * R_WIN + 5;
-    struct shape s = { .type = SH_DISC, .x0 = C, .y0 = M, .r = R_WIN * SUB };
-
-    fill_shape(&s, l->bg, CX - R_WIN - 2, CY - R_WIN - 2, box, box);
-    s = (struct shape){ .type = SH_RING, .x0 = C, .y0 = M,
-                        .r = (R_WIN - 1) * SUB - SUB / 2, .r2 = R_WIN * SUB };
-    fill_shape(&s, l->track, CX - R_WIN - 2, CY - R_WIN - 2, box, box);
-}
-
 bool quaver_sleep_picker(void)
 {
     struct viewport *last;
@@ -565,7 +510,7 @@ bool quaver_sleep_picker(void)
         pk.top = ui.y;
     }
     /* The skinned status bar off while the picker shows: its updates
-     * redraw the theme's list (Orbit's and Tiles' are drawn by the
+     * redraw the theme's list (Orbit's is drawn by the
      * status bar skin) over it. Back on with a full redraw. */
     viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
     switch (pk.l.style)
@@ -574,11 +519,6 @@ bool quaver_sleep_picker(void)
             pk.big = pk_font(FONT_DIGITS_ORBIT);
             pk.unit = pk_font(FONT_TITLE_ORBIT);
             pk.caption = pk_font(FONT_MONO_ORBIT);
-            break;
-        case QUAVER_THEME_TILES:
-            pk.big = pk_font(FONT_DIGITS_BIG);
-            pk.unit = pk_font(FONT_BOLD_TILES);
-            pk.caption = pk_font(FONT_CAPS);
             break;
         default:
             pk.big = pk_font(FONT_DIGITS_BIG);
@@ -589,8 +529,6 @@ bool quaver_sleep_picker(void)
     viewport_set_fullscreen(&pk.vp, SCREEN_MAIN);
     pk.vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     last = lcd_set_viewport(&pk.vp);
-    if (pk.l.style == QUAVER_THEME_TILES)
-        pk_frame();
 
     while (!done)
     {

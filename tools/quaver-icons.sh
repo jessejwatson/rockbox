@@ -21,15 +21,9 @@ tint() { # src dst colour
 }
 
 # Line icons, in Line's secondary text colour: icons/quaver_<style>_<mode>.16x16.bmp and quaver_<style>_viewers_<mode>.16x16.bmp
-# (docs/quaver/DESIGN.md "Naming contract"). Orbit and Tiles reuse these until
-# they get their own (wps/WPSLIST).
+# (docs/quaver/DESIGN.md "Naming contract"). Orbit reuses these until it
+# gets its own (wps/WPSLIST).
 tint tango_icons.16x16.bmp         quaver_line_light.16x16.bmp         "#66665F"
 tint tango_icons_viewers.16x16.bmp quaver_line_viewers_light.16x16.bmp "#66665F"
 tint tango_icons.16x16.bmp         quaver_line_dark.16x16.bmp          "#9A9A94"
 tint tango_icons_viewers.16x16.bmp quaver_line_viewers_dark.16x16.bmp  "#9A9A94"
-# Tiles icons, in Tiles' secondary text colour (for screens that draw
-# Rockbox's standard list, such as plugins; Tiles' own tiles use wps bitmaps)
-tint tango_icons.16x16.bmp         quaver_tiles_light.16x16.bmp         "#66645F"
-tint tango_icons_viewers.16x16.bmp quaver_tiles_viewers_light.16x16.bmp "#66645F"
-tint tango_icons.16x16.bmp         quaver_tiles_dark.16x16.bmp          "#A3A19C"
-tint tango_icons_viewers.16x16.bmp quaver_tiles_viewers_dark.16x16.bmp  "#A3A19C"

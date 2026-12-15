@@ -51,7 +51,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 def _load_art_corners():
     """tools/quaver-art-corners.py (UTL-T10): the album art corners and the
-    no-art placeholder, shared with Line and Tiles."""
+    no-art placeholder, shared with Line."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         'quaver_art_corners', os.path.join(ROOT, 'tools', 'quaver-art-corners.py'))

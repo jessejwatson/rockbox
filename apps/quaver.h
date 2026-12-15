@@ -41,19 +41,21 @@
  * with skins wps/quaver-<style>-<mode>.320x240x16.{sbs,wps}, bitmaps in
  * wps/quaver-<style>-<mode>/ and icons
  * icons/quaver_<style>_<mode>.16x16.bmp, icons/quaver_<style>_viewers_<mode>.16x16.bmp
- * style = line|orbit|tiles (enum quaver_theme), mode = light|dark */
-#define QUAVER_THEME_STYLES "line,orbit,tiles" /* cfg values, enum order */
+ * style = line|orbit (enum quaver_theme), mode = light|dark */
+#define QUAVER_THEME_STYLES "line,orbit" /* cfg values, enum order */
 
-/* Compiled-in default theme (a card without config.cfg): Line Dark */
-#define QUAVER_DEFAULT_THEME   "quaver-line-dark"
-#define QUAVER_DEFAULT_ICONS   "quaver_line_dark.16x16"
-#define QUAVER_DEFAULT_VIEWERS "quaver_line_viewers_dark.16x16"
+/* Compiled-in default theme (a card without config.cfg): Orbit Dark (B1-T30) */
+#define QUAVER_DEFAULT_THEME   "quaver-orbit-dark"
+#define QUAVER_DEFAULT_ICONS   "quaver_orbit_dark.16x16"
+#define QUAVER_DEFAULT_VIEWERS "quaver_orbit_viewers_dark.16x16"
 
-/* Line Dark palette, the compiled defaults (docs/quaver/DESIGN.md) */
-#define QUAVER_DARK_BG      LCD_RGBPACK(0x0f, 0x0f, 0x10)
-#define QUAVER_DARK_FG      LCD_RGBPACK(0xf2, 0xf2, 0xee)
-#define QUAVER_DARK_SEL     LCD_RGBPACK(0xff, 0x6a, 0x2b) /* accent */
-#define QUAVER_DARK_SEP     LCD_RGBPACK(0x2c, 0x2c, 0x2f)
+/* Orbit Dark palette, the compiled defaults (docs/quaver/DESIGN.md): the
+ * colours of themes/quaver-orbit-dark.cfg (wps/WPSLIST) and Orbit's accent */
+#define QUAVER_DARK_BG      LCD_RGBPACK(0x08, 0x0c, 0x10)
+#define QUAVER_DARK_FG      LCD_RGBPACK(0xef, 0xf3, 0xf7)
+#define QUAVER_DARK_SEL     LCD_RGBPACK(0x18, 0x1c, 0x21) /* list selector */
+#define QUAVER_DARK_SEP     LCD_RGBPACK(0x26, 0x29, 0x32)
+#define QUAVER_DARK_ACC     LCD_RGBPACK(0x3b, 0xe3, 0xc4) /* accent */
 
 /* Home (root menu): Player, Library (database), Settings. Playlists and
  * Favourites are in the Library (apps/quaver-tagnavi.config); Files,
@@ -109,14 +111,13 @@ int quaver_setting_screen(void *param);
 enum quaver_theme {
     QUAVER_THEME_LINE = 0,
     QUAVER_THEME_ORBIT,
-    QUAVER_THEME_TILES,
     QUAVER_THEME_COUNT
 };
 
 /* Settings > Behaviour > Scrolling (USA-T08). Natural turns the wheel's
  * direction round in lists and menus (apps/action.c). "theme", the default
- * and never offered in the menu, follows the theme: Natural for Orbit and
- * Tiles, Standard for Line. Picking a value keeps it across theme changes. */
+ * and never offered in the menu, follows the theme: Natural for Orbit,
+ * Standard for Line. Picking a value keeps it across theme changes. */
 #define QUAVER_SCROLLINGS "theme,natural,standard" /* cfg values, enum order */
 enum quaver_scrolling {
     QUAVER_SCROLL_THEME = 0,
@@ -234,7 +235,6 @@ void quaver_sleep_changed(int seconds);    /* the setting's callback */
 int quaver_sleep_value(void);
 const char *quaver_sleep_format(char *buf, size_t size, int seconds,
                                 const char *unit);  /* "1h 15min" */
-const char *quaver_sleep_format_short(char *buf, size_t size, int seconds);
 bool quaver_sleep_picker(void);            /* true if USB was plugged in */
 int quaver_sleep_screen(void);             /* the menu item's function */
 /* The sleep timer's time left for the skins' %Qs (B1-T27): "1h 15min",
