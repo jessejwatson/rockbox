@@ -387,7 +387,10 @@ quaver settings [--device PATH] [list|get|set|discard|export|import|...]
 quaver config [list | get NAME | set NAME VALUE]
                             the companion's options on this computer:
                             auto_update_firmware, channel, auto_sync, notify,
-                            update_check
+                            update_check, podcasts.cache
+quaver podcast search TERMS | add FEED-URL | import FILE.opml | list
+               | remove NAME-OR-URL
+                            find and subscribe to podcasts (see "Podcasts")
 quaver update-check         check now for a newer quaver
 quaver version              this version and channel, the agent, and a newer
                             quaver if there is one
@@ -486,6 +489,57 @@ Fill tops up the card with whole albums from your selected libraries, either
 the most recently added or a random pick, up to `max_gb`. Fill albums are
 swapped for new ones on each sync. Songs you selected yourself are never
 removed to make room.
+
+### Podcasts
+
+The companion subscribes to podcasts on this computer, and each card can take
+the newest episodes of some or all of them.
+
+```
+quaver podcast search TERMS        find shows; lists each one's feed address
+quaver podcast add FEED-URL        subscribe to a show by its RSS feed
+quaver podcast import FILE.opml    subscribe to every show in an OPML file
+quaver podcast list                the shows you subscribe to
+quaver podcast remove NAME-OR-URL  unsubscribe (by the show's name or feed)
+```
+
+**Search sends your search terms to Apple.** `quaver podcast search` uses
+Apple's podcast directory (the iTunes Search API, no account needed). Only
+the terms you type are sent: nothing about you, your server or your other
+shows. Shows that are only on Apple Podcasts have no public feed, so they
+aren't listed. If you'd rather not use the search, subscribe with the feed
+address: podcast websites usually link it as "RSS".
+
+`add` reads the feed first, to check that it's a podcast and to get the
+show's name. `import` takes the OPML file most podcast apps can export, and
+skips shows you already subscribe to. The subscriptions are kept in
+`config.yaml`:
+
+```yaml
+podcasts:
+  subscriptions:
+    - title: Cooking Hour
+      feed_url: https://example.com/cooking/feed.xml
+  cache: false
+```
+
+`podcasts.cache` (`quaver config set podcasts.cache true`) downloads new
+episodes to this computer in the background, so syncs copy them instead of
+downloading them. It's off by default.
+
+Each card chooses what it takes in the `podcasts:` block of its
+`.quaver/device.yaml`:
+
+| Option          | Default | Meaning |
+|-----------------|---------|---------|
+| `enabled`       | `true`  | the card takes podcasts at all |
+| `shows`         | `all`   | `all` your subscriptions, or only the `selected` ones |
+| `selected`      | `[]`    | the feed URLs of the shows it takes, when `shows: selected` |
+| `keep`          | `2`     | the newest episodes of each show to keep on the card (1 to 50) |
+| `remove_played` | `true`  | remove an episode you finished at the next sync; off, it stays until it's no longer among the newest `keep` |
+
+A `device.yaml` with any other value (`shows: some`, `keep: 0`, a `selected`
+entry that isn't a feed URL) is refused when the sync loads it.
 
 ### Background sync
 

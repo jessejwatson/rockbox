@@ -149,3 +149,78 @@ func TestChannelSource(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestDevicePodcasts(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, ".quaver"), 0o755)
+	os.WriteFile(DevicePath(dir), []byte("name: X\n"), 0o644)
+	d, err := LoadDevice(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := d.Podcasts
+	if !p.Enabled || p.Shows != "all" || p.Selected == nil || len(p.Selected) != 0 || p.Keep != 2 || !p.RemovePlayed {
+		t.Fatalf("defaults: %+v", p)
+	}
+	if !p.Wants("https://a/feed") {
+		t.Fatal("all")
+	}
+	// a partial block keeps the other defaults
+	os.WriteFile(DevicePath(dir), []byte("podcasts: {shows: selected, selected: [\"https://a/feed/\"], keep: 3}\n"), 0o644)
+	if d, err = LoadDevice(dir); err != nil {
+		t.Fatal(err)
+	}
+	p = d.Podcasts
+	if !p.Enabled || p.Keep != 3 || !p.RemovePlayed || !p.Wants("HTTPS://a/feed") || p.Wants("https://b/feed") {
+		t.Fatalf("%+v", p)
+	}
+	p.Enabled = false
+	if p.Wants("https://a/feed") {
+		t.Fatal("disabled")
+	}
+	d.Podcasts.RemovePlayed = false
+	if err := d.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ = LoadDevice(dir); d.Podcasts.RemovePlayed || d.Podcasts.Keep != 3 {
+		t.Fatalf("%+v", d.Podcasts)
+	}
+	for _, bad := range []string{"podcasts: {shows: some}", "podcasts: {keep: 0}", "podcasts: {keep: -2}",
+		"podcasts: {keep: 51}", "podcasts: {selected: [\"Show A\"]}", "podcasts: {enabled: maybe}"} {
+		os.WriteFile(DevicePath(dir), []byte(bad+"\n"), 0o644)
+		if _, err := LoadDevice(dir); err == nil {
+			t.Errorf("%s: accepted", bad)
+		}
+	}
+}
+
+func TestPodcastSubscriptions(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.yaml")
+	c, _ := LoadFrom(p)
+	if c.Podcasts.Cache || len(c.Podcasts.Subscriptions) != 0 {
+		t.Fatalf("%+v", c.Podcasts)
+	}
+	if !c.Podcasts.Subscribe(" Show A ", "https://a.example/feed") || c.Podcasts.Subscribe("again", "HTTPS://a.example/feed/") ||
+		!c.Podcasts.Subscribe("Show B", "https://b.example/rss") {
+		t.Fatal("subscribe")
+	}
+	c.Podcasts.Cache = true
+	if err := c.SaveTo(p); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	if !strings.Contains(string(b), "podcasts:\n    subscriptions:\n        - title: Show A\n          feed_url: https://a.example/feed\n") {
+		t.Fatalf("%s", b)
+	}
+	c, _ = LoadFrom(p)
+	if !c.Podcasts.Cache || len(c.Podcasts.Subscriptions) != 2 || c.Podcasts.FindSubscription("show b") != 1 ||
+		c.Podcasts.FindSubscription("https://a.example/feed/") != 0 || c.Podcasts.FindSubscription("Show C") != -1 {
+		t.Fatalf("%+v", c.Podcasts)
+	}
+	if s, ok := c.Podcasts.Unsubscribe("SHOW A"); !ok || s.FeedURL != "https://a.example/feed" || len(c.Podcasts.Subscriptions) != 1 {
+		t.Fatal(s, ok)
+	}
+	if _, ok := c.Podcasts.Unsubscribe("Show A"); ok {
+		t.Fatal("twice")
+	}
+}

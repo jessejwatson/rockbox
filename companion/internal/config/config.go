@@ -62,10 +62,85 @@ type Config struct {
 	// (B1-T22). Unset means on; QUAVER_NO_UPDATE_CHECK=1 also turns it off.
 	UpdateCheck *bool `yaml:"update_check,omitempty"`
 	Agent       Agent `yaml:"agent"`
+	// Podcasts are the shows this computer subscribes to (B1-T39); each
+	// card's device.yaml says which of them it takes.
+	Podcasts Podcasts `yaml:"podcasts"`
 
 	// FeedNote says how UpdateFeed was chosen (for diagnostics), e.g.
 	// "build default" or "config.yaml (migrated from …)". Not saved.
 	FeedNote string `yaml:"-"`
+}
+
+// SameFeed reports whether two feed URLs are the same feed: the scheme and
+// host in any case, and a trailing / or not (the path is compared as is).
+func SameFeed(a, b string) bool { return feedKey(a) == feedKey(b) }
+
+func feedKey(u string) string {
+	u = NormURL(u)
+	if i := strings.Index(u, "://"); i > 0 {
+		rest := u[i+3:]
+		host, path := rest, ""
+		if j := strings.IndexAny(rest, "/?#"); j >= 0 {
+			host, path = rest[:j], rest[j:]
+		}
+		return strings.ToLower(u[:i]) + "://" + strings.ToLower(host) + path
+	}
+	return u
+}
+
+// Subscription is one podcast show (an RSS feed).
+type Subscription struct {
+	Title   string `yaml:"title"`
+	FeedURL string `yaml:"feed_url"`
+}
+
+// Podcasts is the computer's podcast config (B1-T39).
+type Podcasts struct {
+	Subscriptions []Subscription `yaml:"subscriptions"`
+	// Cache: the agent checks the feeds about hourly and downloads new
+	// episodes to this computer, so a sync copies them from there.
+	Cache bool `yaml:"cache"`
+}
+
+// FindSubscription returns the subscription whose feed URL or title (any
+// case) is s, or -1.
+func (p *Podcasts) FindSubscription(s string) int {
+	s = strings.TrimSpace(s)
+	for i, x := range p.Subscriptions {
+		if SameFeed(x.FeedURL, s) {
+			return i
+		}
+	}
+	for i, x := range p.Subscriptions {
+		if strings.EqualFold(strings.TrimSpace(x.Title), s) {
+			return i
+		}
+	}
+	return -1
+}
+
+// Subscribe adds a show; false if its feed is already subscribed.
+func (p *Podcasts) Subscribe(title, feedURL string) bool {
+	feedURL = strings.TrimSpace(feedURL)
+	for _, x := range p.Subscriptions {
+		if SameFeed(x.FeedURL, feedURL) {
+			return false
+		}
+	}
+	p.Subscriptions = append(p.Subscriptions, Subscription{Title: strings.TrimSpace(title), FeedURL: feedURL})
+	return true
+}
+
+// Unsubscribe removes the show whose feed URL or title is s (as
+// FindSubscription matches it) and returns it; false if there's none.
+func (p *Podcasts) Unsubscribe(s string) (Subscription, bool) {
+	i := p.FindSubscription(s)
+	if i < 0 {
+		return Subscription{}, false
+	}
+	x := p.Subscriptions[i]
+	p.Subscriptions = append(p.Subscriptions[:i:i], p.Subscriptions[i+1:]...)
+	return x, true
 }
 
 // ChannelSource says where EffectiveChannel comes from (for diagnostics).
@@ -231,21 +306,52 @@ type Fill struct {
 	MaxGB   float64 `yaml:"max_gb"`
 }
 
+// MaxPodcastKeep is the most episodes per show a card keeps.
+const MaxPodcastKeep = 50
+
+// DevicePodcasts is a card's podcast settings (B1-T39).
+type DevicePodcasts struct {
+	Enabled  bool     `yaml:"enabled"`
+	Shows    string   `yaml:"shows"`    // all | selected
+	Selected []string `yaml:"selected"` // feed URLs, when shows is selected
+	Keep     int      `yaml:"keep"`     // the newest N episodes of each show
+	// RemovePlayed deletes episodes finished on the player at the next
+	// sync; off, they stay until they're no longer among the newest Keep.
+	RemovePlayed bool `yaml:"remove_played"`
+}
+
+// Wants reports whether the card takes a show (by feed URL).
+func (p *DevicePodcasts) Wants(feedURL string) bool {
+	if !p.Enabled {
+		return false
+	}
+	if p.Shows != "selected" {
+		return true
+	}
+	for _, u := range p.Selected {
+		if SameFeed(u, feedURL) {
+			return true
+		}
+	}
+	return false
+}
+
 // Device is .quaver/device.yaml.
 type Device struct {
-	ID            string    `yaml:"id"`
-	Name          string    `yaml:"name"`
-	Server        string    `yaml:"server"`
-	Username      string    `yaml:"username"`
-	Libraries     []string  `yaml:"libraries"`
-	Playlists     Playlists `yaml:"playlists"`
-	Favourites    bool      `yaml:"favourites"`
-	Transcode     Transcode `yaml:"transcode"`
-	Fill          Fill      `yaml:"fill"`
-	ArtSize       int       `yaml:"art_size"`
-	Lyrics        bool      `yaml:"lyrics"`
-	ReserveMB     int       `yaml:"reserve_mb"`
-	EjectWhenDone bool      `yaml:"eject_when_done"`
+	ID            string         `yaml:"id"`
+	Name          string         `yaml:"name"`
+	Server        string         `yaml:"server"`
+	Username      string         `yaml:"username"`
+	Libraries     []string       `yaml:"libraries"`
+	Playlists     Playlists      `yaml:"playlists"`
+	Favourites    bool           `yaml:"favourites"`
+	Transcode     Transcode      `yaml:"transcode"`
+	Fill          Fill           `yaml:"fill"`
+	ArtSize       int            `yaml:"art_size"`
+	Lyrics        bool           `yaml:"lyrics"`
+	ReserveMB     int            `yaml:"reserve_mb"`
+	EjectWhenDone bool           `yaml:"eject_when_done"`
+	Podcasts      DevicePodcasts `yaml:"podcasts"`
 }
 
 // NewDevice returns a device config with defaults and a fresh id.
@@ -261,6 +367,7 @@ func NewDevice(name string) *Device {
 		Lyrics:        true,
 		ReserveMB:     500,
 		EjectWhenDone: true,
+		Podcasts:      DevicePodcasts{Enabled: true, Shows: "all", Selected: []string{}, Keep: 2, RemovePlayed: true},
 	}
 }
 
@@ -300,6 +407,19 @@ func (d *Device) Validate() error {
 	case "recent", "random":
 	default:
 		return fmt.Errorf("device.yaml: fill.source must be recent or random")
+	}
+	switch d.Podcasts.Shows {
+	case "all", "selected":
+	default:
+		return fmt.Errorf("device.yaml: podcasts.shows must be all or selected")
+	}
+	if d.Podcasts.Keep < 1 || d.Podcasts.Keep > MaxPodcastKeep {
+		return fmt.Errorf("device.yaml: podcasts.keep must be 1 to %d", MaxPodcastKeep)
+	}
+	for _, u := range d.Podcasts.Selected {
+		if k := feedKey(u); !strings.HasPrefix(k, "http://") && !strings.HasPrefix(k, "https://") {
+			return fmt.Errorf("device.yaml: podcasts.selected has %q, which isn't a feed URL", u)
+		}
 	}
 	return nil
 }

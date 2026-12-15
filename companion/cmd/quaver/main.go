@@ -54,6 +54,10 @@ Usage:
                               the player's own settings (quaver settings help)
   quaver update-check         check now for a newer quaver (CLI commands say so
                               by themselves: at most once a day, in the background)
+  quaver podcast search TERMS | add FEED-URL | import FILE.opml | list
+                 | remove NAME-OR-URL
+                              podcasts: find and subscribe to shows
+                              (quaver podcast help)
   quaver config [list|get NAME|set NAME VALUE]
                               the companion's options on this computer, e.g.
                               auto_update_firmware on (quaver config help)
@@ -135,6 +139,8 @@ func run(args []string) error {
 		return settingsCmd(args)
 	case "config":
 		return configCmd(args)
+	case "podcast", "podcasts":
+		return podcastCmd(os.Stdout, args)
 	case "update-check":
 		return updateCheckCmd(os.Stdout)
 	case "help", "-h", "--help":

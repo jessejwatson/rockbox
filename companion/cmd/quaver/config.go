@@ -25,6 +25,9 @@ const configUsage = `Usage: quaver config [list | get NAME | set NAME VALUE]
   notify on|off                desktop notifications when a sync ends
   update_check on|off          say when a newer quaver is available (default on;
                                QUAVER_NO_UPDATE_CHECK=1 also turns it off)
+  podcasts.cache on|off        the agent downloads new podcast episodes to this
+                               computer in the background, so syncs copy them
+                               (default off; quaver podcast help)
 
 The agent reads the options at each sync.
 `
@@ -69,6 +72,7 @@ var options = []option{
 		},
 	},
 	boolOption("auto_sync", func(c *config.Config) *bool { return &c.Agent.AutoSync }),
+	boolOption("podcasts.cache", func(c *config.Config) *bool { return &c.Podcasts.Cache }), // B1-T39
 	boolOption("notify", func(c *config.Config) *bool { return &c.Agent.Notify }),
 	{
 		name: "update_check",
