@@ -602,10 +602,17 @@ Podcasts/<Show>/cover.jpg                     the show's artwork, like album cov
   from, the card's settings, and the feeds and episodes it found.
 - **Problems.** A feed that can't be read is a warning: that show is
   skipped this time, its episodes on the card stay, and the rest of the
-  sync carries on. An episode its host won't send fails like a song does,
-  as a *Podcast host problem* (the feed or episode host, not Quaver), and
-  the next sync tries again. Plays of anything under `/Podcasts` are never
-  scrobbled to Navidrome.
+  sync carries on. A download whose connection drops partway (some hosts'
+  networks, Megaphone's among them, do that now and then on long episodes)
+  picks up where it stopped, a few times, before giving up. An episode its
+  host won't send fails like a song does, as a *Podcast host problem* (the
+  feed or episode host, not Quaver), saying what happened: the host refused
+  it (with its HTTP status), timed out, dropped the connection partway, or
+  couldn't be reached at all. The next sync tries again. `quaver.log` has
+  the underlying error and the address the episode link redirected to.
+  Quaver asks for feeds and episodes as `Quaver/<version> (podcast
+  client)`. Plays of anything under `/Podcasts` are never scrobbled to
+  Navidrome.
 - **Speed tip.** While the cache is off, a sync that downloaded episodes
   ends with a tip: ``quaver config set podcasts.cache true`` downloads new
   episodes in the background so syncs are faster.
@@ -624,8 +631,10 @@ sync, and at each check from the cards plugged in.
 - **Downloads** are written to a temporary file and renamed when complete,
   so a sync never copies half an episode. The agent doesn't start a
   download, or delete an episode, while a sync is copying it.
-- **Syncs** copy from the cache, and download from the episode's host only
-  what isn't there yet. With the cache on, there's no speed tip.
+- **Syncs** copy from the cache. One that isn't there yet is downloaded
+  into the cache, then copied; one the agent is downloading just now is
+  waited for, so the agent and a sync never download the same episode at
+  once. With the cache on, there's no speed tip.
 - **Trimming:** after each sync and each feed check, the cache keeps only
   what some card still wants, so it holds a few episodes per show at most.
   A card not seen for 60 days is forgotten. Turning the cache off empties it

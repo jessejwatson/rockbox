@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -191,6 +192,21 @@ func (c *Cache) Open(key string) (path string, release func(), ok bool) {
 	return p, rel, true
 }
 
+// whole reports whether an episode is in the index and its file is whole,
+// without its lock (the caller may hold it).
+func (c *Cache) whole(key string) bool {
+	var f CachedFile
+	var have bool
+	if err := c.withIndex(func(ix *index) (bool, error) {
+		f, have = ix.Files[key]
+		return false, nil
+	}); err != nil || !have {
+		return false
+	}
+	fi, err := os.Stat(c.File(key, f.Ext))
+	return err == nil && fi.Size() == f.Size
+}
+
 // Has reports whether an episode is cached whole.
 func (c *Cache) Has(key string) bool {
 	_, rel, ok := c.Open(key)
@@ -316,6 +332,55 @@ func (c *Cache) Download(ctx context.Context, hc *http.Client, feedURL string, e
 		return 0, err
 	}
 	defer rel()
+	return c.download(ctx, hc, feedURL, e)
+}
+
+// BusyPoll is how often Fetch looks again while another process (the
+// agent) downloads the episode it wants.
+var BusyPoll = time.Second
+
+// Fetch returns an episode's cached file, held until release (B1-T46): the
+// one cached, else the one another process (the agent) is downloading just
+// now, once it's done, else one it downloads into the cache itself
+// (downloaded true). So a sync and the agent never download the same
+// episode at once: the host (Megaphone's CDN, for one) dropped both.
+func (c *Cache) Fetch(ctx context.Context, hc *http.Client, feedURL string, e Episode) (path string, release func(), downloaded bool, err error) {
+	key := Key(feedURL, e.GUID)
+	tried := false
+	for {
+		if p, rel, ok := c.Open(key); ok {
+			return p, rel, downloaded, nil
+		}
+		if tried { // ours, downloaded and indexed, but not there whole
+			return "", nil, false, fmt.Errorf("podcast cache: %s isn't there after its download", key)
+		}
+		rel, err := c.lock(key, true)
+		switch {
+		case errors.Is(err, errBusy): // being written, or read for a copy: wait
+			if err := wait(ctx, BusyPoll); err != nil {
+				return "", nil, false, err
+			}
+			continue
+		case err != nil:
+			return "", nil, false, err
+		}
+		if c.whole(key) { // finished between Open and lock
+			rel()
+			continue
+		}
+		_, err = c.download(ctx, hc, feedURL, e)
+		rel()
+		if err != nil {
+			return "", nil, false, err
+		}
+		downloaded, tried = true, true
+	}
+}
+
+// download downloads an episode into the cache; the caller holds its
+// exclusive lock.
+func (c *Cache) download(ctx context.Context, hc *http.Client, feedURL string, e Episode) (int64, error) {
+	key := Key(feedURL, e.GUID)
 	ext := e.Ext()
 	dst := c.File(key, ext)
 	n, err := DownloadTo(ctx, hc, e.URL, dst+".part")
