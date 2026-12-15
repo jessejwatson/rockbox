@@ -408,6 +408,11 @@ static bool is_episode(const char *path)
     return path && !strncasecmp(path, PODCAST_DIR "/", sizeof(PODCAST_DIR));
 }
 
+bool quaver_is_episode(const char *path)
+{
+    return is_episode(path);
+}
+
 static void save_position(const struct mp3entry *id3, bool ended)
 {
     long pos = id3->elapsed, len = id3->length;

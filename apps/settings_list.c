@@ -1141,6 +1141,11 @@ const struct settings_list settings[] = {
 #ifdef HAVE_PITCHCONTROL
     SYSTEM_STATUS(F_SOUNDSETTING, resume_pitch, PITCH_SPEED_100, "pitch"),
     SYSTEM_STATUS(F_SOUNDSETTING, resume_speed, PITCH_SPEED_100, "speed"),
+#ifdef QUAVER
+    /* quaver (B1-T52): the podcast speed, and which kind played last */
+    SYSTEM_STATUS(0, quaver_podcast_speed, PITCH_SPEED_100, "podcast speed"),
+    SYSTEM_STATUS(0, quaver_speed_podcast, 0, "speed podcast"),
+#endif
 #endif
     SYSTEM_STATUS(0, resume_index,   -1,     "IDX"),
     SYSTEM_STATUS(0, resume_crc32,   -1,     "CRC"),

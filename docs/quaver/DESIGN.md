@@ -924,6 +924,27 @@ steps). Stock Rockbox throughout; the DSP and playback code are unchanged.
   Playing opens with nothing playing (`root_menu.c`), so `quaver_speed_init()` (from `quaver_init()`, after
   `settings_apply()`) applies it at boot for every way playback starts. Bookmarks and the pitch screen can set it too;
   a speed between steps (*1.37x*) shows as is on the row, and the picker opens at the nearest step.
+- **Two speeds** (B1-T52): one for podcast episodes (`quaver_is_episode()`: a path under `/Podcasts/`), one for
+  music (everything else). Both are in `.rockbox/.resume.cfg`: music's is stock's `speed:` (`resume_speed`), so a
+  speed saved before is music's; the podcast one is Quaver's `podcast speed:` (`quaver_podcast_speed`, default 1x),
+  and `speed podcast:` says which kind played last (`quaver_speed_podcast`). `dsp_set_timestretch()` writes
+  `resume_speed` with whatever it sets, so `apps/quaver_nowplaying.c` keeps both in `speed[]` and puts music's back
+  after each call. The picker edits the kind playing (else the one that played last) and says which: *MUSIC SPEED*
+  or *PODCAST SPEED* (`LANG_QUAVER_MUSIC_SPEED`, `_PODCAST_SPEED`); the row shows that kind's speed, and `%Qx` the
+  speed in effect.
+- **Switching at the track, before it's decoded.** The DSP speed applies to audio as it's decoded, and the PCM
+  buffer holds about 2 s ahead, so setting it when a track starts to be heard (`TRACK_CHANGE`) would play its first
+  seconds at the other kind's speed. Stock events say earlier, without a hook in the playback core: at a cold start
+  `START_PLAYBACK` comes before the first track is buffered, and at a manual change (a song or an episode picked while
+  another plays, which is how the two meet: an episode plays alone) `TRACK_FINISH` comes after decoding has stopped
+  and the playlist is on the new track. Both peek at the playlist's track (`playlist_peek()`) and set its kind.
+  Each UI action update (`quaver_speed_tick()`) checks the track heard and corrects anything else: in a playlist
+  mixing songs and episodes, an automatic change plays the next track's first ~2 s at the last one's speed.
+- **No new event handlers.** `firmware/events.c` has 28 slots and playback adds its own as it starts; three more
+  (B1-T52's first try) ended in the panic *event line full* at the second playback. So quaver.c's existing
+  `START_PLAYBACK` and `TRACK_FINISH` handlers call `quaver_speed_playback_start()` and `quaver_speed_track_finish()`.
+- **At boot** `quaver_speed_init()` sets the kind that played last; the resume then sets the resumed track's (the
+  `START_PLAYBACK` above).
 - **`%Qx`** (`SKIN_TOKEN_QUAVER_SPEED`): the speed as text (*1.5x*, *0.75x*, `quaver_speed_format()`), empty at 1x.
   Dynamic, refreshed with the time. Line and Orbit draw it in the accent (above).
 - **Elapsed time and positions** follow the song, not the clock: at 1.5x the time and a podcast's saved position
@@ -943,6 +964,25 @@ Mid-song, through the picker (open, 1x → 1.5x, OK; open, → 2.5x, OK; open, h
 26 s of output with no silent 2 ms window and no "No Data" from the audio callback; the tones last 1.00, then
 0.65–0.70, then 0.40, then 1.00 s. (Stepping in place, before the picker, was tested the same way: nine changes
 1.2 s apart, no gap.)
+
+Two speeds (B1-T52), recorded the same way, with a music file of tones stepping 1300 → 2200 Hz to tell them apart;
+music 1x, podcasts 1.5x:
+
+| Played | Each 1 s tone lasts |
+|---|---|
+| a song | 1.00 s |
+| then an episode, picked while the song plays | 0.65–0.70 s from its first tone |
+| then the song again, picked while the episode plays | 1.00 s from its first tone |
+
+Switching the speed adds no gap: with both kinds at 1x there's no silence at either change. A manual change
+while time-stretch is on leaves 0–50 ms of silence, varying from run to run, whether the speed changes or not (46 ms
+with both at 1.5x, where nothing here acts). That's stock time-stretch at a track picked by hand. Set in the picker (podcasts 1.5x, music 0.75x), then a restart: with
+nothing playing the row says 1.5x and the picker *PODCAST SPEED* (an episode played last); the resumed episode plays
+at 0.65–0.70 s a tone. With a song last, the resumed song plays at 1.30–1.35 s a tone (0.75x).
+
+| Picker, an episode (or one last) | Picker, a song |
+|---|---|
+| ![](screenshots/speed/line-dark-picker-podcast.png) | ![](screenshots/speed/line-dark-picker-music.png) |
 
 | | Line Light | Line Dark | Orbit Light | Orbit Dark |
 |---|---|---|---|---|

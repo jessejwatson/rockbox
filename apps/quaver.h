@@ -340,6 +340,13 @@ void quaver_liked_forget(void);
 int32_t quaver_speed(void);
 void quaver_speed_format(char *buf, size_t size, int32_t speed);
 void quaver_speed_init(void);
+/* B1-T52: a speed for podcast episodes and one for music, applied as the
+ * player moves to a track: from quaver.c's START_PLAYBACK and TRACK_FINISH
+ * handlers, and each action update */
+struct track_event;
+void quaver_speed_playback_start(void);
+void quaver_speed_track_finish(const struct track_event *ev);
+void quaver_speed_tick(void);
 
 /* Hold MENU goes Home. In the Now Playing menu (and screens opened from it)
  * the menu closes and the screen it returns to goes Home: apps/gui/wps.c,
@@ -490,6 +497,8 @@ bool quaver_resume_pending(void);
 /* GO_TO_WPS, GO_TO_ROOT, GO_TO_PREVIOUS (BACK, or no shows: root_menu.c
  * goes Home). It opens on the show it was last left on. */
 int quaver_podcasts_screen(void);
+/* a podcast episode's path: under /Podcasts/ (B1-T52: its own speed) */
+bool quaver_is_episode(const char *path);
 void quaver_podcasts_init(void);   /* quaver_init(): the position saves */
 void quaver_podcasts_tick(void);   /* each action update: 30 s, pause */
 void quaver_podcasts_prune(void);  /* boot, after USB: gone episodes */

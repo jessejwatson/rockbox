@@ -146,7 +146,7 @@ style:
 |------|----|
 | **Shuffle: Off / On** | Switches shuffle |
 | **Repeat: Off / All / One** | The next value. *Repeat Shuffle* and *A-B* (set in *Advanced*) go to Off |
-| **Speed: 1x** | Opens the speed picker (below): 0.5x to 2.5x in steps of 0.25x. The pitch stays the same, so voices sound natural; handy for podcasts |
+| **Speed: 1x** | Opens the speed picker (below): 0.5x to 2.5x in steps of 0.25x. Music and podcasts each have their own speed; the row shows the one for what's playing (with nothing playing, what played last). The pitch stays the same, so voices sound natural |
 | **Like** / **Liked** | Adds the song to your favourites (*Liked*), or takes it out (*Removed from Favourites*). The next sync stars or unstars it on the server |
 | **Add to Playlist** | A list of your playlists in `/Playlists` (not Favourites) and **New Playlist…**, which asks for a name. Adds the song at the end unless it's there already (*Added to …*, *Already in …*) |
 | **Sleep Timer: Off / 30s … 12h** | Opens the sleep timer picker (below) |
@@ -179,8 +179,10 @@ is in small grey type before its title. Below the last item is **Jump to top**: 
 it, and OK takes you back to the first. Keep turning up past the first item and **Jump to bottom** appears above it;
 OK takes you to the last. The buttons are in lists of three items or more, with *List Wraparound* off. Home, Settings and every other list look the same.
 - Shuffle, Repeat and Speed are kept when you turn the player off. Sleep Timer shows Off again after a restart.
-- Speed is one setting for everything you play, music and podcasts. A change takes effect at once, mid-song, with no
-  gap. It uses Rockbox's *Timestretch* (*Settings → Advanced → Sound Settings*), which Quaver turns on by default. If you
+- Speed is two settings: one for podcast episodes (anything in `/Podcasts`) and one for everything else, so podcasts
+  can play at 1.5x and songs at 1x. Each track plays at its own kind's speed from its first second: start a song
+  while an episode plays, or the reverse, and the speed changes with it. A change takes effect at once, mid-song,
+  with no gap. A speed you set before this version is the music speed; podcasts start at 1x. It uses Rockbox's *Timestretch* (*Settings → Advanced → Sound Settings*), which Quaver turns on by default. If you
   turn Timestretch off, Speed shows 1x; choosing Speed turns it back on and opens the picker if nothing is playing,
   otherwise it asks for a restart (*Please reboot to enable*). A bookmark or the pitch screen can set a speed between
   the steps (*1.37x*); the picker opens at the nearest step.
@@ -205,15 +207,17 @@ under it fills from the left.
 - When the timer runs out, the player turns off (or pauses if it's charging or on USB). The row then shows Off.
 
 **The speed picker** looks and works like the sleep timer picker: full screen in your theme's colours, the speed
-large in the middle (*1.25x*) with *SPEED* under it. In Orbit the ring of ticks fills clockwise as the speed rises,
+large in the middle (*1.25x*) with *MUSIC SPEED* or *PODCAST SPEED* under it: the speed of what's playing, or of what
+played last when nothing is (music on a new card). In Orbit the ring of ticks fills clockwise as the speed rises,
 full at 2.5x; in Line the bar of segments fills from the left.
 
 - Turn the wheel (or press PREV / NEXT) to change it: 0.5x, 0.75x, 1x, 1.25x … 2.5x. Clockwise is faster. It stops at
   0.5x and at 2.5x, and doesn't wrap round.
-- It opens at the speed you have now.
-- **OK** sets the speed and closes; what's playing changes speed at once, at the same pitch.
+- It opens at that kind's speed now.
+- **OK** sets the speed and closes; what's playing changes speed at once, at the same pitch. The other kind keeps
+  its own speed.
 - **BACK** (or MENU) closes without changing anything. Hold MENU goes Home.
-- **Hold OK** sets 1x and closes.
+- **Hold OK** sets that kind to 1x and closes.
 - The volume buttons still change the volume while it's open.
 
 #### Power button
@@ -380,7 +384,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 31 | Line lists | *Theme*: Line, Dark. Open *Music*: "Music" large with its icon above *Shuffle All*, which is in the middle in the accent colour, larger, with no bar. Turn the wheel down: the list moves and the item you're on stays in the middle; at the third item the name moves into the header as "MUSIC". Go to *Favourites*, the last item: *Jump to top* with an arrow shows below it. Turn on, three slow steps: *Jump to top* is in the middle in the accent colour, *Favourites* above it; OK: back at *Shuffle All*. Turn up three slow steps: *Jump to bottom* in the middle, "Music" above it; OK: *Favourites*. Open an album: grey track numbers before the titles; a long title scrolls. Open *Settings*: the same look. Do it again in Light and with another colour. | |
 | 32 | Line Home | *Theme*: Line, Dark, then Light, with *Scrolling* Natural and then Standard. At Home with nothing playing: the note tile, *Nothing playing / Pick something in / Music or Podcasts*, empty segments, then *Music* and *Podcasts*; no *Settings* and no *Library*. Turn the wheel clockwise: the accent border moves from the card to *Music* and *Podcasts*, and nothing else changes. Spin fast: it stops at *Podcasts*. Pause, then three slow clicks on: *Music* and *Podcasts* slide up under the card (the card stays; they fade out at its lower edge, no hard cut through their borders), uncovering *Settings*, which has no border and its name in the accent colour. More clicks: it stays. One click back: they slide down, *Podcasts* selected. Back at the card, more clicks up stay there. OK on each: Now Playing (or *Music* with nothing to resume), *Music*, *Podcasts*, *Settings*; BACK from *Settings* shows Home slid up, on *Settings*, without a flicker. *Music* has no *Podcasts* row (its last row is *Favourites*). Play a song with a cover, hold MENU: its cover with rounded corners, title, artist, album, and the segments filling as it plays; slide to *Settings* and back while it plays: the song doesn't skip or restart. A song without a cover shows the tile. Do it with two other colours. *Theme*: Orbit: Home is a ring of *Player*, *Music*, *Podcasts* and *Settings*. | |
 | 33 | Podcasts | Make `/Podcasts/<Show>/2026-03-01 First.mp3` and `2026-03-02 Second.mp3` by hand (any songs, renamed), boot. Home → *Podcasts*: the show with *2 new*; open it: *Second* above *First*, each *New*. Play *Second* for a minute, then play an album: back in *Podcasts* it says *… min left*; OK resumes it where you stopped. Turn the player off and on, play music, then *Second* again: same place. Let an episode end (or skip to its last 30 s and stop): *Played*, greyed, and it doesn't repeat. Hold OK: *Mark as unplayed* makes it *New*. Check `/.quaver/podcasts.state` on the card: one line per episode, `path⇥position_ms⇥length_ms⇥played`. In Line and Orbit, Light and Dark. | |
-| 34 | Speed | Play a podcast episode or a song with speech. MENU: *Speed: 1x* below *Repeat*. OK: the speed picker, full screen in the theme, *1x* large with *SPEED* under it (Orbit: a ring of ticks; Line: segments). Turn the wheel clockwise: 1.25x, 1.5x …, stopping at 2.5x (ring or bar full); anticlockwise stops at 0.5x. Volume buttons change the volume. Pick 1.5x and press OK: back in the menu, *Speed: 1.5x*, and the voice is faster at the same pitch, with no gap or restart. BACK: *1.5x* in the accent left of shuffle (Line) or above shuffle and repeat (Orbit), and the time runs 1.5 s a second. Open the picker, turn, press BACK (and again with MENU): still 1.5x. Open it, hold OK: *Speed: 1x*, and nothing shows on Now Playing. Open it, hold MENU: Home. Do it in Line and Orbit, Light and Dark, and with another colour. With 1.5x set, turn the player off and on: the menu says 1.5x, and the episode resumes at 1.5x where it was. With nothing playing, MENU: Shuffle, Repeat, Speed, Sleep Timer. *Settings → Advanced → Sound Settings → Timestretch* off: Speed shows 1x; OK on Speed while playing: *Please reboot to enable*; after a restart Speed works again. | |
+| 34 | Speed | Play a podcast episode. MENU: *Speed: 1x* below *Repeat*. OK: the speed picker, full screen in the theme, *1x* large with *PODCAST SPEED* under it (Orbit: a ring of ticks; Line: segments). Turn the wheel clockwise: 1.25x, 1.5x …, stopping at 2.5x (ring or bar full); anticlockwise stops at 0.5x. Volume buttons change the volume. Pick 1.5x and press OK: back in the menu, *Speed: 1.5x*, and the voice is faster at the same pitch, with no gap or restart. BACK: *1.5x* in the accent left of shuffle (Line) or above shuffle and repeat (Orbit). Now play a song from *Music*: it plays at 1x from its first second, nothing shows by shuffle, and MENU → Speed says *1x* with *MUSIC SPEED* in the picker. Set music to 0.75x. Play the episode again: 1.5x at once; the song again: 0.75x at once; no gap either way. Open the picker, turn, press BACK (and again with MENU): unchanged. Open it, hold OK: that kind is 1x, the other unchanged. Open it, hold MENU: Home. Do it in Line and Orbit, Light and Dark, and with another colour. With the episode playing at 1.5x, turn the player off and on: with nothing playing yet, MENU → Speed says 1.5x (*PODCAST SPEED*); resume: the episode plays at 1.5x where it was. Do the same with a song at 0.75x. After updating from a version with one speed: that speed is the music speed, podcasts 1x. *Settings → Advanced → Sound Settings → Timestretch* off: Speed shows 1x; OK on Speed while playing: *Please reboot to enable*; after a restart Speed works again. | |
 
 ## Companion
 
