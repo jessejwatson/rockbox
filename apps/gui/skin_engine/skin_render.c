@@ -79,6 +79,21 @@ extern void sb_set_info_vp(enum screen_type screen, OFFSETTYPE(char*) label);
    changed since the last refresh. */
 static bool full_refresh;
 
+#ifdef QUAVER
+/* quaver (B1-T37): true while skin_render() draws a skin's viewports.
+ * skin_render_viewport() is otherwise only called by skinlist_draw()
+ * (apps/gui/bitmap/list-skinned.c), which clears the whole list area and
+ * sets every image to not shown before it draws an item's viewports. In
+ * such a list draw, clearing a hidden image's rectangle can only erase what
+ * an earlier viewport of the same draw put there (Line's Home: the list
+ * title's icon, hidden on Home, cut a corner out of the card's art), so it
+ * is skipped. */
+static bool skin_rendering;
+#define LIST_DRAW() (!skin_rendering)
+#else
+#define LIST_DRAW() false
+#endif
+
 typedef bool (*skin_render_func)(struct skin_element* alternator, struct skin_draw_info *info);
 bool skin_render_alternator(struct skin_element* alternator, struct skin_draw_info *info);
 
@@ -280,7 +295,8 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
                     a += id->offset;
 
                     /* Clear the image, as in conditionals */
-                    clear_image_pos(gwps, img);
+                    if (!LIST_DRAW()) /* quaver (B1-T37) */
+                        clear_image_pos(gwps, img);
 
                     /* If the token returned a value which is higher than
                      * the amount of subimages, don't draw it. */
@@ -401,7 +417,8 @@ static void do_tags_in_hidden_conditional(struct skin_element* branch,
 
                 struct gui_img *img = skin_find_item(SKINOFFSETTOPTR(skin_buffer, id->label),
                                                      SKIN_FIND_IMAGE, data);
-                clear_image_pos(gwps, img);
+                if (!LIST_DRAW()) /* quaver (B1-T37) */
+                    clear_image_pos(gwps, img);
             }
             else if (token->type == SKIN_TOKEN_PEAKMETER)
             {
@@ -883,6 +900,9 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
         refresh_mode = 0;
 
     full_refresh = (old_refresh_mode&SKIN_REFRESH_ALL) == SKIN_REFRESH_ALL;
+#ifdef QUAVER
+    skin_rendering = true;
+#endif
     for (viewport = SKINOFFSETTOPTR(skin_buffer, data->tree);
          viewport;
          viewport = SKINOFFSETTOPTR(skin_buffer, viewport->next))
@@ -933,6 +953,9 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
                                  skin_viewport, vp_refresh_mode);
         refresh_mode = old_refresh_mode;
     }
+#ifdef QUAVER
+    skin_rendering = false;
+#endif
 #if (LCD_DEPTH > 1) || (defined(HAVE_REMOTE_LCD) && (LCD_REMOTE_DEPTH > 1))
     skin_backdrop_set_buffer(-1, skin_viewport);
     skin_backdrop_show(data->backdrop_id);
@@ -943,6 +966,21 @@ void skin_render(struct gui_wps *gwps, unsigned refresh_mode)
         /* If this is the UI viewport then let the UI know
          * to redraw itself */
         send_event(GUI_EVENT_NEED_UI_UPDATE, NULL);
+#ifdef QUAVER
+        /* quaver (B1-T37): the list (if one is open) has just drawn
+         * itself again, clearing its area first, and with it whatever the
+         * status bar draws over the list (Line's Home: the card's text, the
+         * rows' icons, the progress). Draw the status bar's dynamic parts
+         * again now, before the screen is pushed, instead of at the next
+         * button-loop tick (up to a second away: the root menu waits HZ for
+         * a button). A partial render sends no event, so this ends here. */
+        if (gwps->data == skin_get_gwps(CUSTOM_STATUSBAR,
+                                        display->screen_type)->data)
+        {
+            full_refresh = false;
+            skin_render(gwps, SKIN_REFRESH_NON_STATIC);
+        }
+#endif
     }
     full_refresh = false;
     /* Restore the default viewport */

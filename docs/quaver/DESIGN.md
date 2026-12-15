@@ -182,12 +182,32 @@ Home is the root menu: three items, *Player*, *Library* and *Settings* (`QUAVER_
   status bar's next update is a partial one, which repaints images and dynamic tags but not text. So each of
   Home's text lines ends in `%ss(0,0,%Lt)`, an empty dynamic tag that makes the update redraw the line. A
   scrolling title carries on.
-- **Images clear their rectangle when they're hidden.** The first list draw after Home opens hides the last
-  list's title icon and draws Home's art, and the order of the two in the file can only suit one direction. So
-  `root_menu.c` calls `quaver_home_redraw()` (`apps/quaver.c`) as Home opens and as it closes. On the next
-  button-loop tick it asks for a full status bar update, after which the list draws again, with nothing left to
-  hide. Line only: Orbit's Home is untouched. Opening Home, the borders and art appear at once, and the text and
-  progress a moment later.
+- **A full status bar refresh** (a new song, a screen closing over Home) ends with `GUI_EVENT_NEED_UI_UPDATE`,
+  and the list draws again, clearing the status bar's text, icons and progress with its area. The status bar
+  then draws its dynamic parts again at once (`skin_render()`, B1-T37), before the screen is pushed. Without
+  that they waited for the status bar's next update, at the next tick of the button loop, and Home's loop waits a
+  second for a button.
+- **Hidden images aren't cleared in a list draw** (B1-T37). Hiding an image clears its rectangle, as the skin
+  engine does for any skin. In a list draw that can only cut into what an earlier viewport of the same draw put
+  there, because `skinlist_draw()` has just cleared the whole list area. The first draw of Home after another
+  list hid that list's title icon, which cut a 24 px corner out of the art; leaving Home, Home's hidden images
+  clipped the next list's icon.
+
+**Opening Home draws it once** (B1-T37), at boot and from *Library*, *Settings* or Now Playing: one list draw,
+and the status bar's parts in the same screen update. B1-T35 had fixed the art's corner with a second draw
+instead. `root_menu.c` asked for a full status bar refresh on the button loop's first tick, and the list drew
+again after it, clearing the text. The status bar drew it back only on the next tick, a second later. On the
+device: Home shown, then blank for a second, then shown again. A temporary log of the simulator's screen updates
+(how much of the art, text and rows each one shows) had, for returning from *Library*:
+
+| tick | before | after |
+|---|---|---|
+| +0 | list draw; pushed: art with a corner cut, text, rows | list draw; pushed: art, text, rows |
+| +21 | the hook's full refresh, list draw; pushed: art, **no text, no row icons or labels** | |
+| +121 | next button-loop tick: text and rows back | |
+
+The same at boot, from *Settings* and from Now Playing (Dark and Light), and for 150 ms when a new song started
+at Home. After: one push each time, with everything drawn, and a new song at Home redraws in one push too.
 - **No jump buttons** on Home: see [Line lists: jump buttons](#line-lists-jump-buttons-and-track-numbers-b1-t33).
 
 **Memory** (Line Dark, simulator, both skins loaded, temporary print in `skin_load`):
@@ -535,7 +555,7 @@ Firmware for Line's list skin (B1-T34). Code in `apps/quaver_list.c`, hooks in `
   BACK and MENU work as usual. The fast-spin jump letter doesn't show on a button.
 - **Lists of 1 or 2 items** have no buttons: the other end is a step away, and a step past the end stops as stock.
 - **Home** has no buttons either (B1-T35): its skin, a card and two rows, has nowhere to draw them. `root_menu.c`
-  calls `quaver_home_redraw(true)` as Home opens and `(false)` as it closes, and `jump_enabled()` asks
+  calls `quaver_home_open(true)` as Home opens and `(false)` as it closes, and `jump_enabled()` asks
   `quaver_home_list()`, true for a list titled "Quaver" while Home is open. So a list opened over Home (the Now
   Playing menu) keeps its buttons, and Library, Settings and every other list have them again once Home closes.
   Lists that select several lines at once (`selected_size` > 1) keep stock behaviour.
