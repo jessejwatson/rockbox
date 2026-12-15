@@ -427,7 +427,12 @@ func (s *syncScreen) render(b *strings.Builder, width int) {
 		if phase == "" {
 			phase = "connecting"
 		}
-		line(sAccent, "Preparing ("+phase+")…")
+		if phase == "podcasts" && st.Event.File != "" { // B1-T44: the show whose feed is being read
+			line(sAccent, fmt.Sprintf("Preparing: reading podcast feeds: %s (%d of %d)…",
+				st.Event.File, st.Event.Done+1, max(st.Event.Total, st.Event.Done+1)))
+		} else {
+			line(sAccent, "Preparing ("+phase+")…")
+		}
 		line(sDim, "Uploading play history, favourites and playlist edits, then planning.")
 		return
 	}
@@ -583,6 +588,11 @@ func (s *syncScreen) doneView(b *strings.Builder, width int) {
 		for _, w := range s.result.Warnings {
 			b.WriteString("\n" + sText.Bold(true).Render("  ⚠ Warning: "+w.Cause.Label()) + "\n")
 			problemView(b, w, width)
+		}
+		// B1-T44: set when this sync downloaded episodes from their hosts
+		// (qsync.CacheTip): one dim line, not a notification
+		if s.result.Tip != "" {
+			b.WriteString("\n" + sDim.Render("  "+s.result.Tip) + "\n")
 		}
 	}
 }
