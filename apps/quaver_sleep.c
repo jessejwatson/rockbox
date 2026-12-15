@@ -271,6 +271,7 @@ static unsigned mix(unsigned a, unsigned b, int pct) /* pct of a */
 
 struct look {
     int style;          /* enum quaver_theme */
+    bool dark;
     unsigned fg, bg, acc, muted, track;
 };
 
@@ -305,6 +306,7 @@ static void get_look(struct look *l)
                 accent = i;
     }
     l->style = style;
+    l->dark = dark;
     l->acc = quaver_usb_accent[style][dark][accent][0];
     l->muted = mix(l->fg, l->bg, 58);
     l->track = mix(l->fg, l->bg, 18);
@@ -324,13 +326,16 @@ static void get_look(struct look *l)
 #define TICKS    60
 
 /* Line: the time large, SLEEP TIMER under it and a segmented bar, the
- * geometry of Tiles' Now Playing bar (segon.bmp): 20 segments 10 x 10 px,
- * 4 px apart, corner radius 2, 276 px from x 22 */
+ * geometry of Tiles' Now Playing bar (segon.bmp), which Line's Now Playing
+ * uses too: 20 segments 10 x 10 px, 4 px apart, corner radius 2.5, 276 px
+ * from x 22. Empty segments are Line's divider colour. */
 #define SEGS       20
 #define SEG_W      10
 #define SEG_GAP    4
 #define SEG_H      10
-#define SEG_R      2
+#define SEG_R      (SUB * 5 / 2)  /* 2.5 px, in 1/8 px */
+#define SEG_EMPTY_LIGHT LCD_RGBPACK(0xDA, 0xDA, 0xD4)
+#define SEG_EMPTY_DARK  LCD_RGBPACK(0x2C, 0x2C, 0x2F)
 #define SEG_X      ((LCD_WIDTH - (SEGS * SEG_W + (SEGS - 1) * SEG_GAP)) / 2)
 #define SEG_Y      172
 #define LINE_BASE  132  /* the time's baseline */
@@ -496,6 +501,7 @@ static void draw_bar(int idx)
 {
     const struct look *l = &pk.l;
     int filled = ladder_fill(idx, SEGS);
+    unsigned empty = l->dark ? SEG_EMPTY_DARK : SEG_EMPTY_LIGHT;
 
     lcd_set_foreground(l->bg);
     lcd_fillrect(0, pk.top, LCD_WIDTH, LCD_HEIGHT - pk.top);
@@ -508,8 +514,8 @@ static void draw_bar(int idx)
         int x = SEG_X + i * (SEG_W + SEG_GAP);
         struct shape sh = { .type = SH_RRECT, .x0 = x * SUB, .y0 = SEG_Y * SUB,
                             .x1 = (x + SEG_W) * SUB, .y1 = (SEG_Y + SEG_H) * SUB,
-                            .r = SEG_R * SUB };
-        fill_shape(&sh, i < filled ? l->acc : l->track, x, SEG_Y, SEG_W, SEG_H);
+                            .r = SEG_R };
+        fill_shape(&sh, i < filled ? l->acc : empty, x, SEG_Y, SEG_W, SEG_H);
     }
 }
 

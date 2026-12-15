@@ -635,12 +635,12 @@ OK on the menu's Sleep Timer row, or on *Settings → Behaviour → Sleep Timer*
   units (`s`, `min`, `h`, *Off*) in `29-Inter-Bold`, on one baseline, with *SLEEP TIMER* under it in
   `13-Inter-MediumCaps`, secondary colour, like *VOLUME dB*.
 - **Line: full screen, a segmented bar** (B1-T29), the look of Tiles' Now Playing progress bar (`segon.bmp` /
-  `segoff.bmp`). 20 segments, 10 × 10 px, 4 px apart, corner radius 2, 276 px wide, centred, from y 172. Filled
-  segments are the accent, the rest the divider colour, filled by the place on the ladder (step × 20 / 61, at least
+  `segoff.bmp`), the same geometry as Line's Now Playing bar: 20 segments, 10 × 10 px, 4 px apart (14 px pitch), corner
+  radius 2.5, 276 px wide from x 22, top at y 172. Filled segments are the accent, empty ones Line's divider colour
+  (`#DADAD4` light, `#2C2C2F` dark), filled by the place on the ladder (step × 20 / 61, at least
   one for 30s). Above the bar, centred: the time with its digits in `64-Inter-SemiBold-Digits` (Tiles' big time) and
   its units in `23-Inter-SemiBold` (Line's title font), baseline y 132, then *SLEEP TIMER* in `13-Inter-MediumCaps`.
-  The segment geometry is the `SEG_*` constants, ready to match Line's own segmented bar when the player and volume
-  display get one.
+  The geometry and colours are the `SEG_*` constants.
 - **Tiles** (to be removed) keeps B1-T26's round window over the list: the same ring on a page-coloured disc of radius
   106 with a 1.5 px edge in the track colour.
 - **Fonts** are loaded when the picker opens and unloaded when it closes, so they cost nothing the rest of the time.
