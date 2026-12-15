@@ -330,6 +330,8 @@ enum skin_token_type {
     SKIN_TOKEN_QUAVER_LIST_PLAYED,
     /* quaver (B1-T51): what Line's Home shows (apps/quaver.h) */
     SKIN_TOKEN_QUAVER_HOME,
+    /* quaver (B1-T50): the playback speed, nothing at 1x */
+    SKIN_TOKEN_QUAVER_SPEED,
 };
 
 /*

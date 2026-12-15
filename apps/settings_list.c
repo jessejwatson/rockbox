@@ -2126,7 +2126,9 @@ const struct settings_list settings[] = {
                        1, db_format, NULL, dsp_pbe_precut),
 #ifdef HAVE_PITCHCONTROL
     /* timestretch */
-    OFFON_SETTING(F_SOUNDSETTING, timestretch_enabled, LANG_TIMESTRETCH, false,
+    /* quaver: on, so its buffers are taken at boot, before the audio
+     * buffer: the Now Playing menu's Speed (B1-T50) */
+    OFFON_SETTING(F_SOUNDSETTING, timestretch_enabled, LANG_TIMESTRETCH, QV(false, true),
                   "timestretch enabled", dsp_timestretch_enable),
 #endif
 

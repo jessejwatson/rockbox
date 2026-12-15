@@ -403,6 +403,7 @@ void quaver_init(void)
     add_event(PLAYBACK_EVENT_TRACK_FINISH, short_play_track_finish);
     add_event(PLAYBACK_EVENT_START_PLAYBACK, short_play_start);
     quaver_podcasts_init(); /* B1-T43: episode positions, pruned */
+    quaver_speed_init();    /* B1-T50: the saved playback speed */
     /* the USB status block: there, and no old sync shown (UTL-T13) */
     quaver_usb_status_reset();
     /* The Sleep Timer setting (Behaviour, the Now Playing menu) shows the

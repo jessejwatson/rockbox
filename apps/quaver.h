@@ -23,6 +23,8 @@
 #define _QUAVER_H_
 
 #include "config.h"
+#include <stdint.h>
+#include <stddef.h>
 
 /* QV(upstream, quaver): pick the Quaver default when QUAVER is defined in
  * the target config (firmware/export/config/erosqnative.h). */
@@ -265,6 +267,21 @@ int quaver_sleep_value(void);
 const char *quaver_sleep_format(char *buf, size_t size, int seconds,
                                 const char *unit);  /* "1h 15min" */
 bool quaver_sleep_picker(void);            /* true if USB was plugged in */
+/* The full-screen picker the Sleep Timer and Speed (B1-T50) share
+ * (apps/quaver_sleep.c): format(idx) is step idx as text ("1h 15min",
+ * "1.25x"), drawn large with its caption (lang) over Orbit's ring of ticks
+ * or above Line's segments, which fill as idx rises (with zero_off, none
+ * at step 0). It opens at idx; the result says how it closed, and idx is
+ * the step it was on. Hold MENU also asks for Home (quaver_home_request).*/
+enum { QUAVER_PICK_CANCEL, QUAVER_PICK_SET, QUAVER_PICK_RESET, QUAVER_PICK_USB };
+struct quaver_picker {
+    int lang;
+    int count;
+    int idx;
+    bool zero_off;
+    const char *(*format)(int idx, char *buf, size_t size);
+};
+int quaver_picker(struct quaver_picker *p);
 int quaver_sleep_screen(void);             /* the menu item's function */
 /* The sleep timer's time left for the skins' %Qs (B1-T27): "1h 15min",
  * "1h", "5min" (minutes rounded up), "45s" under a minute; hours only from
@@ -314,6 +331,15 @@ int quaver_playlist_remove(const char *playlist, const char *track);
  * it. */
 bool quaver_liked(const char *track);
 void quaver_liked_forget(void);
+
+/* Speed (B1-T50, apps/quaver_nowplaying.c): stock time-stretch, the pitch
+ * kept. quaver_speed() is the speed now, in PITCH_SPEED_100 units (1x when
+ * Timestretch is off); quaver_speed_format() writes it as "1.25x", the
+ * Now Playing menu's row and the skins' %Qx. quaver_speed_init() sets the
+ * saved speed at boot, after settings_apply(). */
+int32_t quaver_speed(void);
+void quaver_speed_format(char *buf, size_t size, int32_t speed);
+void quaver_speed_init(void);
 
 /* Hold MENU goes Home. In the Now Playing menu (and screens opened from it)
  * the menu closes and the screen it returns to goes Home: apps/gui/wps.c,

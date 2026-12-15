@@ -1503,6 +1503,15 @@ const char *get_token_value(struct gui_wps *gwps,
             return skinlist_get_item_detail(li->offset, quaver_li_wrap(li),
                                             buf, buf_size);
         }
+        /* quaver (B1-T50): the playback speed, NULL at 1x */
+        case SKIN_TOKEN_QUAVER_SPEED:
+        {
+            int32_t speed = quaver_speed();
+            if (speed == PITCH_SPEED_100)
+                return NULL;
+            quaver_speed_format(buf, buf_size, speed);
+            return buf;
+        }
 #endif
 
         case SKIN_TOKEN_VOLUME:
