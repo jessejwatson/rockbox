@@ -25,7 +25,9 @@ func (s *Session) updateFirmware(ctx context.Context) error {
 		return nil
 	}
 	s.Progress(Event{Phase: PhaseFirmware})
-	up, err := s.UpdateFirmware(ctx, s.Mount)
+	up, err := s.UpdateFirmware(ctx, s.Mount, func(p firmware.Progress) {
+		s.Progress(FirmwareEvent(p)) // B1-T53: the install's bar, then the sync's
+	})
 	if ctx.Err() != nil {
 		return ctx.Err() // a pause (redone) or a stop
 	}
@@ -48,6 +50,12 @@ func (s *Session) updateFirmware(ctx context.Context) error {
 		s.Log.Info("firmware updated before the sync", "from", up.From, "to", up.Installed)
 	}
 	return nil
+}
+
+// FirmwareEvent is a firmware install's progress as a sync event.
+func FirmwareEvent(p firmware.Progress) Event {
+	return Event{Phase: PhaseFirmware, File: p.Text, Done: p.Files, Total: p.FilesTotal,
+		Bytes: p.Bytes, TotalBytes: p.BytesTotal, Percent: p.Percent()}
 }
 
 // FirmwareNote is what to do after an automatic firmware update, or "".

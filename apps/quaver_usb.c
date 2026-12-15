@@ -61,6 +61,13 @@
 #define QVUS_BLOCK     512
 #define QVUS_TEXT      120
 
+/* what the progress is of (B1-T53): a block from a companion before it
+ * has 0 there, a sync */
+enum qvus_kind {
+    QVUS_SYNC = 0,
+    QVUS_FIRMWARE,          /* a firmware install: the title is its step */
+};
+
 enum qvus_state {
     QVUS_NONE = 0,
     QVUS_PLANNING,
@@ -72,6 +79,7 @@ enum qvus_state {
 
 struct qvus {
     int state;              /* enum qvus_state */
+    int kind;               /* enum qvus_kind */
     int percent;            /* x100, 0..10000 */
     uint32_t seq;
     uint32_t files_done, files_total;
@@ -100,12 +108,14 @@ static uint64_t qvus_le64(const unsigned char *p)
  *   8 u32 seq   12 u32 files done   16 u32 files total
  *  20 u64 bytes done   28 u64 bytes total
  *  36 char[120] title   156 char[120] message (UTF-8, NUL-padded)
+ * 276 u8 kind (B1-T53; an unknown kind is a sync's)
  * false: not a block (no magic, another version, an unknown state) */
 static bool qvus_parse(const unsigned char *b, struct qvus *s)
 {
     if (memcmp(b, "QVUS", 4) || b[4] != 1 || b[5] > QVUS_ERROR)
         return false;
     s->state = b[5];
+    s->kind = b[276] == QVUS_FIRMWARE ? QVUS_FIRMWARE : QVUS_SYNC;
     s->percent = qvus_le16(b + 6);
     if (s->percent > 10000)
         s->percent = 10000;
@@ -900,6 +910,36 @@ static void get_view(struct view *v)
         v->state = QVUS_NONE;
     v->bar = -1;
     v->glyph = GL_PLUG;
+    if (s->kind == QVUS_FIRMWARE && v->state != QVUS_NONE &&
+        v->state != QVUS_PAUSED)
+    {
+        /* B1-T53: a firmware install, the sync's look: its step under
+         * the heading, and its bar from 0% */
+        switch (v->state)
+        {
+            case QVUS_DONE:
+                v->head = S(LANG_QUAVER_USB_FIRMWARE_DONE);
+                v->sub = usb.ejected ? S(LANG_QUAVER_USB_UNPLUG) :
+                                       S(LANG_QUAVER_USB_SAFE);
+                strmemccpy(v->line3, s->message, sizeof(v->line3));
+                v->bar = 10000;
+                v->glyph = GL_CHECK;
+                break;
+            case QVUS_ERROR:
+                v->head = S(LANG_QUAVER_USB_FIRMWARE_ERROR);
+                v->sub = s->message[0] ? s->message : s->title;
+                v->glyph = GL_ALERT;
+                break;
+            default:
+                v->head = S(LANG_QUAVER_USB_FIRMWARE);
+                v->sub = s->title[0] ? s->title : S(LANG_QUAVER_USB_PLANNING);
+                v->bar = s->percent;
+                break;
+        }
+        if (v->bar >= 0)
+            snprintf(v->pct, sizeof(v->pct), "%d%%", v->bar / 100);
+        return;
+    }
     switch (v->state)
     {
         case QVUS_PLANNING:
@@ -1294,6 +1334,10 @@ void quaver_usb_screen_enter(bool early_usb)
     for (int i = LANG_QUAVER_USB_CONNECTED; i <= LANG_QUAVER_USB_ERROR; i++)
         cache_glyphs(S(i), usb.font_head);
     for (int i = LANG_QUAVER_USB_EJECTED; i <= LANG_QUAVER_USB_UNPLUG; i++)
+        cache_glyphs(S(i), usb.font_head);
+    /* B1-T53: the card is the computer's while the screen shows, so every
+     * heading's glyphs are loaded now */
+    for (int i = LANG_QUAVER_USB_FIRMWARE; i <= LANG_QUAVER_USB_FIRMWARE_ERROR; i++)
         cache_glyphs(S(i), usb.font_head);
     cache_glyphs(glyphs_text, FONT_UI);
     cache_glyphs(glyphs_text, usb.font_small);

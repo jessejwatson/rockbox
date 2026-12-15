@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"quaver/internal/firmware"
 	"quaver/internal/usbstatus"
 )
 
@@ -200,7 +201,7 @@ func TestUSBStatusPaused(t *testing.T) {
 	if err := s.Prepare(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	s.PublishStage(StagePaused, PausedFor)
+	s.PublishStage(StagePaused, PausedByUser)
 	s.PublishStage(StageRunning, "")
 	r, err := s.Execute(context.Background())
 	s.Finish(false, r, err)
@@ -211,7 +212,7 @@ func TestUSBStatusPaused(t *testing.T) {
 		if len(states) == 0 || states[len(states)-1] != b.State {
 			states = append(states, b.State)
 		}
-		if b.State == usbstatus.Paused && b.Message != "Paused for firmware update" {
+		if b.State == usbstatus.Paused && b.Message != "Paused" {
 			t.Fatalf("paused block %+v", b)
 		}
 	}
@@ -337,8 +338,8 @@ func TestUSBStatusThrottled(t *testing.T) {
 	}
 }
 
-// A long pause (a firmware install) keeps writing, with a new seq, so the
-// player doesn't take the sync for gone.
+// A long pause keeps writing, with a new seq, so the player doesn't take
+// the sync for gone.
 func TestUSBStatusHeartbeat(t *testing.T) {
 	old := usbstatus.Heartbeat
 	usbstatus.Heartbeat = 40 * time.Millisecond
@@ -352,7 +353,7 @@ func TestUSBStatusHeartbeat(t *testing.T) {
 	if err := s.Prepare(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	s.PublishStage(StagePaused, PausedFor)
+	s.PublishStage(StagePaused, PausedByUser)
 	time.Sleep(300 * time.Millisecond) // nothing happens meanwhile
 	s.PublishStage(StageRunning, "")
 	r, err := s.Execute(context.Background())
@@ -439,5 +440,47 @@ func TestUSBStatusLogged(t *testing.T) {
 		if n := strings.Count(out, "usb status:"); n > 12 {
 			t.Fatalf("%d usb status lines for a 3-song sync:\n%s", n, out)
 		}
+	}
+}
+
+// B1-T53: a sync paused for a firmware install doesn't write the block
+// (no paused block, no heartbeat): the installer shows its progress. It
+// writes again at once when it carries on.
+func TestUSBStatusYieldsToInstall(t *testing.T) {
+	old := usbstatus.Heartbeat
+	usbstatus.Heartbeat = 40 * time.Millisecond
+	t.Cleanup(func() { usbstatus.Heartbeat = old })
+	e := newEnv(t)
+	l := usbCard(t, e, 10*time.Millisecond)
+	s, err := Open(context.Background(), e.card, e.srv.Client(), e.deps(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Prepare(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	before, _ := l.all()
+	s.PublishStage(StagePaused, PausedFor)
+	// the installer's block, as quaver install writes it
+	inst := OpenInstallUSB(e.card, nil)
+	inst.Progress(firmware.Progress{Step: firmware.StepCopy, Text: "Copying 3 of 9 files", Fraction: 0.5})
+	time.Sleep(300 * time.Millisecond)
+	during, _ := l.all()
+	if onCard, _ := e.onCard(); onCard.Kind != usbstatus.KindFirmware || onCard.Title != "Copying 3 of 9 files" || onCard.Percent != 5000 {
+		t.Fatalf("the install's block was overwritten: %+v", onCard)
+	}
+	inst.Finish("0.3.0", nil)
+	s.PublishStage(StageRunning, "")
+	r, err := s.Execute(context.Background())
+	s.Finish(false, r, err)
+	s.Close()
+	for _, b := range during[len(before):] {
+		if b.State == usbstatus.Paused {
+			t.Fatalf("the paused sync wrote %+v", b)
+		}
+	}
+	if end, _ := e.onCard(); end.State != usbstatus.Done || end.Kind != usbstatus.KindSync {
+		t.Fatalf("end %+v", end)
 	}
 }

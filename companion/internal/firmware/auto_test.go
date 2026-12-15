@@ -222,7 +222,7 @@ func TestHookOff(t *testing.T) {
 	}
 	hook := firmware.Hook(nil)
 	mount := card(t, "0.2.0")
-	if up, err := hook(context.Background(), mount); up != nil || err != nil {
+	if up, err := hook(context.Background(), mount, nil); up != nil || err != nil {
 		t.Fatalf("off: %+v, %v", up, err)
 	}
 	if checks, _ := f.Counts(); checks != 0 {
@@ -232,7 +232,7 @@ func TestHookOff(t *testing.T) {
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
-	up, err := hook(context.Background(), mount)
+	up, err := hook(context.Background(), mount, nil)
 	if err != nil || up.Installed != "0.3.0" {
 		t.Fatalf("on: %+v, %v", up, err)
 	}

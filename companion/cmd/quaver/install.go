@@ -37,7 +37,7 @@ func (r installReport) print(w io.Writer) {
 	fmt.Fprintf(w, "Chosen release: %s\n", or(r.chosen, "none"))
 }
 
-func installCmd(args []string) error {
+func installCmd(args []string) (err error) {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	zipPath := fs.String("zip", "", "install from a local quaver-*-erosq.zip instead of the update feed")
 	sums := fs.String("sums", "", "SHA256SUMS file for --zip (default: next to the zip)")
@@ -85,6 +85,28 @@ func installCmd(args []string) error {
 	ctx, stop := signalCtx()
 	defer stop()
 	ver := *version
+	// B1-T53: one bar over every step, here and on the player's USB
+	// screen. The screen is the installer's once no sync uses the card (a
+	// running one shows its own progress until it pauses for the install).
+	show, endLine := installProgress(installOut)
+	// what's printed meanwhile goes under the bar, which carries on below
+	say := lineEnder{end: endLine}
+	var usb *qsync.InstallUSB
+	openUSB := func() {
+		if usb == nil {
+			usb = qsync.OpenInstallUSB(mount, nil)
+		}
+	}
+	job := firmware.NewJob(func(p firmware.Progress) {
+		show(p)
+		usb.Progress(p)
+	})
+	defer func() {
+		endLine()
+		if usb != nil {
+			usb.Finish(device.FirmwareVersion(mount), err)
+		}
+	}()
 	if *zipPath == "" {
 		cfg, err := config.Load()
 		if err != nil {
@@ -113,7 +135,10 @@ func installCmd(args []string) error {
 			return err
 		}
 		defer os.RemoveAll(dir)
-		if *zipPath, *sums, err = firmware.Download(ctx, hc, rel, dir); err != nil {
+		if device.ReadLock(mount) == nil {
+			openUSB()
+		}
+		if *zipPath, *sums, err = job.Download(ctx, hc, rel, dir); err != nil {
 			return err
 		}
 		if ver == "" {
@@ -123,16 +148,19 @@ func installCmd(args []string) error {
 	if *sums == "" {
 		*sums = filepath.Join(filepath.Dir(*zipPath), "SHA256SUMS")
 	}
-	if err := firmware.Verify(*zipPath, *sums); err != nil {
+	if *zipPath != "" && device.ReadLock(mount) == nil {
+		openUSB()
+	}
+	if err := job.Verify(*zipPath, *sums); err != nil {
 		return err
 	}
 	// an agent of another version (after brew upgrade) is restarted first
-	checkAgent(installOut)
+	checkAgent(say)
 	// a running sync pauses at once while we install (see qsync.HoldForInstall)
 	paused := false
 	waiting := func(msg string) {
 		paused = true
-		fmt.Fprintln(installOut, msg)
+		fmt.Fprintln(say, msg)
 	}
 	hold := func() (func(), error) { return control.HoldForInstall(ctx, socketPath(), Version, mount, waiting) }
 	if *forceStop {
@@ -144,8 +172,8 @@ func installCmd(args []string) error {
 			if !errors.Is(err, qsync.ErrNotPaused) || errors.Is(err, qsync.ErrOtherComputer) {
 				return release, err
 			}
-			fmt.Fprintln(installOut, "The sync didn't pause.")
-			if err := forceStopSync(installOut, mount); err != nil {
+			fmt.Fprintln(say, "The sync didn't pause.")
+			if err := forceStopSync(say, mount); err != nil {
 				return nil, err
 			}
 			paused = false
@@ -159,7 +187,13 @@ func installCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	n, err := firmware.Install(mount, *zipPath, ver)
+	openUSB()
+	n, err := job.Install(mount, *zipPath, ver)
+	endLine()
+	// the end on the player's screen before a paused sync carries on (and
+	// shows its own again)
+	usb.Finish(device.FirmwareVersion(mount), err)
+	usb = nil
 	release()
 	if err != nil {
 		return err
@@ -169,4 +203,45 @@ func installCmd(args []string) error {
 		fmt.Fprintln(installOut, "The sync carries on from where it paused.")
 	}
 	return nil
+}
+
+// installProgress prints a firmware install's progress on one line, as
+// quaver sync does (B1-T53): a bar, the percent and the step, at most five
+// times a second, and every new step at once. end finishes the line, if
+// one is open.
+func installProgress(w io.Writer) (show func(firmware.Progress), end func()) {
+	var last time.Time
+	step, open := "", false
+	show = func(p firmware.Progress) {
+		if p.Step == step && p.Fraction < 1 && time.Since(last) < 200*time.Millisecond {
+			return
+		}
+		last, step, open = time.Now(), p.Step, true
+		fmt.Fprint(w, "\r\033[K"+progressLine(p.Percent(), p.Text))
+	}
+	end = func() {
+		if open {
+			fmt.Fprintln(w)
+			open = false
+		}
+	}
+	return show, end
+}
+
+// progressLine is a bar, the percent and what's happening: "[████░░░░]  40%
+// Copying 412 of 980 files". pct is ×100 (0..10000).
+func progressLine(pct int, text string) string {
+	const width = 24
+	pct = min(max(pct, 0), 10000)
+	n := pct * width / 10000
+	return fmt.Sprintf("[%s%s] %3d%%  %s", strings.Repeat("█", n), strings.Repeat("░", width-n), pct/100, text)
+}
+
+// lineEnder writes to installOut after ending the bar's line, if one is
+// open.
+type lineEnder struct{ end func() }
+
+func (l lineEnder) Write(p []byte) (int, error) {
+	l.end()
+	return installOut.Write(p)
 }

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net/http"
 	"os"
@@ -181,7 +182,9 @@ func newest(ctx context.Context, hc *http.Client, feed string) (*Release, error)
 	return best, nil
 }
 
-func fetch(ctx context.Context, hc *http.Client, url, dest string) error {
+// fetch downloads url to dest, telling got the bytes so far and the total
+// (-1 when the host doesn't say).
+func fetch(ctx context.Context, hc *http.Client, url, dest string, got func(n, total int64)) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -198,23 +201,68 @@ func fetch(ctx context.Context, hc *http.Client, url, dest string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(f, resp.Body); err != nil {
+	var body io.Reader = resp.Body
+	if got != nil {
+		got(0, resp.ContentLength)
+		body = &counter{r: resp.Body, got: func(n int64) { got(n, resp.ContentLength) }}
+	}
+	if _, err := io.Copy(f, body); err != nil {
 		f.Close()
 		return err
 	}
 	return f.Close()
 }
 
+// counter tells got the bytes read so far, at each read.
+type counter struct {
+	r   io.Reader
+	n   int64
+	got func(n int64)
+}
+
+func (c *counter) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	if n > 0 && c.got != nil {
+		c.n += int64(n)
+		c.got(c.n)
+	}
+	return n, err
+}
+
 // Download fetches the release zip and SHA256SUMS into dir.
 func Download(ctx context.Context, hc *http.Client, r *Release, dir string) (zipPath, sumsPath string, err error) {
+	return (*Job)(nil).Download(ctx, hc, r, dir)
+}
+
+// Download is Download with the job's progress (Downloading: the zip's
+// bytes).
+func (j *Job) Download(ctx context.Context, hc *http.Client, r *Release, dir string) (zipPath, sumsPath string, err error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", "", err
 	}
 	zipPath, sumsPath = filepath.Join(dir, r.ZipName), filepath.Join(dir, "SHA256SUMS")
-	if err := fetch(ctx, hc, r.ZipURL, zipPath); err != nil {
+	var got func(n, total int64)
+	if j != nil {
+		prev := int64(0)
+		got = func(n, total int64) {
+			if n == 0 && total > 0 { // the size, before the first byte
+				j.mu.Lock()
+				j.setTotal(stDownload, float64(total), true)
+				j.estimate(total, stChecksum)
+				j.mu.Unlock()
+			}
+			text := StepDownload + " " + mb(n)
+			if total > 0 {
+				text = StepDownload + " " + mb(n) + " of " + mb(total)
+			}
+			j.advance(stDownload, float64(n-prev), Progress{Step: StepDownload, Text: text, Bytes: n, BytesTotal: max(total, 0)})
+			prev = n
+		}
+	}
+	if err := fetch(ctx, hc, r.ZipURL, zipPath, got); err != nil {
 		return "", "", err
 	}
-	return zipPath, sumsPath, fetch(ctx, hc, r.SumsURL, sumsPath)
+	return zipPath, sumsPath, fetch(ctx, hc, r.SumsURL, sumsPath, nil)
 }
 
 // Verify checks zipPath against a SHA256SUMS file. Both are resolved to
@@ -222,7 +270,11 @@ func Download(ctx context.Context, hc *http.Client, r *Release, dir string) (zip
 // SHA256SUMS lines are "<sha256>  <name>" (sha256sum, shasum; "*<name>" in
 // binary mode) or "SHA256 (<name>) = <sha256>" (shasum --tag); a name with
 // a folder ("dist/<zip>", "./<zip>") matches on its last element.
-func Verify(zipPath, sumsPath string) error {
+func Verify(zipPath, sumsPath string) error { return (*Job)(nil).Verify(zipPath, sumsPath) }
+
+// Verify is Verify with the job's progress (Checking the download). A job
+// with nothing downloaded (a local zip) starts its bar here.
+func (j *Job) Verify(zipPath, sumsPath string) error {
 	zipPath, sumsPath = absPath(zipPath), absPath(sumsPath)
 	b, err := os.ReadFile(sumsPath)
 	if err != nil {
@@ -249,8 +301,25 @@ func Verify(zipPath, sumsPath string) error {
 		return err
 	}
 	defer z.Close()
+	var r io.Reader = z
+	if j != nil {
+		if fi, err := z.Stat(); err == nil {
+			j.mu.Lock()
+			if !j.real[stDownload] { // a zip from disk, or a download of no known size: done
+				j.setTotal(stDownload, 0, true)
+			}
+			j.setTotal(stChecksum, float64(fi.Size()), true)
+			j.estimate(fi.Size(), stExtract)
+			j.mu.Unlock()
+		}
+		prev := int64(0)
+		r = &counter{r: z, got: func(n int64) {
+			j.advance(stChecksum, float64(n-prev), Progress{Step: StepChecksum, Text: StepChecksum})
+			prev = n
+		}}
+	}
 	h := sha256.New()
-	if _, err := io.Copy(h, z); err != nil {
+	if _, err := io.Copy(h, r); err != nil {
 		return err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
@@ -323,25 +392,36 @@ const VersionFile = ".rockbox/quaver.version"
 
 // Install verifies nothing itself: call Verify first. It extracts the zip to
 // a temporary folder on the computer, overwrites only the files in the zip
-// (keeping the user's config, database and bookmarks) and writes
-// quaver.version last.
+// (keeping the user's config, database and bookmarks), reads each one back
+// from the card to check it (B1-T53: against the zip's CRC-32), and writes
+// quaver.version last: a card whose copy failed still says its old version,
+// so the next update installs it all again.
 //
 // It writes only under .rockbox/ on the card, never .quaver/ or the music, so
 // it can run while a library sync is paused (see sync.HoldForInstall): the
 // sync writes .quaver/, Music/ and Playlists/, and its scrobble upload only
 // trims .rockbox/playback*.log, which Install never replaces.
 func Install(mount, zipPath, version string) (int, error) {
+	return (*Job)(nil).Install(mount, zipPath, version)
+}
+
+// zipped is a file of the zip to copy to the card.
+type zipped struct {
+	rel  string
+	f    *zip.File
+	copy bool // false: a protected file the card has, or quaver.version
+}
+
+// Install is Install with the job's progress (Extracting, Copying,
+// Verifying, then Installed at 1).
+func (j *Job) Install(mount, zipPath, version string) (int, error) {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return 0, err
 	}
 	defer zr.Close()
-	tmp, err := os.MkdirTemp("", "quaver-fw-extract")
-	if err != nil {
-		return 0, err
-	}
-	defer os.RemoveAll(tmp)
-	var files []string
+	var files []zipped
+	var extractWork, toCopy float64
 	for _, f := range zr.File {
 		name := path.Clean(strings.ReplaceAll(f.Name, `\`, "/"))
 		if f.FileInfo().IsDir() {
@@ -350,43 +430,120 @@ func Install(mount, zipPath, version string) (int, error) {
 		if strings.HasPrefix(name, "../") || strings.HasPrefix(name, "/") || name == ".." || !strings.HasPrefix(name, ".rockbox/") {
 			return 0, fmt.Errorf("unexpected path in firmware zip: %q", f.Name)
 		}
-		if err := extract(f, filepath.Join(tmp, filepath.FromSlash(name))); err != nil {
-			return 0, err
+		z := zipped{rel: name, f: f, copy: name != VersionFile}
+		if z.copy && protected(name) {
+			if _, err := os.Stat(filepath.Join(mount, filepath.FromSlash(name))); err == nil {
+				z.copy = false
+			}
 		}
-		files = append(files, name)
+		size := float64(f.UncompressedSize64)
+		extractWork += size + float64(perFile[stExtract])
+		if z.copy {
+			toCopy += size
+		}
+		files = append(files, z)
 	}
 	if len(files) == 0 {
 		return 0, errors.New("firmware zip has no .rockbox files")
 	}
-	sort.Strings(files)
+	sort.Slice(files, func(a, b int) bool { return files[a].rel < files[b].rel })
+	nCopy := 0
+	for _, z := range files {
+		if z.copy {
+			nCopy++
+		}
+	}
+	if j != nil { // the real totals, now the zip is open
+		j.mu.Lock()
+		if !j.real[stChecksum] { // not verified through the job
+			j.setTotal(stDownload, 0, true)
+			j.setTotal(stChecksum, 0, true)
+		}
+		j.setTotal(stExtract, extractWork, true)
+		j.setTotal(stCopy, toCopy+float64(nCopy*int(perFile[stCopy])), true)
+		j.setTotal(stVerify, toCopy+float64(nCopy*int(perFile[stVerify])), true)
+		j.mu.Unlock()
+	}
+
+	tmp, err := os.MkdirTemp("", "quaver-fw-extract")
+	if err != nil {
+		return 0, err
+	}
+	defer os.RemoveAll(tmp)
+	for _, z := range files {
+		if err := extract(z.f, filepath.Join(tmp, filepath.FromSlash(z.rel))); err != nil {
+			return 0, err
+		}
+		j.advance(stExtract, float64(z.f.UncompressedSize64)+float64(perFile[stExtract]), Progress{Step: StepExtract, Text: StepExtract})
+	}
+
 	n := 0
-	hasVersion := false
-	for _, rel := range files {
-		if rel == VersionFile {
-			hasVersion = true
+	j.advance(stCopy, 0, Progress{Step: StepCopy, Text: filesText(StepCopy, 0, nCopy), FilesTotal: nCopy})
+	for _, z := range files {
+		if !z.copy {
 			continue
 		}
-		dst := filepath.Join(mount, filepath.FromSlash(rel))
-		if protected(rel) {
-			if _, err := os.Stat(dst); err == nil {
-				continue
-			}
-		}
-		if err := copyFile(filepath.Join(tmp, filepath.FromSlash(rel)), dst); err != nil {
+		p := Progress{Step: StepCopy, Text: filesText(StepCopy, n, nCopy), Files: n, FilesTotal: nCopy}
+		if err := copyFile(filepath.Join(tmp, filepath.FromSlash(z.rel)), filepath.Join(mount, filepath.FromSlash(z.rel)),
+			j.bytes(stCopy, p)); err != nil {
 			return n, err
 		}
 		n++
+		j.advance(stCopy, float64(perFile[stCopy]),
+			Progress{Step: StepCopy, Text: filesText(StepCopy, n, nCopy), Files: n, FilesTotal: nCopy})
 	}
-	ver := []byte(strings.TrimSpace(version) + "\n")
-	if hasVersion {
-		if ver, err = os.ReadFile(filepath.Join(tmp, filepath.FromSlash(VersionFile))); err != nil {
+
+	checked := 0
+	j.advance(stVerify, 0, Progress{Step: StepVerify, Text: filesText(StepVerify, 0, nCopy), FilesTotal: nCopy})
+	for _, z := range files {
+		if !z.copy {
+			continue
+		}
+		p := Progress{Step: StepVerify, Text: filesText(StepVerify, checked, nCopy), Files: checked, FilesTotal: nCopy}
+		if err := checkCopy(filepath.Join(mount, filepath.FromSlash(z.rel)), z.f, j.bytes(stVerify, p)); err != nil {
 			return n, err
+		}
+		checked++
+		j.advance(stVerify, float64(perFile[stVerify]),
+			Progress{Step: StepVerify, Text: filesText(StepVerify, checked, nCopy), Files: checked, FilesTotal: nCopy})
+	}
+
+	ver := []byte(strings.TrimSpace(version) + "\n")
+	for _, z := range files {
+		if z.rel == VersionFile {
+			if ver, err = os.ReadFile(filepath.Join(tmp, filepath.FromSlash(VersionFile))); err != nil {
+				return n, err
+			}
 		}
 	}
 	if strings.TrimSpace(string(ver)) == "" {
 		return n, errors.New("no version: the zip lacks quaver.version and none was given")
 	}
-	return n, config.WriteAtomic(filepath.Join(mount, filepath.FromSlash(VersionFile)), ver, 0o644)
+	if err := config.WriteAtomic(filepath.Join(mount, filepath.FromSlash(VersionFile)), ver, 0o644); err != nil {
+		return n, err
+	}
+	j.finish(Progress{Text: fmt.Sprintf("%s %s (%d files)", StepDone, strings.TrimSpace(string(ver)), n), Files: n, FilesTotal: nCopy})
+	return n, nil
+}
+
+// checkCopy reads a file back from the card and checks it against the zip
+// entry it was copied from. got hears the bytes read so far.
+func checkCopy(dst string, f *zip.File, got func(n int64)) error {
+	r, err := os.Open(dst)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	h := crc32.NewIEEE()
+	n, err := io.Copy(h, &counter{r: r, got: got})
+	if err != nil {
+		return fmt.Errorf("read back %s: %w", dst, err)
+	}
+	if uint64(n) != f.UncompressedSize64 || h.Sum32() != f.CRC32 {
+		return fmt.Errorf("%s on the card isn't what was copied (%d bytes, CRC %08x; the release has %d bytes, CRC %08x)",
+			dst, n, h.Sum32(), f.UncompressedSize64, f.CRC32)
+	}
+	return nil
 }
 
 func extract(f *zip.File, dst string) error {
@@ -409,12 +566,38 @@ func extract(f *zip.File, dst string) error {
 	return out.Close()
 }
 
-func copyFile(src, dst string) error {
-	b, err := os.ReadFile(src)
+// copyFile copies an extracted file to the card (a variable for tests), as
+// config.WriteAtomic does: a temporary file beside it, flushed, then
+// renamed over it. got hears the bytes written so far.
+var copyFile = func(src, dst string, got func(n int64)) error {
+	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
-	return config.WriteAtomic(dst, b, 0o644)
+	defer in.Close()
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(dst), "."+filepath.Base(dst)+".tmp*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_, err = io.Copy(f, &counter{r: in, got: got})
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		_ = os.Chmod(tmp, 0o644) // FAT has no permissions; some drivers refuse chmod
+		err = config.RenameReplace(tmp, dst)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
 }
 
 // Compare compares versions like "1.2.3+abc" or "v1.2.3"; returns -1, 0 or 1.

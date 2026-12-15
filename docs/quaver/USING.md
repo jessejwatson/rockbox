@@ -852,6 +852,24 @@ never changes the firmware unless you turn on
 [automatic updates](#automatic-firmware-updates). Restart the player after installing: until then
 it runs the old firmware and keeps the theme it loaded at start-up.
 
+**Progress.** An install shows one bar from 0 to 100 % over all its steps, with the step it's on:
+*Downloading 7 of 18 MB* (not when you give `--zip`), *Checking the download* (the `SHA256SUMS` check),
+*Extracting*, *Copying 412 of 980 files* and *Verifying 412 of 980 files*: each file copied to the card is
+read back and checked against the release, and `quaver.version` is only written once they all match, so a
+copy that went wrong is installed again next time. The bar is the work done: the bytes of each step, weighted
+by how slow they are (writing to the card counts most; a small file costs about as much as its bytes do),
+so it doesn't jump or stand still. It never goes back, and it reaches 100 % only when the install is done.
+
+- `quaver install` shows it on one line, as `quaver sync` does:
+  `[██████████░░░░░░░░░░░░░░]  42%  Copying 412 of 980 files`.
+- The **Updates** screen shows a bar like the sync screen's, with the percent and the step.
+- The **automatic update** before a sync shows the same bar (`firmware` in `quaver sync`, *Preparing:
+  updating the player's firmware* on the sync screen), then the sync's own progress.
+- The player's **USB screen** shows *Updating firmware* with the step and the bar, in your theme, then
+  *Firmware installed* and *Reboot when asked*, or *Update failed* and why. A player whose firmware is from
+  before this showed it as *Syncing* with the same step and bar. While a sync is running on the card, the
+  screen shows the sync until it pauses for the install, and the sync again when it carries on.
+
 You can install firmware while a sync is running on the card (for example
 the background agent's). The firmware is downloaded and checked first. The
 installer then asks the sync to pause and shows *Pausing the sync…*. The sync

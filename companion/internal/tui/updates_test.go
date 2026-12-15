@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"quaver/internal/config"
 	"quaver/internal/device"
 	"quaver/internal/fakesub"
@@ -124,11 +126,11 @@ func TestUpdateDuringSyncInAnotherProcess(t *testing.T) {
 	if cmd == nil || !strings.Contains(u.busy, "Downloading and verifying") {
 		t.Fatalf("enter: busy %q", u.busy)
 	}
-	cmd = u.update(m, cmd()) // downloaded and verified: the sync is still running
+	cmd = u.update(m, settle(t, u, m, cmd)) // downloaded and verified: the sync is still running
 	if cmd == nil || !strings.Contains(u.busy, "Pausing the sync") || !strings.Contains(u.view(m), "Pausing the sync") {
 		t.Fatalf("after download: busy %q err %v", u.busy, u.err)
 	}
-	msg := cmd()
+	msg := settle(t, u, m, cmd)
 	if im, ok := msg.(installedMsg); !ok || im.err != nil || !im.paused {
 		t.Fatalf("install: %#v", msg)
 	}
@@ -180,12 +182,60 @@ func TestUpdateUnacknowledgedLock(t *testing.T) {
 	u := newUpdates(m, f.card)
 	u.rel = fakeRelease(t)
 	cmd := u.update(m, key("enter"))
-	cmd = u.update(m, cmd())
-	u.update(m, cmd())
+	cmd = u.update(m, settle(t, u, m, cmd))
+	u.update(m, settle(t, u, m, cmd))
 	if v := u.view(m); !errors.Is(u.err, qsync.ErrNotPaused) || !strings.Contains(v, "Nothing was installed") {
 		t.Fatalf("err %v\n%s", u.err, v)
 	}
 	if device.FirmwareVersion(f.card) != "" {
 		t.Fatal("installed anyway")
+	}
+}
+
+// settle runs cmd and the install's progress messages after it (B1-T53),
+// and returns the first message that isn't progress. The progress seen is
+// checked: never going back, 100% only at the end.
+func settle(t *testing.T, u *updates, m *Model, cmd tea.Cmd) tea.Msg {
+	t.Helper()
+	last := -1
+	for {
+		msg := cmd()
+		pm, ok := msg.(fwProgressMsg)
+		if !ok {
+			return msg
+		}
+		if pct := pm.p.Percent(); pct < last {
+			t.Fatalf("the bar went back: %d after %d", pct, last)
+		} else {
+			last = pct
+		}
+		cmd = u.update(m, msg)
+		if v := u.view(m); !strings.Contains(v, pm.p.Text) || !strings.Contains(v, fmt.Sprintf("%d%%", pm.p.Percent()/100)) {
+			t.Fatalf("the screen doesn't show %+v:\n%s", pm.p, v)
+		}
+	}
+}
+
+// B1-T53: the sync screen shows the automatic update's bar while it
+// installs, with its percent and step.
+func TestSyncScreenFirmwareProgress(t *testing.T) {
+	f := newFixture(t)
+	m := New(f.env)
+	s := newSyncScreen(m, f.card)
+	s.st.Stage = qsync.StagePreparing
+	s.st.Event = qsync.FirmwareEvent(firmware.Progress{Step: firmware.StepCopy, Text: "Copying 412 of 980 files", Fraction: 0.4213})
+	var b strings.Builder
+	s.render(&b, 100)
+	v := b.String()
+	for _, want := range []string{"updating the player's firmware", "42%  Copying 412 of 980 files", "█"} {
+		if !strings.Contains(v, want) {
+			t.Fatalf("no %q in\n%s", want, v)
+		}
+	}
+	s.st.Event = qsync.Event{Phase: qsync.PhaseFirmware} // still checking: no bar
+	b.Reset()
+	s.render(&b, 100)
+	if v := b.String(); !strings.Contains(v, "Preparing (firmware)") || strings.Contains(v, "%") {
+		t.Fatalf("checking:\n%s", v)
 	}
 }

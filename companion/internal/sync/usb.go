@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"quaver/internal/device"
+	"quaver/internal/firmware"
 	"quaver/internal/subsonic"
 	"quaver/internal/usbstatus"
 )
@@ -58,7 +59,10 @@ func usbBlock(st *Status, dl Event) usbstatus.Block {
 		case "podcasts":
 			b.Message = "Reading podcast feeds"
 		case PhaseFirmware:
-			b.Message = "Updating firmware"
+			if st.Event.File != "" { // B1-T53: installing, with its progress
+				return firmwareBlock(st.Event)
+			}
+			b.Message = "Checking for new firmware"
 		}
 		return b
 	case StagePlanned:
@@ -72,6 +76,61 @@ func usbBlock(st *Status, dl Event) usbstatus.Block {
 	}
 	progress(&b, st, dl)
 	return b
+}
+
+// firmwareBlock is a firmware install in progress (B1-T53): "Updating
+// firmware", its step in the title (the line under the heading) and its
+// percent. The files aren't in the block's counts: the step says them,
+// and firmware that shows a firmware block as a sync's would say them
+// twice.
+func firmwareBlock(e Event) usbstatus.Block {
+	return usbstatus.Block{State: usbstatus.Planning, Kind: usbstatus.KindFirmware, Message: FirmwareUpdating,
+		Title: e.File, Percent: uint16(min(max(e.Percent, 0), 10000)),
+		BytesDone: uint64(max(e.Bytes, 0)), BytesTotal: uint64(max(e.TotalBytes, 0))}
+}
+
+// FirmwareUpdating is the USB screen's message while firmware installs.
+const FirmwareUpdating = "Updating firmware"
+
+// InstallUSB shows a firmware install that isn't a sync's (quaver install,
+// the TUI's Updates) on the player's USB screen (B1-T53), as the automatic
+// update before a sync shows it. A card without the status block shows
+// nothing; a nil InstallUSB does nothing.
+type InstallUSB struct{ w *usbstatus.Writer }
+
+// OpenInstallUSB opens the card's USB status block for an install.
+func OpenInstallUSB(mount string, log *slog.Logger) *InstallUSB {
+	w := openUSB(mount, log)
+	if w == nil {
+		return nil
+	}
+	return &InstallUSB{w: w}
+}
+
+// Progress shows where the install is.
+func (u *InstallUSB) Progress(p firmware.Progress) {
+	if u != nil {
+		u.w.Update(firmwareBlock(FirmwareEvent(p)))
+	}
+}
+
+// Finish shows the install's end, and closes the block: done with the
+// version installed, or the error.
+func (u *InstallUSB) Finish(version string, err error) {
+	if u == nil {
+		return
+	}
+	b := usbstatus.Block{Kind: usbstatus.KindFirmware}
+	if err != nil {
+		b.State, b.Message = usbstatus.Error, short("Firmware not installed: "+err.Error())
+	} else {
+		// under "Firmware installed" on a narrow line: what to do first,
+		// then the version without its build
+		v, _, _ := strings.Cut(version, "+")
+		b.State, b.Percent = usbstatus.Done, 10000
+		b.Message = short("Reboot when asked (firmware " + v + ")")
+	}
+	u.w.Finish(b)
 }
 
 // progress is the files and bytes downloaded, and the percent: of the

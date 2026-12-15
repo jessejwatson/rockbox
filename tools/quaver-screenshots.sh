@@ -8,7 +8,8 @@
 #      (appearance.png, then switched.png: the main menu in the new theme).
 #   2. Tours, a fresh session per theme (the simulator only saves settings on
 #      a clean shutdown, so config.cfg = the theme's cfg + the two settings):
-#      main menu, Music, lists, an album, Now Playing, Settings, USB.
+#      main menu, Music, lists, an album, Now Playing, Settings, USB (and a
+#      firmware install on it).
 # Needs Xvfb, xdotool, ImageMagick and python3, and a simulator build
 # (tools/configure --target=erosqnative --type=s; make; make install).
 #
@@ -108,6 +109,11 @@ tour() { # dir (style/mode)
     k u                   # simulated USB plug
     sleep 2
     shot "$1/usb"
+    # B1-T53: a firmware install, as the companion writes it
+    python3 "$ROOT/tools/quaver-usb-block.py" "$DISK/.quaver/usb-status.bin" 1 4213 1 \
+        "Copying 412 of 980 files" "Updating firmware"
+    sleep 2
+    shot "$1/usb-firmware"
     k u
     sleep 4
 }

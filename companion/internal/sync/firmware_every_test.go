@@ -22,14 +22,14 @@ func TestFirmwareAutoNewBetaSoonAfterCheck(t *testing.T) {
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	a := &firmware.Auto{HTTP: f.Client(), Feed: f.URL(), Channel: config.ChannelBeta,
 		Cache: filepath.Join(t.TempDir(), "firmware-check.json"), Now: func() time.Time { return now }}
-	if r, err, _, _ := e.fwRun(a.Run); err != nil || r.Firmware != "" {
+	if r, err, _, _ := e.fwRun(a.Update); err != nil || r.Firmware != "" {
 		t.Fatalf("first sync: %+v, %v", r, err)
 	}
 	f.Lock()
 	f.Tag = "v0.2.0-beta.118"
 	f.Unlock()
 	now = now.Add(10 * time.Minute)
-	r, err, _, note := e.fwRun(a.Run)
+	r, err, _, note := e.fwRun(a.Update)
 	if err != nil || r.Firmware != "0.2.0-beta.118" {
 		t.Fatalf("second sync didn't install beta.118: %+v, %v (%q)", r, err, note)
 	}

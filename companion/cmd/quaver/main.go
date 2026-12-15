@@ -471,7 +471,11 @@ func printEvent(w io.Writer, e qsync.Event) {
 	case "download":
 		fmt.Fprintf(w, "\r\033[Kdownload %d/%d  %s  %s", e.Done, e.Total, qsync.HumanBytes(e.Bytes), e.File)
 	case qsync.PhaseFirmware:
-		fmt.Fprint(w, "\r\033[Kchecking for new firmware…")
+		if e.File == "" {
+			fmt.Fprint(w, "\r\033[Kchecking for new firmware…")
+		} else { // B1-T53: installing
+			fmt.Fprint(w, "\r\033[Kfirmware "+progressLine(e.Percent, e.File))
+		}
 	case "upload", "plan", "playlists":
 		fmt.Fprintf(w, "\r\033[K%s…", e.Phase)
 	default:

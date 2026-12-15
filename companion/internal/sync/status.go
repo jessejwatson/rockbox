@@ -398,7 +398,11 @@ func (w *statusWriter) finish(r *Result, err error) {
 }
 
 func (w *statusWriter) flush() {
-	if !w.done {
+	switch {
+	case w.done:
+	case w.st.Stage == StagePaused && w.st.Note == PausedFor:
+		w.usb.Yield() // B1-T53: the install shows its progress meanwhile
+	default:
 		w.usb.Update(usbBlock(&w.st, w.dl))
 	}
 	w.pending = false

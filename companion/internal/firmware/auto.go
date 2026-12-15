@@ -72,6 +72,9 @@ type Auto struct {
 	Cache   string // the last check (JSON); "" never caches
 	Now     func() time.Time
 	Log     *slog.Logger
+	// Progress hears the install's progress (B1-T53), once there's one
+	// to make; nil hears nothing.
+	Progress func(Progress)
 }
 
 // NewAuto is the automatic update for cfg, or nil when it's off.
@@ -180,17 +183,18 @@ func (a *Auto) Run(ctx context.Context, mount string) (*Update, error) {
 		return up, &AutoError{Stage: StageDownload, Version: up.Latest, Err: err}
 	}
 	defer os.RemoveAll(dir)
-	zipPath, sumsPath, err := Download(ctx, a.HTTP, rel, dir)
+	job := NewJob(a.Progress)
+	zipPath, sumsPath, err := job.Download(ctx, a.HTTP, rel, dir)
 	if err != nil {
 		if ctx.Err() != nil {
 			return up, ctx.Err()
 		}
 		return up, &AutoError{Stage: StageDownload, Version: up.Latest, Err: err}
 	}
-	if err := Verify(zipPath, sumsPath); err != nil {
+	if err := job.Verify(zipPath, sumsPath); err != nil {
 		return up, &AutoError{Stage: StageVerify, Version: up.Latest, Err: err}
 	}
-	n, err := Install(mount, zipPath, up.Latest)
+	n, err := job.Install(mount, zipPath, up.Latest)
 	if err != nil {
 		return up, &AutoError{Stage: StageInstall, Version: up.Latest, Err: fmt.Errorf("after %d files: %w", n, err)}
 	}
@@ -199,10 +203,20 @@ func (a *Auto) Run(ctx context.Context, mount string) (*Update, error) {
 	return up, nil
 }
 
+// Update is Run as an UpdateFunc: with progress as its Progress.
+func (a *Auto) Update(ctx context.Context, mount string, progress func(Progress)) (*Update, error) {
+	a.Progress = progress
+	return a.Run(ctx, mount)
+}
+
+// UpdateFunc updates a card's firmware, telling progress how an install
+// goes (B1-T53; progress may be nil).
+type UpdateFunc func(ctx context.Context, mount string, progress func(Progress)) (*Update, error)
+
 // Hook is sync.Deps.UpdateFirmware: it reads config.yaml at each sync, so
 // turning auto_update_firmware on or off applies to a running agent too.
-func Hook(log *slog.Logger) func(ctx context.Context, mount string) (*Update, error) {
-	return func(ctx context.Context, mount string) (*Update, error) {
+func Hook(log *slog.Logger) UpdateFunc {
+	return func(ctx context.Context, mount string, progress func(Progress)) (*Update, error) {
 		cfg, err := config.Load()
 		if err != nil {
 			return nil, &AutoError{Stage: StageCheck, Err: err}
@@ -211,7 +225,7 @@ func Hook(log *slog.Logger) func(ctx context.Context, mount string) (*Update, er
 		if a == nil {
 			return nil, nil
 		}
-		return a.Run(ctx, mount)
+		return a.Update(ctx, mount, progress)
 	}
 }
 

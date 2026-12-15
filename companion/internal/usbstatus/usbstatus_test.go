@@ -252,3 +252,48 @@ func TestWriterCardGone(t *testing.T) {
 		t.Fatal("still writing after a failed write")
 	}
 }
+
+// B1-T53: the kind at 276; 0 (a sync) is what a companion before it wrote.
+func TestEncodeKind(t *testing.T) {
+	p := Block{State: Planning, Kind: KindFirmware, Percent: 4213, Title: "Copying 412 of 980 files"}.Encode(9)
+	if p[offKind] != 1 {
+		t.Fatal(p[offKind])
+	}
+	b, seq, err := Decode(p)
+	if err != nil || seq != 9 || b.Kind != KindFirmware || b.Title != "Copying 412 of 980 files" || b.Percent != 4213 {
+		t.Fatalf("%+v %d %v", b, seq, err)
+	}
+	if q := (Block{State: Syncing}).Encode(1); q[offKind] != 0 || !bytes.Equal(q[offKind:], make([]byte, BlockSize-offKind)) {
+		t.Fatal("a sync's block isn't zero from 276")
+	}
+}
+
+// B1-T53: Yield stops the heartbeat and any trailing write; the next
+// Update writes at once, even the same block.
+func TestWriterYield(t *testing.T) {
+	m := card(t, FileSize)
+	w := Open(m)
+	c := &clock{t: time.Unix(1000, 0)}
+	w.now, w.after = c.now, c.after
+	var seqs []uint32
+	w.OnWrite = func(p []byte) { _, seq, _ := Decode(p); seqs = append(seqs, seq) }
+	paused := Block{State: Paused, Message: "Paused for firmware update"}
+	w.Update(paused)
+	w.Update(Block{State: Paused, Message: "Paused for firmware update", Percent: 1}) // trailing
+	w.Yield()
+	c.tick(Heartbeat)
+	c.tick(Heartbeat)
+	if len(seqs) != 1 {
+		t.Fatalf("written after Yield: seqs %v", seqs)
+	}
+	w.Update(paused) // the same block as the last: written at once all the same
+	if len(seqs) != 2 {
+		t.Fatalf("not written after Yield: seqs %v", seqs)
+	}
+	c.tick(Heartbeat) // and the heartbeat is back
+	if len(seqs) != 3 {
+		t.Fatalf("no heartbeat after the Update: seqs %v", seqs)
+	}
+	w.Finish(Block{State: None})
+	(*Writer)(nil).Yield()
+}
