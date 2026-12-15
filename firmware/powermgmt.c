@@ -1161,6 +1161,15 @@ static void set_sleep_timer(int seconds)
     sleeptimer_duration = seconds;
 }
 
+#ifdef QUAVER
+/* quaver: the Sleep Timer picker's 30s step (B1-T26, apps/quaver_sleep.c)
+ * needs seconds; set_sleeptimer_duration() takes minutes */
+void quaver_set_sleep_timer_seconds(int seconds)
+{
+    set_sleep_timer(seconds);
+}
+#endif
+
 bool get_sleep_timer_active(void)
 {
     return sleeptimer_active;

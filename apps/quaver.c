@@ -397,12 +397,7 @@ void quaver_init(void)
      * timer, which doesn't survive a restart: Off, or the startup timer if
      * one was started */
     global_settings.quaver_sleep =
-        get_sleep_timer_active() ? global_settings.sleeptimer_duration : 0;
-}
-
-void quaver_sleep_changed(int minutes)
-{
-    set_sleeptimer_duration(minutes);
+        get_sleep_timer_active() ? global_settings.sleeptimer_duration * 60 : 0;
 }
 
 /* Orbit's Now Playing, next to the heart (see quaver.h) */
