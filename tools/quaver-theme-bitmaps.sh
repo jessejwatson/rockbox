@@ -12,7 +12,6 @@
 #
 # Line (docs/quaver/design-concepts/Main.dc.html): shapes come from the
 # design's SVG, scaled from its 260 px screen to the H2's 320 px width (x1.23):
-#   select.bmp   296x34  list highlight: accent, radius 10, chevron in the ink
 #   noart.bmp    78x78   fallback album art: the design's accent tile (its
 #                        116 px drawing scaled to Now Playing's 78 px art), radius 7
 # (accent #FF6A2B and ink #111111 unless a variant says otherwise)
@@ -26,6 +25,11 @@
 #   repeat.bmp   16x80   x5  repeat: off (secondary), all, one (a loop and a 1),
 #                            shuffle (the shuffle arrows), A-B (two bars and an
 #                            arrow), the last four in the accent
+# Lists (B1-T34):
+#   jump.bmp     16x48   x3  the jump buttons' arrows: to top (secondary), to
+#                            top (accent, selected), to bottom (accent, selected)
+#   titles.bmp   24x768  x32 the list title's icon (%Li): the Tango 24 px strip
+#                            as line art in the text colour
 #
 # Needs ImageMagick (magick or convert) and rsvg-convert (librsvg2-bin,
 # macOS: brew install librsvg).
@@ -45,6 +49,8 @@ I_REP="<path d='m17 2 4 4-4 4'/><path d='M3 11V10a4 4 0 0 1 4-4h14'/><path d='m7
 I_REP1="$I_REP<path d='M11 10h1v4'/>"
 I_AB="<path d='M4 5v14M20 5v14M8 12h8M13 9l3 3-3 3'/>"
 I_HEART="<path d='M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z'/>"
+I_TOP="<path d='M5 3h14M18 13l-6-6-6 6M12 7v14'/>"
+I_BOTTOM="<path d='M12 17V3M6 11l6 6 6-6M19 21H5'/>"
 icons() { # out.bmp "colour fill body" ...: one 16 px frame each, top to bottom
     out=$1; shift
     body="" y=0
@@ -56,10 +62,8 @@ icons() { # out.bmp "colour fill body" ...: one 16 px frame each, top to bottom
     svg "$out" 16 "$y" "$body"
 }
 
-line() { # dir mute divider [accent ink]
-    a=${4:-#FF6A2B} k=${5:-#111111}
-    svg "$1/select.bmp" 296 34 "<rect width='296' height='34' rx='10' fill='$a'/>\
-<path d='M276 9.5 282.5 17 276 24.5' fill='none' stroke='$k' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/>"
+line() { # dir mute divider text [accent ink]
+    a=${5:-#FF6A2B} k=${6:-#111111}
     svg "$1/noart.bmp" 78 78 "<rect width='78' height='78' rx='7' fill='$a'/><g transform='scale(0.672414)'>\
 <circle cx='88.2' cy='58' r='37.1' fill='$k'/><rect x='13.9' y='97.4' width='88.2' height='2.3' fill='$k'/></g>"
     svg "$1/battery.bmp" 26 13 "<g transform='scale(1.18)'><rect x='0.5' y='0.5' width='18' height='10' rx='2.5' fill='none' stroke='$2'/>\
@@ -75,12 +79,18 @@ line() { # dir mute divider [accent ink]
     icons "$1/like.bmp" "$a|$a|$I_HEART" "$2|none|$I_HEART"
     icons "$1/shuffle.bmp" "$a|none|$I_SHUF" "$2|none|$I_SHUF"
     icons "$1/repeat.bmp" "$2|none|$I_REP" "$a|none|$I_REP" "$a|none|$I_REP1" "$a|none|$I_SHUF" "$a|none|$I_AB"
+    icons "$1/jump.bmp" "$2|none|$I_TOP" "$a|none|$I_TOP" "$a|none|$I_BOTTOM"
+    # The list title's icon: the Tango 24 px strip as monochrome line art in
+    # the text colour, as tools/quaver-icons.sh does at 16 px
+    "$IM" "$ROOT/icons/tango_icons.24x24.bmp" -alpha on \
+        -channel A -fx "a*min(1,(1-luma)*1.8)" +channel \
+        -fill "$4" -colorize 100 -define bmp:format=bmp4 "BMP:$1/titles.bmp"
 }
 
 draw() { # style mode dir [accent ink]
     case "$1-$2" in
-        *-light) line "$3" "#66665F" "#DADAD4" ${4:+"$4" "$5"} ;;   # Line
-        *-dark)  line "$3" "#9A9A94" "#2C2C2F" ${4:+"$4" "$5"} ;;
+        *-light) line "$3" "#66665F" "#DADAD4" "#121212" ${4:+"$4" "$5"} ;;   # Line
+        *-dark)  line "$3" "#9A9A94" "#2C2C2F" "#F2F2EE" ${4:+"$4" "$5"} ;;
     esac
 }
 
