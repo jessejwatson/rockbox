@@ -354,7 +354,18 @@ func TestUSBStatusHeartbeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.PublishStage(StagePaused, PausedByUser)
-	time.Sleep(300 * time.Millisecond) // nothing happens meanwhile
+	// nothing happens meanwhile but the heartbeat: wait for its writes, not
+	// a fixed time (B1-T63: a loaded runner may write fewer in 300 ms)
+	waitFor(t, "4 paused heartbeat writes", func() bool {
+		bs, _ := l.all()
+		paused := 0
+		for _, b := range bs {
+			if b.State == usbstatus.Paused {
+				paused++
+			}
+		}
+		return paused >= 4
+	})
 	s.PublishStage(StageRunning, "")
 	r, err := s.Execute(context.Background())
 	s.Finish(false, r, err)
@@ -370,7 +381,7 @@ func TestUSBStatusHeartbeat(t *testing.T) {
 		}
 	}
 	if paused < 4 {
-		t.Fatalf("%d paused writes in 300 ms with a 40 ms heartbeat", paused)
+		t.Fatalf("%d paused writes with a 40 ms heartbeat", paused)
 	}
 	if end, _ := e.onCard(); end.State != usbstatus.Done {
 		t.Fatalf("end %+v", end)

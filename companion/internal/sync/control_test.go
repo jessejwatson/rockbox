@@ -235,7 +235,21 @@ func TestUserPauseOutlastsInstall(t *testing.T) {
 	}
 	st.release()
 	release()
-	time.Sleep(3 * PausePoll)
+	// The sync sees the install's claim go at its next poll and goes back to
+	// the user's pause. Wait for that, not for a fixed time: a loaded CI
+	// runner took over 3 polls (B1-T63).
+	waitFor(t, "the status to say paused by the user again", func() bool {
+		status, _ := ReadStatus(e.dev.ID)
+		return status != nil && status.Stage == StagePaused && status.Note == PausedByUser
+	})
+	// and it stays paused: the downloads are free now, so a sync that
+	// carried on would finish (this can only miss a bug, never fail a good
+	// run)
+	select {
+	case err := <-done:
+		t.Fatalf("the sync carried on after the install, though paused by the user: %v", err)
+	case <-time.After(3 * PausePoll):
+	}
 	if status, _ := ReadStatus(e.dev.ID); status.Stage != StagePaused || status.Note != PausedByUser {
 		t.Fatalf("after the install: %s %q, want still paused by the user", status.Stage, status.Note)
 	}
