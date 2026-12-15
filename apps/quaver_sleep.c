@@ -340,12 +340,20 @@ static void get_look(struct look *l)
 #define SEG_Y      172
 #define LINE_BASE  132  /* the time's baseline */
 
-#define FONT_BIG     FONT_DIR "/58-InterDisplay-Medium.fnt"  /* digits only */
-#define FONT_UNIT    FONT_DIR "/29-Inter-Bold.fnt"
-#define FONT_CAPTION FONT_DIR "/13-Inter-MediumCaps.fnt"
-/* Line's: Tiles' big time digits (space to colon) and Line's title font */
-#define FONT_BIG_LINE  FONT_DIR "/64-Inter-SemiBold-Digits.fnt"
-#define FONT_UNIT_LINE FONT_DIR "/23-Inter-SemiBold.fnt"
+/* Fonts (B1-T31). The picker loads nothing when it opens: a font_load()
+ * while music plays has to take its memory from the audio buffer (buflib
+ * is full: the buffer has all the rest), and shrinking it stops playback
+ * and starts it again, a stutter. Opening a font file is disk I/O too. So
+ * the picker uses the theme's own skin fonts (%Fl), loaded with the theme,
+ * found by path. Every font it uses is in that theme's .wps or .sbs. A
+ * font that isn't there (a card without it) falls back to the UI font. */
+#define FONT_DIGITS_ORBIT FONT_DIR "/58-InterDisplay-Medium.fnt" /* Orbit .wps: the volume */
+#define FONT_DIGITS_BIG   FONT_DIR "/64-Inter-SemiBold-Digits.fnt" /* Line, Tiles .wps */
+#define FONT_TITLE_ORBIT  FONT_DIR "/23-InterDisplay-SemiBold.fnt" /* Orbit .sbs/.wps */
+#define FONT_MONO_ORBIT   FONT_DIR "/14-JetBrainsMono-Medium.fnt"  /* Orbit: VOLUME dB */
+#define FONT_TITLE_LINE   FONT_DIR "/23-Inter-SemiBold.fnt"        /* Line .wps */
+#define FONT_CAPS         FONT_DIR "/13-Inter-MediumCaps.fnt"      /* Line, Tiles .sbs */
+#define FONT_BOLD_TILES   FONT_DIR "/29-Inter-Bold.fnt"            /* Tiles .sbs */
 
 static struct {
     int big, unit, caption;     /* font ids, FONT_UI if not loaded */
@@ -354,16 +362,14 @@ static struct {
     struct viewport vp;
 } pk;
 
-static int pk_load(const char *path)
+/* A font already in memory, by path (no file access, no allocation, no
+ * reference taken); FONT_UI if none */
+static int pk_font(const char *path)
 {
-    int f = font_load(path);
-    return f >= 0 ? f : FONT_UI;
-}
-
-static void pk_unload(int f)
-{
-    if (f != FONT_UI && f >= 0)
-        font_unload(f);
+    for (int id = FONT_FIRSTUSERFONT; id < MAXFONTS; id++)
+        if (font_filename_matches_loaded_id(id, path))
+            return id;
+    return FONT_UI;
 }
 
 static int text_w(const char *s, int font)
@@ -562,9 +568,24 @@ bool quaver_sleep_picker(void)
      * redraw the theme's list (Orbit's and Tiles' are drawn by the
      * status bar skin) over it. Back on with a full redraw. */
     viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
-    pk.big = pk_load(pk.l.style == QUAVER_THEME_LINE ? FONT_BIG_LINE : FONT_BIG);
-    pk.unit = pk_load(pk.l.style == QUAVER_THEME_LINE ? FONT_UNIT_LINE : FONT_UNIT);
-    pk.caption = pk_load(FONT_CAPTION);
+    switch (pk.l.style)
+    {
+        case QUAVER_THEME_ORBIT:    /* as the volume display */
+            pk.big = pk_font(FONT_DIGITS_ORBIT);
+            pk.unit = pk_font(FONT_TITLE_ORBIT);
+            pk.caption = pk_font(FONT_MONO_ORBIT);
+            break;
+        case QUAVER_THEME_TILES:
+            pk.big = pk_font(FONT_DIGITS_BIG);
+            pk.unit = pk_font(FONT_BOLD_TILES);
+            pk.caption = pk_font(FONT_CAPS);
+            break;
+        default:
+            pk.big = pk_font(FONT_DIGITS_BIG);
+            pk.unit = pk_font(FONT_TITLE_LINE);
+            pk.caption = pk_font(FONT_CAPS);
+            break;
+    }
     viewport_set_fullscreen(&pk.vp, SCREEN_MAIN);
     pk.vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     last = lcd_set_viewport(&pk.vp);
@@ -632,9 +653,6 @@ bool quaver_sleep_picker(void)
 
     lcd_set_viewport(last);
     viewportmanager_theme_undo(SCREEN_MAIN, true);
-    pk_unload(pk.caption);
-    pk_unload(pk.unit);
-    pk_unload(pk.big);
     return usb;
 }
 
