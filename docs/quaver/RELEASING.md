@@ -21,10 +21,12 @@ Actions runs on this fork on the condition that it doesn't build pointlessly.
 |--------|-----------|
 | Push to a feature or PR branch | **Build and test only:** the companion checks (if the branch changes `companion/`), the firmware and the release zip, checked and then thrown away. Nothing is published, and the tap isn't touched |
 | Merge or push to `quaver-beta` | A **beta** prerelease `v<QUAVER_VERSION>-beta.<run number>` (for example `v0.2.1-beta.250`), the `quaver-beta` formula and the beta firmware feed |
-| Merge `quaver-beta` into `quaver` (or push to `quaver`) | A **stable** release `v<QUAVER_VERSION>` (for example `v0.2.1`), the `quaver` formula and the stable feed (`/releases/latest`). Then `QUAVER_VERSION` on `quaver` goes to the next patch, and `quaver` is merged back into `quaver-beta` (see [Versions](#versions)) |
+| Merge `quaver-beta` into `quaver` (or push to `quaver`), once stable releases are [turned on](#turning-stable-releases-on) | A **stable** release `v<QUAVER_VERSION>` (for example `v0.2.1`), the `quaver` formula and the stable feed (`/releases/latest`). Then `QUAVER_VERSION` on `quaver` goes to the next patch, and `quaver` is merged back into `quaver-beta` (see [Versions](#versions)) |
 | A push that only changes `docs/**` or `*.md` files (screenshots included) | Nothing, on any branch. A docs-only merge to `quaver-beta` publishes no beta, and a docs-only promotion publishes no stable. The next release carries the docs, or publish one by hand (next row) |
 | *Run workflow* by hand with **publish** ticked | On `quaver-beta` a beta, on `quaver` a stable, exactly as if you had pushed. Any other branch is refused |
 | The weekly schedule, or *Run workflow* without **publish** | A cache warm-up: no release, no tap update. If the toolchain cache and the compiler cache for this firmware tree are there, it ends in seconds; otherwise it builds and saves what's missing |
+| Push to `quaver` while stable releases are off (the repo variable `QUAVER_STABLE_RELEASES` isn't `true`) | **Build and test only**, like a feature branch |
+| Push a commit whose message has `[skip release]` to `quaver-beta` or `quaver` | **Build and test only**: no beta, no stable. Only the head commit of the push counts |
 | Push a tag by hand | Nothing. The workflow makes the tags |
 | Several pushes to one branch close together (merging a few PRs at once) | Each newer push cancels the build still going, so only the newest commit builds and publishes, and it holds them all. A release that is already publishing always finishes (see [Cancelling](#cancelling)) |
 
@@ -58,8 +60,9 @@ A run has four jobs: **build**, then **publish**, then **tap** and (stable only)
    - On `quaver` a stable is `X.Y.Z`. If `vX.Y.Z` was already released from another commit (two promotions so close
      together that the second didn't have the first one's patch bump yet), it takes the next free patch, which is
      what `QUAVER_VERSION` on `quaver` says by then. A re-run of the same commit keeps its version.
-   - Until `quaver-beta` exists, `quaver` only builds and tests. That way, merging the BRA-T11 workflow didn't
-     publish a stable.
+   - A push to `quaver` only builds and tests unless stable releases are on (see
+     [Turning stable releases on](#turning-stable-releases-on)), and `quaver-beta` exists. `[skip release]` in the
+     head commit's message makes a push to either release branch build and test only.
    - On any other branch the build is labelled `X.Y.Z-ci.<run number>` and never leaves the run.
 2. **build** restores the mipsel-elf toolchain from the Actions cache and checks that `mipsel-elf-gcc` runs.
    - **Logged result:** the run log and the run summary say which happened: "Toolchain: restored from the cache …" or
@@ -206,6 +209,31 @@ branches don't diverge and the next betas are `X.Y.(Z+1)-beta.N`:
   own.
 - Any other conflict, from something committed to `quaver` alone, stops the job with an error and pushes nothing.
   Then merge `quaver` into `quaver-beta` by hand.
+
+## Turning stable releases on
+
+Stable releases are **off** until the user turns them on. While they're off, a push to `quaver` builds and tests like
+any branch and publishes nothing. That made it safe to merge the BRA-T11 workflow into `quaver`, and to bring
+`quaver` up to `quaver-beta`'s state, without cutting a release nobody asked for.
+
+To turn them on (repo admin), set the repository variable:
+
+```sh
+gh variable set QUAVER_STABLE_RELEASES --body true      # or Settings → Secrets and variables → Actions → Variables
+```
+
+It's read when a run starts, so it applies from the next push to `quaver`. Setting it doesn't publish anything by
+itself: either promote (below), or publish what's already on `quaver` with
+`gh workflow run release.yaml --ref quaver -f publish=true`. To turn them off again, run
+`gh variable delete QUAVER_STABLE_RELEASES`.
+
+**The first stable** will be `v0.2.0` (the `QUAVER_VERSION` in the repo now) with everything on `quaver-beta`
+when you promote. It's marked *latest*, so stable companions (`brew install quaver`, `channel: stable`) offer it.
+The `quaver` formula moves to it, and `QUAVER_VERSION` then becomes `0.2.1` on both branches. Beta users see it too:
+`0.2.0` is newer than every `0.2.0-beta.N`, until the next beta, `0.2.1-beta.N`.
+
+To push to `quaver` once without releasing, put `[skip release]` in the message of the last commit you push (for
+example the merge commit).
 
 ## Promoting to stable
 

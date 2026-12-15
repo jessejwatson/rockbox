@@ -15,7 +15,10 @@
 #                                             (gh workflow run release.yaml --ref quaver-beta -f publish=true)
 #   schedule, manual run without publish   -> only warms the toolchain and compiler caches
 #
-# Until quaver-beta exists, quaver only builds and tests (so merging this workflow publishes no stable).
+# Stable releases are gated (BRA-T11): quaver publishes only when the repo variable QUAVER_STABLE_RELEASES is
+# "true" (off until the user turns it on) and quaver-beta exists, and "[skip release]" in the head commit's
+# message stops a beta or a stable. A gated push still builds and tests. So merging this workflow, and
+# bringing quaver up to quaver-beta, publish nothing.
 # Tags are made by this workflow; pushing a tag by hand starts nothing.
 #
 # Jobs: build (cancelled by a newer push to the same branch, so of quick merges only the newest builds)
@@ -106,6 +109,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISH_INPUT: ${{ inputs.publish }}   # manual runs only; empty for pushes and the schedule
+          STABLE_ON: ${{ vars.QUAVER_STABLE_RELEASES }}   # repo variable: "true" turns stable releases on
+          HEAD_MSG: ${{ github.event.head_commit.message }}
         run: |
           base=$(tr -d ' \t\r\n' < QUAVER_VERSION)
           echo "$base" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
@@ -133,9 +138,21 @@ jobs:
               fi ;;
             *) mode=warmup ;;   # the schedule, or a manual run on a tag
           esac
+          # Gates, so that merging this workflow (and bringing quaver up to quaver-beta) releases nothing until
+          # the user wants a stable: the repo variable QUAVER_STABLE_RELEASES must be "true" (a dry run on
+          # throwaway branches doesn't need it), quaver-beta must exist, and "[skip release]" in the pushed
+          # head commit's message stops a beta or a stable. A gated run still builds and tests
+          if [ "$mode" = stable ] && [ "$STABLE_ON" != true ] && [ "$DRY_RUN" != 1 ]; then
+            echo "::notice::Stable releases are off (repo variable QUAVER_STABLE_RELEASES is not \"true\"), so $STABLE_BRANCH only builds and tests."
+            mode=check
+          fi
           if [ "$mode" = stable ] && [ -z "$(git ls-remote --heads origin "refs/heads/$BETA_BRANCH")" ]; then
-            # the switch to two release branches: merging this workflow into quaver must not release
             echo "::notice::There is no $BETA_BRANCH branch yet, so $STABLE_BRANCH only builds and tests (no stable release)."
+            mode=check
+          fi
+          if { [ "$mode" = stable ] || [ "$mode" = beta ]; } && [ "$GITHUB_EVENT_NAME" = push ] \
+             && printf '%s' "$HEAD_MSG" | grep -qiF '[skip release]'; then
+            echo "::notice::The head commit says [skip release], so $GITHUB_REF_NAME only builds and tests (no $mode release)."
             mode=check
           fi
           case "$mode" in
