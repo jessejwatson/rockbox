@@ -389,6 +389,8 @@ static int wpsscrn(void* param)
          * browses meanwhile, and it then resumes in the background */
         else if (quaver_playlist_resume_oom() && quaver_resume_wait())
             ret_val = gui_wps_show();
+        else if (quaver_resume_pending()) /* (UTL-T29) BACK: Home */
+            ret_val = GO_TO_ROOT;
         else /* quaver: the playlist can't be resumed: open the Library */
             ret_val = GO_TO_DBBROWSER;
 #endif

@@ -322,14 +322,19 @@ int quaver_open_root_screen(int screen);
  * database commit holds all free memory (it does after a sync, for a
  * minute or more on a large card). playlist_resume() then fails quietly
  * and quaver_playlist_resume_oom() is true (apps/playlist.c). From there:
- * quaver_resume_wait() shows "Resuming…" and resumes as soon as there's
- * memory, true once playing; BACK leaves it (false), and the resume then
+ * quaver_resume_wait() resumes as soon as there's memory, true once
+ * playing; past the first second it shows one steady screen, "Committing
+ * database" with the commit's bar (UTL-T29, as quaver_db_wait()), or
+ * "Resuming…" if no commit holds the memory; BACK leaves it (false), and the resume then
  * finishes in the background, unless something else plays first.
  * quaver_resume_retrying(): true while one of these retries runs (only
  * its failure is logged to quaver-oom.txt). */
 bool quaver_playlist_resume_oom(void);
 bool quaver_resume_wait(void);
 bool quaver_resume_retrying(void);
+/* (UTL-T29) BACK left the wait: the resume finishes in the background
+ * (Player then returns to Home) */
+bool quaver_resume_pending(void);
 
 #endif /* QUAVER */
 

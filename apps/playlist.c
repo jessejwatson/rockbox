@@ -3338,6 +3338,14 @@ int playlist_resume(void)
     int result = -1;
     enum playlist_command (*pl_cmd)(char) = &pl_cmds_start;
 
+#ifdef QUAVER
+    /* quaver (UTL-T29): not when it will run out (a database commit holds
+     * all memory): a splash marks the screen dirty, so the status bar's
+     * next update clears it, a blank frame before the caller's wait. Nor
+     * for its retries (apps/quaver.c): the wait screen, or Home after
+     * BACK, stays until Now Playing replaces it */
+    if (core_allocatable() >= (1 << 10) && !quaver_resume_retrying())
+#endif
     splash(0, ID2P(LANG_WAIT));
     cpu_boost(true);
 
