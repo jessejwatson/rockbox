@@ -204,7 +204,12 @@ func Export(mount, path, title string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	f := s.Effective()
+	return WriteExport(s.Effective(), path, title)
+}
+
+// WriteExport writes settings as an export (B1-T54: also from this
+// computer's copy of an unplugged card).
+func WriteExport(f File, path, title string) (int, error) {
 	return len(f), config.WriteAtomic(path, f.Bytes(
 		"Quaver player settings: "+title+", "+time.Now().Format("2006-01-02 15:04"),
 		"Import with: quaver settings import <this file>"), 0o644)
@@ -219,16 +224,25 @@ type Skipped struct {
 // such as a theme). Names the player doesn't know and invalid values are
 // skipped and listed; the rest are queued together.
 func Import(mount, path string) (queued int, skipped []Skipped, err error) {
+	ok, skipped, err := Collect(path)
+	if err != nil {
+		return 0, skipped, err
+	}
+	return len(ok), skipped, Queue(mount, ok)
+}
+
+// Collect reads the settings of a .cfg file that the player can use, and
+// lists the lines it skipped (Import, without queueing them).
+func Collect(path string) (ok File, skipped []Skipped, err error) {
 	f, err := Load(path)
 	if err != nil {
-		return 0, nil, err
+		return nil, nil, err
 	}
 	if f == nil {
 		if _, serr := os.Stat(path); serr != nil {
-			return 0, nil, serr
+			return nil, nil, serr
 		}
 	}
-	var ok File
 	for _, e := range f {
 		name, err := Resolve(e.Name)
 		if err != nil {
@@ -243,9 +257,9 @@ func Import(mount, path string) (queued int, skipped []Skipped, err error) {
 		ok.Set(name, v)
 	}
 	if len(ok) == 0 {
-		return 0, skipped, fmt.Errorf("%s has no settings the player can use", path)
+		return nil, skipped, fmt.Errorf("%s has no settings the player can use", path)
 	}
-	return len(ok), skipped, Queue(mount, ok)
+	return ok, skipped, nil
 }
 
 // ProfilePath is the Mac-side copy of a device's settings, in the

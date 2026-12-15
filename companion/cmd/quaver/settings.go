@@ -10,9 +10,15 @@ import (
 
 	"quaver/internal/config"
 	"quaver/internal/devsettings"
+	"quaver/internal/known"
 )
 
-const settingsUsageText = `Usage: quaver settings [--device PATH] [command]
+const settingsUsageText = `Usage: quaver settings [--device PATH | --card NAME-OR-ID] [command]
+
+--card names a card this computer knows (quaver cards). When it isn't
+plugged in, its settings are this computer's copy, and set, discard, import
+and restore-profile save changes here: they are written to the card at its
+next sync (or when it's next plugged in while quaver runs).
 
   (none) | list           the player's settings, as its Settings menu shows them,
                           then every other setting on the card
@@ -57,30 +63,52 @@ func settingsNamesHelp() string {
 	return b.String()
 }
 
-// splitDevice takes --device PATH (or --device=PATH) from anywhere in args.
-func splitDevice(args []string) (dev string, rest []string, err error) {
+// splitDevice takes --device PATH and --card NAME (or --device=PATH,
+// --card=NAME) from anywhere in args.
+func splitDevice(args []string) (dev, card string, rest []string, err error) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "--device" || a == "-device":
+		case a == "--device" || a == "-device" || a == "--card" || a == "-card":
 			if i+1 >= len(args) {
-				return "", nil, errors.New("--device needs a path")
+				return "", "", nil, fmt.Errorf("%s needs a value", a)
 			}
-			dev = args[i+1]
+			if strings.HasSuffix(a, "card") {
+				card = args[i+1]
+			} else {
+				dev = args[i+1]
+			}
 			i++
 		case strings.HasPrefix(a, "--device="):
 			dev = strings.TrimPrefix(a, "--device=")
+		case strings.HasPrefix(a, "--card="):
+			card = strings.TrimPrefix(a, "--card=")
 		default:
 			rest = append(rest, a)
 		}
 	}
-	return dev, rest, nil
+	return dev, card, rest, nil
+}
+
+// settingsTarget is the card whose settings a command reads or changes:
+// on the card, or this computer's copy while it isn't plugged in (B1-T54).
+type settingsTarget struct {
+	ps       known.PlayerSettings
+	id, name string
+}
+
+// pendingNote is how a queued change is described.
+func (t *settingsTarget) pendingNote() string {
+	if t.ps.Unplugged() {
+		return "saved on this computer: written to " + t.name + " at its next sync"
+	}
+	return "pending: the player applies it on its next boot or when you unplug it"
 }
 
 func settingsCmd(args []string) error { return settingsRun(os.Stdout, args) }
 
 func settingsRun(w io.Writer, args []string) error {
-	devPath, args, err := splitDevice(args)
+	devPath, cardName, args, err := splitDevice(args)
 	if err != nil {
 		return err
 	}
@@ -96,9 +124,21 @@ func settingsRun(w io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	mount, err := pickDevice(cfg, devPath)
+	mount, card, err := pickCard(cfg, devPath, cardName)
 	if err != nil {
 		return err
+	}
+	t := &settingsTarget{}
+	switch {
+	case mount != "":
+		t.ps, t.name = known.OnCard(mount), deviceName(mount)
+		if d, err := config.LoadDevice(mount); err == nil {
+			t.id = d.ID
+		}
+	default:
+		t.ps, t.id, t.name = known.Unplugged{R: cardsRegistry(), ID: card.ID}, card.ID, card.Name
+		fmt.Fprintf(w, "%s isn't plugged in: this computer's copy of its settings (last seen %s).\n",
+			card.Name, card.LastSeen.Local().Format("2 Jan 15:04"))
 	}
 	need := func(n int, what string) error {
 		if len(args) != n {
@@ -108,12 +148,12 @@ func settingsRun(w io.Writer, args []string) error {
 	}
 	switch sub {
 	case "list", "ls":
-		return settingsList(w, mount)
+		return settingsList(w, t)
 	case "get":
 		if err := need(1, "NAME"); err != nil {
 			return err
 		}
-		return settingsGet(w, mount, args[0])
+		return settingsGet(w, t, args[0])
 	case "set":
 		if len(args) < 2 {
 			return errors.New("usage: quaver settings set NAME VALUE")
@@ -123,15 +163,15 @@ func settingsRun(w io.Writer, args []string) error {
 			return err
 		}
 		val := strings.Join(args[1:], " ")
-		if err := devsettings.Queue(mount, devsettings.File{{Name: name, Value: val}}); err != nil {
+		if err := t.ps.Queue(devsettings.File{{Name: name, Value: val}}); err != nil {
 			return err
 		}
-		s, err := devsettings.Read(mount)
+		s, err := t.ps.Read()
 		if err != nil {
 			return err
 		}
 		if v, pending, _ := s.Value(name); pending {
-			fmt.Fprintf(w, "%s: %s (pending: the player applies it on its next boot or when you unplug it)\n", label(name), show(name, v))
+			fmt.Fprintf(w, "%s: %s (%s)\n", label(name), show(name, v), t.pendingNote())
 		} else {
 			fmt.Fprintf(w, "%s: %s (the player already has this; nothing queued)\n", label(name), show(name, v))
 		}
@@ -145,7 +185,7 @@ func settingsRun(w io.Writer, args []string) error {
 			}
 			names = append(names, n)
 		}
-		if err := devsettings.Discard(mount, names...); err != nil {
+		if err := t.ps.Discard(names...); err != nil {
 			return err
 		}
 		fmt.Fprintln(w, "Discarded.")
@@ -154,7 +194,11 @@ func settingsRun(w io.Writer, args []string) error {
 		if err := need(1, "FILE"); err != nil {
 			return err
 		}
-		n, err := devsettings.Export(mount, args[0], deviceName(mount))
+		s, err := t.ps.Read()
+		if err != nil {
+			return err
+		}
+		n, err := devsettings.WriteExport(s.Effective(), args[0], t.name)
 		if err != nil {
 			return err
 		}
@@ -164,35 +208,41 @@ func settingsRun(w io.Writer, args []string) error {
 		if err := need(1, "FILE"); err != nil {
 			return err
 		}
-		n, skipped, err := devsettings.Import(mount, args[0])
+		f, skipped, err := devsettings.Collect(args[0])
 		printSkipped(w, skipped)
+		if err == nil {
+			err = t.ps.Queue(f)
+		}
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(w, "Queued %d settings: the player applies them on its next boot or when you unplug it.\n", n)
+		fmt.Fprintf(w, "Queued %d settings (%s).\n", len(f), t.pendingNote())
 		return nil
 	case "save-profile":
-		dev, err := config.LoadDevice(mount)
+		s, err := t.ps.Read()
 		if err != nil {
 			return err
 		}
-		p, n, err := devsettings.SaveProfile(mount, dev)
+		p := devsettings.ProfilePath(t.id)
+		n, err := devsettings.WriteExport(s.Effective(), p, t.name)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(w, "Saved %d settings of %s to %s.\n", n, dev.Name, p)
+		fmt.Fprintf(w, "Saved %d settings of %s to %s.\n", n, t.name, p)
 		return nil
 	case "restore-profile":
-		dev, err := config.LoadDevice(mount)
-		if err != nil {
-			return err
+		f, skipped, err := devsettings.Collect(devsettings.ProfilePath(t.id))
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("no saved settings for %s on this computer (save them first)", t.name)
 		}
-		n, skipped, err := devsettings.RestoreProfile(mount, dev)
 		printSkipped(w, skipped)
+		if err == nil {
+			err = t.ps.Queue(f)
+		}
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(w, "Queued %d saved settings for %s.\n", n, dev.Name)
+		fmt.Fprintf(w, "Queued %d saved settings for %s (%s).\n", len(f), t.name, t.pendingNote())
 		return nil
 	}
 	fmt.Fprint(w, settingsUsage)
@@ -226,12 +276,12 @@ func show(name, v string) string {
 	return v
 }
 
-func settingsGet(w io.Writer, mount, name string) error {
+func settingsGet(w io.Writer, t *settingsTarget, name string) error {
 	n, err := devsettings.Resolve(name)
 	if err != nil {
 		return err
 	}
-	s, err := devsettings.Read(mount)
+	s, err := t.ps.Read()
 	if err != nil {
 		return err
 	}
@@ -251,13 +301,13 @@ func settingsGet(w io.Writer, mount, name string) error {
 	return nil
 }
 
-func settingsList(w io.Writer, mount string) error {
-	s, err := devsettings.Read(mount)
+func settingsList(w io.Writer, t *settingsTarget) error {
+	s, err := t.ps.Read()
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "%s\n", deviceName(mount))
-	if a, err := devsettings.ReadApplied(mount); err == nil && a != nil {
+	fmt.Fprintf(w, "%s\n", t.name)
+	if a, err := t.ps.Applied(); err == nil && a != nil {
 		fmt.Fprintln(w, a.Summary())
 		for _, r := range a.Rejected {
 			fmt.Fprintf(w, "  rejected %s: %s\n", r.Name, r.Reason)
@@ -310,7 +360,11 @@ func settingsList(w io.Writer, mount string) error {
 			fmt.Fprintf(w, "  %-37s %s%s\n", e.Name, e.Value, note)
 		}
 	}
-	if len(s.Pending) > 0 {
+	switch {
+	case len(s.Pending) > 0 && t.ps.Unplugged():
+		fmt.Fprintf(w, "\n%d change%s pending: written to %s at its next sync, then the player applies them on its next boot.\n",
+			len(s.Pending), map[bool]string{true: "", false: "s"}[len(s.Pending) == 1], t.name)
+	case len(s.Pending) > 0:
 		fmt.Fprintf(w, "\n%d change%s pending: the player applies them on its next boot or when you unplug it.\n",
 			len(s.Pending), map[bool]string{true: "", false: "s"}[len(s.Pending) == 1])
 	}

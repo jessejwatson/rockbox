@@ -37,21 +37,26 @@ const usage = `Quaver companion %s
 
 Usage:
   quaver                      full-screen terminal UI
-  quaver sync [--device PATH] [--dry-run] [--yes]
-  quaver sync pause|resume|stop [--device PATH]
+  quaver sync [--device PATH | --card NAME] [--dry-run] [--yes]
+  quaver sync pause|resume|stop [--device PATH | --card NAME]
                               pause, carry on or stop the sync running on a card
                               (stop --force ends a sync that doesn't answer)
-  quaver sync status [--device PATH]
+  quaver sync status [--device PATH | --card NAME]
                               the running sync, or how the last one ended and why
-  quaver sync status --usb [--device PATH | PATH]
+  quaver sync status --usb [--device PATH | --card NAME | PATH]
                               the USB status block on the card, decoded: what
                               the player's USB screen reads
   quaver agent                background watcher (run by brew services)
   quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]
                               copy or update firmware onto a mounted card
   quaver status               list detected devices and the last sync
-  quaver settings [--device PATH] [list|get|set|discard|export|import|...]
-                              the player's own settings (quaver settings help)
+  quaver cards [list|remove NAME-OR-ID]
+                              every card this computer has seen, plugged in or
+                              not; remove forgets one here (not on the card)
+  quaver settings [--device PATH | --card NAME] [list|get|set|discard|...]
+                              the player's own settings (quaver settings help);
+                              for a card that isn't plugged in, changes are
+                              saved here and written at its next sync
   quaver update-check         check now for a newer quaver (CLI commands say so
                               by themselves: at most once a day, in the background)
   quaver podcast search TERMS | add FEED-URL | import FILE.opml | list
@@ -138,6 +143,8 @@ func run(args []string) error {
 		return installCmd(args)
 	case "settings":
 		return settingsCmd(args)
+	case "cards", "card":
+		return cardsCmd(os.Stdout, os.Stdin, args)
 	case "config":
 		return configCmd(args)
 	case "podcast", "podcasts":
@@ -162,6 +169,14 @@ func status() error {
 		return err
 	}
 	cards := device.Detect(device.Roots(cfg.Agent.WatchPaths))
+	var mounts []string
+	for _, c := range cards {
+		mounts = append(mounts, c.Mount)
+	}
+	reg := cardsRegistry()
+	for _, n := range reg.Observe(mounts, nil) { // B1-T54
+		fmt.Println(n)
+	}
 	if len(cards) == 0 {
 		fmt.Println("No cards found.")
 	}
@@ -181,6 +196,25 @@ func status() error {
 		fmt.Printf("%s\t%s\t%s\tlast sync %s\t%s free\tfirmware %s\t%s\n", name, c.Mount, kind, last, qsync.HumanBytes(int64(free)), or(c.Firmware, "?"), c.FSType)
 		if w := device.FSWarning(c.FSType); w != "" {
 			fmt.Println("  " + strings.ReplaceAll(w, "\n", "\n  "))
+		}
+	}
+	if known, err := reg.Cards(); err == nil {
+		on := map[string]bool{}
+		for _, m := range mounts {
+			on[m] = true
+		}
+		for _, k := range known {
+			if on[k.Mount] {
+				continue
+			}
+			line := fmt.Sprintf("%s\tnot plugged in\tlast seen %s", k.Name, k.LastSeen.Local().Format(time.DateTime))
+			if k.LastResult != "" {
+				line += "\tlast sync: " + k.LastResult
+			}
+			if k.HasPending() {
+				line += "\tchanges saved for its next sync"
+			}
+			fmt.Println(line)
 		}
 	}
 	fmt.Printf("Servers: %d · agent: %s · log: %s\n", len(cfg.Servers), agentLine(), qsync.LogPath())
@@ -228,6 +262,7 @@ func syncCmd(args []string) error {
 	}
 	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
 	devPath := fs.String("device", "", "card mount path")
+	cardName := fs.String("card", "", "a card this computer knows, by name or id (quaver cards)")
 	dry := fs.Bool("dry-run", false, "print the plan without changing anything")
 	yes := fs.Bool("yes", false, "don't ask for confirmation")
 	if err := fs.Parse(args); err != nil {
@@ -237,7 +272,7 @@ func syncCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	mount, err := pickDevice(cfg, *devPath)
+	mount, err := pickMount(cfg, *devPath, *cardName)
 	if err != nil {
 		return err
 	}
@@ -254,7 +289,7 @@ func syncCmd(args []string) error {
 	var res *qsync.Result
 	if *dry { // a dry run changes nothing and locks nothing: no owner needed
 		res, err = syncOnce(ctx, cfg, mount, qsync.Deps{Log: log, Progress: cliProgress(os.Stdout),
-			Podcasts: qsync.PodcastsFromConfig(cfg)}, true, *yes, false, true)
+			Podcasts: qsync.PodcastsFromConfig(cfg), Cards: cardsRegistry()}, true, *yes, false, true)
 	} else {
 		// the agent runs it if it's running; else this process, serving the
 		// control socket meanwhile (B1-T10)
@@ -308,26 +343,39 @@ func printDone(w io.Writer, res *qsync.Result) {
 func syncStatusCmd(w io.Writer, args []string) error {
 	fs := flag.NewFlagSet("sync status", flag.ContinueOnError)
 	devPath := fs.String("device", "", "card mount path")
+	cardName := fs.String("card", "", "a card this computer knows, by name or id (quaver cards)")
 	usb := fs.Bool("usb", false, "print the USB status block on the card: what the player's USB screen reads (also takes a card path or a block file)")
 	if err := fs.Parse(args); err != nil {
 		return err
-	}
-	if *usb {
-		return usbStatusCmd(w, *devPath, fs.Arg(0))
 	}
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
-	mount, err := pickDevice(cfg, *devPath)
+	if *usb {
+		if *cardName != "" {
+			if *devPath, err = pickMount(cfg, "", *cardName); err != nil {
+				return err
+			}
+		}
+		return usbStatusCmd(w, *devPath, fs.Arg(0))
+	}
+	// a card that isn't plugged in: how its last sync ended (B1-T54)
+	mount, card, err := pickCard(cfg, *devPath, *cardName)
 	if err != nil {
 		return err
 	}
-	dev, err := config.LoadDevice(mount)
-	if err != nil {
-		return err
+	id := ""
+	if mount == "" {
+		mount, id = card.Mount, card.ID
+	} else {
+		dev, err := config.LoadDevice(mount)
+		if err != nil {
+			return err
+		}
+		id = dev.ID
 	}
-	st, err := qsync.ReadStatus(dev.ID)
+	st, err := qsync.ReadStatus(id)
 	if err != nil {
 		return err
 	}
@@ -629,6 +677,18 @@ func agentCmd() error {
 	}
 	if Version != "dev" { // a dev build isn't run by brew services
 		a.Upgrade = agent.NewInstalled(agentLaunchPath(), Version)
+	}
+	// B1-T54: the list of cards, and settings saved for a card while it
+	// was unplugged, written as it's plugged in
+	reg := cardsRegistry()
+	a.Seen = func(mount string, present bool) {
+		if !present {
+			reg.Unplugged(mount)
+			return
+		}
+		for _, n := range reg.Observe([]string{mount}, log) {
+			log.Info(n)
+		}
 	}
 	// B1-T42: the podcast cache, at the start and hourly (while podcasts.cache is on)
 	a.Podcasts = (&qsync.PodcastCacheCheck{Log: log}).Run

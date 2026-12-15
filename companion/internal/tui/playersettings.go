@@ -3,40 +3,84 @@ package tui
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"quaver/internal/config"
 	"quaver/internal/devsettings"
+	"quaver/internal/known"
 )
 
 // playerSettings edits the player's own settings (devsettings): the same
 // sections and words as its Settings menu. Changes are queued in the card's
 // pending file, which the player applies on its next boot or when USB is
-// unplugged; until then a row shows "pending".
+// unplugged; until then a row shows "pending". While the card isn't
+// plugged in (B1-T54), they are this computer's copy, and changes are saved
+// here and written to the card at its next sync.
 type playerSettings struct {
 	list
 	mount   string
+	ps      known.PlayerSettings
+	id      string // the card's id
+	name    string
 	state   *devsettings.State
 	applied *devsettings.Applied
 	edits   map[string]string // config name -> value, not queued yet
 }
 
 func newPlayerSettings(m *Model, mount string) *playerSettings {
-	p := &playerSettings{mount: mount, edits: map[string]string{}}
+	p := &playerSettings{mount: mount, ps: known.OnCard(mount), edits: map[string]string{}, name: filepath.Base(mount)}
+	if d, err := config.LoadDevice(mount); err == nil {
+		p.id = d.ID
+		if d.Name != "" {
+			p.name = d.Name
+		}
+	}
 	p.reload(m)
 	return p
 }
 
+// newCardPlayerSettings is an unplugged card's player settings (B1-T54).
+func newCardPlayerSettings(m *Model, c *known.Card) *playerSettings {
+	p := &playerSettings{mount: c.Mount, id: c.ID, name: c.Name, edits: map[string]string{},
+		ps: known.Unplugged{R: m.env.Cards, ID: c.ID}}
+	p.reload(m)
+	return p
+}
+
+// target switches to this computer's copy when the card was unplugged
+// while the screen was open.
+func (p *playerSettings) target(m *Model) {
+	if p.ps.Unplugged() {
+		return
+	}
+	if _, err := os.Stat(config.DevicePath(p.mount)); err == nil || p.id == "" {
+		return
+	}
+	if c, err := m.env.Cards.Get(p.id); err == nil && c != nil {
+		p.ps = known.Unplugged{R: m.env.Cards, ID: p.id}
+	}
+}
+
+// queued is what the status line says once changes are queued.
+func (p *playerSettings) queued() string {
+	if p.ps.Unplugged() {
+		return "Saved; applied at the next sync of " + p.name + "."
+	}
+	return "Queued: the player applies it on its next boot, or when you unplug it."
+}
+
 func (p *playerSettings) reload(m *Model) {
-	s, err := devsettings.Read(p.mount)
+	s, err := p.ps.Read()
 	if err != nil {
 		m.fail(err)
 		s = &devsettings.State{}
 	}
 	p.state = s
-	a, err := devsettings.ReadApplied(p.mount)
+	a, err := p.ps.Applied()
 	if err != nil {
 		m.fail(err)
 	}
@@ -94,6 +138,7 @@ func (p *playerSettings) update(m *Model, msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	it := items[p.cursor]
+	p.target(m)
 	change := func(d int) {
 		v, _ := p.value(it)
 		p.edits[it.Name] = it.Next(v, d)
@@ -116,48 +161,47 @@ func (p *playerSettings) update(m *Model, msg tea.Msg) tea.Cmd {
 				f = append(f, devsettings.Entry{Name: i.Name, Value: v})
 			}
 		}
-		if err := devsettings.Queue(p.mount, f); err != nil {
+		if err := p.ps.Queue(f); err != nil {
 			m.fail(err)
 			return nil
 		}
 		p.edits = map[string]string{}
 		p.reload(m)
-		m.status = "Queued: the player applies it on its next boot, or when you unplug it."
+		m.status = p.queued()
 	case "x":
 		if _, ok := p.edits[it.Name]; ok {
 			delete(p.edits, it.Name)
 			return nil
 		}
-		if err := devsettings.Discard(p.mount, it.Name); err != nil {
+		if err := p.ps.Discard(it.Name); err != nil {
 			m.fail(err)
 		}
 		p.reload(m)
 	case "s":
-		dev, err := config.LoadDevice(p.mount)
-		if err != nil {
-			m.fail(err)
+		if p.id == "" {
+			m.fail(fmt.Errorf("%s has no device.yaml id", p.mount))
 			return nil
 		}
-		path, n, err := devsettings.SaveProfile(p.mount, dev)
+		path := devsettings.ProfilePath(p.id)
+		n, err := devsettings.WriteExport(p.state.Effective(), path, p.name)
 		if err != nil {
 			m.fail(err)
 			return nil
 		}
 		m.status = fmt.Sprintf("Saved %d settings to %s.", n, path)
 	case "o":
-		dev, err := config.LoadDevice(p.mount)
+		f, _, err := devsettings.Collect(devsettings.ProfilePath(p.id))
 		if err != nil {
-			m.fail(err)
+			m.fail(fmt.Errorf("no saved settings for %s on this computer (save them first with s)", p.name))
 			return nil
 		}
-		n, _, err := devsettings.RestoreProfile(p.mount, dev)
-		if err != nil {
+		if err := p.ps.Queue(f); err != nil {
 			m.fail(err)
 			return nil
 		}
 		p.edits = map[string]string{}
 		p.reload(m)
-		m.status = fmt.Sprintf("Queued %d saved settings.", n)
+		m.status = fmt.Sprintf("Queued %d saved settings. %s", len(f), p.queued())
 	case "r":
 		p.reload(m)
 	}
@@ -166,6 +210,9 @@ func (p *playerSettings) update(m *Model, msg tea.Msg) tea.Cmd {
 
 func (p *playerSettings) view(m *Model) string {
 	var b strings.Builder
+	if p.ps.Unplugged() {
+		b.WriteString(sAccent.Render("  ○ "+p.name+" isn't plugged in: changes are saved on this computer and written to it at its next sync.") + "\n")
+	}
 	if a := p.applied; a != nil {
 		b.WriteString(sDim.Render("  "+a.Summary()) + "\n")
 		for _, r := range a.Rejected {
@@ -206,6 +253,8 @@ func (p *playerSettings) view(m *Model) string {
 		" quaver settings set NAME VALUE, export and import.", other)) + "\n")
 	if len(p.edits) > 0 {
 		b.WriteString("\n" + sAccent.Render("  Changes not queued yet: press ctrl+s or w") + "\n")
+	} else if len(p.state.Pending) > 0 && p.ps.Unplugged() {
+		b.WriteString("\n" + sDim.Render("  ● pending: written to "+p.name+" at its next sync; the player applies them on its next boot.") + "\n")
 	} else if len(p.state.Pending) > 0 {
 		b.WriteString("\n" + sDim.Render("  ● pending: the player applies these on its next boot, or when you unplug it.") + "\n")
 	}
