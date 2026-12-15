@@ -671,8 +671,9 @@ OK on the menu's Sleep Timer row, or on *Settings → Behaviour → Sleep Timer*
   100), round (160, 131). Ticks fill clockwise from 12 o'clock in the accent, the rest are the track colour. The fill
   is the value's place on the ladder (step × 60 / 61), not its length in time, so 5 minutes doesn't round to an
   empty ring. The time is in the middle: digits in `58-InterDisplay-Medium` (the volume's font, digits only) and the
-  units (`s`, `min`, `h`, *Off*) in `29-Inter-Bold`, on one baseline, with *SLEEP TIMER* under it in
-  `13-Inter-MediumCaps`, secondary colour, like *VOLUME dB*.
+  units (`s`, `min`, `h`, *Off*) in `23-InterDisplay-SemiBold` (Orbit's title font), on one baseline, with *SLEEP
+  TIMER* under it in `14-JetBrainsMono-Medium`, secondary colour, the font and colour of *VOLUME dB* (B1-T31; B1-T29
+  had `29-Inter-Bold` and `13-Inter-MediumCaps`, which Orbit's skins don't load).
 - **Line: full screen, a segmented bar** (B1-T29), the look of Tiles' Now Playing progress bar (`segon.bmp` /
   `segoff.bmp`), the same geometry as Line's Now Playing bar: 20 segments, 10 × 10 px, 4 px apart (14 px pitch), corner
   radius 2.5, 276 px wide from x 22, top at y 172. Filled segments are the accent, empty ones Line's divider colour
@@ -682,8 +683,32 @@ OK on the menu's Sleep Timer row, or on *Settings → Behaviour → Sleep Timer*
   The geometry and colours are the `SEG_*` constants.
 - **Tiles** (to be removed) keeps B1-T26's round window over the list: the same ring on a page-coloured disc of radius
   106 with a 1.5 px edge in the track colour.
-- **Fonts** are loaded when the picker opens and unloaded when it closes, so they cost nothing the rest of the time.
-  Each theme's skin already has some of them loaded.
+- **Fonts: nothing is loaded when the picker opens** (B1-T31). It takes fonts that are already in memory, found by
+  path with `font_filename_matches_loaded_id()`. That means no file access, no allocation and no reference taken:
+  - Every font it uses is one of the theme's own skin fonts (`%Fl`), loaded with the theme. Orbit uses its
+    `.wps`/`.sbs` 58 px digits, 23 px Display SemiBold and JetBrains Mono. Line uses its `.wps`
+    `64-Inter-SemiBold-Digits` and `23-Inter-SemiBold` (since B1-T28's player) and its `.sbs`
+    `13-Inter-MediumCaps`. Tiles uses its `.wps` 64 px digits and `.sbs` `29-Inter-Bold` and `13-Inter-MediumCaps`.
+    So it costs no memory and no handle.
+  - A font that isn't there (a card without the file) falls back to the UI font.
+
+  **Why:** B1-T26/T29 called `font_load()` on every open and `font_unload()` on close, and that made music stutter.
+  The audio buffer holds all free memory (`core_alloc_maximum()`), so a font allocation while playing made buflib
+  shrink it. Playback's `shrink_callback()` stops the codec, moves the buffer and starts again, and that's the
+  stutter. The sim, logging `shrink_callback()` and `font_load_ex()`, opening the picker 10 times while playing:
+
+  | | Before | After |
+  |---|---|---|
+  | Orbit, first open | `29-Inter-Bold` 145,152 B and `13-Inter-MediumCaps` 32,512 B allocated. Two buffer shrinks, the first with playback on, then "Codec: cleaning up" and a restart | nothing |
+  | Line, first open | `64-Inter-SemiBold-Digits` 21,333 B, then `23-Inter-SemiBold` and `13-Inter-MediumCaps` reloaded larger. Three shrinks and a codec restart | nothing |
+  | Every open | each file opened again (disk I/O), and the skin's own font reloaded (`font_load()` asks for the whole file, more than the skin's glyph cache) | nothing |
+  | 10 opens / closes | 2 (Orbit) / 3 (Line) shrinks | 0 allocations, 0 shrinks, no codec restart |
+
+  Before B1-T28, no Line skin loaded the 64 px digits, so that version of this fix loaded them once at startup and
+  kept them. Line's `.wps` now has them, so nothing is kept.
+
+  Keeping Orbit's B1-T29 fonts was the other way to fix it. That would hold 177 KB for good, and `29-Inter-Bold` is
+  larger than the font buffer cap, so it would read glyphs from the card while drawing.
 - **Colours:** the theme's text and page colours (`fg_color`, `bg_color`) and its accent, worked out from the theme
   name as the USB screen does (`quaver_usb_accent` in `apps/bitmaps/quaver_usb_art.h`). Secondary is 58 % text on
   the page and the track 18 %, as on the USB screen.
