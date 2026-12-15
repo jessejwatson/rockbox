@@ -20,6 +20,7 @@ import (
 	"quaver/internal/device"
 	"quaver/internal/firmware"
 	"quaver/internal/keychain"
+	"quaver/internal/podcast"
 	"quaver/internal/subsonic"
 	qsync "quaver/internal/sync"
 )
@@ -41,6 +42,9 @@ type Env struct {
 	Connect func() (*control.Conn, error)
 	// SelfCheck says when a newer quaver is available (B1-T22); nil: off.
 	SelfCheck *firmware.SelfCheck
+	// Searcher finds podcasts for the Podcasts screen (B1-T41); defaults to
+	// Apple's directory.
+	Searcher podcast.Searcher
 
 	mu     gosync.Mutex
 	locals []*control.Local // this process as the owner
@@ -68,6 +72,9 @@ func (e *Env) defaults() {
 	}
 	if e.Connect == nil {
 		e.Connect = e.connect
+	}
+	if e.Searcher == nil {
+		e.Searcher = &podcast.ITunes{HTTP: e.HTTP}
 	}
 }
 

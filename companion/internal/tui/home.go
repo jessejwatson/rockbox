@@ -36,7 +36,7 @@ func newHome(m *Model) *home { return &home{} }
 
 func (h *home) title() string { return "Home" }
 func (h *home) keys() string {
-	return "↑/↓ move · enter sync or set up · e device settings · p player settings · u updates · s servers · r refresh"
+	return "↑/↓ move · enter sync or set up · e device settings · p player settings · u updates · s servers · o podcasts · r refresh"
 }
 
 func scanCards(m *Model) tea.Cmd {
@@ -72,7 +72,8 @@ func (h *home) init(m *Model) tea.Cmd    { return scanCards(m) }
 func (h *home) refresh(m *Model) tea.Cmd { return scanCards(m) }
 
 // items: cards, then Servers, Updates
-func (h *home) count() int { return len(h.cards) + 2 }
+// count: the cards, then Servers, Podcasts and Updates.
+func (h *home) count() int { return len(h.cards) + 3 }
 
 func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
@@ -96,6 +97,8 @@ func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 			return scanCards(m)
 		case "s":
 			return m.push(newServers(m))
+		case "o":
+			return m.push(newPodcasts(m))
 		case "u":
 			if card != nil {
 				return m.push(newUpdates(m, card.Mount))
@@ -117,6 +120,8 @@ func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 				return m.push(newSetup(m, card.Mount))
 			case h.cursor == len(h.cards):
 				return m.push(newServers(m))
+			case h.cursor == len(h.cards)+1:
+				return m.push(newPodcasts(m))
 			default:
 				return m.push(newUpdates(m, ""))
 			}
@@ -164,11 +169,16 @@ func (h *home) view(m *Model) string {
 		srv = strings.Join(names, ", ")
 	}
 	b.WriteString(row(h.cursor == len(h.cards), "Servers: "+srv))
+	pod := fmt.Sprintf("Podcasts: %d show%s", len(m.env.Cfg.Podcasts.Subscriptions), plural(len(m.env.Cfg.Podcasts.Subscriptions)))
+	if m.env.Cfg.Podcasts.Cache {
+		pod += " · pre-downloading on this computer"
+	}
+	b.WriteString(row(h.cursor == len(h.cards)+1, pod))
 	upd := "Updates · companion " + m.env.Version
 	if m.env.Cfg.AutoUpdateFirmware {
 		upd += " · firmware updates automatically"
 	}
-	b.WriteString(row(h.cursor == len(h.cards)+1, upd))
+	b.WriteString(row(h.cursor == len(h.cards)+2, upd))
 	if m.update != "" { // B1-T22
 		b.WriteString(sAccent.Render("  "+m.update) + "\n")
 	}
