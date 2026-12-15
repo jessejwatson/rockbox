@@ -1130,60 +1130,6 @@ var cp1252 = [32]rune{
 	0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178,
 }
 
-// HostError is a feed or episode host that failed: it answered with an
-// error, or couldn't be reached. The problem is on the host's side, not
-// Quaver's.
-type HostError struct {
-	URL    string
-	Status int // the HTTP status, or 0 for a connection that failed
-	Err    error
-}
-
-func (e *HostError) Error() string {
-	h := e.Host()
-	if e.Status != 0 {
-		return fmt.Sprintf("%s returned HTTP %d", h, e.Status)
-	}
-	return fmt.Sprintf("%s: %v", h, e.Err)
-}
-
-func (e *HostError) Unwrap() error { return e.Err }
-
-// Host is the host part of the URL.
-func (e *HostError) Host() string {
-	if u, err := url.Parse(e.URL); err == nil && u.Host != "" {
-		return u.Host
-	}
-	return e.URL
-}
-
-// UserAgent is sent with every feed, artwork and episode request.
-var UserAgent = "Quaver/1 (podcast sync; +https://github.com/jessejwatson/rockbox)"
-
-// Get fetches a URL, as a HostError when the host fails.
-func Get(ctx context.Context, hc *http.Client, u string) (*http.Response, error) {
-	if hc == nil {
-		hc = http.DefaultClient
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, fmt.Errorf("bad URL %q: %w", u, err)
-	}
-	req.Header.Set("User-Agent", UserAgent)
-	resp, err := hc.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, &HostError{URL: u, Err: err}
-	}
-	if resp.StatusCode/100 != 2 {
-		resp.Body.Close()
-		return nil, &HostError{URL: u, Status: resp.StatusCode, Err: errors.New(resp.Status)}
-	}
-	return resp, nil
-}
-
 // MaxFeed is the largest feed read (some shows publish their whole
 // back catalogue in one document).
 const MaxFeed = 32 << 20

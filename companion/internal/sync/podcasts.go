@@ -83,18 +83,25 @@ type CacheSource struct {
 	HTTP  *http.Client
 }
 
-// Fetch copies the cached episode to dst, holding it so the agent doesn't
-// replace or delete it meanwhile; else downloads it.
+// Fetch copies the episode from the cache. B1-T46: one the agent is
+// downloading just now is waited for, and one not cached is downloaded
+// into the cache first, so the agent and a sync never fetch the same
+// episode at once. A cache that fails on this computer's side (its disk),
+// or an agent download that has stalled (podcast.ErrCacheStalled), falls
+// back to downloading straight to the card.
 func (c CacheSource) Fetch(ctx context.Context, ep EpisodeRef, dst string) (int64, bool, error) {
-	if src, release, ok := c.Cache.Open(ep.Key); ok {
+	src, release, downloaded, err := c.Cache.Fetch(ctx, c.HTTP, ep.FeedURL, ep.Episode)
+	if err == nil {
 		n, err := copyFile(src, dst)
 		release()
-		if err == nil {
-			return n, false, nil
+		if err == nil || ctx.Err() != nil {
+			return n, downloaded, err
 		}
-		if ctx.Err() != nil {
-			return 0, false, ctx.Err()
-		}
+		return 0, false, err // writing the card: not the host's problem
+	}
+	var he *podcast.HostError
+	if ctx.Err() != nil || errors.As(err, &he) {
+		return 0, false, err
 	}
 	return HostSource{HTTP: c.HTTP}.Fetch(ctx, ep, dst)
 }
@@ -199,7 +206,10 @@ func episodeDate(t time.Time) string {
 
 // EpisodePath is Podcasts/<show dir>/<YYYY-MM-DD> <Title>.<ext>, within MaxPath.
 func EpisodePath(showDir string, e podcast.Episode) string {
-	name := CleanPart(episodeDate(e.Published) + " " + or(e.Title, "Episode"))
+	// B1-T46: one space where CleanPart dropped a character between two
+	// ("Science | Dr." gave "Science  Dr."). Episodes already on the card
+	// keep their names (their path is in the state).
+	name := strings.Join(strings.Fields(CleanPart(episodeDate(e.Published)+" "+or(e.Title, "Episode"))), " ")
 	ext := "." + e.Ext()
 	if over := utf8.RuneCountInString(path.Join(PodcastDir, showDir, name)+ext) - MaxPath; over > 0 {
 		name = strings.TrimRight(truncRunes(name, max(utf8.RuneCountInString(name)-over, 12)), ". ")
@@ -621,26 +631,58 @@ func RecordCacheCard(c *podcast.Cache, dev *config.Device, st *device.State, log
 }
 
 // podcastProblem is a podcast host's failure in plain words: the feed or
-// episode host, not Quaver (B1-T40).
+// episode host, not Quaver (B1-T40). B1-T46: it names what happened (the
+// host refused, timed out, broke off…) and where (the host the redirects
+// led to), with the underlying error in Detail, rather than "can't reach"
+// for anything without an HTTP status.
 func podcastProblem(err error, show string) *Problem {
 	var he *podcast.HostError
 	if errors.As(err, &he) {
+		h := he.FailedHost()
 		p := &Problem{Cause: CauseFeed, Detail: he.URL}
-		switch {
+		if he.Final != "" {
+			p.Detail += " → " + he.Final
+		}
+		if he.Status == 0 && he.Err != nil {
+			p.Detail += ": " + he.Err.Error()
+		}
+		retry := "It's on the podcast host's side; the next sync tries again."
+		switch kind := he.Kind(); {
 		case he.Status == 404 || he.Status == 410:
-			p.Message = fmt.Sprintf("%s says it isn't there (HTTP %d)", he.Host(), he.Status)
+			p.Message = fmt.Sprintf("%s says it isn't there (HTTP %d)", h, he.Status)
 			p.Next = "The show may have moved: check its feed address (quaver podcast list), or subscribe again from a search."
+		case he.Status == 401 || he.Status == 403:
+			p.Message = fmt.Sprintf("%s refused the download (HTTP %d)", h, he.Status)
+			p.Next = retry + " If it keeps happening, the host may be blocking Quaver: please report it, with the log."
+		case he.Status == 429:
+			p.Message = fmt.Sprintf("%s says there were too many requests (HTTP 429)", h)
+			p.Next = retry
 		case he.Status != 0:
-			p.Message = fmt.Sprintf("%s returned an error (HTTP %d)", he.Host(), he.Status)
-			p.Next = "It's on the podcast host's side; the next sync tries again."
-		case errors.Is(he.Err, podcast.ErrNotFeed):
-			p.Message = he.Host() + " didn't send a podcast feed"
+			p.Message = fmt.Sprintf("%s returned an error (HTTP %d)", h, he.Status)
+			p.Next = retry
+		case kind == podcast.KindNotFeed:
+			p.Message = h + " didn't send a podcast feed"
 			p.Next = "Check the feed address (quaver podcast list)."
+		case kind == podcast.KindTimeout:
+			p.Message = h + " timed out"
+			p.Next = retry
+		case kind == podcast.KindRefused:
+			p.Message = h + " refused the connection"
+			p.Next = retry
+		case kind == podcast.KindCut:
+			p.Message = "the connection to " + h + " dropped partway, even after retrying"
+			p.Next = "It's on the podcast host's side (or the network's); the next sync tries again."
+		case kind == podcast.KindTLS:
+			p.Message = h + "'s secure connection failed (its certificate isn't trusted)"
+			p.Next = "Check this computer's date and time, and any network filter or VPN; the next sync tries again."
+		case kind == podcast.KindDNS:
+			p.Message = "can't find " + h + " (its name isn't known)"
+			p.Next = "Check this computer's internet connection; the next sync tries again."
 		default:
-			p.Message = "can't reach " + he.Host()
+			p.Message = "can't reach " + h
 			p.Next = "Check this computer's internet connection; the next sync tries again."
 		}
-		p.key = "feed|" + he.Host() + "|" + fmt.Sprint(he.Status)
+		p.key = "feed|" + h + "|" + fmt.Sprint(he.Status) + "|" + he.Kind()
 		return p
 	}
 	if p := fileProblem(err, Where{}); p != nil {
@@ -648,4 +690,11 @@ func podcastProblem(err error, show string) *Problem {
 	}
 	return &Problem{Cause: CauseBug, Message: "something unexpected went wrong in Quaver with " + show, Detail: err.Error(),
 		Next: "Please report it, with the log.", Log: LogPath(), key: "bug|" + err.Error()}
+}
+
+// B1-T46: feed, artwork and episode requests say they're Quaver's, with
+// its version, as podcast apps do (Version is set at startup, so read it
+// at each request).
+func init() {
+	podcast.UserAgent = func() string { return "Quaver/" + Version + " (podcast client)" }
 }

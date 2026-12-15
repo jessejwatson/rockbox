@@ -45,6 +45,12 @@ type Server struct {
 	// with that HTTP status
 	FeedStatus    map[string]int
 	EpisodeStatus map[string]int
+	// Drops makes a show's next n episode answers drop the connection
+	// halfway through the body, as Megaphone's CDN did (B1-T46)
+	Drops map[string]int
+	// OnEpisode, if set, runs before an episode is served (without the
+	// server's lock), e.g. to hold a download in flight
+	OnEpisode func(path string)
 	// Hits counts requests by path
 	Hits map[string]int
 	// Searches are the search terms asked for
@@ -53,7 +59,7 @@ type Server struct {
 
 // New starts a server with no shows.
 func New() *Server {
-	s := &Server{shows: map[string]*Show{}, FeedStatus: map[string]int{}, EpisodeStatus: map[string]int{}, Hits: map[string]int{}}
+	s := &Server{shows: map[string]*Show{}, FeedStatus: map[string]int{}, EpisodeStatus: map[string]int{}, Drops: map[string]int{}, Hits: map[string]int{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s
 }
@@ -101,6 +107,9 @@ func (s *Server) HitCount(p string) int {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	if s.OnEpisode != nil && strings.HasPrefix(r.URL.Path, "/ep/") {
+		s.OnEpisode(r.URL.Path)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Hits[r.URL.Path]++
@@ -139,9 +148,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, e := range sh.Episodes {
 			if e.GUID+".mp3" == parts[1] {
+				if s.Drops[parts[0]] > 0 {
+					s.Drops[parts[0]]--
+					dropHalfway(w, e.Data)
+					return
+				}
 				w.Header().Set("Content-Type", "audio/mpeg")
-				w.Header().Set("Content-Length", fmt.Sprint(len(e.Data)))
-				w.Write(e.Data)
+				http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(e.Data)) // with Range, as CDNs do
 				return
 			}
 		}
@@ -180,6 +193,19 @@ func (s *Server) feed(sh *Show) []byte {
 	}
 	b.WriteString("</channel></rss>\n")
 	return b.Bytes()
+}
+
+// dropHalfway answers with all of data's length but half its bytes, then
+// closes the connection: the client sees "unexpected EOF".
+func dropHalfway(w http.ResponseWriter, data []byte) {
+	conn, buf, err := w.(http.Hijacker).Hijack()
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(buf, "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: %d\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n", len(data))
+	buf.Write(data[:len(data)/2])
+	buf.Flush()
 }
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request) {
