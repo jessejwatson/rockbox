@@ -17,9 +17,9 @@ typography, one list, one highlight, nothing else on screen.
 |----------------------------------------|-----------|-----------|
 | Background                             | `#F4F4F1` | `#0F0F10` |
 | Text: titles, list rows                | `#121212` | `#F2F2EE` |
-| Secondary: header, artist, times, icons| `#66665F` | `#9A9A94` |
-| Divider: progress track                | `#DADAD4` | `#2C2C2F` |
-| Accent: highlight bar, fallback art    | `#FF6A2B` | `#FF6A2B` |
+| Secondary: header, artist, times, icons off | `#66665F` | `#9A9A94` |
+| Divider: empty progress segments, art card | `#DADAD4` | `#2C2C2F` |
+| Accent: highlight bar, fallback art, filled segments, icons on | `#FF6A2B` | `#FF6A2B` |
 | Text on the accent                     | `#111111` | `#111111` |
 
 The dark values are also compiled in (`apps/quaver.h`, `QUAVER_DARK_*`), so a card without `config.cfg` boots
@@ -37,10 +37,10 @@ sizes are for a 260 px screen; Line scales them by 320/260 ≈ 1.23. Inter stand
 | `13-Inter-MediumCaps.fnt`   | Header: section title and clock (design: mono 10 px, capitals, tracked) |
 | `23-Inter-SemiBold.fnt`     | Now Playing title (design: Space Grotesk 600, 18 px)        |
 | `17-Inter.fnt`              | Now Playing artist (13 px)                                  |
-| `15-Inter.fnt`              | Now Playing album, times, "4 of 12" (11–12 px)              |
-| `25-Inter-SemiBold.fnt`     | Tiles: the track length after the big time ("/ 4:19")       |
+| `15-Inter.fnt`              | Now Playing album, the next song, the sleep timer's time left (11–12 px) |
+| `25-Inter-SemiBold.fnt`     | Line and Tiles: the track length after the big time ("/ 4:19"), "dB" after the volume |
 | `29-Inter-Bold.fnt`         | Tiles: tile names, Now Playing title (design: Space Grotesk 700, 26–28 px) |
-| `64-Inter-SemiBold-Digits.fnt` | Tiles: the big elapsed time (design: 600, 56 px). Only space to colon, tabular digits |
+| `64-Inter-SemiBold-Digits.fnt` | Line and Tiles: the big elapsed time (design: 600, 56 px), and Line's volume. Only space to colon, tabular digits |
 
 `13-Inter-MediumCaps` is Inter Medium with every lowercase letter mapped to its capital and 1 px of tracking. The
 skin language can't change case, so this is how list titles from the firmware ("Music") show as "MUSIC".
@@ -55,13 +55,52 @@ seconds tick.
   The selected row sits on a rounded accent bar (radius 10, chevron on the right, `select.bmp`) with `#111111` text.
   The text uses the line gradient style (`%Vs(gradient)`, start = end = accent), so it sits on the bar without a
   background box.
-- **Now Playing** (`.wps`, its own header instead of the status bar): "NOW PLAYING" and a battery outline with the
-  level inside, 116 px album art with rounded corners (radius 7, see [Rounded album art](#rounded-album-art)), or
-  the design's accent tile (`noart.bmp`), on the left, title, artist and album on
-  the right; at the bottom a 4 px progress bar (divider track, text-coloured fill), elapsed and remaining time, the
-  playlist position ("1 of 3") and the shuffle and repeat icons when they're on.
+- **Now Playing** (`.wps`, its own header instead of the status bar): the Tiles player in Line's look (B1-T28), see
+  [Line Now Playing](#line-now-playing).
 - **USB**: the themed USB screen, see [USB screen](#usb-screen) (UTL-T13).
 - **Settings and other lists** use the same list style.
+
+### Line Now Playing
+
+B1-T28, a user decision: the Tiles player (its big time and segmented progress bar), in Line's colours, fonts and
+margins, with Orbit's indicators. It replaced Line's own player (116 px art, a 4 px bar, the times under it). The
+light skin `wps/quaver-line-light.320x240x16.wps` is written by hand; the dark one and the accent variants are
+generated (see [Files](#files)).
+
+| y | Left (x 16) | Right (to x 304) |
+|---|---|---|
+| 8 | "NOW PLAYING · 3/12" (`13-Inter-MediumCaps`, secondary) | battery |
+| 34 | 78 px art, radius 7, or the accent tile `noart.bmp` | title (`23-Inter-SemiBold`, text), artist (`17-Inter`), album (`15-Inter`) at x 106, each scrolling |
+| 116 | elapsed time, `64-Inter-SemiBold-Digits` (text) | "/ length", `25-Inter-SemiBold` (secondary), after M:SS, MM:SS or H:MM:SS (Tiles' three layouts) |
+| 192 | 20 progress segments, x 22 to 298 | |
+| 216 | heart, then the sleep timer's time left (`%Qs`, `15-Inter`, secondary) | "Next · <title>" centred (x 98 to 254), shuffle (266), repeat (288) |
+
+- **Segments** (`segon.bmp`, `segoff.bmp`, 276 × 10, `tools/quaver-theme-bitmaps.sh`): 20 segments, each 10 × 10 px
+  with radius 2.5 and a 4 px gap (14 px pitch), centred at x 22. Filled ones are the accent, empty ones the divider
+  colour (`#DADAD4` light, `#2C2C2F` dark). `%pb(…,image,S,backdrop,O)` draws the part played, so the segment the
+  song is in fills partly. The same geometry is offered to the Line sleep timer picker.
+- **Volume**: while it changes (`%mv(2)`), the time and the progress give way to the volume: the value in dB in the
+  big digits, right-aligned to x 196, "dB" after it, and the same 20 segments filled up to the volume
+  (`%pv(…,image,S,backdrop,O)`, the volume's range). Line's equivalent of Orbit's volume ticks. An empty viewport
+  first clears the band each way, so nothing of the other is left behind.
+- **Indicators**, one strip each, 16 px icons in Line's stroke style: `like.bmp` (`%Qf`: liked, filled in the accent;
+  not, an outline in the secondary colour), `shuffle.bmp` (`%ps`: on in the accent, off in the secondary colour),
+  `repeat.bmp` (`%mm`: off, then All, One (a 1 in the loop), Repeat Shuffle (the shuffle arrows) and A-B (two bars
+  and an arrow) in the accent). They always show, as in Orbit (the old player showed shuffle and repeat only when on).
+  The sleep timer's time left (`%Qs`, see Orbit) is text, empty when the timer is off.
+- **Memory** (Line Dark, simulator): buflib handles 25 → 31. The WPS's own go 8 → 12 (the two segment bitmaps and
+  the three strips, instead of `modes.bmp`), and its two extra fonts (the big digits and the length) are the other
+  two. Parse tree 16,968 → 28,592 bytes. Tiles' player was 34.
+
+| | Playing, part-way | Volume | Indicators on, sleep timer | Repeat One | Art, all off |
+|---|---|---|---|---|---|
+| Dark | ![](screenshots/line/now-playing/dark-progress.png) | ![](screenshots/line/now-playing/dark-volume.png) | ![](screenshots/line/now-playing/dark-on.png) | ![](screenshots/line/now-playing/dark-one.png) | ![](screenshots/line/now-playing/dark-art.png) |
+| Light | ![](screenshots/line/now-playing/light-progress.png) | ![](screenshots/line/now-playing/light-volume.png) | ![](screenshots/line/now-playing/light-on.png) | ![](screenshots/line/now-playing/light-one.png) | ![](screenshots/line/now-playing/light-art.png) |
+| Dark, green | ![](screenshots/line/now-playing/dark-green-progress.png) | ![](screenshots/line/now-playing/dark-green-volume.png) | ![](screenshots/line/now-playing/dark-green-on.png) | ![](screenshots/line/now-playing/dark-green-one.png) | ![](screenshots/line/now-playing/dark-green-art.png) |
+| Light, pink | ![](screenshots/line/now-playing/light-pink-progress.png) | ![](screenshots/line/now-playing/light-pink-volume.png) | ![](screenshots/line/now-playing/light-pink-on.png) | ![](screenshots/line/now-playing/light-pink-one.png) | ![](screenshots/line/now-playing/light-pink-art.png) |
+
+The long title (*An Extremely Long Song Title That Keeps Going*) scrolls; the first three columns have no album art
+(the accent tile). Simulator; the sleep timer set at boot.
 
 ### Not doable in the skin language
 
@@ -83,7 +122,7 @@ The design (left, 260 px) and the simulator (right, 320×240):
 |---|---|---|
 | Main menu | ![](screenshots/line/compare/main-menu-light.png) | ![](screenshots/line/compare/main-menu-dark.png) |
 | A list | ![](screenshots/line/compare/list-light.png) | ![](screenshots/line/compare/list-dark.png) |
-| Now Playing | ![](screenshots/line/compare/now-playing-light.png) | ![](screenshots/line/compare/now-playing-dark.png) |
+| Now Playing (Line's earlier player, before B1-T28) | ![](screenshots/line/compare/now-playing-light.png) | ![](screenshots/line/compare/now-playing-dark.png) |
 
 ## Tiles
 
@@ -501,8 +540,8 @@ applies and saves (`appearance accent` in `config.cfg`), and **Back** leaves the
 
 **What the accent is**, per theme:
 
-- **Line:** the list selection bar (`%Vg` in the `.sbs`, the selector colours in the cfg), `select.bmp` and the
-  no-art tile `noart.bmp`.
+- **Line:** the list selection bar (`%Vg` in the `.sbs`, the selector colours in the cfg), `select.bmp`, the
+  no-art tile `noart.bmp`, and on Now Playing the filled segments and the indicators when on.
 - **Tiles:** the first section colour: the Library, Music and Albums tiles, the list selector, the progress segments
   and the section dot, and the no-art placeholder. The other sections (Artists orange, Songs green, Playlists pink)
   keep their colours, so Green and Pink look like one of them.
@@ -539,7 +578,7 @@ each shared bitmap once:
 
 | Variant folder | Keeps |
 |---|---|
-| Line | `select.bmp`, `noart.bmp` |
+| Line | `select.bmp`, `noart.bmp`, `segon.bmp`, `like.bmp`, `shuffle.bmp`, `repeat.bmp` |
 | Tiles | the tile strips, the segments, the dot, `artnone.bmp`, and `icons.bmp` when the ink differs from white (dark mode) |
 | Orbit | `nodesel.bmp`, `hub.bmp`, `artnone.bmp`, `like.bmp`, `shuffle.bmp`, `repeat.bmp` and 92 of the 104 ring tiles (every one the arc crosses) |
 

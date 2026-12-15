@@ -2,28 +2,47 @@
 # Part of Quaver, GPL-2.0-or-later. Design: docs/quaver/design-concepts (Line)
 # The dark skin is generated from this file by tools/quaver-skins.sh.
 #
-# Own header instead of the status bar
+# The Tiles player in Line's look (B1-T28): big time, the segmented progress
+# bar, and the indicators at the bottom. Own header instead of the status bar.
 %wd
 %Fl(2,13-Inter-MediumCaps.fnt)
 %Fl(3,23-Inter-SemiBold.fnt)
 %Fl(4,17-Inter.fnt)
 %Fl(5,15-Inter.fnt)
+%Fl(6,64-Inter-SemiBold-Digits.fnt)
+%Fl(7,25-Inter-SemiBold.fnt)
 %xl(N,noart.bmp,0,0)
 %xl(B,battery.bmp,0,0)
-%xl(I,modes.bmp,0,0,2)
+# Progress and volume: 20 segments, filled in the accent, empty in the divider
+%xl(S,segon.bmp,0,0)
+%xl(O,segoff.bmp,0,0)
+# Indicators, one strip each (tools/quaver-theme-bitmaps.sh): like (%Qf:
+# liked, not), shuffle (%ps: on, off), repeat (%mm: off, all, one, shuffle, A-B)
+%xl(L,like.bmp,0,0,2)
+%xl(H,shuffle.bmp,0,0,2)
+%xl(R,repeat.bmp,0,0,5)
 # Rounded art: corners drawn over the art (tools/quaver-art-corners.py)
 %xl(W,artc-tl.bmp,0,0)
-%xl(X,artc-tr.bmp,109,0)
-%xl(Y,artc-bl.bmp,0,109)
-%xl(Z,artc-br.bmp,109,109)
-%Cl(0,0,116,116,c,c)
+%xl(X,artc-tr.bmp,71,0)
+%xl(Y,artc-bl.bmp,0,71)
+%xl(Z,artc-br.bmp,71,71)
+%Cl(0,0,78,78,c,c)
 #
 # Background
 %V(0,0,-,-,-)%Vb(0F0F10)
 #
-# Header: NOW PLAYING, battery right
+# What the middle shows: the volume while it changes, else the time (in one
+# of three layouts, see Time below) and the progress. In its own 1x1
+# viewport on bare background: when a conditional's value changes, its whole
+# line is repainted, and on the full-screen viewport above that wiped the
+# header text when the elapsed time crossed 10:00 or 1:00:00 (e.g. holding
+# seek).
+%V(319,239,1,1,-)%Vb(0F0F10)
+%?mv(2)<%Vd(v)|%Vd(p)%?ss(6,1,%pc)<%Vd(h)|%?ss(4,1,%pc)<%Vd(l)|%Vd(s)>>>
+#
+# Header: NOW PLAYING · position, battery right
 %V(16,8,240,17,2)%Vb(0F0F10)%Vf(9A9A94)
-now playing
+now playing · %pp/%pe
 %V(278,10,26,13,-)%Vb(0F0F10)
 %xd(B)
 %V(281,13,16,7,-)%Vb(0F0F10)%Vf(9A9A94)
@@ -32,33 +51,68 @@ now playing
 # Album art or the fallback tile. The art is drawn first, then the four
 # corner images over it: page colour outside the curve, magenta (skipped)
 # inside (docs/quaver/DESIGN.md, "Rounded album art"). The viewport is the
-# divider colour, so the bands around non-square art are a rounded card.
+# divider colour, so the bands around non-square art are a rounded card. It
+# ends above the time (y 116): the time's refresh every second would clear
+# an overlapping viewport.
 %?C<%Vd(a)|%Vd(n)>
-%Vl(a,16,34,116,116,-)%Vb(2C2C2F)
+%Vl(a,16,34,78,78,-)%Vb(2C2C2F)
 %Cd%xd(W)%xd(X)%xd(Y)%xd(Z)
-%Vl(n,16,34,116,116,-)%Vb(0F0F10)
+%Vl(n,16,34,78,78,-)%Vb(0F0F10)
 %xd(N)
 #
-# Title, artist, album
-%V(148,34,156,27,3)%Vb(0F0F10)%Vf(F2F2EE)
+# Title, artist, album beside the art (each scrolls when it's long)
+%V(106,34,198,27,3)%Vb(0F0F10)%Vf(F2F2EE)
 %s%?it<%it|%fn>
-%V(148,64,156,20,4)%Vb(0F0F10)%Vf(9A9A94)
+%V(106,64,198,20,4)%Vb(0F0F10)%Vf(9A9A94)
 %s%?ia<%ia|%?iA<%iA|>>
-%V(148,86,156,18,5)%Vb(0F0F10)%Vf(9A9A94)
+%V(106,86,198,18,5)%Vb(0F0F10)%Vf(9A9A94)
 %s%?id<%id|>
 #
-# Progress: divider track, elapsed part in the text colour
-%V(16,182,288,4,-)%Vb(2C2C2F)%Vf(F2F2EE)
-%pb(0,0,288,4,-,noborder)
+# Time: elapsed (big), then the length. Digits are all the same width, so
+# the length goes after M:SS (s, 108 px), further right for MM:SS (l, 141 px)
+# or after H:MM:SS (h, 183 px). The length is at most "/ 88:88:88" (87 px).
+# The big time's viewport ends where the length starts: its refresh every
+# second would clear an overlapping viewport. The first, empty one clears
+# the whole band when the time comes back after the volume.
+%Vl(p,16,116,288,66,-)%Vb(0F0F10)
+
+%Vl(s,16,116,120,66,6)%Vb(0F0F10)%Vf(F2F2EE)
+%pc
+%Vl(s,136,148,168,26,7)%Vb(0F0F10)%Vf(9A9A94)
+/ %pt
+%Vl(l,16,116,152,66,6)%Vb(0F0F10)%Vf(F2F2EE)
+%pc
+%Vl(l,168,148,136,26,7)%Vb(0F0F10)%Vf(9A9A94)
+/ %pt
+%Vl(h,16,116,184,66,6)%Vb(0F0F10)%Vf(F2F2EE)
+%pc
+%Vl(h,200,148,104,26,7)%Vb(0F0F10)%Vf(9A9A94)
+/ %pt
+# Progress: 20 segments
+%Vl(p,22,192,276,10,-)%Vb(0F0F10)
+%pb(0,0,276,10,image,S,backdrop,O)
 #
-# Elapsed and remaining time
-%V(16,192,288,18,5)%Vb(0F0F10)%Vf(9A9A94)
-%al%pc%ar–%pr
+# Volume, while it changes: the value in dB (right-aligned, the unit after
+# it) and the same 20 segments, filled up to the volume. The first, empty
+# viewport clears the time's band.
+%Vl(v,16,116,288,66,-)%Vb(0F0F10)
+
+%Vl(v,16,116,180,66,6)%Vb(0F0F10)%Vf(F2F2EE)
+%ar%pv
+%Vl(v,204,148,100,26,7)%Vb(0F0F10)%Vf(9A9A94)
+dB
+%Vl(v,22,192,276,10,-)%Vb(0F0F10)
+%pv(0,0,276,10,image,S,backdrop,O)
 #
-# Position in the playlist, shuffle and repeat when on
-%V(16,216,220,18,5)%Vb(0F0F10)%Vf(9A9A94)
-%pp of %pe
+# Bottom: like and the sleep timer's time left (%Qs, empty when off) on the
+# left, the next song in the middle, shuffle and repeat on the right.
+%V(16,217,16,16,-)%Vb(0F0F10)
+%xd(L,%Qf)
+%V(38,216,54,18,5)%Vb(0F0F10)%Vf(9A9A94)
+%Qs
+%V(98,216,156,18,5)%Vb(0F0F10)%Vf(9A9A94)
+%s%ac%?It<Next · %It|>
 %V(266,217,16,16,-)%Vb(0F0F10)
-%?ps<%xd(Ia)|>
+%xd(H,%ps)
 %V(288,217,16,16,-)%Vb(0F0F10)
-%?mm<|%xd(Ib)|%xd(Ib)|%xd(Ib)|%xd(Ib)>
+%xd(R,%mm)

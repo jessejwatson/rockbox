@@ -143,13 +143,18 @@ style:
 - In a setting's value list (*Screen Timeout*'s choices, for example), MENU and hold MENU first close the list without
   changing the setting, then open the menu or go Home. Hold OK there moves to the setting's default value; OK keeps it
   and BACK leaves the setting as it was.
-- **Orbit** shows the state on Now Playing without opening the menu: a heart at the bottom left (filled in the accent
+- **Line** and **Orbit** show the state on Now Playing without opening the menu: a heart at the bottom left (filled in the accent
   colour when the song is liked, grey when it isn't), and Shuffle and Repeat at the bottom right (grey when off, the
   accent colour when on). Repeat's icon shows the mode: two arrows for *All*, one loop with a 1 for *One*, the shuffle
   arrows for *Repeat Shuffle* and two bars for *A-B*. They only show the state; MENU opens the menu to change it.
   While the sleep timer runs, the time left shows in grey next to the heart: *1h 15min*, *5min*, then the seconds
   (*45s*) in the last minute.
 - With nothing playing, it has only Shuffle, Repeat and Sleep Timer.
+
+**Line's Now Playing** shows the elapsed time in big digits with the length after it, and under it the progress as
+20 segments in your accent colour. While you change the volume, the time and segments show the volume in dB
+instead, the segments filled up to it, and come back two seconds after you stop. The next song is at the bottom, between the
+heart and the shuffle and repeat icons.
 - Shuffle and Repeat are kept when you turn the player off. Sleep Timer shows Off again after a restart.
 - *Settings → Behaviour → Sleep Timer* opens the same picker for the same timer.
 - The player writes playlists the way the companion does (`#EXTINF` and a path relative to `/Playlists`, such as
@@ -300,6 +305,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 27 | Screen stays on over USB | *Screen Timeout*: 10 seconds. Plug in and sync with the companion: the screen stays on through *Syncing* (a minute or more), and while *Paused* for a firmware install. After *Sync complete* and *Safe to unplug* it goes off about 10 s later. Plug in again without syncing: it goes off after 10 s. Copy a big file in Finder: it stays on while it copies and goes off about 40 s after the copy ends. Plug in holding a button (charging only): it goes off after 10 s. Set *Screen Timeout* back | |
 | 28 | Orbit indicators | *Theme*: Orbit, Dark. Play a song that isn't in Favourites: bottom left a grey heart, bottom right two grey icons (shuffle, repeat). MENU → *Shuffle*: OK, BACK: the shuffle icon turns the accent colour. MENU → *Repeat*: OK (All), BACK: the repeat icon is coloured; again (One): the icon changes to one loop with a 1; again (Off): grey. MENU → *Like*: OK, BACK: the heart fills in the accent colour at once; *Liked* again: grey. Next song and back: still right. Sync a favourite from the server, unplug: its heart shows filled. Do it again in Light and with another colour. MENU still opens the menu; the icons never cover the ring or a long title. | |
 | 29 | Orbit sleep timer | *Theme*: Orbit, Dark. Play a song: nothing next to the heart. MENU → *Sleep Timer*: OK five times (1:15 hr), BACK: next to the heart *1h 15min*. MENU → *Sleep Timer* until *Off*: the text goes. Set 15 min and wait: *15min*, *14min*, … down to *1min*, then seconds, *59s* … (the player then turns off). Do it again in Light and with another colour. The text never covers the ring. | |
+| 30 | Line Now Playing | *Theme*: Line, Dark. Play a song: the time in big digits with "/ length" after it, and 20 segments under it, filling in the accent as the song plays (hold Next to seek: they follow). A song without art shows the orange tile, one with art its cover with rounded corners. A long title scrolls. Bottom: a grey heart, "Next · <song>", grey shuffle and repeat. Turn the wheel: the volume in dB and the segments filled up to it; stop, and the time is back after two seconds with nothing left over. MENU → Shuffle, Repeat (All, then One), Like, Sleep Timer: each icon turns the accent colour at once (One has a 1), and the time left shows by the heart. Turn the player off and on: it resumes into this screen and plays. Do it again in Light and with another colour. | |
 
 ## Companion
 

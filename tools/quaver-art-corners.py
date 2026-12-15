@@ -40,8 +40,9 @@ MAGENTA = (255, 0, 255)
 # theme: art box size, corner radius, and per mode the page colour (the
 # skin's %Vb), the art box surface (the art viewport's %Vb), the accent
 THEMES = {
-    # Line: 116 px art, radius 7 like its noart.bmp (quaver-theme-bitmaps.sh)
-    "line": {"size": 116, "radius": 7, "placeholder": False,
+    # Line: 78 px art on Now Playing (B1-T28, the Tiles player's size),
+    # radius 7 like its noart.bmp (quaver-theme-bitmaps.sh)
+    "line": {"size": 78, "radius": 7, "placeholder": False,
              "light": ("F4F4F1", "DADAD4", "FF6A2B"),
              "dark": ("0F0F10", "2C2C2F", "FF6A2B")},
     # Tiles: a 78 px art tile, radius 10 (the tiles' 12 % rounding)
