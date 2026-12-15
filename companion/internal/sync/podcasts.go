@@ -14,7 +14,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"quaver/internal/art"
 	"quaver/internal/config"
@@ -204,15 +203,16 @@ func episodeDate(t time.Time) string {
 	return t.Format("2006-01-02")
 }
 
-// EpisodePath is Podcasts/<show dir>/<YYYY-MM-DD> <Title>.<ext>, within MaxPath.
+// EpisodePath is Podcasts/<show dir>/<YYYY-MM-DD> <Title>.<ext>, within MaxPath bytes.
 func EpisodePath(showDir string, e podcast.Episode) string {
 	// B1-T46: one space where CleanPart dropped a character between two
 	// ("Science | Dr." gave "Science  Dr."). Episodes already on the card
 	// keep their names (their path is in the state).
 	name := strings.Join(strings.Fields(CleanPart(episodeDate(e.Published)+" "+or(e.Title, "Episode"))), " ")
 	ext := "." + e.Ext()
-	if over := utf8.RuneCountInString(path.Join(PodcastDir, showDir, name)+ext) - MaxPath; over > 0 {
-		name = strings.TrimRight(truncRunes(name, max(utf8.RuneCountInString(name)-over, 12)), ". ")
+	// B1-T49: in bytes, as the player counts (see MaxPath)
+	if over := len(path.Join(PodcastDir, showDir, name)+ext) - MaxPath; over > 0 {
+		name = strings.TrimRight(truncBytes(name, max(len(name)-over, len(truncRunes(name, 12)))), ". ")
 	}
 	return path.Join(PodcastDir, showDir, name) + ext
 }
@@ -304,6 +304,7 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 			s.Log.Warn("podcasts: the feed lists no episodes with audio", "show", or(f.Title, sub.Title), "feed", sub.FeedURL)
 		}
 		show := or(f.Title, sub.Title)
+		s.feedWarned(sub, show, f)
 		dir := s.showDir(sub.FeedURL, show)
 		if f.Image != "" {
 			p.ShowArt[path.Join(PodcastDir, dir)] = f.Image
@@ -382,10 +383,39 @@ func (s *Session) podcastsPlanned(p *Plan, pc config.DevicePodcasts, n podCounts
 		"feeds_failed", n.failed, "feed_episodes", n.audio, "played_skipped", n.played, "episodes", len(p.Episodes), "why_none", why)
 }
 
+// feedWarned logs the problems a feed's parse got past (a feed that breaks
+// off, items that couldn't be read, shared guids), and records them as one
+// warning for the show (B1-T49).
+func (s *Session) feedWarned(sub config.Subscription, show string, f *podcast.Feed) {
+	if len(f.Warnings) == 0 {
+		return
+	}
+	for _, w := range f.Warnings {
+		s.Log.Warn("podcasts: feed read with a problem", "show", show, "feed", sub.FeedURL, "warning", w)
+	}
+	what := "a problem"
+	if len(f.Warnings) > 1 {
+		what = "problems"
+	}
+	w := &Problem{Cause: CauseFeed, Message: "Quaver read " + show + "'s feed, past " + what + ": " + strings.Join(f.Warnings, "; "),
+		Detail: sub.FeedURL,
+		Next: "The episodes it could read are synced; the next sync reads the feed again. It's on the podcast host's side, " +
+			"but if the show's own app lists episodes Quaver doesn't, please report it, with the log.",
+		key: "feedwarn|" + sub.FeedURL}
+	for _, x := range s.Result.Warnings { // a plan redone after a pause
+		if x.key == w.key {
+			return
+		}
+	}
+	s.Result.Warnings = append(s.Result.Warnings, w)
+}
+
 // feedFailed records a feed that failed as a warning (the show is skipped).
 func (s *Session) feedFailed(sub config.Subscription, err error) {
 	pr := podcastProblem(err, or(sub.Title, sub.FeedURL))
-	pr.Message = "couldn't read the feed of " + or(sub.Title, sub.FeedURL) + ": " + pr.Message
+	if !errors.As(err, new(*podcast.NoEpisodesError)) { // that one names the show already
+		pr.Message = "couldn't read the feed of " + or(sub.Title, sub.FeedURL) + ": " + pr.Message
+	}
 	pr.Next = "The show is skipped this time and its episodes on the card stay. " + pr.Next
 	s.Log.Warn(string(pr.Cause)+" problem: podcast feed failed", "show", sub.Title, "feed", sub.FeedURL, "err", err)
 	s.Result.Warnings = append(s.Result.Warnings, pr)
@@ -647,7 +677,9 @@ func podcastProblem(err error, show string) *Problem {
 			p.Detail += ": " + he.Err.Error()
 		}
 		retry := "It's on the podcast host's side; the next sync tries again."
-		switch kind := he.Kind(); {
+		var noEps *podcast.NoEpisodesError
+		kind := he.Kind()
+		switch {
 		case he.Status == 404 || he.Status == 410:
 			p.Message = fmt.Sprintf("%s says it isn't there (HTTP %d)", h, he.Status)
 			p.Next = "The show may have moved: check its feed address (quaver podcast list), or subscribe again from a search."
@@ -660,6 +692,12 @@ func podcastProblem(err error, show string) *Problem {
 		case he.Status != 0:
 			p.Message = fmt.Sprintf("%s returned an error (HTTP %d)", h, he.Status)
 			p.Next = retry
+		case kind == podcast.KindNotFeed && errors.As(err, &noEps):
+			// B1-T49: a feed, but none of its items has audio to download
+			p.Message = show + "'s feed has no audio episodes (" + noEpisodesWhy(noEps) + ")"
+			p.Next = "Quaver downloads only episodes with audio. Check the feed address (quaver podcast list); " +
+				"if the show's own app plays its episodes, please report it, with the log."
+			kind += "|no-episodes|" + show // one each show, though on one host
 		case kind == podcast.KindNotFeed:
 			p.Message = h + " didn't send a podcast feed"
 			p.Next = "Check the feed address (quaver podcast list)."
@@ -682,7 +720,7 @@ func podcastProblem(err error, show string) *Problem {
 			p.Message = "can't reach " + h
 			p.Next = "Check this computer's internet connection; the next sync tries again."
 		}
-		p.key = "feed|" + h + "|" + fmt.Sprint(he.Status) + "|" + he.Kind()
+		p.key = "feed|" + h + "|" + fmt.Sprint(he.Status) + "|" + kind
 		return p
 	}
 	if p := fileProblem(err, Where{}); p != nil {
@@ -690,6 +728,24 @@ func podcastProblem(err error, show string) *Problem {
 	}
 	return &Problem{Cause: CauseBug, Message: "something unexpected went wrong in Quaver with " + show, Detail: err.Error(),
 		Next: "Please report it, with the log.", Log: LogPath(), key: "bug|" + err.Error()}
+}
+
+// noEpisodesWhy is why a feed's items gave no episodes, in a few words (the
+// counts are in the problem's detail).
+func noEpisodesWhy(e *podcast.NoEpisodesError) string {
+	switch {
+	case e.Items == 0:
+		if e.Tags == 1 {
+			return "its item couldn't be read"
+		}
+		return fmt.Sprintf("none of its %d items could be read", e.Tags)
+	case e.NotAudio == e.Items:
+		return "its items' enclosures aren't audio, but " + or(e.Type, "something else")
+	case e.NoURL == e.Items:
+		return "its items' audio addresses can't be used"
+	default:
+		return "its items have no audio enclosures"
+	}
 }
 
 // B1-T46: feed, artwork and episode requests say they're Quaver's, with
