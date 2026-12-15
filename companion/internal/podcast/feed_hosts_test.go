@@ -239,9 +239,9 @@ func TestParseNoAudioIsAnError(t *testing.T) {
 			<item><enclosure url="ftp://x.example/1.mp3" type="audio/mpeg"/></item>
 			<item><enclosure url="relative/2.mp3" type="audio/mpeg"/></item></channel></rss>`,
 			`none of the feed's 2 items has audio: 2 have an enclosure address that can't be used ("ftp://x.example/1.mp3")`},
-		"items that can't be read": {`<rss><channel><title>T</title>
-			<!-- <item><enclosure url="https://x.example/1.mp3" type="audio/mpeg"/></item> --></channel></rss>`,
-			"the feed has 1 item but none could be read"},
+		"broken before its items": {`<rss><channel><title>T</title><< oops
+			<item><enclosure url="https://x.example/1.mp3" type="audio/mpeg"/></item></channel></rss>`,
+			"the feed has 1 item but none could be read: XML syntax error"},
 		"cut off in the first item": {`<rss><channel><title>T</title><item><title>One</title><enclos`,
 			"none of the feed's 1 item has audio: 1 has no enclosure; and the feed breaks off: XML syntax error"},
 	} {
@@ -412,6 +412,65 @@ func TestTagCounterAcrossReads(t *testing.T) {
 	io.Copy(io.Discard, tc)
 	if tc.items != 2 || tc.entries != 2 {
 		t.Fatalf("%d %d", tc.items, tc.entries)
+	}
+}
+
+// Show notes that quote "<item>" in CDATA or a comment aren't items the
+// walk missed (Jim's review of #94).
+func TestTagCounterSkipsCDATAAndComments(t *testing.T) {
+	const feed = `<rss><channel><title>T</title>
+<!-- old: <item><title>gone</title></item> -->
+<item><title>One</title><guid>1</guid><enclosure url="https://x.example/1.mp3" type="audio/mpeg"/>
+<description><![CDATA[In RSS each episode is an <item> or <item id="x">, and ]] isn't the end; <!-- this neither]]></description>
+<content:encoded><![CDATA[<entry> too]]></content:encoded></item>
+<!----><![CDATA[]]><item><title>Two</title><guid>2</guid><enclosure url="https://x.example/2.mp3" type="audio/mpeg"/></item>
+</channel></rss>`
+	for name, r := range map[string]io.Reader{"whole": strings.NewReader(feed), "byte a time": iotest.OneByteReader(strings.NewReader(feed))} {
+		f, err := Parse(r)
+		if err != nil || len(f.Episodes) != 2 || len(f.Warnings) != 0 {
+			t.Errorf("%s: %+v %v", name, f, err)
+		}
+		tc := &tagCounter{r: strings.NewReader(feed)}
+		io.Copy(io.Discard, tc)
+		if tc.items != 2 || tc.entries != 0 {
+			t.Errorf("%s: %d items, %d entries", name, tc.items, tc.entries)
+		}
+	}
+}
+
+// An item's own fields win over ones nested in its other elements,
+// whatever the order; nested ones fill only what the item lacks (Jim's
+// review of #94).
+func TestParseItemFieldsNesting(t *testing.T) {
+	f, err := Parse(strings.NewReader(`<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><title>T</title>
+<item>
+  <image><title>Cover art</title><url>https://x.example/a.jpg</url></image>
+  <source url="https://x.example/other.rss"><guid>not-this</guid></source>
+  <x:chapters xmlns:x="urn:x"><x:chapter><pubDate>Mon, 01 Jan 2001 00:00:00 GMT</pubDate><enclosure url="https://x.example/ch.mp3" type="audio/mpeg"/></x:chapter></x:chapters>
+  <title>The episode</title><guid>own</guid><pubDate>Mon, 14 Dec 2026 10:00:00 GMT</pubDate>
+  <enclosure url="https://x.example/own.mp3" type="audio/mpeg"/>
+</item>
+<item>
+  <podcast:transcript url="https://x.example/2.vtt" type="text/vtt">
+  <title>Unclosed before me</title><guid>two</guid><enclosure url="https://x.example/2.mp3" type="audio/mpeg"/>
+</item>
+<item><title>Media group</title><guid>three</guid>
+  <media:group><media:content url="https://x.example/3.mp3" type="audio/mpeg"/></media:group></item>
+</channel></rss>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range f.Episodes {
+		got = append(got, e.Title+"|"+e.GUID+"|"+e.Published.Format("2006-01-02")+"|"+e.URL)
+	}
+	want := []string{
+		"The episode|own|2026-12-14|https://x.example/own.mp3",
+		"Unclosed before me|two|0001-01-01|https://x.example/2.mp3", // taken from inside the unclosed element
+		"Media group|three|0001-01-01|https://x.example/3.mp3",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("%q", got)
 	}
 }
 

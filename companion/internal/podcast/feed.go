@@ -247,6 +247,23 @@ type item struct {
 	encs, media                                   []enclosure
 }
 
+// or fills it's empty fields from d's.
+func (it *item) or(d item) {
+	for _, f := range []struct {
+		dst *string
+		src string
+	}{{&it.title, d.title}, {&it.itTitle, d.itTitle},
+		{&it.guid, d.guid}, {&it.date, d.date}, {&it.altDate, d.altDate}, {&it.duration, d.duration}} {
+		if *f.dst == "" {
+			*f.dst = f.src
+		}
+	}
+	if len(it.encs) == 0 {
+		it.encs = d.encs
+	}
+	it.media = append(it.media, d.media...)
+}
+
 type enclosure struct{ url, typ, length string }
 
 // next is the next token (a copy), or false at the end or an XML error.
@@ -454,10 +471,17 @@ func (p *parser) showField(se xml.StartElement) bool {
 
 // item reads an item, up to its end or the next item's start (an item
 // left unclosed). A channel's or feed's end tag inside an item is stray
-// HTML: an item ends only at an item's tag.
+// HTML: an item ends only at an item's tag. Elements that aren't fields
+// are kept open on a stack, as in body: the item's own fields win over the
+// ones nested in them, which are used only for fields the item lacks (in
+// case what looked open was an empty element left unclosed).
 func (p *parser) item(start xml.StartElement) {
-	var it item
-	defer func() { p.items = append(p.items, it) }()
+	var it, deep item
+	var open []xml.Name
+	defer func() {
+		it.or(deep)
+		p.items = append(p.items, it)
+	}()
 	for {
 		t, ok := p.next()
 		if !ok {
@@ -469,16 +493,29 @@ func (p *parser) item(start xml.StartElement) {
 				p.back = t
 				return
 			}
-			p.itemField(&it, t)
+			dst := &it
+			if len(open) > 0 {
+				dst = &deep
+			}
+			if !p.itemField(dst, t) && !p.attrOnly(t.Name) {
+				open = append(open, t.Name)
+			}
 		case xml.EndElement:
 			if p.isItem(t.Name) {
 				return
+			}
+			for i := len(open) - 1; i >= 0; i-- {
+				if open[i] == t.Name {
+					open = open[:i]
+					break
+				}
 			}
 		}
 	}
 }
 
-func (p *parser) itemField(it *item, se xml.StartElement) {
+// itemField reads one of an item's fields, if se is one (false if not).
+func (p *parser) itemField(it *item, se xml.StartElement) bool {
 	n := se.Name
 	first := func(dst *string) {
 		if s := p.text(se); *dst == "" {
@@ -509,8 +546,10 @@ func (p *parser) itemField(it *item, se xml.StartElement) {
 	case p.plain(n, "description"), p.plain(n, "summary"), p.plain(n, "content"), p.is(n, contentNS, "encoded"),
 		p.is(n, itunesNS, "summary"), p.is(n, itunesNS, "subtitle"), p.is(n, mediaNS, "description"):
 		p.text(se) // HTML: passed over whole, whatever its tags
+	default:
+		return false // gone into by the caller
 	}
-	// anything else is gone into, and its contents ignored
+	return true
 }
 
 // text reads an element's text, its children's included, up to its end
@@ -799,42 +838,78 @@ func resolve(base, ref string) string {
 
 // tagCounter counts the <item>s and <entry>s in the document's text as it
 // is read: the walk's tally checked against the text's, so that a walk
-// that loses items can't go unnoticed.
+// that loses items can't go unnoticed. Tags inside CDATA sections and
+// comments (show notes that quote "<item>") aren't counted.
 type tagCounter struct {
 	r              io.Reader
-	tail           []byte
+	pending        []byte // the end of the last read, not yet decided
+	in             string // "", or the end of the CDATA section or comment the text is in
 	items, entries int
 }
 
 func (c *tagCounter) Read(b []byte) (int, error) {
 	n, err := c.r.Read(b)
-	if n > 0 {
-		buf := append(c.tail, b[:n]...)
-		c.items += countTag(buf, "<item", len(c.tail))
-		c.entries += countTag(buf, "<entry", len(c.tail))
-		c.tail = append(c.tail[:0], buf[max(0, len(buf)-8):]...)
+	if n > 0 || err != nil {
+		c.pending = c.scan(append(c.pending, b[:n]...), err != nil)
 	}
 	return n, err
 }
 
-// countTag counts tag followed by a space, > or / in buf, but not those
-// whose end is in its first from bytes (counted already).
-func countTag(buf []byte, tag string, from int) int {
-	n := 0
-	for i := 0; ; {
-		j := bytes.Index(buf[i:], []byte(tag))
-		if j < 0 {
-			return n
-		}
-		k := i + j + len(tag)
-		if k < len(buf) && k >= from {
-			switch buf[k] {
-			case ' ', '\t', '\r', '\n', '>', '/':
-				n++
+// scan counts the tags in buf, and returns what's left to decide when the
+// next bytes come (all of it decided at the end).
+func (c *tagCounter) scan(buf []byte, end bool) []byte {
+	const longest = len("<![CDATA[")
+	i := 0
+	for i < len(buf) {
+		if c.in != "" {
+			j := bytes.Index(buf[i:], []byte(c.in))
+			if j < 0 {
+				if end {
+					return nil
+				}
+				return slices.Clone(buf[max(i, len(buf)-len(c.in)+1):])
 			}
+			i += j + len(c.in)
+			c.in = ""
+			continue
 		}
-		i += j + 1
+		j := bytes.IndexByte(buf[i:], '<')
+		if j < 0 {
+			return nil
+		}
+		i += j
+		rest := buf[i:]
+		if len(rest) < longest && !end {
+			return slices.Clone(rest)
+		}
+		switch {
+		case bytes.HasPrefix(rest, []byte("<![CDATA[")):
+			c.in, i = "]]>", i+len("<![CDATA[")
+		case bytes.HasPrefix(rest, []byte("<!--")):
+			c.in, i = "-->", i+len("<!--")
+		case isTag(rest, "<item"):
+			c.items++
+			i += len("<item")
+		case isTag(rest, "<entry"):
+			c.entries++
+			i += len("<entry")
+		default:
+			i++
+		}
 	}
+	return nil
+}
+
+// isTag reports whether b starts with tag and a space, > or /.
+func isTag(b []byte, tag string) bool {
+	if len(b) <= len(tag) || !bytes.HasPrefix(b, []byte(tag)) {
+		return false
+	}
+	switch b[len(tag)] {
+	case ' ', '\t', '\r', '\n', '>', '/':
+		return true
+	}
+	return false
 }
 
 func clean(s string) string { return strings.Join(strings.Fields(s), " ") }
