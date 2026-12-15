@@ -260,6 +260,8 @@ app*. Podcasts aren't in the Library's database, so episodes never show up in So
   left it (a played episode starts again from the beginning). OK on the episode that is already playing just opens
   Now Playing.
 - **Hold OK** on an episode: *Mark as played* or *Mark as unplayed* (unplayed makes it *New* again).
+- Only audio files are listed: a show's `cover.jpg`, other files, hidden files (such as the `._` files a Mac leaves)
+  and unfinished downloads (`.part`) aren't. An episode the feed gave no date shows none and comes last.
 - BACK, hold BACK, MENU, the wheel and the jump buttons work as in the other lists.
 
 Every episode keeps its own place: play music, another episode, or turn the player off, and the episode carries on

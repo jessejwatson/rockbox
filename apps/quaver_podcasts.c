@@ -70,33 +70,88 @@
 /* --- the state file ---------------------------------------------------- */
 
 /* The state, cached by path checksum: read once, kept in step with every
- * write. A checksum, not the path: 12 bytes an episode. */
-#define STATE_MAX 1024
+ * write. A checksum, not the path: 16 bytes an episode. The file is the
+ * truth: with more paths than STATE_MAX (B1-T48), one not in the cache is
+ * looked up in the file and takes one of LOOKUP_MAX slots in turn (an
+ * absent one too, so New rows don't read the file at every draw). The
+ * paths loaded from the file keep theirs: lookups taking those would push
+ * out paths that are looked up next, until every row reads the file. */
+#define STATE_MAX  2048     /* 40 shows of the companion's 50 episodes */
+#define LOOKUP_MAX 64
 struct pc_state {
     uint32_t crc;
     int32_t pos;        /* ms */
     int32_t len;        /* ms, 0 if not known yet */
     bool played;
+    bool absent;        /* no line for it (overflow lookups only) */
+    bool written;       /* prune: its line is written */
 };
-static struct pc_state cache[STATE_MAX];
+static struct pc_state cache[STATE_MAX + LOOKUP_MAX];
 static int cache_count;
 static bool cache_loaded;
+static bool cache_full;         /* the file has more paths than the cache */
+static int cache_next;          /* the lookup slot taken next */
 static struct mutex state_mtx;  /* the audio thread writes too */
-static char line[MAX_PATH + 64];
+/* a line: 1 byte before it for a "/" the path may lack */
+static char linebuf[1 + MAX_PATH + 64];
+static char *const sline = linebuf + 1;
+#define LINE_SIZE ((int)sizeof(linebuf) - 1)
 
+/* Paths compare without case (as FAT names do; ASCII only) */
 static uint32_t path_crc(const char *path)
 {
-    return crc_32(path, strlen(path), 0xffffffff);
+    uint32_t crc = 0xffffffff;
+    unsigned char c;
+    while ((c = *path++))
+    {
+        c = tolower(c);
+        crc = crc_32(&c, 1, crc);
+    }
+    return crc;
 }
 
-/* "<path>\t<pos>\t<len>\t<played>": the path, or NULL */
-static char *parse_line(char *s, long *pos, long *len, bool *played)
+/* The next line of fd into line: > 0, or <= 0 at the end. A line too long
+ * for the buffer (no path fits it) is skipped whole, not read as pieces */
+static int state_read_line(int fd)
 {
-    char *f[4];
+    int n;
+    while ((n = read_line(fd, sline, LINE_SIZE)) > 0)
+    {
+        if ((int)strlen(sline) < LINE_SIZE - 1)
+            return n;
+        while ((n = read_line(fd, sline, LINE_SIZE)) > 0 &&
+               (int)strlen(sline) >= LINE_SIZE - 1)
+            ;   /* the rest of the long line */
+        if (n <= 0)
+            return n;
+    }
+    return n;
+}
+
+static bool parse_num(const char *s, long *out)
+{
+    char *end;
+    while (*s == ' ')
+        s++;
+    *out = strtol(s, &end, 10);
+    while (*end == ' ')
+        end++;
+    return end != s && !*end;
+}
+
+/* line, "<path>\t<pos>\t<len>\t<played>": the path, or NULL. As the
+ * companion reads it: a path without its leading "/" or with "\"
+ * separators is the same file; a garbage line is skipped. A line without
+ * its played field (cut short) is not played. */
+static char *parse_line(long *pos, long *len, bool *played)
+{
+    char *f[4], *s = sline;
     int n = 0;
 
     if (*s == '#' || !*s)
         return NULL;
+    if (!strncmp(s, "\xef\xbb\xbf", 3))  /* a BOM */
+        s += 3;
     f[n++] = s;
     while (*s && n < 4)
     {
@@ -107,12 +162,23 @@ static char *parse_line(char *s, long *pos, long *len, bool *played)
         }
         s++;
     }
-    if (n < 4 || *f[0] != '/')
+    if (n < 3 || !parse_num(f[1], pos) || !parse_num(f[2], len))
         return NULL;
-    *pos = strtol(f[1], NULL, 10);
-    *len = strtol(f[2], NULL, 10);
-    *played = *f[3] == '1';
-    return f[0];
+    *played = n == 4 && *f[3] == '1';
+    if (*pos < 0)
+        *pos = 0;
+    if (*len < 0)
+        *len = 0;
+    for (s = f[0]; *s; s++)
+        if (*s == '\\')
+            *s = '/';
+    s = f[0];
+    while (*s == '/')
+        s++;
+    if (strncasecmp(s, "Podcasts/", 9))
+        return NULL;
+    *--s = '/';    /* one "/": linebuf has the byte before line */
+    return s;
 }
 
 static struct pc_state *cache_find(uint32_t crc)
@@ -123,16 +189,30 @@ static struct pc_state *cache_find(uint32_t crc)
     return NULL;
 }
 
-static void cache_put(uint32_t crc, long pos, long len, bool played)
+/* a slot for crc: its own, a free one or (when full) the next in turn */
+static struct pc_state *cache_slot(uint32_t crc)
 {
     struct pc_state *st = cache_find(crc);
     if (!st)
     {
         if (cache_count >= STATE_MAX)
-            return;
-        st = &cache[cache_count++];
+            cache_full = true;  /* the file has paths the cache hasn't */
+        if (cache_count < STATE_MAX + LOOKUP_MAX)
+            st = &cache[cache_count++];
+        else
+        {
+            st = &cache[STATE_MAX + cache_next];
+            cache_next = (cache_next + 1) % LOOKUP_MAX;
+        }
         st->crc = crc;
     }
+    st->absent = st->written = false;
+    return st;
+}
+
+static void cache_put(uint32_t crc, long pos, long len, bool played)
+{
+    struct pc_state *st = cache_slot(crc);
     st->pos = pos;
     st->len = len;
     st->played = played;
@@ -147,6 +227,8 @@ static int state_open(void)
     return fd;
 }
 
+/* the whole file into the cache, the last line of a path winning (as the
+ * companion reads it); the paths past STATE_MAX are left in the file */
 static void cache_load(void)
 {
     long pos, len;
@@ -155,15 +237,53 @@ static void cache_load(void)
 
     if (cache_loaded)
         return;
-    cache_count = 0;
+    cache_count = cache_next = 0;
+    cache_full = false;
     cache_loaded = true;
     int fd = state_open();
     if (fd < 0)
         return;
-    while (read_line(fd, line, sizeof(line)) > 0)
-        if ((path = parse_line(line, &pos, &len, &played)))
-            cache_put(path_crc(path), pos, len, played);
+    while (state_read_line(fd) > 0)
+    {
+        if (!(path = parse_line(&pos, &len, &played)))
+            continue;
+        uint32_t crc = path_crc(path);
+        if (cache_count >= STATE_MAX && !cache_find(crc))
+            cache_full = true;
+        else
+            cache_put(crc, pos, len, played);
+    }
     close(fd);
+}
+
+/* cache full: path's last line in the file, into the cache */
+static struct pc_state *cache_lookup(const char *path)
+{
+    long pos = 0, len = 0, p, l;
+    bool played = false, pl, found = false;
+    char *lpath;
+
+    int fd = state_open();
+    if (fd >= 0)
+    {
+        while (state_read_line(fd) > 0)
+            if ((lpath = parse_line(&p, &l, &pl)) && !strcasecmp(lpath, path))
+            {
+                found = true;
+                pos = p, len = l, played = pl;
+            }
+        close(fd);
+    }
+    struct pc_state *st = cache_slot(path_crc(path));
+    if (found)
+    {
+        st->pos = pos;
+        st->len = len;
+        st->played = played;
+    }
+    else
+        st->absent = true;
+    return st;
 }
 
 /* Rewrites the file through the temp file: each old line goes through
@@ -172,9 +292,10 @@ static bool state_rewrite(bool (*keep)(const char *path), const char *path,
                           long pos, long len, bool played)
 {
     long p, l;
-    bool pl, changed = path != NULL;
+    bool pl, changed = path != NULL || keep != NULL;
     char *lpath;
 
+    remove(STATE_TMP);  /* a new file, not one O_TRUNC must empty */
     int out = open(STATE_TMP, O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (out < 0)
     {
@@ -187,14 +308,31 @@ static bool state_rewrite(bool (*keep)(const char *path), const char *path,
     int in = open(STATE_FILE, O_RDONLY);
     if (in >= 0)
     {
-        while (read_line(in, line, sizeof(line)) > 0)
+        for (int i = 0; i < cache_count; i++)
+            cache[i].written = false;
+        while (state_read_line(in) > 0)
         {
-            if (!(lpath = parse_line(line, &p, &l, &pl)))
-                continue;   /* comments: the header is written again */
-            if ((path && !strcmp(lpath, path)) || (keep && !keep(lpath)))
+            /* comments and garbage lines go: the header is written again */
+            if (!(lpath = parse_line(&p, &l, &pl)))
+                continue;
+            if ((path && !strcasecmp(lpath, path)) || (keep && !keep(lpath)))
             {
                 changed = true;
                 continue;
+            }
+            /* a path written more than once (by hand): once, with its last
+             * line's values (the cache's). Prune only: a save leaves the
+             * other lines as they are */
+            struct pc_state *st = keep && !cache_full ? cache_find(path_crc(lpath)) : NULL;
+            if (st && !st->absent)
+            {
+                if (st->written)
+                {
+                    changed = true;
+                    continue;
+                }
+                st->written = true;
+                p = st->pos, l = st->len, pl = st->played;
             }
             fdprintf(out, "%s\t%ld\t%ld\t%d\n", lpath, p, l, pl ? 1 : 0);
         }
@@ -208,6 +346,12 @@ static bool state_rewrite(bool (*keep)(const char *path), const char *path,
         remove(STATE_TMP);
         return true;
     }
+    if (rename(STATE_TMP, STATE_FILE) == 0)
+        return true;
+    /* Rockbox's FAT rename replaces the file; a filesystem whose rename
+     * doesn't (B1-T48: FUSE FAT in the sim tests) gets it removed first.
+     * A power cut in between leaves the temp file, which is read instead */
+    remove(STATE_FILE);
     return rename(STATE_TMP, STATE_FILE) == 0;
 }
 
@@ -225,6 +369,10 @@ static bool state_get(const char *path, struct pc_state *out)
     mutex_lock(&state_mtx);
     cache_load();
     struct pc_state *st = cache_find(path_crc(path));
+    if (!st && cache_full)
+        st = cache_lookup(path);
+    if (st && st->absent)
+        st = NULL;
     if (st)
         *out = *st;
     mutex_unlock(&state_mtx);
@@ -244,6 +392,9 @@ void quaver_podcasts_prune(void)
         /* a temp file left by a power cut becomes the state */
         if (!file_exists(STATE_FILE))
             rename(STATE_TMP, STATE_FILE);
+        cache_loaded = false;
+        cache_load();   /* for the duplicates */
+        /* always written: paths made whole, garbage and duplicates gone */
         state_rewrite(file_kept, NULL, 0, 0, false);
     }
     cache_loaded = false;   /* read again: the card may have changed */
@@ -254,7 +405,7 @@ void quaver_podcasts_prune(void)
 
 static bool is_episode(const char *path)
 {
-    return path && !strncmp(path, PODCAST_DIR "/", sizeof(PODCAST_DIR));
+    return path && !strncasecmp(path, PODCAST_DIR "/", sizeof(PODCAST_DIR));
 }
 
 static void save_position(const struct mp3entry *id3, bool ended)
@@ -416,6 +567,15 @@ static void ep_path(char *buf, size_t size, const char *show, const char *file)
     snprintf(buf, size, PODCAST_DIR "/%s/%s", show, file);
 }
 
+/* an episode file to list: audio, not hidden (macOS "._" files), and its
+ * path short enough to open (a longer one would be cut to another path) */
+static bool ep_listed(const char *show, DIR *d, struct dirent *e)
+{
+    return e->d_name[0] != '.' && !(dir_get_info(d, e).attribute & ATTR_DIRECTORY)
+        && is_audio(e->d_name)
+        && sizeof(PODCAST_DIR) + strlen(show) + 1 + strlen(e->d_name) < MAX_PATH;
+}
+
 /* a show's unplayed episodes (new or in progress) */
 static int count_unplayed(const char *show)
 {
@@ -430,8 +590,7 @@ static int count_unplayed(const char *show)
     struct dirent *e;
     while ((e = readdir(d)))
     {
-        if (e->d_name[0] == '.' || (dir_get_info(d, e).attribute & ATTR_DIRECTORY)
-            || !is_audio(e->d_name))
+        if (!ep_listed(show, d, e))
             continue;
         ep_path(path, sizeof(path), show, e->d_name);
         if (!state_get(path, &st) || !st.played)
@@ -478,8 +637,7 @@ static void load_episodes(const char *show, size_t base)
     struct dirent *e;
     while ((e = readdir(d)) && ep_count < MAX_EPS)
     {
-        if (e->d_name[0] == '.' || (dir_get_info(d, e).attribute & ATTR_DIRECTORY)
-            || !is_audio(e->d_name))
+        if (!ep_listed(show, d, e))
             continue;
         int off = pool_add(e->d_name);
         if (off < 0)
@@ -500,19 +658,35 @@ static int date_len(const char *f)
     return 10;
 }
 
-/* the title: no date, no extension */
+/* the companion's date for an episode without one */
+static bool no_date(const char *f)
+{
+    return !strncmp(f, "0000-00-00", 10);
+}
+
+/* the title: no date, no extension, no " [1a2b3c]" (the companion adds
+ * its key to a name another file has) */
 static const char *ep_title(const char *file, char *buf, size_t size)
 {
     int d = date_len(file);
     const char *s = file + d;
     while (d && *s == ' ')
         s++;
-    if (!*s)            /* only a date: keep it */
+    if (!*s || *s == '.')   /* only a date: keep it */
         s = file;
     strmemccpy(buf, s, size);
     char *dot = strrchr(buf, '.');
     if (dot && dot != buf)
         *dot = '\0';
+    size_t n = strlen(buf);
+    if (n > 9 && buf[n - 9] == ' ' && buf[n - 8] == '[' && buf[n - 1] == ']')
+    {
+        bool hex = true;
+        for (size_t i = n - 7; i < n - 1; i++)
+            hex = hex && isxdigit((unsigned char)buf[i]);
+        if (hex)
+            buf[n - 9] = '\0';
+    }
     return buf;
 }
 
@@ -539,7 +713,7 @@ static const char *ep_detail(int i, char *buf, size_t size)
     }
     else
         strcpy(mark, "New");
-    if (d)
+    if (d && !no_date(file))
         snprintf(buf, size, "%.10s \xc2\xb7 %s", file, mark);
     else
         strmemccpy(buf, mark, size);

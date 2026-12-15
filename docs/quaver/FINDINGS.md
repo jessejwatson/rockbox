@@ -85,3 +85,45 @@ These are the answers to the assumptions in plan.md §1, checked against this so
   notifications and `diskutil eject`. Linux eject (`udisksctl`/`gio`) and `notify-send` are untested on real
   hardware. On Linux, `go-keyring` needs a Secret Service (gnome-keyring or KWallet over D-Bus). Without one, for
   example on a headless machine, saving credentials fails, and there is no file fallback.
+
+## Podcasts on companion-made cards (B1-T48)
+
+A robustness pass over the B1-T43 player code (`apps/quaver_podcasts.c`), in the simulator, with `/Podcasts` and
+`/.quaver` on a FAT32 image (mounted with `fusefat`, case-insensitive like the card, with FAT's long-name limits) and
+a tree made by the companion's own rules (`CleanPart`, `EpisodePath`, `withSuffix`), no user input.
+
+| Case | Result |
+|------|--------|
+| `&`, `'`, quotes and `\|` in names | The companion drops `"` and `\|`; `&` and `'` list and play. |
+| Emoji, Japanese, Korean, Arabic, Greek, Cyrillic | List, play and keep their state. Greek and Cyrillic show; **emoji, CJK, Korean and Arabic draw nothing**: Quaver's Inter fonts stop at U+203A (see below). |
+| Names cut at `MaxPath` (240) | A 240-character Latin path lists and plays. |
+| Names over 255 UTF-8 bytes | FAT's long name is skipped and the 8.3 name shows (`______~1`, `2026-0~1`): stock `fat.c` limits a long name to 255 UTF-8 bytes, the companion counts 100 characters (300 bytes in CJK). See below. |
+| Key suffix ` [1a2b3c]` | **Fixed:** shown in the title before; now hidden. |
+| `0000-00-00` | **Fixed:** shown as the date before; now none ("New"), and sorted last. |
+| Show without `cover.jpg` | Now Playing shows the no-art tile. |
+| Empty show folder | "No episodes yet", then back to the shows. |
+| Stray `notes.txt`, `._*.mp3`, `.DS_Store`, `*.mp3.part`, `*.part` | None listed or counted (the companion's own `.part` files are in `/.quaver/tmp`, not `/Podcasts`). |
+| Two episodes the same day | Both listed, by title Z to A. |
+| 50 episodes; 20 shows; 22 × 50 = 1100 episodes | Listed in order, with *Jump to top* at the end. |
+| State file missing / empty | Everything *New*; an empty file gets the header at boot. |
+| CRLF, BOM, garbage lines, a cut-off last line | Skipped (the cut-off line, which has its length, is kept as not played). |
+| Duplicate paths | The last line wins (as the companion reads it). **Fixed:** the prune kept every copy; now it writes one, with the last line's values. |
+| Path without the leading `/`, with `\`, or in another case | **Fixed:** such lines were dropped, or didn't match their file (and a save added a second line); now they match, as in the companion, and a save replaces them. |
+| A 2000- and a 5000-character line | **Fixed:** the line was read in pieces; now skipped whole (the next line is read). |
+| 1100 lines (more than the 1024 cached) | **Fixed:** past 1024 an episode showed *New* and started from 0. Now 2048 are cached, and past that a path is looked up in the file (right, but slower). |
+| Sync over USB removes the playing episode | Its position is saved as USB stops playback, its line goes at the prune after USB, *Player* finds nothing to resume; no crash. |
+| Resume across music and a power off, with 1100 lines | Resumed where it stopped each time. |
+| Memory | No allocation: static buffers only, and `playlist_create(NULL, NULL)` takes no buffer. |
+
+Also changed: if a rename can't replace the state file (FUSE FAT in these tests; Rockbox's FAT does replace it),
+the file is removed and the rename tried again; the temp file is removed before it's written.
+
+**Not fixed here (other owners):**
+
+- **Companion, long names:** `CleanPart` / `EpisodePath` limit names in characters (100 a part, 240 a path), but
+  Rockbox's FAT reads a long name only up to 255 UTF-8 bytes and opens paths up to 259 bytes (`MAX_PATH`). A part
+  of 100 CJK characters (300 bytes) lists as its 8.3 short name; a long path in a multi-byte script can't be
+  opened (the firmware leaves it out). The limits should count UTF-8 bytes: a part ≤ 255, the path ≤ 259 with the
+  leading `/`.
+- **Fonts:** the theme fonts (Inter, to U+203A) have no emoji, CJK, Hangul or Arabic glyphs, so such titles draw
+  nothing (the date line still shows). This is the same for songs.
