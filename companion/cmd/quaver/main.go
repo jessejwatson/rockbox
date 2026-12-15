@@ -627,6 +627,8 @@ func agentCmd() error {
 	if Version != "dev" { // a dev build isn't run by brew services
 		a.Upgrade = agent.NewInstalled(agentLaunchPath(), Version)
 	}
+	// B1-T42: the podcast cache, at the start and hourly (while podcasts.cache is on)
+	a.Podcasts = (&qsync.PodcastCacheCheck{Log: log}).Run
 	go agentUpdateNotices(ctx, log, device.Notify) // B1-T22
 	err = a.Run(ctx)
 	switch {

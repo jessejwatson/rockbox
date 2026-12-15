@@ -526,7 +526,7 @@ podcasts:
 
 `podcasts.cache` (`quaver config set podcasts.cache true`) downloads new
 episodes to this computer in the background, so syncs copy them instead of
-downloading them. It's off by default.
+downloading them. It's off by default (see "The episode cache" below).
 
 Each card chooses what it takes in the `podcasts:` block of its
 `.quaver/device.yaml`:
@@ -573,9 +573,32 @@ Podcasts/<Show>/cover.jpg                     the show's artwork, like album cov
   as a *Podcast host problem* (the feed or episode host, not Quaver), and
   the next sync tries again. Plays of anything under `/Podcasts` are never
   scrobbled to Navidrome.
-- **Speed tip.** A sync that downloaded episodes ends with a tip:
-  ``quaver config set podcasts.cache true`` downloads new episodes in the
-  background so syncs are faster.
+- **Speed tip.** While the cache is off, a sync that downloaded episodes
+  ends with a tip: ``quaver config set podcasts.cache true`` downloads new
+  episodes in the background so syncs are faster.
+
+**The episode cache** (`podcasts.cache`, off by default). With it on, the
+agent (`quaver agent`, see [Background sync](#background-sync)) checks your
+feeds when it starts and then about every hour. It downloads the episodes
+each card it knows would take at its next sync: the newest `keep` of the
+shows that card takes, minus the ones already on it and, with
+`remove_played`, the ones you finished. It learns a card's settings at each
+sync, and at each check from the cards plugged in.
+
+- **Where:** `~/Library/Caches/quaver/podcasts` on macOS, or
+  `$XDG_CACHE_HOME/quaver/podcasts` (usually `~/.cache/quaver/podcasts`) on
+  Linux.
+- **Downloads** are written to a temporary file and renamed when complete,
+  so a sync never copies half an episode. The agent doesn't start a
+  download, or delete an episode, while a sync is copying it.
+- **Syncs** copy from the cache, and download from the episode's host only
+  what isn't there yet. With the cache on, there's no speed tip.
+- **Trimming:** after each sync and each feed check, the cache keeps only
+  what some card still wants, so it holds a few episodes per show at most.
+  A card not seen for 60 days is forgotten. Turning the cache off empties it
+  at the agent's next check.
+- **Logs:** what the cache does (feeds checked, episodes downloaded or
+  trimmed, failures) is logged in `quaver.log`.
 
 #### Podcasts in the terminal UI
 

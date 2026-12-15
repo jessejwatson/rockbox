@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path"
@@ -46,8 +47,11 @@ type PodcastDeps struct {
 	// Subscriptions are the shows subscribed to, read at each plan.
 	Subscriptions func() ([]config.Subscription, error)
 	HTTP          *http.Client
-	// Source gets the episodes; nil downloads them from their hosts
-	// (HostSource). B1-T42's computer-side cache is another.
+	// Cache is the computer's episode cache (B1-T42), read at each plan;
+	// nil, or a nil cache: podcasts.cache is off.
+	Cache func() *podcast.Cache
+	// Source gets the episodes; nil copies them from the cache when it's
+	// on and has them, else downloads them from their hosts (HostSource).
 	Source EpisodeSource
 }
 
@@ -69,29 +73,94 @@ func (h HostSource) Fetch(ctx context.Context, ep EpisodeRef, dst string) (int64
 	return n, err == nil, err
 }
 
-// PodcastsFromConfig reads the subscriptions from cfg at each plan (the
-// terminal UI's own config, which it edits).
+// CacheSource copies episodes from the computer's cache (B1-T42), and
+// downloads the ones it hasn't got from their hosts.
+type CacheSource struct {
+	Cache *podcast.Cache
+	HTTP  *http.Client
+}
+
+// Fetch copies the cached episode to dst, holding it so the agent doesn't
+// replace or delete it meanwhile; else downloads it.
+func (c CacheSource) Fetch(ctx context.Context, ep EpisodeRef, dst string) (int64, bool, error) {
+	if src, release, ok := c.Cache.Open(ep.Key); ok {
+		n, err := copyFile(src, dst)
+		release()
+		if err == nil {
+			return n, false, nil
+		}
+		if ctx.Err() != nil {
+			return 0, false, ctx.Err()
+		}
+	}
+	return HostSource{HTTP: c.HTTP}.Fetch(ctx, ep, dst)
+}
+
+func copyFile(src, dst string) (int64, error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return 0, err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return 0, err
+	}
+	n, err := io.Copy(out, in)
+	if err == nil {
+		err = out.Sync()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(dst)
+	}
+	return n, err
+}
+
+// PodcastsFromConfig reads the subscriptions and podcasts.cache from cfg at
+// each plan (the terminal UI's own config, which it edits).
 func PodcastsFromConfig(cfg *config.Config) *PodcastDeps {
-	return &PodcastDeps{Subscriptions: func() ([]config.Subscription, error) {
-		return append([]config.Subscription(nil), cfg.Podcasts.Subscriptions...), nil
-	}}
+	return &PodcastDeps{
+		Subscriptions: func() ([]config.Subscription, error) {
+			return append([]config.Subscription(nil), cfg.Podcasts.Subscriptions...), nil
+		},
+		Cache: func() *podcast.Cache {
+			if cfg.Podcasts.Cache {
+				return podcast.OpenCache()
+			}
+			return nil
+		},
+	}
 }
 
 // PodcastsFromDisk loads config.yaml at each plan (the agent, which runs
-// for days while quaver podcast add changes the file).
+// for days while quaver podcast add and quaver config change the file).
 func PodcastsFromDisk() *PodcastDeps {
-	return &PodcastDeps{Subscriptions: func() ([]config.Subscription, error) {
-		cfg, err := config.Load()
-		if err != nil {
-			return nil, err
-		}
-		return cfg.Podcasts.Subscriptions, nil
-	}}
+	return &PodcastDeps{
+		Subscriptions: func() ([]config.Subscription, error) {
+			cfg, err := config.Load()
+			if err != nil {
+				return nil, err
+			}
+			return cfg.Podcasts.Subscriptions, nil
+		},
+		Cache: func() *podcast.Cache {
+			if cfg, err := config.Load(); err == nil && cfg.Podcasts.Cache {
+				return podcast.OpenCache()
+			}
+			return nil
+		},
+	}
 }
 
 func (s *Session) episodeSource() EpisodeSource {
-	if s.Podcasts.Source != nil {
+	switch {
+	case s.Podcasts.Source != nil:
 		return s.Podcasts.Source
+	case s.podCache != nil:
+		return CacheSource{Cache: s.podCache, HTTP: s.Podcasts.HTTP}
 	}
 	return HostSource{HTTP: s.Podcasts.HTTP}
 }
@@ -164,6 +233,9 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 	if s.Podcasts != nil && s.Podcasts.Subscriptions != nil {
 		subs, err = s.Podcasts.Subscriptions()
 	}
+	if s.Podcasts != nil && s.Podcasts.Cache != nil && err == nil {
+		s.podCache = s.Podcasts.Cache()
+	}
 	if s.Podcasts == nil || s.Podcasts.Subscriptions == nil || err != nil {
 		if err != nil { // without the subscriptions, nothing is removed
 			s.Log.Warn("podcasts: can't read the subscriptions; the card's episodes stay", "err", err)
@@ -198,6 +270,11 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 				}
 			}
 			continue
+		}
+		if s.podCache != nil && !s.DryRun { // the cache's view of the feed, for its trim
+			if err := s.podCache.NoteFeed(sub.FeedURL, f); err != nil {
+				s.Log.Warn("podcast cache", "err", err)
+			}
 		}
 		show := or(f.Title, sub.Title)
 		dir := s.showDir(sub.FeedURL, show)
@@ -458,6 +535,37 @@ func (s *Session) fetchShowArt(ctx context.Context, img, dest string) error {
 		return err
 	}
 	return config.WriteAtomic(s.abs(dest), b, 0o644)
+}
+
+// recordPodcastCache tells the cache what this card takes, has and
+// finished, and trims what no card wants any more (B1-T42).
+func (s *Session) recordPodcastCache() {
+	if s.podCache == nil {
+		return
+	}
+	RecordCacheCard(s.podCache, s.Dev, s.State, s.Log)
+	if n, err := s.podCache.Trim(false); err != nil {
+		s.Log.Warn("podcast cache trim", "err", err)
+	} else if n > 0 {
+		s.Log.Info("podcast cache trimmed", "episodes", n)
+	}
+}
+
+// RecordCacheCard records a card's device.yaml podcasts and the episodes
+// on it and finished on it in the cache (B1-T42).
+func RecordCacheCard(c *podcast.Cache, dev *config.Device, st *device.State, log *slog.Logger) {
+	w := podcast.CardWants{Name: dev.Name, Podcasts: dev.Podcasts}
+	for k := range st.Podcasts {
+		w.Have = append(w.Have, k)
+	}
+	for k := range st.PodcastsPlayed {
+		w.Played = append(w.Played, k)
+	}
+	sort.Strings(w.Have)
+	sort.Strings(w.Played)
+	if err := c.RecordCard(dev.ID, w); err != nil {
+		log.Warn("podcast cache", "err", err)
+	}
 }
 
 // podcastProblem is a podcast host's failure in plain words: the feed or
