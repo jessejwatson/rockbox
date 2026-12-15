@@ -2,7 +2,7 @@
 # Part of Quaver, GPL-2.0-or-later. Design: docs/quaver/design-concepts (Line)
 # The dark skin is generated from this file by tools/quaver-skins.sh.
 #
-# The Tiles player in Line's look (B1-T28): big time, the segmented progress
+# Line's player (B1-T28): big time, the segmented progress
 # bar, and the indicators at the bottom. Own header instead of the status bar.
 %wd
 %Fl(2,13-Inter-MediumCaps.fnt)

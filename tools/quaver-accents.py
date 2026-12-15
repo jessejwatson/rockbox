@@ -14,15 +14,15 @@
 # the zip holds it once (wps/wpsbuild.pl skips absolute paths).
 #
 # Ink is the colour of text and marks drawn ON the accent (Line's selector
-# text and chevron, Tiles' section text and icon, Orbit's selected node):
+# text and chevron, Orbit's selected node):
 # the theme's white or near-black, whichever contrasts more with the accent.
 # That rule reproduces every theme's original ink.
 #
 # Who draws what (run in this order; tools/quaver-accents.sh runs them all):
-#   tools/quaver-theme-bitmaps.sh   Line/Tiles bitmaps, base and variants
-#   tools/quaver-art-corners.py     art corners, the Tiles no-art tile
+#   tools/quaver-theme-bitmaps.sh   Line bitmaps, base and variants
+#   tools/quaver-art-corners.py     art corners
 #   tools/quaver-orbit-rings.sh     Orbit: skins and bitmaps, base and variants
-#   tools/quaver-accents.py         Line/Tiles variant skins (from the base
+#   tools/quaver-accents.py         Line variant skins (from the base
 #                                   skins), links to shared bitmaps, WPSLIST,
 #                                   the swatch table in apps/quaver.h
 #
@@ -39,7 +39,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WPS = os.path.join(ROOT, 'wps')
 
-STYLES = ('line', 'orbit', 'tiles')
+STYLES = ('line', 'orbit')
 MODES = ('light', 'dark')
 
 # Swatches 2-6, cfg value: (label, light-mode value, dark-mode value).
@@ -62,9 +62,6 @@ ACCENTS = [s[0] for s in SWATCHES]
 THEMES = {
     'line':  {'light': dict(bg='F4F4F1', acc='FF6A2B', ink='111111'),
               'dark':  dict(bg='0F0F10', acc='FF6A2B', ink='111111'),
-              'black': '111111'},
-    'tiles': {'light': dict(bg='F6F5F2', acc='3D5AFE', ink='FFFFFF'),
-              'dark':  dict(bg='101010', acc='3D5AFE', ink='FFFFFF'),
               'black': '111111'},
     'orbit': {'light': dict(bg='EEF0F3', acc='0A7F6B', ink='FFFFFF'),
               'dark':  dict(bg='0B0C10', acc='3BE3C4', ink='0D0E12'),
@@ -128,31 +125,31 @@ def check_palette():
 
 
 def report():
-    print('| Swatch | Mode | Accent | Ink | Ink on accent | Line page | Tiles page | Orbit page |')
-    print('|---|---|---|---|---|---|---|---|')
+    print('| Swatch | Mode | Accent | Ink | Ink on accent | Line page | Orbit page |')
+    print('|---|---|---|---|---|---|---|')
     for a, label, _, _ in SWATCHES:
         for mode in MODES:
             if a == 'original':
                 cells = []
-                for s in ('line', 'tiles', 'orbit'):
+                for s in ('line', 'orbit'):
                     acc, ink = accent(s, mode, a)
                     cells.append('%s %s/%s %.2f, page %.2f' % (
                         s.title(), acc, ink, contrast(acc, ink),
                         contrast(acc, THEMES[s][mode]['bg'])))
-                print('| %s | %s | (per theme) | | %s | | | |' % (label, mode, '; '.join(cells)))
+                print('| %s | %s | (per theme) | | %s | | |' % (label, mode, '; '.join(cells)))
                 continue
             acc, ink = accent('line', mode, a)
             pages = ' | '.join('%.2f' % contrast(acc, THEMES[s][mode]['bg'])
-                               for s in ('line', 'tiles', 'orbit'))
+                               for s in ('line', 'orbit'))
             print('| %s | %s | `%s` | `%s` | %.2f | %s |' % (
                 label, mode, acc, ink, contrast(acc, ink), pages))
 
 
 # ------------------------------------------------------ the theme files
 
-def line_tiles_skin(style, mode, a, text):
-    """A Line/Tiles variant skin from the base skin: the accent, and the
-    ink right after it (%Vg(acc,acc,ink) in Line, %Vb(acc)%Vf(ink) in Tiles)."""
+def line_skin(style, mode, a, text):
+    """A Line variant skin from the base skin: the accent, and the ink
+    right after it (%Vg(acc,acc,ink) or %Vb(acc)%Vf(ink))."""
     base_acc, base_ink = accent(style, mode, 'original')
     acc, ink = accent(style, mode, a)
     t = text
@@ -223,7 +220,7 @@ def wpslist():
         base_acc, base_ink = accent(style, mode, 'original')
         acc, ink = accent(style, mode, a)
         sel = re.search(r'line selector start color: (\w+)', e).group(1)
-        if sel.upper() == base_acc:   # Line, Tiles: the selector is the accent
+        if sel.upper() == base_acc:   # Line: the selector is the accent
             e = re.sub(r'(line selector (start|end) color: )\w+', r'\g<1>' + acc, e)
             e = re.sub(r'(line selector text color: )\w+', r'\g<1>' + ink, e)
         out.append(e + '\n')
@@ -266,7 +263,7 @@ def generate():
         for ext in ('sbs', 'wps'):
             src = os.path.join(WPS, '%s.320x240x16.%s' % (name(style, mode, 'original'), ext))
             with open(src) as fh:
-                t = line_tiles_skin(style, mode, a, fh.read())
+                t = line_skin(style, mode, a, fh.read())
             with open(os.path.join(WPS, '%s.320x240x16.%s' % (name(style, mode, a), ext)), 'w') as fh:
                 fh.write(t)
     for style, mode, a in variants():

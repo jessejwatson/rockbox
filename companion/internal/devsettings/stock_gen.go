@@ -217,7 +217,7 @@ var stock = []Spec{
 	{Name: "hotkey tree", Kind: KindCustom},
 	{Name: "resume rewind", Kind: KindInt, Min: 0, Max: 60, Step: 5},
 	{Name: "root menu order", Kind: KindCustom},
-	{Name: "appearance theme", Kind: KindChoice, Values: []string{"line", "orbit", "tiles"}},
+	{Name: "appearance theme", Kind: KindChoice, Values: []string{"line", "orbit"}},
 	{Name: "appearance accent", Kind: KindChoice, Values: []string{"original", "red", "amber", "green", "violet", "pink"}},
 	{Name: "appearance", Kind: KindChoice, Values: []string{"light", "dark", "auto"}},
 	{Name: "appearance light from", Kind: KindInt, Min: 0, Max: 1410, Step: 30},

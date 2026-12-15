@@ -289,29 +289,13 @@ static void np_build(struct np_menu *m)
     }
 }
 
-/* Tiles shows each row on a tile 148 px wide in 29 px Inter Bold, which
- * doesn't fit "Add to Playlist", "New Playlist…" or "Sleep Timer: 30min":
- * it gets shorter words (docs/quaver/DESIGN.md, "Now Playing menu") */
-static int np_label(int lang)
-{
-    if (global_settings.quaver_theme != QUAVER_THEME_TILES)
-        return lang;
-    switch (lang)
-    {
-        case LANG_SLEEP_TIMER:           return LANG_QUAVER_SLEEP_SHORT;
-        case LANG_QUAVER_ADD_TO_PLAYLIST: return LANG_QUAVER_ADD_TO_LIST;
-        case LANG_QUAVER_NEW_PLAYLIST:   return LANG_QUAVER_NEW_PLAYLIST_SHORT;
-    }
-    return lang;
-}
-
 /* "Shuffle: On": the skins draw one text per row (docs/quaver/DESIGN.md) */
 static const char *np_setting_row(int lang, const void *var, int value,
                                   char *buf, size_t len)
 {
     char val[32];
     const struct settings_list *s = find_setting(var);
-    snprintf(buf, len, "%s: %s", str(np_label(lang)),
+    snprintf(buf, len, "%s: %s", str(lang),
              s ? option_get_valuestring(s, val, sizeof(val), value) : "");
     return buf;
 }
@@ -331,16 +315,12 @@ static const char *np_get_name(int i, void *data, char *buf, size_t len)
         case NP_LIKE:
             return str(m->liked ? LANG_QUAVER_LIKED : LANG_QUAVER_LIKE);
         case NP_ADD:
-            return str(np_label(LANG_QUAVER_ADD_TO_PLAYLIST));
-        case NP_SLEEP:  /* "Sleep Timer: 1h 15min", Tiles "Sleep: 1h15m" */
+            return str(LANG_QUAVER_ADD_TO_PLAYLIST);
+        case NP_SLEEP:  /* "Sleep Timer: 1h 15min" */
         {
             char val[16];
-            int v = quaver_sleep_value();
-            if (global_settings.quaver_theme == QUAVER_THEME_TILES)
-                quaver_sleep_format_short(val, sizeof(val), v);
-            else
-                quaver_sleep_format(val, sizeof(val), v, NULL);
-            snprintf(buf, len, "%s: %s", str(np_label(LANG_SLEEP_TIMER)), val);
+            quaver_sleep_format(val, sizeof(val), quaver_sleep_value(), NULL);
+            snprintf(buf, len, "%s: %s", str(LANG_SLEEP_TIMER), val);
             return buf;
         }
         case NP_NEXT:
@@ -465,7 +445,7 @@ static const char *np_pick_name(int i, void *data, char *buf, size_t len)
 {
     (void)data;
     if (i == 0)
-        return str(np_label(LANG_QUAVER_NEW_PLAYLIST));
+        return str(LANG_QUAVER_NEW_PLAYLIST);
     strlcpy(buf, np_names[i - 1], len);
     char *dot = strrchr(buf, '.');
     if (dot)

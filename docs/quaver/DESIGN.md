@@ -1,12 +1,12 @@
 # Quaver design
 
 Quaver's look on the 320×240 screen of the HiFi Walker H2 (Rockbox target `erosqnative`): a calm, list-first UI with
-one accent colour, the Inter typeface and monochrome line icons. There are three theme **styles**, **Line**, **Orbit**
-and **Tiles** (design references in [design-concepts/](design-concepts/)), each in a **light** and a **dark** mode: six
+one accent colour, the Inter typeface and monochrome line icons. There are two theme **styles**, **Line** and
+**Orbit** (design references in [design-concepts/](design-concepts/)), each in a **light** and a **dark** mode: four
 Rockbox themes in all. *Settings → Appearance* chooses the style (*Theme*) and the mode (*Mode*). A new card starts in
-**Line Dark**.
+**Orbit Dark** (B1-T30; a third style, Tiles, was removed then).
 
-Status: Line, Orbit and Tiles each have their own theme, described below (Orbit: see [Orbit](#orbit)).
+Status: Line and Orbit each have their own theme, described below (Orbit: see [Orbit](#orbit)).
 
 ## Palette (Line)
 
@@ -22,8 +22,8 @@ typography, one list, one highlight, nothing else on screen.
 | Accent: highlight bar, fallback art, filled segments, icons on | `#FF6A2B` | `#FF6A2B` |
 | Text on the accent                     | `#111111` | `#111111` |
 
-The dark values are also compiled in (`apps/quaver.h`, `QUAVER_DARK_*`), so a card without `config.cfg` boots
-straight into Line Dark.
+A card without `config.cfg` boots into Orbit Dark, whose colours are the compiled defaults (see
+[Naming contract](#naming-contract)).
 
 ## Type
 
@@ -38,9 +38,8 @@ sizes are for a 260 px screen; Line scales them by 320/260 ≈ 1.23. Inter stand
 | `23-Inter-SemiBold.fnt`     | Now Playing title (design: Space Grotesk 600, 18 px)        |
 | `17-Inter.fnt`              | Now Playing artist (13 px)                                  |
 | `15-Inter.fnt`              | Now Playing album, the next song, the sleep timer's time left (11–12 px) |
-| `25-Inter-SemiBold.fnt`     | Line and Tiles: the track length after the big time ("/ 4:19"), "dB" after the volume |
-| `29-Inter-Bold.fnt`         | Tiles: tile names, Now Playing title (design: Space Grotesk 700, 26–28 px) |
-| `64-Inter-SemiBold-Digits.fnt` | Line and Tiles: the big elapsed time (design: 600, 56 px), and Line's volume. Only space to colon, tabular digits |
+| `25-Inter-SemiBold.fnt`     | Line: the track length after the big time ("/ 4:19"), "dB" after the volume |
+| `64-Inter-SemiBold-Digits.fnt` | Line: the big elapsed time (design: 600, 56 px), and Line's volume. Only space to colon, tabular digits |
 
 `13-Inter-MediumCaps` is Inter Medium with every lowercase letter mapped to its capital and 1 px of tracking. The
 skin language can't change case, so this is how list titles from the firmware ("Music") show as "MUSIC".
@@ -55,15 +54,15 @@ seconds tick.
   The selected row sits on a rounded accent bar (radius 10, chevron on the right, `select.bmp`) with `#111111` text.
   The text uses the line gradient style (`%Vs(gradient)`, start = end = accent), so it sits on the bar without a
   background box.
-- **Now Playing** (`.wps`, its own header instead of the status bar): the Tiles player in Line's look (B1-T28), see
+- **Now Playing** (`.wps`, its own header instead of the status bar): the big-time player (B1-T28), see
   [Line Now Playing](#line-now-playing).
 - **USB**: the themed USB screen, see [USB screen](#usb-screen) (UTL-T13).
 - **Settings and other lists** use the same list style.
 
 ### Line Now Playing
 
-B1-T28, a user decision: the Tiles player (its big time and segmented progress bar), in Line's colours, fonts and
-margins, with Orbit's indicators. It replaced Line's own player (116 px art, a 4 px bar, the times under it). The
+B1-T28, a user decision: the player of the former Tiles theme (its big time and segmented progress bar), in Line's
+colours, fonts and margins, with Orbit's indicators. It replaced Line's own player (116 px art, a 4 px bar, the times under it). The
 light skin `wps/quaver-line-light.320x240x16.wps` is written by hand; the dark one and the accent variants are
 generated (see [Files](#files)).
 
@@ -71,7 +70,7 @@ generated (see [Files](#files)).
 |---|---|---|
 | 8 | "NOW PLAYING · 3/12" (`13-Inter-MediumCaps`, secondary) | battery |
 | 34 | 78 px art, radius 7, or the accent tile `noart.bmp` | title (`23-Inter-SemiBold`, text), artist (`17-Inter`), album (`15-Inter`) at x 106, each scrolling |
-| 116 | elapsed time, `64-Inter-SemiBold-Digits` (text) | "/ length", `25-Inter-SemiBold` (secondary), after M:SS, MM:SS or H:MM:SS (Tiles' three layouts) |
+| 116 | elapsed time, `64-Inter-SemiBold-Digits` (text) | "/ length", `25-Inter-SemiBold` (secondary), after M:SS, MM:SS or H:MM:SS (three layouts) |
 | 192 | 20 progress segments, x 22 to 298 | |
 | 216 | heart, then the sleep timer's time left (`%Qs`, `15-Inter`, secondary) | "Next · <title>" centred (x 98 to 254), shuffle (266), repeat (288) |
 
@@ -90,7 +89,7 @@ generated (see [Files](#files)).
   The sleep timer's time left (`%Qs`, see Orbit) is text, empty when the timer is off.
 - **Memory** (Line Dark, simulator): buflib handles 25 → 31. The WPS's own go 8 → 12 (the two segment bitmaps and
   the three strips, instead of `modes.bmp`), and its two extra fonts (the big digits and the length) are the other
-  two. Parse tree 16,968 → 28,592 bytes. Tiles' player was 34.
+  two. Parse tree 16,968 → 28,592 bytes.
 
 | | Playing, part-way | Volume | Indicators on, sleep timer | Repeat One | Art, all off |
 |---|---|---|---|---|---|
@@ -124,82 +123,9 @@ The design (left, 260 px) and the simulator (right, 320×240):
 | A list | ![](screenshots/line/compare/list-light.png) | ![](screenshots/line/compare/list-dark.png) |
 | Now Playing (Line's earlier player, before B1-T28) | ![](screenshots/line/compare/now-playing-light.png) | ![](screenshots/line/compare/now-playing-dark.png) |
 
-## Tiles
-
-From [design-concepts/Tiles.dc.html](design-concepts/Tiles.dc.html) and its guides: one big tile at a time, and colour
-tells you where you are before you read.
-
-### Palette (Tiles)
-
-| Role                                   | Light     | Dark      |
-|----------------------------------------|-----------|-----------|
-| Background                             | `#F6F5F2` | `#101010` |
-| Text                                   | `#141414` | `#F5F5F2` |
-| Secondary: header, artist, length, "Next" | `#66645F` | `#A3A19C` |
-| Surface: neutral tiles, empty segments | `#E7E5E0` | `#232323` |
-| Divider: list position track           | `#D6D4CF` | `#3A3A3A` |
-
-Section colours, the same in both modes, with white text on them:
-
-| Section | Colour | |
-|---|---|---|
-| Music, Albums | `#3D5AFE` | design |
-| Artists | `#FF7A1A` | design |
-| Songs | `#1DB36B` | design |
-| Playlists | `#E5427E` | added: the design defines only three |
-| anything else (Resume Playback, Shortcuts, Settings, …) | surface, 2 px text-colour outline | the design's outlined tile |
-
-The WPSLIST entries use the Albums blue as the selector colour, for screens that draw Rockbox's standard list.
-
-### Layout (Tiles)
-
-- **Lists are a carousel** (`.sbs`): the ui viewport is exactly one 176 px item tall, so the list shows one item, the
-  selected one, as a 176×176 tile (radius 21) centred on the screen. The wheel moves one tile per notch. On it: the
-  section icon (top left, white), the item's position in the list (top right) and the name in Inter Bold (bottom
-  left, scrolling when it's longer than the tile). The previous and next items peek in at the sides (`%LT(-1)`,
-  `%LT(1)`), in their own section colours. A short bar under the tile shows where you are in the list.
-- **Section colour**: from the item's own text (so the main menu's Music tile is blue and Playlists pink), else from
-  the list title (everything under Artists is orange). Matched with `%if(…,=,…)`, which is case-insensitive.
-- **Header**: section title and clock in `13-Inter-MediumCaps`, as in Line.
-- **Now Playing** (`.wps`, own header): a section dot, "NOW PLAYING · 4/12" and the battery; a 78 px album art tile
-  top left (radius 10, [rounded](#rounded-album-art); the design has no art, so it's added there with the title,
-  artist and album beside it, each scrolling when long), or a placeholder (`artnone.bmp`: the Albums blue tinted into
-  the background, a note in the blue); the elapsed time as the biggest thing on screen (64 px) with "/ length" after it; a 20-segment progress
-  bar (`segon.bmp` over `segoff.bmp`); "Next · <next title>".
-- **USB, Settings**: USB's two lines sit in the tile's place (the ui viewport is 288 wide so they fit); Settings is a
-  carousel of neutral tiles.
-
-### Not doable, or changed (Tiles)
-
-| Design | Why | Tiles does |
-|--------|-----|-----------|
-| Quick settings tiles (Shuffle, Repeat, EQ, Sleep) on hold OK | Rockbox's quick screen isn't skinnable | the [Now Playing menu](#now-playing-menu), a list: one tile per item, "Shuffle: On" on the tile; EQ stays in *Settings → Sound* |
-| Count on the tile ("214") | No skin tag for a list's length | the item's position in the list |
-| Dots under the carousel (one per item) | No list length, so no dot count | a short rounded position bar (`%LB`, `posbar.bmp` on `postrack.bmp`), shown only under a list title |
-| "ALBUMS · 4/12" on Now Playing | The WPS can't know which section playback started from | "NOW PLAYING · 4/12", the dot always blue |
-| Colour carries through every level ("BACK: the colour carries through") | Skins see only the current item and list title, not the path | one level: an item's own name, or its list's title (Artists → artist list is orange; one artist's albums are neutral) |
-| Section colours for Settings and the rest | The design defines three colours | Playlists pink added; the rest neutral outlined tiles |
-| Per-section progress colour | Bitmaps can't be recoloured per section, and see above | always the Albums blue |
-| Icons for every tile | Skins can't tell what an item is beyond its text | four icons (Music/Albums, Artists, Songs, Playlists); neutral tiles have none |
-| Rounded segments filling one at a time | `%pb` with an image fills by pixels, so the current segment fills partly | segments fill smoothly |
-| Space Grotesk, JetBrains Mono | Quaver ships only Inter | Inter Bold / SemiBold |
-
-Bitmap colours go through `m565()` in `tools/quaver-theme-bitmaps.sh`: the bitmap loader rounds to RGB565 differently
-from colour tags, so without it a tile and the text viewport on it can differ by one step and show a box.
-
-### Tiles next to the design
-
-The design (left, 260 px) and the simulator (right, 320×240):
-
-| | Light | Dark |
-|---|---|---|
-| Main menu | ![](screenshots/tiles/compare/main-menu-light.png) | ![](screenshots/tiles/compare/main-menu-dark.png) |
-| A list | ![](screenshots/tiles/compare/list-light.png) | ![](screenshots/tiles/compare/list-dark.png) |
-| Now Playing | ![](screenshots/tiles/compare/now-playing-light.png) | ![](screenshots/tiles/compare/now-playing-dark.png) |
-
 ## Rounded album art
 
-Line, Tiles and Orbit round their album art. Orbit's comes from its own generator, `tools/quaver-orbit-rings.py`, which loads `tools/quaver-art-corners.py` as a module (see [Orbit](#orbit)).
+Line and Orbit round their album art. Orbit's comes from its own generator, `tools/quaver-orbit-rings.py`, which loads `tools/quaver-art-corners.py` as a module (see [Orbit](#orbit)).
 
 **Why corner images.** Rockbox draws album art (`%Cd`) as a plain rectangle and has no clip or mask. A skin image
 with an alpha channel blends with the viewport's background colour (`lcd_alpha_bitmap_part_mix`, `DRMODE_SOLID`),
@@ -212,8 +138,7 @@ drawn by `lcd_bitmap_transparent_part`, which skips magenta (`#FF00FF`) pixels. 
 - the edge: a pixel can't blend with art it doesn't know, so a pixel at least half inside the curve is magenta (the
   art shows) and one less than half inside is the page colour mixed towards the art viewport's surface colour by its
   coverage (8×8 supersampling). That keeps the curve smooth without a fringe of any one colour.
-- the art viewport's `%Vb` is the theme's surface colour (Line: divider `#DADAD4`/`#2C2C2F`, Tiles: surface
-  `#E7E5E0`/`#232323`), so non-square art (centred, `%Cl(…,c,c)`) sits on a neutral rounded card, not a hole.
+- the art viewport's `%Vb` is the theme's surface colour (Line: divider `#DADAD4`/`#2C2C2F`), so non-square art (centred, `%Cl(…,c,c)`) sits on a neutral rounded card, not a hole.
 - every colour goes through `m565()` (as in `tools/quaver-theme-bitmaps.sh`), so the corner's page colour lands on
   exactly the same RGB565 value as the skin's `%Vb` and doesn't show as a box.
 - no art: `%?C<%Vd(a)|%Vd(n)>` shows a second viewport with a rounded placeholder image instead.
@@ -222,8 +147,8 @@ Image labels are single letters (`W X Y Z`): `%xd(Ka)` would mean image `K`, sub
 
 **The generator**, `tools/quaver-art-corners.py` (pure Python, no dependencies, re-runs byte-identically):
 
-- with no arguments it writes Line's and Tiles' corners, light and dark (`artc-{tl,tr,bl,br}.bmp`), and Tiles'
-  `artnone.bmp`, from the table at the top of the script;
+- with no arguments it writes Line's corners, light and dark (`artc-{tl,tr,bl,br}.bmp`), from the table at the top of
+  the script;
 - for another skin: `tools/quaver-art-corners.py --out wps/quaver-orbit-dark --size 96 --radius 12 --bg 080C10
   [--surface RRGGBB] [--accent RRGGBB]` writes the four corners for that art box and page colour (`--accent` adds a
   placeholder).
@@ -231,21 +156,19 @@ Image labels are single letters (`W X Y Z`): `%xd(Ka)` would mean image `K`, sub
 **Limits.** The corners are fixed to one page colour and one art box size, so the art viewport must sit on a plain
 background of that colour, and a skin whose background is an image (not a flat `%Vb`) would need corners cut from
 that image instead. Viewports that refresh (a clock, the time) must not overlap the art viewport, or their clear
-wipes the corners until the next full redraw: Tiles' art ends at y 112, above the time.
+wipes the corners until the next full redraw: Line's art ends at y 112, above the time.
 
 | | Square, long tags | Non-square | No art | An hour in |
 |---|---|---|---|---|
 | Line Light | ![](screenshots/art/line-light-long.png) | ![](screenshots/art/line-light-wide.png) | ![](screenshots/art/line-light-none.png) | ![](screenshots/art/line-light-hour.png) |
 | Line Dark | ![](screenshots/art/line-dark-long.png) | ![](screenshots/art/line-dark-wide.png) | ![](screenshots/art/line-dark-none.png) | ![](screenshots/art/line-dark-hour.png) |
-| Tiles Light | ![](screenshots/art/tiles-light-long.png) | ![](screenshots/art/tiles-light-wide.png) | ![](screenshots/art/tiles-light-none.png) | ![](screenshots/art/tiles-light-hour.png) |
-| Tiles Dark | ![](screenshots/art/tiles-dark-long.png) | ![](screenshots/art/tiles-dark-wide.png) | ![](screenshots/art/tiles-dark-none.png) | ![](screenshots/art/tiles-dark-hour.png) |
 | Orbit Light | ![](screenshots/art/orbit-light-long.png) | ![](screenshots/art/orbit-light-wide.png) ![](screenshots/art/orbit-light-tall.png) | ![](screenshots/art/orbit-light-none.png) | ![](screenshots/art/orbit-light-progress-mid.png) |
 | Orbit Dark | ![](screenshots/art/orbit-dark-long.png) | ![](screenshots/art/orbit-dark-wide.png) ![](screenshots/art/orbit-dark-tall.png) | ![](screenshots/art/orbit-dark-none.png) | ![](screenshots/art/orbit-dark-progress-mid.png) |
 
 For Orbit, the last column is halfway through a 33-minute track (the ring is the point there); `orbit-<mode>-square.png`,
 `-progress-late.png` are 1 % and 99 % in, `-long-playing.png` is the long tags scrolling.
 `screenshots/art/<style>-<mode>-square.png` is the same track just after it starts. Corners at 6×:
-![](screenshots/art/zoom-line-light-corner.png) ![](screenshots/art/zoom-tiles-dark-wide-corner.png)
+![](screenshots/art/zoom-line-light-corner.png)
 ![](screenshots/art/zoom-orbit-corners.png) (Orbit: square dark, wide light, tall dark)
 
 ## Icons
@@ -253,8 +176,7 @@ For Orbit, the last column is halfway through a 33-minute track (the ring is the
 `icons/quaver_line_{light,dark}.16x16.bmp` and the matching `quaver_line_viewers_{light,dark}` strips are generated
 from the public-domain Tango 16×16 strips by `tools/quaver-icons.sh`. Strokes keep their alpha and light fills fade
 out, and everything takes Line's secondary text colour. Line's skinned lists show no icons; the strips are for
-screens that draw Rockbox's standard list instead, such as plugins. `icons/quaver_tiles_*` are the same in Tiles'
-secondary colour; Tiles' own tile icons are skin bitmaps (`icons.bmp`).
+screens that draw Rockbox's standard list instead, such as plugins.
 
 ## Naming contract
 
@@ -263,7 +185,7 @@ loader (`apps/quaver.c`), `wps/WPSLIST`, the `tools/quaver-*.sh` scripts and the
 
 | Part | Name | Notes |
 |------|------|-------|
-| style | `line`, `orbit`, `tiles` | Setting `appearance theme` (`enum quaver_theme`, in this order) |
+| style | `line`, `orbit` | Setting `appearance theme` (`enum quaver_theme`, in this order) |
 | mode | `light`, `dark` | From setting `appearance` (`light`, `dark`, `auto` → by time) |
 | Theme cfg (built) | `themes/quaver-<style>-<mode>.cfg` | Made by `wps/WPSLIST` entry `Name: quaver-<style>-<mode>`. This is what the loader loads. |
 | Skins | `wps/quaver-<style>-<mode>.320x240x16.sbs`, `.wps` (and `.fms` if a target has FM radio; the H2 doesn't) | Installed as `/.rockbox/wps/quaver-<style>-<mode>.<ext>` |
@@ -279,9 +201,11 @@ its colour swap to `swap()` in `tools/quaver-skins.sh` (which makes the dark ski
 in `tools/quaver-theme-bitmaps.sh`, add its icons, and point its two `WPSLIST` entries at its own files instead of
 Line's.
 
-**Compiled defaults:** a card without `config.cfg` boots into `quaver-line-dark`. The skins, Line icons, `19-Inter`
-font and Line Dark colours are built in (`apps/quaver.h`, `QUAVER_DEFAULT_*` and `QUAVER_DARK_*`). The settings
-default to Theme **Line** and Mode **Dark**.
+**Compiled defaults:** a card without `config.cfg` boots into `quaver-orbit-dark` (B1-T30). The skins, Orbit icons,
+`19-Inter` font and Orbit Dark colours are built in (`apps/quaver.h`, `QUAVER_DEFAULT_*` and `QUAVER_DARK_*`; the
+boot and USB screens take Orbit's accent `QUAVER_DARK_ACC` until the settings load). The settings default to Theme
+**Orbit** and Mode **Dark**. A `config.cfg` that still says `appearance theme: tiles` isn't a valid value, so it
+falls back to the default, Orbit.
 
 ## Orbit
 
@@ -428,19 +352,18 @@ the rest are from the simulator.
 | File | Made by |
 |------|---------|
 | `wps/quaver-line-light.320x240x16.{wps,sbs}` | by hand, from the Line design |
-| `wps/quaver-tiles-light.320x240x16.{wps,sbs}` | by hand, from the Tiles design |
-| `wps/quaver-{line,tiles}-dark.320x240x16.{wps,sbs}` | `tools/quaver-skins.sh` (colour swap of the light files) |
-| `wps/quaver-{line,tiles}-<mode>/*.bmp` | `tools/quaver-theme-bitmaps.sh` (needs `rsvg-convert`) |
-| `wps/quaver-{line,tiles}-<mode>/artc-*.bmp`, `wps/quaver-tiles-<mode>/artnone.bmp` | `tools/quaver-art-corners.py` (Orbit's are made by `tools/quaver-orbit-rings.py`, which calls it) |
+| `wps/quaver-line-dark.320x240x16.{wps,sbs}` | `tools/quaver-skins.sh` (colour swap of the light files) |
+| `wps/quaver-line-<mode>/*.bmp` | `tools/quaver-theme-bitmaps.sh` (needs `rsvg-convert`) |
+| `wps/quaver-line-<mode>/artc-*.bmp` | `tools/quaver-art-corners.py` (Orbit's are made by `tools/quaver-orbit-rings.py`, which calls it) |
 | `wps/quaver-orbit-<mode>.320x240x16.{wps,sbs}`, `wps/quaver-orbit-<mode>/*.bmp` | `tools/quaver-orbit-rings.py` (both modes) |
 | `fonts/14-JetBrainsMono-Medium.fnt`, `fonts/23-InterDisplay-SemiBold.fnt`, `fonts/58-InterDisplay-Medium.fnt`, `icons/quaver_orbit_*` | `tools/quaver-orbit-rings.sh` (also runs the `.py`) |
-| `wps/WPSLIST` (six `quaver-<style>-<mode>` entries) | by hand, becomes `themes/quaver-*.cfg` |
+| `wps/WPSLIST` (four `quaver-<style>-<mode>` entries) | by hand, becomes `themes/quaver-*.cfg` |
 | accent variants: `wps/quaver-<style>-<mode>-<accent>.320x240x16.{wps,sbs}`, `wps/quaver-<style>-<mode>-<accent>/`, the `WPSLIST` block between the `quaver accents` markers, the accent enum in `apps/quaver.h` | `tools/quaver-accents.sh` (all of the generators above, then `tools/quaver-accents.py`) |
 | `fonts/*Inter*.fnt` | `tools/quaver-fonts.sh` |
-| `icons/quaver_line_*`, `icons/quaver_tiles_*` | `tools/quaver-icons.sh` |
+| `icons/quaver_line_*` | `tools/quaver-icons.sh` |
 | `apps/bitmaps/native/quaverlogo.*.bmp` (the boot screen's logo mask) | `tools/quaver-boot-logo.py` (needs `fonts-inter` and `python3-fonttools`) |
 | `docs/quaver/screenshots/<style>/<mode>/*.png` | `tools/quaver-screenshots.sh build-sim` |
-| `docs/quaver/screenshots/{line,tiles}/compare/*.png` | design render next to the simulator screenshot |
+| `docs/quaver/screenshots/line/compare/*.png` | design render next to the simulator screenshot |
 
 Edit the light skins, then run `tools/quaver-skins.sh` to regenerate the dark ones.
 
@@ -449,7 +372,7 @@ Edit the light skins, then run `tools/quaver-skins.sh` to regenerate the dark on
 *Settings → Appearance* is the first Settings item:
 
 - **Colours:** the accent ([Accent colours](#accent-colours)).
-- **Theme:** **Line** (default), **Orbit** or **Tiles**.
+- **Theme:** **Orbit** (default) or **Line**.
 - **Mode:** **Dark** (default), **Light** or **Auto**. Auto uses the RTC: light from *Light from* (default 07:00)
   and dark from *Dark from* (default 19:00), in 30-minute steps.
 
@@ -502,7 +425,7 @@ and each rejection.
 
 **Validation, before anything is written:**
 - **Quaver settings, exactly:**
-  - `appearance theme`: line, orbit or tiles.
+  - `appearance theme`: line or orbit.
   - `appearance`: light, dark or auto.
   - `appearance light from` / `appearance dark from`: 0–1410, in steps of 30.
   - `jump letter`: on or off.
@@ -534,7 +457,7 @@ import still keeps any value the firmware takes. Quaver settings and the H2's nu
 ## Accent colours
 
 *Settings → Appearance → Colours* picks one of six swatches. **Original** is each theme's own accent (Line orange,
-Orbit teal, Tiles blue), so nothing changes until a user picks another. The list shows the names: Quaver's lists are
+Orbit teal), so nothing changes until a user picks another. The list shows the names: Quaver's lists are
 drawn by the skins, which can't colour one row differently from another. Moving the cursor changes nothing. **Select**
 applies and saves (`appearance accent` in `config.cfg`), and **Back** leaves the accent as it was.
 
@@ -542,12 +465,9 @@ applies and saves (`appearance accent` in `config.cfg`), and **Back** leaves the
 
 - **Line:** the list selection bar (`%Vg` in the `.sbs`, the selector colours in the cfg), `select.bmp`, the
   no-art tile `noart.bmp`, and on Now Playing the filled segments and the indicators when on.
-- **Tiles:** the first section colour: the Library, Music and Albums tiles, the list selector, the progress segments
-  and the section dot, and the no-art placeholder. The other sections (Artists orange, Songs green, Playlists pink)
-  keep their colours, so Green and Pink look like one of them.
 - **Orbit:** the selected node, the hub, the progress and volume arc, the battery when charging, and the no-art note.
 
-**Ink** is what's drawn *on* the accent: Line's selection text and chevron, Tiles' section text and icon, Orbit's
+**Ink** is what's drawn *on* the accent: Line's selection text and chevron, Orbit's
 selected node icon. It is the theme's white or its near-black, whichever contrasts more with the accent. That rule
 gives back every theme's original ink.
 
@@ -555,20 +475,20 @@ gives back every theme's original ink.
 values are bright, with dark ink. Every new swatch has at least 4.5:1 against its ink and against every theme's page
 in its mode. Contrast is WCAG 2.
 
-| Swatch | Mode | Accent | Ink | Ink on accent | Line page | Tiles page | Orbit page |
-|---|---|---|---|---|---|---|---|
-| Original | light | (per theme) | | Line FF6A2B/111111 6.61, page 2.59; Tiles 3D5AFE/FFFFFF 5.13, page 4.71; Orbit 0A7F6B/FFFFFF 4.93, page 4.32 | | | |
-| Original | dark | (per theme) | | Line FF6A2B/111111 6.61, page 6.70; Tiles 3D5AFE/FFFFFF 5.13, page 3.71; Orbit 3BE3C4/0D0E12 11.91, page 12.07 | | | |
-| Red | light | `C8102E` | `FFFFFF` | 5.88 | 5.34 | 5.40 | 5.15 |
-| Red | dark | `FF6B6B` | `111111` | 6.80 | 6.90 | 6.86 | 7.04 |
-| Amber | light | `A15C00` | `FFFFFF` | 5.19 | 4.71 | 4.76 | 4.55 |
-| Amber | dark | `FFB224` | `111111` | 10.47 | 10.62 | 10.55 | 10.84 |
-| Green | light | `13773A` | `FFFFFF` | 5.63 | 5.11 | 5.17 | 4.93 |
-| Green | dark | `3DD37A` | `111111` | 9.71 | 9.85 | 9.78 | 10.05 |
-| Violet | light | `7A3FE0` | `FFFFFF` | 5.81 | 5.27 | 5.33 | 5.09 |
-| Violet | dark | `B197FC` | `111111` | 7.82 | 7.94 | 7.88 | 8.10 |
-| Pink | light | `C0267A` | `FFFFFF` | 5.53 | 5.02 | 5.07 | 4.84 |
-| Pink | dark | `FF7EB6` | `111111` | 8.01 | 8.13 | 8.08 | 8.30 |
+| Swatch | Mode | Accent | Ink | Ink on accent | Line page | Orbit page |
+|---|---|---|---|---|---|---|
+| Original | light | (per theme) | | Line FF6A2B/111111 6.61, page 2.59; Orbit 0A7F6B/FFFFFF 4.93, page 4.32 | | |
+| Original | dark | (per theme) | | Line FF6A2B/111111 6.61, page 6.70; Orbit 3BE3C4/0D0E12 11.91, page 12.07 | | |
+| Red | light | `C8102E` | `FFFFFF` | 5.88 | 5.34 | 5.15 |
+| Red | dark | `FF6B6B` | `111111` | 6.80 | 6.90 | 7.04 |
+| Amber | light | `A15C00` | `FFFFFF` | 5.19 | 4.71 | 4.55 |
+| Amber | dark | `FFB224` | `111111` | 10.47 | 10.62 | 10.84 |
+| Green | light | `13773A` | `FFFFFF` | 5.63 | 5.11 | 4.93 |
+| Green | dark | `3DD37A` | `111111` | 9.71 | 9.85 | 10.05 |
+| Violet | light | `7A3FE0` | `FFFFFF` | 5.81 | 5.27 | 5.09 |
+| Violet | dark | `B197FC` | `111111` | 7.82 | 7.94 | 8.10 |
+| Pink | light | `C0267A` | `FFFFFF` | 5.53 | 5.02 | 4.84 |
+| Pink | dark | `FF7EB6` | `111111` | 8.01 | 8.13 | 8.30 |
 
 **Files.** Each variant is a theme of its own (`themes/quaver-<style>-<mode>-<accent>.cfg`), so the loader just
 appends `-<accent>` to the name, and falls back to the base theme if a variant cfg is missing. A variant folder keeps
@@ -579,7 +499,6 @@ each shared bitmap once:
 | Variant folder | Keeps |
 |---|---|
 | Line | `select.bmp`, `noart.bmp`, `segon.bmp`, `like.bmp`, `shuffle.bmp`, `repeat.bmp` |
-| Tiles | the tile strips, the segments, the dot, `artnone.bmp`, and `icons.bmp` when the ink differs from white (dark mode) |
 | Orbit | `nodesel.bmp`, `hub.bmp`, `artnone.bmp`, `like.bmp`, `shuffle.bmp`, `repeat.bmp` and 92 of the 104 ring tiles (every one the arc crosses) |
 
 The release zip grew from 10.8 MB to 12.1 MB with the 30 variants. Unpacked, the themes on the card grew from 5.4 MB
@@ -599,15 +518,10 @@ The design's quick settings, and the song actions from the context menu, as one 
 to Playlist and Playing Next only show while a song plays or is paused.
 
 - **A simplelist, not the Quickscreen.** Rockbox's quick screen draws itself and isn't skinnable. A simplelist is
-  drawn by the theme's `%Lb` list like every other menu, so it's Orbit's arc, a Tiles carousel or Line's rows, in
+  drawn by the theme's `%Lb` list like every other menu, so it's Orbit's arc or Line's rows, in
   light and dark, with nothing per theme. OK steps a value and shows the list again on the same row.
 - **The value is part of the row's text** ("Shuffle: On"). Each skin draws a row with one `%LT`, so a row can't hold
   a second, right-aligned value without a change to every skin.
-- **Shorter words in Tiles.** A Tiles tile's text is 148 px wide in 29 px Inter Bold, and a longer name scrolls. "Add
-  to Playlist" (156 px), "New Playlist…" (153) and "Sleep Timer: 30min" (203) don't fit, so in Tiles they're "Add to
-  List", "New Playlist" and "Sleep: 30min". Tiles also writes hours and minutes as "1h15m": the longest, "Sleep:
-  11h45m", is 146 px ("Sleep: 11h 45min" would be 170). Every other row fits as it is. Line and Orbit keep the full
-  words and "1h 15min".
 - **One way in.** Under `QUAVER`, `quickscreen_show()` opens this menu, so every screen that opened the Quickscreen
   (lists, the file browser, menus, the playlist viewer, Now Playing) opens the menu and nothing on erosq reaches the
   old Quickscreen. The keymap does the rest: MENU (`MENU|REL`) is `ACTION_STD_QUICKSCREEN` and
@@ -640,11 +554,11 @@ to Playlist and Playing Next only show while a song plays or is paused.
 - **Add to Playlist** lists `/Playlists/*.m3u8` and `*.m3u` except Favourites, A–Z, after *New Playlist…*
   (`kbd_input()`, saved as `<name>.m3u8`), and appends the song the same way, unless it's there already.
 
-| | Line Light | Line Dark | Orbit Light | Orbit Dark | Tiles Light | Tiles Dark |
-|---|---|---|---|---|---|---|
-| Menu | ![](screenshots/now-playing-menu/line-light-menu.png) | ![](screenshots/now-playing-menu/line-dark-menu.png) | ![](screenshots/now-playing-menu/orbit-light-menu.png) | ![](screenshots/now-playing-menu/orbit-dark-menu.png) | ![](screenshots/now-playing-menu/tiles-light-menu.png) | ![](screenshots/now-playing-menu/tiles-dark-menu.png) |
-| OK on Shuffle | ![](screenshots/now-playing-menu/line-light-shuffle-on.png) | ![](screenshots/now-playing-menu/line-dark-shuffle-on.png) | ![](screenshots/now-playing-menu/orbit-light-shuffle-on.png) | ![](screenshots/now-playing-menu/orbit-dark-shuffle-on.png) | ![](screenshots/now-playing-menu/tiles-light-shuffle-on.png) | ![](screenshots/now-playing-menu/tiles-dark-shuffle-on.png) |
-| Add to Playlist | ![](screenshots/now-playing-menu/line-light-picker.png) | ![](screenshots/now-playing-menu/line-dark-picker.png) | ![](screenshots/now-playing-menu/orbit-light-picker.png) | ![](screenshots/now-playing-menu/orbit-dark-picker.png) | ![](screenshots/now-playing-menu/tiles-light-picker.png) | ![](screenshots/now-playing-menu/tiles-dark-picker.png) |
+| | Line Light | Line Dark | Orbit Light | Orbit Dark |
+|---|---|---|---|---|
+| Menu | ![](screenshots/now-playing-menu/line-light-menu.png) | ![](screenshots/now-playing-menu/line-dark-menu.png) | ![](screenshots/now-playing-menu/orbit-light-menu.png) | ![](screenshots/now-playing-menu/orbit-dark-menu.png) |
+| OK on Shuffle | ![](screenshots/now-playing-menu/line-light-shuffle-on.png) | ![](screenshots/now-playing-menu/line-dark-shuffle-on.png) | ![](screenshots/now-playing-menu/orbit-light-shuffle-on.png) | ![](screenshots/now-playing-menu/orbit-dark-shuffle-on.png) |
+| Add to Playlist | ![](screenshots/now-playing-menu/line-light-picker.png) | ![](screenshots/now-playing-menu/line-dark-picker.png) | ![](screenshots/now-playing-menu/orbit-light-picker.png) | ![](screenshots/now-playing-menu/orbit-dark-picker.png) |
 
 Orbit's hint and icons: the menu (*OK to change*), Like before and after liking (*OK to like*, *OK to unlike*), and a
 Library list and *Settings → Behaviour* (a setting row with the same icon as Shuffle), which still say *OK to open*:
@@ -653,13 +567,6 @@ Library list and *Settings → Behaviour* (a setting row with the same icon as S
 |---|---|---|---|---|---|
 | Light | ![](screenshots/now-playing-menu/orbit-light-menu.png) | ![](screenshots/now-playing-menu/orbit-light-like.png) | ![](screenshots/now-playing-menu/orbit-light-liked.png) | ![](screenshots/now-playing-menu/orbit-light-library.png) | ![](screenshots/now-playing-menu/orbit-light-behaviour.png) |
 | Dark | ![](screenshots/now-playing-menu/orbit-dark-menu.png) | ![](screenshots/now-playing-menu/orbit-dark-like.png) | ![](screenshots/now-playing-menu/orbit-dark-liked.png) | ![](screenshots/now-playing-menu/orbit-dark-library.png) | ![](screenshots/now-playing-menu/orbit-dark-behaviour.png) |
-
-Every row in Tiles (Light, then Dark), with Repeat on One and the longest Sleep Timer value before B1-T26
-(*Sleep: 1:45 hr*; now it's *Sleep: 11h45m*, below):
-
-| Tiles Light | Tiles Dark |
-|---|---|
-| ![](screenshots/now-playing-menu/tiles-light-rows.png) | ![](screenshots/now-playing-menu/tiles-dark-rows.png) |
 
 ### Sleep timer picker (B1-T26, B1-T29)
 
@@ -674,22 +581,19 @@ OK on the menu's Sleep Timer row, or on *Settings → Behaviour → Sleep Timer*
   units (`s`, `min`, `h`, *Off*) in `23-InterDisplay-SemiBold` (Orbit's title font), on one baseline, with *SLEEP
   TIMER* under it in `14-JetBrainsMono-Medium`, secondary colour, the font and colour of *VOLUME dB* (B1-T31; B1-T29
   had `29-Inter-Bold` and `13-Inter-MediumCaps`, which Orbit's skins don't load).
-- **Line: full screen, a segmented bar** (B1-T29), the look of Tiles' Now Playing progress bar (`segon.bmp` /
-  `segoff.bmp`), the same geometry as Line's Now Playing bar: 20 segments, 10 × 10 px, 4 px apart (14 px pitch), corner
+- **Line: full screen, a segmented bar** (B1-T29), the look of Line's Now Playing progress bar (`segon.bmp` /
+  `segoff.bmp`), the same geometry: 20 segments, 10 × 10 px, 4 px apart (14 px pitch), corner
   radius 2.5, 276 px wide from x 22, top at y 172. Filled segments are the accent, empty ones Line's divider colour
   (`#DADAD4` light, `#2C2C2F` dark), filled by the place on the ladder (step × 20 / 61, at least
-  one for 30s). Above the bar, centred: the time with its digits in `64-Inter-SemiBold-Digits` (Tiles' big time) and
+  one for 30s). Above the bar, centred: the time with its digits in `64-Inter-SemiBold-Digits` (Now Playing's big time) and
   its units in `23-Inter-SemiBold` (Line's title font), baseline y 132, then *SLEEP TIMER* in `13-Inter-MediumCaps`.
   The geometry and colours are the `SEG_*` constants.
-- **Tiles** (to be removed) keeps B1-T26's round window over the list: the same ring on a page-coloured disc of radius
-  106 with a 1.5 px edge in the track colour.
 - **Fonts: nothing is loaded when the picker opens** (B1-T31). It takes fonts that are already in memory, found by
   path with `font_filename_matches_loaded_id()`. That means no file access, no allocation and no reference taken:
   - Every font it uses is one of the theme's own skin fonts (`%Fl`), loaded with the theme. Orbit uses its
     `.wps`/`.sbs` 58 px digits, 23 px Display SemiBold and JetBrains Mono. Line uses its `.wps`
     `64-Inter-SemiBold-Digits` and `23-Inter-SemiBold` (since B1-T28's player) and its `.sbs`
-    `13-Inter-MediumCaps`. Tiles uses its `.wps` 64 px digits and `.sbs` `29-Inter-Bold` and `13-Inter-MediumCaps`.
-    So it costs no memory and no handle.
+    `13-Inter-MediumCaps`. So it costs no memory and no handle.
   - A font that isn't there (a card without the file) falls back to the UI font.
 
   **Why:** B1-T26/T29 called `font_load()` on every open and `font_unload()` on close, and that made music stutter.
@@ -713,10 +617,10 @@ OK on the menu's Sleep Timer row, or on *Settings → Behaviour → Sleep Timer*
   name as the USB screen does (`quaver_usb_accent` in `apps/bitmaps/quaver_usb_art.h`). Secondary is 58 % text on
   the page and the track 18 %, as on the USB screen.
 - **Drawing:** anti-aliased shapes (4 × 4 samples a pixel, `lcd_alpha_bitmap_part()`), the same code as the USB
-  screen's. Each step clears the screen under the status bar (Tiles: the inside of the disc) and redraws the ticks or
+  screen's. Each step clears the screen under the status bar and redraws the ticks or
   segments, each in its own small box, and the text.
 - **Status bar:** off while the picker shows (`viewportmanager_theme_enable(false)`), so it stays as it was when the
-  picker opened (the clock doesn't tick). Orbit's and Tiles' lists are drawn by the status-bar skin, and its next
+  picker opened (the clock doesn't tick). Orbit's list is drawn by the status-bar skin, and its next
   update drew the list over the picker. The area under it is the UI viewport, read before the status bar goes off.
   When the picker closes, the theme comes back with a full redraw.
 - **Ladder:** Off, 30s, 1, 2, 3, 4, 5min, every 5 min to 1h, then every 15 min to 12h: 62 steps. It doesn't wrap. It
@@ -737,15 +641,10 @@ OK on the menu's Sleep Timer row, or on *Settings → Behaviour → Sleep Timer*
 | Orbit Light | ![](screenshots/sleep-timer/orbit-light-off.png) | ![](screenshots/sleep-timer/orbit-light-30s.png) | ![](screenshots/sleep-timer/orbit-light-45min.png) | ![](screenshots/sleep-timer/orbit-light-1h15min.png) | ![](screenshots/sleep-timer/orbit-light-12h.png) |
 | Line Dark | ![](screenshots/sleep-timer/line-dark-off.png) | ![](screenshots/sleep-timer/line-dark-30s.png) | ![](screenshots/sleep-timer/line-dark-45min.png) | ![](screenshots/sleep-timer/line-dark-1h15min.png) | ![](screenshots/sleep-timer/line-dark-12h.png) |
 | Line Light | ![](screenshots/sleep-timer/line-light-off.png) | ![](screenshots/sleep-timer/line-light-30s.png) | ![](screenshots/sleep-timer/line-light-45min.png) | ![](screenshots/sleep-timer/line-light-1h15min.png) | ![](screenshots/sleep-timer/line-light-12h.png) |
-| Tiles Dark (B1-T26) | ![](screenshots/sleep-timer/tiles-dark-off.png) | ![](screenshots/sleep-timer/tiles-dark-30s.png) | ![](screenshots/sleep-timer/tiles-dark-45min.png) | ![](screenshots/sleep-timer/tiles-dark-1h15min.png) | ![](screenshots/sleep-timer/tiles-dark-12h.png) |
 
 Line Dark, the buttons: 45min, OK (the row), reopened at 45min, turned to 1h, BACK (still 45min), then hold OK (Off):
 
 ![](screenshots/sleep-timer/line-dark-buttons.png)
-
-Tiles at 11h 45min, then the row, then hold OK (Off):
-
-![](screenshots/sleep-timer/tiles-dark-row.png)
 
 ## USB screen
 
@@ -791,11 +690,8 @@ is generated by `tools/quaver-usb-art.py` from `tools/quaver-accents.py`; re-run
 - **Orbit:** Now Playing's ring. The track is the divider colour, the progress is an accent arc clockwise from 12 with
   round ends and the white knob at its head. The art sits in a tinted tile inside the ring, and the text is centred
   and fitted to the ring's width at each line. Done: the whole ring in the accent.
-- **Tiles:** one tile (the menu's tile colour, radius 18) with the art in an accent tile in its corner, the
-  percentage top right (29 px Bold), the heading under the art, and Now Playing's 20-dot segmented bar inside the
-  tile.
 
-Fonts: Line and Orbit's heading is `23-Inter-SemiBold`, Tiles' `29-Inter-Bold`, the small text `15-Inter`; the rest is
+Fonts: the heading is `23-Inter-SemiBold`, the small text `15-Inter`; the rest is
 the UI font. They're loaded before USB and unloaded as soon as it ends, before `gui_usb_screen_run()` restores the
 settings and reloads the playlist, so they don't add to that memory peak. The screen's other buffers are static (512
 bytes for the sector and 2.5 KB for the shapes), and it allocates nothing during or after USB. While USB runs the font files are closed, so only cached
@@ -866,27 +762,27 @@ every 500 ms (*Transferring*). Press `u` for USB.
 
 Every state in every theme and mode (sim; the song, message and numbers come from a test block):
 
-| | Line Light | Line Dark | Orbit Light | Orbit Dark | Tiles Light | Tiles Dark |
-|---|---|---|---|---|---|---|
-| Connected | ![](screenshots/usb-screen/line-light-1-connected.png) | ![](screenshots/usb-screen/line-dark-1-connected.png) | ![](screenshots/usb-screen/orbit-light-1-connected.png) | ![](screenshots/usb-screen/orbit-dark-1-connected.png) | ![](screenshots/usb-screen/tiles-light-1-connected.png) | ![](screenshots/usb-screen/tiles-dark-1-connected.png) |
-| Transferring | ![](screenshots/usb-screen/line-light-2-transferring.png) | ![](screenshots/usb-screen/line-dark-2-transferring.png) | ![](screenshots/usb-screen/orbit-light-2-transferring.png) | ![](screenshots/usb-screen/orbit-dark-2-transferring.png) | ![](screenshots/usb-screen/tiles-light-2-transferring.png) | ![](screenshots/usb-screen/tiles-dark-2-transferring.png) |
-| Syncing (40%) | ![](screenshots/usb-screen/line-light-3-syncing.png) | ![](screenshots/usb-screen/line-dark-3-syncing.png) | ![](screenshots/usb-screen/orbit-light-3-syncing.png) | ![](screenshots/usb-screen/orbit-dark-3-syncing.png) | ![](screenshots/usb-screen/tiles-light-3-syncing.png) | ![](screenshots/usb-screen/tiles-dark-3-syncing.png) |
-| Paused | ![](screenshots/usb-screen/line-light-4-paused.png) | ![](screenshots/usb-screen/line-dark-4-paused.png) | ![](screenshots/usb-screen/orbit-light-4-paused.png) | ![](screenshots/usb-screen/orbit-dark-4-paused.png) | ![](screenshots/usb-screen/tiles-light-4-paused.png) | ![](screenshots/usb-screen/tiles-dark-4-paused.png) |
-| Done, not ejected | ![](screenshots/usb-screen/line-light-5-done.png) | ![](screenshots/usb-screen/line-dark-5-done.png) | ![](screenshots/usb-screen/orbit-light-5-done.png) | ![](screenshots/usb-screen/orbit-dark-5-done.png) | ![](screenshots/usb-screen/tiles-light-5-done.png) | ![](screenshots/usb-screen/tiles-dark-5-done.png) |
-| Done, ejected | ![](screenshots/usb-screen/line-light-5-done-ejected.png) | ![](screenshots/usb-screen/line-dark-5-done-ejected.png) | ![](screenshots/usb-screen/orbit-light-5-done-ejected.png) | ![](screenshots/usb-screen/orbit-dark-5-done-ejected.png) | ![](screenshots/usb-screen/tiles-light-5-done-ejected.png) | ![](screenshots/usb-screen/tiles-dark-5-done-ejected.png) |
-| Ejected | ![](screenshots/usb-screen/line-light-7-ejected.png) | ![](screenshots/usb-screen/line-dark-7-ejected.png) | ![](screenshots/usb-screen/orbit-light-7-ejected.png) | ![](screenshots/usb-screen/orbit-dark-7-ejected.png) | ![](screenshots/usb-screen/tiles-light-7-ejected.png) | ![](screenshots/usb-screen/tiles-dark-7-ejected.png) |
-| Error | ![](screenshots/usb-screen/line-light-6-error.png) | ![](screenshots/usb-screen/line-dark-6-error.png) | ![](screenshots/usb-screen/orbit-light-6-error.png) | ![](screenshots/usb-screen/orbit-dark-6-error.png) | ![](screenshots/usb-screen/tiles-light-6-error.png) | ![](screenshots/usb-screen/tiles-dark-6-error.png) |
+| | Line Light | Line Dark | Orbit Light | Orbit Dark |
+|---|---|---|---|---|
+| Connected | ![](screenshots/usb-screen/line-light-1-connected.png) | ![](screenshots/usb-screen/line-dark-1-connected.png) | ![](screenshots/usb-screen/orbit-light-1-connected.png) | ![](screenshots/usb-screen/orbit-dark-1-connected.png) |
+| Transferring | ![](screenshots/usb-screen/line-light-2-transferring.png) | ![](screenshots/usb-screen/line-dark-2-transferring.png) | ![](screenshots/usb-screen/orbit-light-2-transferring.png) | ![](screenshots/usb-screen/orbit-dark-2-transferring.png) |
+| Syncing (40%) | ![](screenshots/usb-screen/line-light-3-syncing.png) | ![](screenshots/usb-screen/line-dark-3-syncing.png) | ![](screenshots/usb-screen/orbit-light-3-syncing.png) | ![](screenshots/usb-screen/orbit-dark-3-syncing.png) |
+| Paused | ![](screenshots/usb-screen/line-light-4-paused.png) | ![](screenshots/usb-screen/line-dark-4-paused.png) | ![](screenshots/usb-screen/orbit-light-4-paused.png) | ![](screenshots/usb-screen/orbit-dark-4-paused.png) |
+| Done, not ejected | ![](screenshots/usb-screen/line-light-5-done.png) | ![](screenshots/usb-screen/line-dark-5-done.png) | ![](screenshots/usb-screen/orbit-light-5-done.png) | ![](screenshots/usb-screen/orbit-dark-5-done.png) |
+| Done, ejected | ![](screenshots/usb-screen/line-light-5-done-ejected.png) | ![](screenshots/usb-screen/line-dark-5-done-ejected.png) | ![](screenshots/usb-screen/orbit-light-5-done-ejected.png) | ![](screenshots/usb-screen/orbit-dark-5-done-ejected.png) |
+| Ejected | ![](screenshots/usb-screen/line-light-7-ejected.png) | ![](screenshots/usb-screen/line-dark-7-ejected.png) | ![](screenshots/usb-screen/orbit-light-7-ejected.png) | ![](screenshots/usb-screen/orbit-dark-7-ejected.png) |
+| Error | ![](screenshots/usb-screen/line-light-6-error.png) | ![](screenshots/usb-screen/line-dark-6-error.png) | ![](screenshots/usb-screen/orbit-light-6-error.png) | ![](screenshots/usb-screen/orbit-dark-6-error.png) |
 
 With other accents:
 
-| | Orbit Dark Red | Line Light Violet | Tiles Dark Green |
-|---|---|---|---|
-| Connected | ![](screenshots/usb-screen/orbit-dark-red-1-connected.png) | ![](screenshots/usb-screen/line-light-violet-1-connected.png) | ![](screenshots/usb-screen/tiles-dark-green-1-connected.png) |
-| Transferring | ![](screenshots/usb-screen/orbit-dark-red-2-transferring.png) | ![](screenshots/usb-screen/line-light-violet-2-transferring.png) | ![](screenshots/usb-screen/tiles-dark-green-2-transferring.png) |
-| Syncing (40%) | ![](screenshots/usb-screen/orbit-dark-red-3-syncing.png) | ![](screenshots/usb-screen/line-light-violet-3-syncing.png) | ![](screenshots/usb-screen/tiles-dark-green-3-syncing.png) |
-| Paused | ![](screenshots/usb-screen/orbit-dark-red-4-paused.png) | ![](screenshots/usb-screen/line-light-violet-4-paused.png) | ![](screenshots/usb-screen/tiles-dark-green-4-paused.png) |
-| Done | ![](screenshots/usb-screen/orbit-dark-red-5-done.png) | ![](screenshots/usb-screen/line-light-violet-5-done.png) | ![](screenshots/usb-screen/tiles-dark-green-5-done.png) |
-| Error | ![](screenshots/usb-screen/orbit-dark-red-6-error.png) | ![](screenshots/usb-screen/line-light-violet-6-error.png) | ![](screenshots/usb-screen/tiles-dark-green-6-error.png) |
+| | Orbit Dark Red | Line Light Violet |
+|---|---|---|
+| Connected | ![](screenshots/usb-screen/orbit-dark-red-1-connected.png) | ![](screenshots/usb-screen/line-light-violet-1-connected.png) |
+| Transferring | ![](screenshots/usb-screen/orbit-dark-red-2-transferring.png) | ![](screenshots/usb-screen/line-light-violet-2-transferring.png) |
+| Syncing (40%) | ![](screenshots/usb-screen/orbit-dark-red-3-syncing.png) | ![](screenshots/usb-screen/line-light-violet-3-syncing.png) |
+| Paused | ![](screenshots/usb-screen/orbit-dark-red-4-paused.png) | ![](screenshots/usb-screen/line-light-violet-4-paused.png) |
+| Done | ![](screenshots/usb-screen/orbit-dark-red-5-done.png) | ![](screenshots/usb-screen/line-light-violet-5-done.png) |
+| Error | ![](screenshots/usb-screen/orbit-dark-red-6-error.png) | ![](screenshots/usb-screen/line-light-violet-6-error.png) |
 
 ## Boot screen
 
@@ -901,8 +797,8 @@ from `show_logo_boot()` in `apps/main.c`):
 - **Small text:** SYSFIXED, because the theme's fonts load later, in `settings_apply()`. The grey is half the text
   colour, half the page.
 
-**Two draws.** The first comes right after the LCD starts, before the settings load. It uses Line Dark, the
-compiled-in default look (`QUAVER_DARK_*`), and has no version line, because the disk isn't mounted yet. Right after
+**Two draws.** The first comes right after the LCD starts, before the settings load. It uses Orbit Dark, the
+compiled-in default look (`QUAVER_DARK_*`, the accent `QUAVER_DARK_ACC`; Line Dark before B1-T30), and has no version line, because the disk isn't mounted yet. Right after
 `settings_load()`, before the dircache and database start, `quaver_boot_settings_loaded()` redraws it:
 
 - the page and text colours are the user's (`background color`, `foreground color`);
@@ -910,7 +806,7 @@ compiled-in default look (`QUAVER_DARK_*`), and has no version line, because the
   `quaver_usb_accent` table);
 - the version line is added.
 
-A default or Line Dark user sees no change between the two draws, apart from the version appearing. A light theme
+A default or Orbit Dark user sees no change between the two draws, apart from the version appearing. A light theme
 switches from dark to light once, as soon as the settings are read: stock init isn't reordered to read them sooner.
 
 **Later redraws.** Stock also calls `show_logo_boot()` after the boot-time database commit's progress screen. That
@@ -935,34 +831,35 @@ installed by the companion) only lights the LCD for its recovery menu and for er
 |---|---|---|---|
 | ![](screenshots/boot/default.png) | ![](screenshots/boot/line-dark.png) | ![](screenshots/boot/line-light-green.png) | ![](screenshots/boot/orbit-dark-amber.png) |
 
-| Orbit Light | Tiles Light, pink | Tiles Dark, violet |
-|---|---|---|
-| ![](screenshots/boot/orbit-light.png) | ![](screenshots/boot/tiles-light-pink.png) | ![](screenshots/boot/tiles-dark-violet.png) |
+| Orbit Light |
+|---|
+| ![](screenshots/boot/orbit-light.png) |
 
 ## Screenshots
 
 From the simulator (`tools/quaver-screenshots.sh build-sim`), in `screenshots/<style>/<mode>/`.
 
-**Switching** (one session on a fresh card): `line/dark/first-boot.png` shows the compiled defaults. Each other theme
-has `appearance.png` (the menu after choosing it) and `switched.png` (the main menu in the new theme).
+**Switching** (one session on a fresh card): `orbit/dark/first-boot.png` shows the compiled defaults (Orbit Dark,
+B1-T30). Each other theme has `appearance.png` (the menu after choosing it) and `switched.png` (the main menu in the
+new theme).
 
-| First boot | → Line Light | → Orbit Light | → Orbit Dark | → Tiles Dark | → Tiles Light |
-|---|---|---|---|---|---|
-| ![](screenshots/line/dark/first-boot.png) | ![](screenshots/line/light/switched.png) | ![](screenshots/orbit/light/switched.png) | ![](screenshots/orbit/dark/switched.png) | ![](screenshots/tiles/dark/switched.png) | ![](screenshots/tiles/light/switched.png) |
+| First boot | → Orbit Light | → Line Light | → Line Dark |
+|---|---|---|---|
+| ![](screenshots/orbit/dark/first-boot.png) | ![](screenshots/orbit/light/switched.png) | ![](screenshots/line/light/switched.png) | ![](screenshots/line/dark/switched.png) |
 
 **Tours** (a fresh session per theme):
 
-| Screen | Line Light | Line Dark | Orbit Light | Orbit Dark | Tiles Light | Tiles Dark |
-|---|---|---|---|---|---|---|
-| main-menu | ![](screenshots/line/light/main-menu.png) | ![](screenshots/line/dark/main-menu.png) | ![](screenshots/orbit/light/main-menu.png) | ![](screenshots/orbit/dark/main-menu.png) | ![](screenshots/tiles/light/main-menu.png) | ![](screenshots/tiles/dark/main-menu.png) |
-| music | ![](screenshots/line/light/music.png) | ![](screenshots/line/dark/music.png) | ![](screenshots/orbit/light/music.png) | ![](screenshots/orbit/dark/music.png) | ![](screenshots/tiles/light/music.png) | ![](screenshots/tiles/dark/music.png) |
-| recently-added | ![](screenshots/line/light/recently-added.png) | ![](screenshots/line/dark/recently-added.png) | ![](screenshots/orbit/light/recently-added.png) | ![](screenshots/orbit/dark/recently-added.png) | ![](screenshots/tiles/light/recently-added.png) | ![](screenshots/tiles/dark/recently-added.png) |
-| artists | ![](screenshots/line/light/artists.png) | ![](screenshots/line/dark/artists.png) | ![](screenshots/orbit/light/artists.png) | ![](screenshots/orbit/dark/artists.png) | ![](screenshots/tiles/light/artists.png) | ![](screenshots/tiles/dark/artists.png) |
-| artist-albums | ![](screenshots/line/light/artist-albums.png) | ![](screenshots/line/dark/artist-albums.png) | ![](screenshots/orbit/light/artist-albums.png) | ![](screenshots/orbit/dark/artist-albums.png) | ![](screenshots/tiles/light/artist-albums.png) | ![](screenshots/tiles/dark/artist-albums.png) |
-| album | ![](screenshots/line/light/album.png) | ![](screenshots/line/dark/album.png) | ![](screenshots/orbit/light/album.png) | ![](screenshots/orbit/dark/album.png) | ![](screenshots/tiles/light/album.png) | ![](screenshots/tiles/dark/album.png) |
-| now-playing | ![](screenshots/line/light/now-playing.png) | ![](screenshots/line/dark/now-playing.png) | ![](screenshots/orbit/light/now-playing.png) | ![](screenshots/orbit/dark/now-playing.png) | ![](screenshots/tiles/light/now-playing.png) | ![](screenshots/tiles/dark/now-playing.png) |
-| settings | ![](screenshots/line/light/settings.png) | ![](screenshots/line/dark/settings.png) | ![](screenshots/orbit/light/settings.png) | ![](screenshots/orbit/dark/settings.png) | ![](screenshots/tiles/light/settings.png) | ![](screenshots/tiles/dark/settings.png) |
-| usb | ![](screenshots/line/light/usb.png) | ![](screenshots/line/dark/usb.png) | ![](screenshots/orbit/light/usb.png) | ![](screenshots/orbit/dark/usb.png) | ![](screenshots/tiles/light/usb.png) | ![](screenshots/tiles/dark/usb.png) |
+| Screen | Line Light | Line Dark | Orbit Light | Orbit Dark |
+|---|---|---|---|---|
+| main-menu | ![](screenshots/line/light/main-menu.png) | ![](screenshots/line/dark/main-menu.png) | ![](screenshots/orbit/light/main-menu.png) | ![](screenshots/orbit/dark/main-menu.png) |
+| music | ![](screenshots/line/light/music.png) | ![](screenshots/line/dark/music.png) | ![](screenshots/orbit/light/music.png) | ![](screenshots/orbit/dark/music.png) |
+| recently-added | ![](screenshots/line/light/recently-added.png) | ![](screenshots/line/dark/recently-added.png) | ![](screenshots/orbit/light/recently-added.png) | ![](screenshots/orbit/dark/recently-added.png) |
+| artists | ![](screenshots/line/light/artists.png) | ![](screenshots/line/dark/artists.png) | ![](screenshots/orbit/light/artists.png) | ![](screenshots/orbit/dark/artists.png) |
+| artist-albums | ![](screenshots/line/light/artist-albums.png) | ![](screenshots/line/dark/artist-albums.png) | ![](screenshots/orbit/light/artist-albums.png) | ![](screenshots/orbit/dark/artist-albums.png) |
+| album | ![](screenshots/line/light/album.png) | ![](screenshots/line/dark/album.png) | ![](screenshots/orbit/light/album.png) | ![](screenshots/orbit/dark/album.png) |
+| now-playing | ![](screenshots/line/light/now-playing.png) | ![](screenshots/line/dark/now-playing.png) | ![](screenshots/orbit/light/now-playing.png) | ![](screenshots/orbit/dark/now-playing.png) |
+| settings | ![](screenshots/line/light/settings.png) | ![](screenshots/line/dark/settings.png) | ![](screenshots/orbit/light/settings.png) | ![](screenshots/orbit/dark/settings.png) |
+| usb | ![](screenshots/line/light/usb.png) | ![](screenshots/line/dark/usb.png) | ![](screenshots/orbit/light/usb.png) | ![](screenshots/orbit/dark/usb.png) |
 
 ## Settings from the companion: the firmware side
 

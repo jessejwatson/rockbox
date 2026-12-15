@@ -1,9 +1,9 @@
 #!/bin/sh
 # Quaver: take the DESIGN.md screenshots with the SDL simulator, headless,
-# for all six themes, into <out dir>/<style>/<mode>/ (style = line|orbit|tiles,
+# for all four themes, into <out dir>/<style>/<mode>/ (style = line|orbit,
 # mode = light|dark).
 #   1. Switching, one session on a fresh card: the compiled defaults must give
-#      Line Dark (<style>/<mode>/first-boot.png), then every other theme is
+#      Orbit Dark (<style>/<mode>/first-boot.png), then every other theme is
 #      chosen through Settings > Appearance, one setting at a time
 #      (appearance.png, then switched.png: the main menu in the new theme).
 #   2. Tours, a fresh session per theme (the simulator only saves settings on
@@ -25,9 +25,9 @@ mkdir -p "$OUT"
 
 # fresh card: defaults only, a small tagged library and one cover
 rm -rf "$DISK/Music" "$DISK/Playlists" "$DISK"/dump*.bmp
-rm -f "$DISK/.rockbox/config.cfg" "$DISK/.rockbox/shortcuts.txt" \
+rm -f "$DISK/.rockbox/config.cfg" "$DISK/.rockbox/shortcuts.txt" "$DISK"/.rockbox/.resume.cfg* \
       "$DISK"/.rockbox/*.tcd "$DISK"/.rockbox/playback*.log
-# themes from before the Line/Orbit/Tiles names, left by older installs
+# themes from before the Line/Orbit names, left by older installs
 rm -rf "$DISK"/.rockbox/themes/quaver-light.cfg "$DISK"/.rockbox/themes/quaver-dark.cfg \
        "$DISK"/.rockbox/wps/quaver-light* "$DISK"/.rockbox/wps/quaver-dark*
 python3 "$ROOT/tools/quaver-testmedia.py" "$DISK" >/dev/null
@@ -112,12 +112,14 @@ tour() { # dir (style/mode)
     sleep 4
 }
 
-# Settings > Appearance: 1 Theme (Line, Orbit, Tiles), 2 Mode (Light, Dark, Auto).
-# A choice list opens on the current value; Up/Down moves one option.
+# Settings > Appearance: Light / Dark (Light, Dark, Scheduled), Colours, Theme
+# (Line, Orbit). A choice list opens on the current value. Up/Down move one
+# item; in Orbit, Natural scrolling turns them round (Down goes up), so the
+# keys below are per theme. Lists wrap.
 # Starts and ends with the cursor on Settings in the root menu.
-pick() { # item(1|2) Up|Down dir
-    k Return Return       # Settings, Appearance (cursor on Theme)
-    [ "$1" = 2 ] && k Down
+pick() { # "keys to the item" "key in the value list" dir
+    k Return Return       # Settings, Appearance (cursor on Light / Dark)
+    [ -n "$1" ] && k $1
     k Return "$2" Return  # open the list, move, select (loads the theme)
     sleep 2
     shot "$3/appearance"
@@ -126,17 +128,15 @@ pick() { # item(1|2) Up|Down dir
 }
 
 # 1. Switching (fresh card from above: no config.cfg)
-shot line/dark/first-boot          # compiled defaults: must be Line Dark
-k Up                               # first item -> Settings (wraps)
-pick 2 Up   line/light
-pick 1 Down orbit/light
-pick 2 Down orbit/dark
-pick 1 Down tiles/dark
-pick 2 Up   tiles/light
+shot orbit/dark/first-boot         # compiled defaults: must be Orbit Dark
+k Down                             # Orbit: Player -> Settings (wraps)
+pick ""   Down orbit/light         # Light / Dark: Dark -> Light
+pick Down Down line/light          # Theme (wraps up to it): Orbit -> Line
+pick ""   Down line/dark           # Line, Standard: Light -> Dark
 kill "$SIM"; wait "$SIM" 2>/dev/null || true
 
 # 2. Tours
-for style in line orbit tiles; do
+for style in line orbit; do
     for mode in light dark; do
         { cat "$DISK/.rockbox/themes/quaver-$style-$mode.cfg"
           echo "appearance theme: $style"

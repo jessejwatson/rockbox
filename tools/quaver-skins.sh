@@ -6,7 +6,7 @@
 # come from tools/quaver-orbit-rings.py, both modes). Give a style its own
 # colour swap in swap().
 #
-# Usage: tools/quaver-skins.sh [style...]      (default: line tiles)
+# Usage: tools/quaver-skins.sh [style...]      (default: line)
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -eu
 cd "$(dirname "$0")/../wps"
@@ -17,15 +17,11 @@ swap() { # style: sed program, light colour -> dark colour
         # text, secondary, divider. The accent FF6A2B and the text on it (111111)
         # are the same in both modes.
         line) echo 's/Quaver Line Light/Quaver Line Dark/;s/F4F4F1/0F0F10/g;s/121212/F2F2EE/g;s/66665F/9A9A94/g;s/DADAD4/2C2C2F/g' ;;
-        # Tiles (docs/quaver/design-concepts/Tiles.dc.html, renderVals()): background,
-        # text, secondary, surface, divider. The section colours and the white
-        # text on them are the same in both modes.
-        tiles) echo 's/Quaver Tiles Light/Quaver Tiles Dark/;s/F6F5F2/101010/g;s/141414/F5F5F2/g;s/66645F/A3A19C/g;s/E7E5E0/232323/g;s/D6D4CF/3A3A3A/g' ;;
         *)    echo "" ;;
     esac
 }
 
-for style in ${*:-line tiles}; do
+for style in ${*:-line}; do
     made=0
     for ext in sbs wps fms; do
         src="quaver-$style-light.320x240x16.$ext"

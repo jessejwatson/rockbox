@@ -74,8 +74,8 @@ var Items = []Item{
 	{Key: "colours", Name: "appearance accent", Section: "Appearance", Label: "Colours", Quaver: true, Default: "original",
 		Choices: []Choice{{"original", "Original"}, {"red", "Red"}, {"amber", "Amber"},
 			{"green", "Green"}, {"violet", "Violet"}, {"pink", "Pink"}}},
-	{Key: "theme", Name: "appearance theme", Section: "Appearance", Label: "Theme", Quaver: true, Default: "line",
-		Choices: []Choice{{"line", "Line"}, {"orbit", "Orbit"}, {"tiles", "Tiles"}}},
+	{Key: "theme", Name: "appearance theme", Section: "Appearance", Label: "Theme", Quaver: true, Default: "orbit",
+		Choices: []Choice{{"line", "Line"}, {"orbit", "Orbit"}}},
 
 	// stock "start in screen": On = Now Playing (wps), Off = the menu (root);
 	// other start screens (Advanced) show as Off, as on the player
@@ -90,7 +90,7 @@ var Items = []Item{
 	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour", Label: "Auto Power Off", Min: 0, Max: 60, Step: 1,
 		Unit: "min", Zero: "Off", Default: "10"},
 	// USA-T08: "theme" (the default, never offered) follows the theme: Natural
-	// for Orbit and Tiles, Standard for Line; picking a value keeps it
+	// for Orbit, Standard for Line; picking a value keeps it
 	{Key: "scrolling", Name: "scrolling", Section: "Behaviour", Label: "Scrolling", Quaver: true, Default: "theme",
 		Choices: []Choice{{"natural", "Natural"}, {"standard", "Standard"}},
 		Hidden:  []Choice{{"theme", "Theme default"}}},

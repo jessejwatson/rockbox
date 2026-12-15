@@ -66,7 +66,7 @@ names=$(unzip -Z1 rockbox.zip)
 bad=$(printf '%s\n' "$names" | grep -v '^\.rockbox/' || true)
 [ -z "$bad" ] || { echo "rockbox.zip has paths outside .rockbox/:" >&2; echo "$bad" >&2; exit 1; }
 themes=""
-for style in line orbit tiles; do for mode in light dark; do   # all six themes (DESIGN.md)
+for style in line orbit; do for mode in light dark; do   # all four themes (DESIGN.md)
     themes="$themes .rockbox/themes/quaver-$style-$mode.cfg"
 done; done
 # and every accent variant (Appearance > Colours, tools/quaver-accents.py)
