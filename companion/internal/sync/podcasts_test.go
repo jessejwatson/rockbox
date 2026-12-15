@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"quaver/internal/art"
@@ -275,12 +276,12 @@ func TestPodcastFeedAndHostFailures(t *testing.T) {
 // countingSource is a computer-side source (as B1-T42's cache will be):
 // it copies from the host itself but says it didn't download.
 type countingSource struct {
-	n     int
+	n     atomic.Int64 // Fetch runs on several workers at once
 	inner HostSource
 }
 
 func (c *countingSource) Fetch(ctx context.Context, ep EpisodeRef, dst string) (int64, bool, error) {
-	c.n++
+	c.n.Add(1)
 	n, _, err := c.inner.Fetch(ctx, ep, dst)
 	return n, false, err
 }
@@ -290,8 +291,8 @@ func TestPodcastSource(t *testing.T) {
 	src := &countingSource{}
 	e.source = src
 	_, r := e.mustSync()
-	if r.Episodes != 4 || src.n != 4 || r.Tip != "" {
-		t.Fatalf("%+v %d", r, src.n)
+	if r.Episodes != 4 || src.n.Load() != 4 || r.Tip != "" {
+		t.Fatalf("%+v %d", r, src.n.Load())
 	}
 }
 

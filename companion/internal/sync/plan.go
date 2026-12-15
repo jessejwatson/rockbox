@@ -153,8 +153,12 @@ func (s *Session) assignPaths(wanted map[string]*Item) {
 	for _, id := range ids {
 		it := wanted[id]
 		p := SongPath(it.Song, it.Ext)
+		if old, ok := s.State.Songs[id]; ok && old.Path != p && !used[strings.ToLower(old.Path)] &&
+			oldPath(old.Path, id, it.Song, it.Ext) {
+			p = old.Path // B1-T49: named before the limits counted bytes
+		}
 		if used[strings.ToLower(p)] {
-			p = withSuffix(p, CleanPart(truncRunes(id, 8)))
+			p = withSuffix(p, songTag(id))
 		}
 		used[strings.ToLower(p)] = true
 		it.Path = p
