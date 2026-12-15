@@ -40,7 +40,10 @@ type Server struct {
 
 // Agent holds background watcher settings.
 type Agent struct {
-	AutoSync   bool     `yaml:"auto_sync"`
+	AutoSync bool `yaml:"auto_sync"`
+	// AutoMount: on Linux, the agent mounts a card that nothing mounted
+	// (a server without a desktop) with udisks (B1-T55). Default on.
+	AutoMount  bool     `yaml:"auto_mount"`
 	Notify     bool     `yaml:"notify"`
 	WatchPaths []string `yaml:"watch_paths"`
 }
@@ -224,7 +227,7 @@ func Path() string { return filepath.Join(Dir(), "config.yaml") }
 
 // Defaults returns a config with default values.
 func Defaults() *Config {
-	return &Config{UpdateFeed: DefaultUpdateFeed, FeedNote: "build default", Agent: Agent{AutoSync: true, Notify: true}}
+	return &Config{UpdateFeed: DefaultUpdateFeed, FeedNote: "build default", Agent: Agent{AutoSync: true, AutoMount: true, Notify: true}}
 }
 
 // UpdateCheckOn says the newer-quaver notice is on (B1-T22).

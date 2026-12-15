@@ -32,7 +32,7 @@ func ownerConfig(cfg *config.Config, log *slog.Logger) control.Config {
 			if err != nil {
 				return nil, err
 			}
-			c, err := qsync.ClientFor(cfg, keychain.OS{}, dev)
+			c, err := qsync.ClientFor(cfg, keychain.Default, dev)
 			if err != nil {
 				return nil, err
 			}

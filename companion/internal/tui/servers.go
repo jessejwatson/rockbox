@@ -263,6 +263,11 @@ func (f *serverForm) save(m *Model, writeKey, apiKeyHint bool) tea.Cmd {
 	}
 	cmd := m.pop()
 	m.status = "Saved " + name + "."
+	if a, ok := m.env.Keys.(*keychain.Auto); ok && writeKey {
+		if n := a.TakeNotice(); n != "" { // B1-T55: once, the first time
+			m.status += " " + n
+		}
+	}
 	if apiKeyHint && !f.useKey {
 		m.status += " This server supports API keys: you can switch to one with ctrl+k when editing."
 	}
@@ -282,7 +287,11 @@ func (f *serverForm) view(m *Model) string {
 	if f.useKey {
 		auth = "API key (OpenSubsonic)"
 	}
-	b.WriteString("\n" + sDim.Render("  Sign in with: "+auth+". Credentials are stored in the system keychain, never on the card.") + "\n")
+	where := "in the system keychain"
+	if goos == "linux" { // B1-T55: no keyring on a server
+		where = "in the system keyring (or, without one, a file only you can read)"
+	}
+	b.WriteString("\n" + sDim.Render("  Sign in with: "+auth+". Credentials are stored "+where+", never on the card.") + "\n")
 	if f.testing {
 		b.WriteString(sAccent.Render("  Testing the connection…") + "\n")
 	}

@@ -909,11 +909,20 @@ func TestHomeAgentHintFollowsBuildChannel(t *testing.T) {
 	f := newFixture(t)
 	old := config.DefaultChannel
 	defer func() { config.DefaultChannel = old }()
+	oldOS := goos
+	defer func() { goos = oldOS }()
+	goos = "darwin"
 	for ch, want := range map[string]string{"beta": "quaver-beta", "": "quaver"} {
 		config.DefaultChannel = ch
 		m := New(f.env)
 		if v := m.View(); !strings.Contains(v, "not running (brew services start "+want+")") {
 			t.Errorf("channel %q: %s", ch, v)
 		}
+	}
+	// B1-T55: on Linux, quaver agent install (a systemd service that
+	// outlives the login, brew or not)
+	goos = "linux"
+	if v := New(f.env).View(); !strings.Contains(v, "not running (quaver agent install)") {
+		t.Error(v)
 	}
 }

@@ -50,6 +50,10 @@ class QuaverBeta < Formula
       the middle of one). To restart it at once (and once after the upgrade
       that brings this, since an older agent doesn't restart itself):
         brew services restart quaver-beta
+      On a Linux server without a desktop (over SSH), run instead
+        quaver agent install
+      which also keeps the agent running after you log out, and see
+      "Linux server (headless)" in docs/quaver/INSTALL.md.
     EOS
   end
 

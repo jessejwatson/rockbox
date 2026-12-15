@@ -1,0 +1,29 @@
+# udev rule: mount the Quaver player's card at /media/@USER@/QUAVER when it's
+# plugged in, for a Linux server where udisks can't be used (B1-T55).
+#
+# You don't need this if the agent mounts the card itself (udisks2 installed
+# and the polkit rule 50-quaver.rules): that's the usual way. Use this one
+# when udisks isn't available. It matches the player by its USB id (c502:0023)
+# or a FAT volume labelled QUAVER, and mounts it with systemd-mount as the
+# user (uid/gid), so the agent can write to it. Install it:
+#
+#   sed -e "s/@USER@/$USER/g" -e "s/@UID@/$(id -u)/g" -e "s/@GID@/$(id -g)/g" \
+#     packaging/linux/99-quaver-automount.rules |
+#     sudo tee /etc/udev/rules.d/99-quaver-automount.rules
+#   sudo udevadm control --reload
+#
+# The mount goes when the player is unplugged. To eject from the companion
+# without udisks: sudo umount /media/@USER@/QUAVER.
+
+ACTION!="add", GOTO="quaver_end"
+SUBSYSTEM!="block", GOTO="quaver_end"
+ENV{ID_FS_TYPE}!="vfat", GOTO="quaver_end"
+ENV{ID_VENDOR_ID}=="c502", ENV{ID_MODEL_ID}=="0023", GOTO="quaver_mount"
+ENV{ID_FS_LABEL}=="QUAVER", GOTO="quaver_mount"
+GOTO="quaver_end"
+
+LABEL="quaver_mount"
+ENV{UDISKS_IGNORE}="1"
+RUN{program}+="/usr/bin/systemd-mount --no-block --collect --options=uid=@UID@,gid=@GID@,umask=022,flush,noatime $devnode /media/@USER@/QUAVER"
+
+LABEL="quaver_end"

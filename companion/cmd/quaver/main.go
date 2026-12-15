@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -46,7 +47,9 @@ Usage:
   quaver sync status --usb [--device PATH | --card NAME | PATH]
                               the USB status block on the card, decoded: what
                               the player's USB screen reads
-  quaver agent                background watcher (run by brew services)
+  quaver agent                background watcher (run by brew services, or quaver agent install)
+  quaver agent install        run it as a service: from boot, without anyone logged in (Linux: systemd)
+  quaver agent uninstall|status
   quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]
                               copy or update firmware onto a mounted card
   quaver status               list detected devices and the last sync
@@ -138,7 +141,7 @@ func run(args []string) error {
 	case "sync":
 		return syncCmd(args)
 	case "agent":
-		return agentCmd()
+		return agentServiceCmd(args) // B1-T55: install, uninstall, status; none runs it
 	case "install":
 		return installCmd(args)
 	case "settings":
@@ -496,7 +499,7 @@ func syncOnce(ctx context.Context, cfg *config.Config, mount string, deps qsync.
 	if err != nil {
 		return nil, err
 	}
-	c, err := qsync.ClientFor(cfg, keychain.OS{}, dev)
+	c, err := qsync.ClientFor(cfg, keychain.Default, dev)
 	if err != nil {
 		return nil, err
 	}
@@ -633,7 +636,16 @@ func agentCmd() error {
 	defer done()
 	ctx, stop := signalCtx()
 	defer stop()
-	log.Info("agent started", "version", Version, "roots", device.Roots(cfg.Agent.WatchPaths))
+	desktop := runtime.GOOS == "darwin" || device.HasDesktop(os.Getenv, func(p string) bool { _, err := os.Stat(p); return err == nil })
+	started := []any{"version", Version, "roots", device.Roots(cfg.Agent.WatchPaths),
+		"auto_mount", runtime.GOOS == "linux" && cfg.Agent.AutoMount, "notifications", desktop}
+	if !desktop { // B1-T55: a server's keyring or file (a desktop's keyring isn't probed: it might ask to unlock)
+		started = append(started, "credentials", keychain.Default.Where())
+	}
+	log.Info("agent started", started...)
+	// QUAVER_SYS_ROOT puts /sys, /run/udev and /proc/mounts under a folder
+	// (for testing auto-mount without a USB device)
+	mounter := &device.Mounter{Sys: device.Sys{Root: os.Getenv("QUAVER_SYS_ROOT")}, Log: log}
 	// the agent owns the syncs and serves the control socket (B1-T10); a
 	// client of another version asks it to exit (stop): brew services
 	// starts the installed version
@@ -652,7 +664,7 @@ func agentCmd() error {
 			if c, err := config.Load(); err == nil {
 				cfg = c
 			}
-			return device.Roots(cfg.Agent.WatchPaths)
+			return append(device.Roots(cfg.Agent.WatchPaths), mounter.Roots()...)
 		},
 		Sync: func(ctx context.Context, mount string) bool {
 			if !cfg.Agent.AutoSync {
@@ -679,6 +691,15 @@ func agentCmd() error {
 			return f.Status.Err != "" && p != nil && p.Cause.Backoff()
 		},
 	}
+	// B1-T55: on a server without a desktop, nothing mounts the card: the
+	// agent does (auto_mount, on by default)
+	if runtime.GOOS == "linux" {
+		a.Mount = func(ctx context.Context) {
+			if cfg.Agent.AutoMount {
+				mounter.Scan(ctx)
+			}
+		}
+	}
 	if Version != "dev" { // a dev build isn't run by brew services
 		a.Upgrade = agent.NewInstalled(agentLaunchPath(), Version)
 	}
@@ -701,7 +722,7 @@ func agentCmd() error {
 	switch {
 	case errors.Is(err, agent.ErrUpgraded) || (errors.Is(err, context.Canceled) && asked.Load()):
 		// brew services starts the installed version (see exitRestart)
-		log.Info("agent exiting for brew services to start it again", "exit_status", exitRestart)
+		log.Info("agent exiting for its service (brew services or quaver agent install) to start it again", "exit_status", exitRestart)
 		return errRestart
 	case errors.Is(err, context.Canceled): // stopped (brew services stop, ctrl-c)
 		return nil

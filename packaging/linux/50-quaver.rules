@@ -1,0 +1,28 @@
+// polkit rule for a headless Linux server running the Quaver agent (B1-T55).
+//
+// udisks lets the user of a desktop session mount a USB disk without a
+// password, but not a user logged in over SSH or a service started at boot
+// (lingering): it asks for the admin password, and the agent can't type it.
+// This lets ONE user mount, unmount and power off USB disks, as a desktop
+// would. Replace @USER@ with the user that runs the agent, and install it:
+//
+//   sed "s/@USER@/$USER/" packaging/linux/50-quaver.rules |
+//     sudo tee /etc/polkit-1/rules.d/50-quaver.rules
+//
+// polkit picks it up at once (no restart). Internal disks are not covered:
+// only drives on the USB bus.
+polkit.addRule(function(action, subject) {
+    var actions = [
+        "org.freedesktop.udisks2.filesystem-mount",
+        "org.freedesktop.udisks2.filesystem-mount-other-seat",
+        "org.freedesktop.udisks2.filesystem-unmount-others",
+        "org.freedesktop.udisks2.eject-media",
+        "org.freedesktop.udisks2.eject-media-other-seat",
+        "org.freedesktop.udisks2.power-off-drive",
+        "org.freedesktop.udisks2.power-off-drive-other-seat"
+    ];
+    if (subject.user == "@USER@" && actions.indexOf(action.id) >= 0 &&
+        action.lookup("drive.removable.bus") == "usb") {
+        return polkit.Result.YES;
+    }
+});
