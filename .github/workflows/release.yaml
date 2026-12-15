@@ -1,89 +1,101 @@
 # Quaver releases (docs/quaver/RELEASING.md)
 #
-#   push to any branch except master, main, quaver, new-rockbox
-#                                         -> beta prerelease v<QUAVER_VERSION>-beta.<run number>
-#   push of a tag vX.Y.Z                  -> stable release vX.Y.Z (must match QUAVER_VERSION)
-#   push to quaver, schedule, manual run  -> only warms the toolchain cache and lists what pruning
-#                                            would delete (dry run); publishes nothing, no tap
-#   manual run with beta=true             -> beta prerelease from the chosen branch, like a push
-#                                            (gh workflow run release.yaml --ref quaver -f beta=true):
-#                                            a push of a beta/* branch at quaver's commit changes no
-#                                            files, so paths-ignore gives it no run
+# Two release branches (BRA-T11):
 #
-# Toolchain cache: GitHub Actions caches are scoped to a branch. A run restores from its own
-# branch or the default branch (quaver), so the cache must be saved on quaver: pushes to quaver,
-# the schedule and manual runs do that, and every new branch then restores it (same key).
-# On a cache miss the toolchain is built from source tarballs fetched from this repo's
-# `toolchain-sources` release (SHA256-checked), with the upstream mirrors only as a fallback
-# (tools/quaver-toolchain-sources.sh). See docs/quaver/RELEASING.md, "Toolchain cache".
-# quaver is Quaver's main line (PRs go there), master stays plain upstream Rockbox.
+#   push to quaver-beta (every merged PR)  -> beta prerelease v<QUAVER_VERSION>-beta.<run number>, the
+#                                             quaver-beta formula, the beta firmware feed
+#   push to quaver (quaver-beta merged in) -> stable release v<QUAVER_VERSION>, the quaver formula, the
+#                                             stable feed (/releases/latest); then QUAVER_VERSION is bumped
+#                                             to the next patch on quaver and merged back into quaver-beta
+#   push to any other branch               -> build and test only (companion checks, firmware, release
+#                                             zip): nothing is published
+#   a push that only changes docs or *.md  -> no run, on any branch (quaver-beta and quaver included: a
+#                                             docs-only merge publishes nothing, the next one carries it)
+#   manual run with publish=true           -> on quaver-beta a beta, on quaver a stable, like a push
+#                                             (gh workflow run release.yaml --ref quaver-beta -f publish=true)
+#   schedule, manual run without publish   -> only warms the toolchain and compiler caches
+#
+# Until quaver-beta exists, quaver only builds and tests (so merging this workflow publishes no stable).
+# Tags are made by this workflow; pushing a tag by hand starts nothing.
+#
+# Jobs: build (cancelled by a newer push to the same branch, so of quick merges only the newest builds)
+#   -> publish (the GitHub release and pruning; one per channel at a time, never cancelled once running)
+#   -> tap (the Homebrew formula, one per channel at a time, never cancelled) and, for a stable, bump
+#   (QUAVER_VERSION, never cancelled). Nothing is published until the build has finished, so a cancelled
+#   run leaves nothing half-made. The tap script and the pruning go by version, so the tap and the feed
+#   never go backwards (BRA-T06).
+#
+# Toolchain cache: GitHub Actions caches are scoped to a branch. A run restores from its own branch
+# or the default branch (quaver-beta), so every beta build saves them where every branch can restore
+# them; the weekly schedule (default branch) restores them so they aren't evicted. On a cache miss the
+# toolchain is built from source tarballs fetched from this repo's `toolchain-sources` release
+# (SHA256-checked), with the upstream mirrors only as a fallback (tools/quaver-toolchain-sources.sh).
+# See docs/quaver/RELEASING.md, "Toolchain cache". master stays plain upstream Rockbox.
 #
 # Compiler cache (BRA-T09): the firmware is compiled through ccache, kept in an Actions cache keyed by the
-# toolchain and the firmware's source tree (every top-level entry but companion/ and docs/). Like the
-# toolchain it's seeded on quaver (warm-up runs build the firmware when quaver has no entry for its tree
-# yet) and branches fall back to the newest entry (restore-keys). Every beta still builds its firmware from
-# its own commit; when the firmware didn't change that is all cache hits and a relink. The companion checks
-# run when the branch changes companion/, on tags and on manual runs; a branch that changes no companion
-# file skips them. See docs/quaver/RELEASING.md,
-# "Compiler cache and skipped checks".#
+# toolchain and the firmware's source tree (every top-level entry but companion/ and docs/). Branches fall
+# back to the newest entry (restore-keys): their own, then quaver-beta's. The companion checks run on
+# quaver-beta, quaver and manual runs, and on a branch that changes companion/ (compared with quaver-beta).
+# See docs/quaver/RELEASING.md, "Compiler cache and skipped checks".
+#
 # Each release gets quaver-<v>-erosq.zip, quaver-companion-<v>.tar.gz and SHA256SUMS
 # (tools/quaver-release.sh), then the Homebrew tap is updated (tools/quaver-tap-update.sh,
 # needs secrets.HOMEBREW_TAP_TOKEN) and old betas are pruned (the 10 highest versions are kept).
-# The tap job is serialised across all branches (concurrency group per channel) and the
-# script never pushes a version that isn't newer than the tap's, so overlapping beta runs
-# can't move `brew upgrade` backwards.
+#
+# Testing this workflow: on throwaway branches, set BETA_BRANCH and STABLE_BRANCH below to them and
+# DRY_RUN to 1. Releases are then drafts tagged dryrun-v<version> (not in any feed, never pruned), the
+# tap runs --dry-run, and the bump and merge-back go to those branches.
 # SPDX-License-Identifier: GPL-2.0-or-later
 name: release
 
 on:
   push:
-    branches-ignore: [master, main, new-rockbox]   # quaver: cache warm-up only (see Version)
-    tags: ["v*"]
-    # no beta for a push that only changes docs (GitHub doesn't apply path filters to tags)
+    branches-ignore: [master, main, new-rockbox]
+    # no run for a push that only changes docs
     paths-ignore:
       - "docs/**"
       - "*.md"
       - "**/*.md"
   schedule:
     # weekly: GitHub evicts a cache not used for 7 days; the scheduled run restores it (so it counts
-    # as used), and so does every branch run that restores it from quaver. Default branch only
+    # as used), and so does every branch run that restores it. Default branch only
     - cron: "17 3 * * 1"
   workflow_dispatch:
     inputs:
-      beta:
-        description: "Publish a beta from this branch, like a push to it (release, tap, prune). Off: only warm the toolchain cache"
+      publish:
+        description: "Publish from this branch, like a push to it: a beta on quaver-beta, a stable on quaver (refused elsewhere). Off: only warm the caches"
         type: boolean
         default: false
-
-# one run per branch or tag: a new push cancels the run still going for the same ref (betas included),
-# so only the newest push on a branch builds. A manual beta has its own group, so a merge to quaver
-# (a cache warm-up) doesn't cancel a beta being published from quaver, and the other way round.
-# Except on quaver (BRA-T10): its warm-up runs seed the compiler cache, so a running one always
-# finishes. A newer merge waits; GitHub keeps one pending run per group, so a third replaces the
-# waiting one, never the running one. The branch is written out (no env here): keep it equal to
-# MAIN_BRANCH below
-concurrency:
-  group: release-${{ github.ref }}${{ inputs.beta && '-beta' || '' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/quaver' }}
 
 permissions:
   contents: write
 
 env:
+  BETA_BRANCH: quaver-beta
+  STABLE_BRANCH: quaver
+  DRY_RUN: "0"    # 1 only for tests on throwaway branches (see the top)
   RBDEV_PREFIX: /home/runner/rbdev
   RBDEV_DOWNLOAD: /home/runner/rbdev-dl   # rockboxdev.sh skips files already here
-  MAIN_BRANCH: quaver
   KEEP_BETAS: "10"
   CCACHE_DIR: /home/runner/.ccache
   CCACHE_MAXSIZE: 300M        # one full firmware build is about 25 MB compressed
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # One build per branch: a newer push cancels the one still going, so when several PRs merge at once
+    # only the newest commit builds and is published (it holds them all). Cache warm-ups (schedule,
+    # manual runs without publish) have their own group, so they never cancel a release build. Only
+    # this job is ever cancelled: publish, tap and bump start after it and are never cancelled.
+    concurrency:
+      group: build-${{ github.ref }}${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.publish)) && '-warmup' || '' }}
+      cancel-in-progress: true
     outputs:
+      mode: ${{ steps.v.outputs.mode }}
       publish: ${{ steps.v.outputs.publish }}
       version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
       channel: ${{ steps.v.outputs.channel }}
       companion_sha: ${{ steps.sums.outputs.companion_sha }}
     steps:
@@ -92,53 +104,65 @@ jobs:
       - name: Version
         id: v
         env:
-          BETA: ${{ inputs.beta }}   # manual runs only; empty for pushes and the schedule
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_INPUT: ${{ inputs.publish }}   # manual runs only; empty for pushes and the schedule
         run: |
           base=$(tr -d ' \t\r\n' < QUAVER_VERSION)
           echo "$base" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
             || { echo "::error::QUAVER_VERSION must be X.Y.Z, got '$base'"; exit 1; }
-          publish=true
-          case "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE" in
-            push:tag)
-              v="${GITHUB_REF_NAME#v}"
-              if ! echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-                echo "::notice::Tag $GITHUB_REF_NAME is not vX.Y.Z (beta tags are made by this workflow); nothing to do"
-                publish=skip
-              elif [ "$v" != "$base" ]; then
-                echo "::error::Tag $GITHUB_REF_NAME does not match QUAVER_VERSION ($base). Bump QUAVER_VERSION first."
-                exit 1
-              fi
-              channel=stable ;;
-            push:branch)
-              v="$base-beta.$GITHUB_RUN_NUMBER"
-              channel=beta
-              if [ "$GITHUB_REF_NAME" = "$MAIN_BRANCH" ]; then
-                # saves the toolchain cache on the default branch, where every branch can restore it
-                v="$base-beta.0"
-                publish=false
-              fi ;;
-            workflow_dispatch:branch)
-              channel=beta
-              if [ "$BETA" = true ]; then
-                # a beta from the chosen branch (normally quaver), exactly like a push to a branch
-                v="$base-beta.$GITHUB_RUN_NUMBER"
+          pfx=""
+          [ "$DRY_RUN" = 1 ] && pfx="dryrun-"
+          ref="$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE:$GITHUB_REF_NAME"
+          case "$ref" in
+            push:branch:*)
+              case "$GITHUB_REF_NAME" in
+                "$BETA_BRANCH") mode=beta ;;
+                "$STABLE_BRANCH") mode=stable ;;
+                *) mode=check ;;
+              esac ;;
+            workflow_dispatch:branch:*)
+              if [ "$PUBLISH_INPUT" = true ]; then
+                case "$GITHUB_REF_NAME" in
+                  "$BETA_BRANCH") mode=beta ;;
+                  "$STABLE_BRANCH") mode=stable ;;
+                  *) echo "::error::publish=true publishes from $BETA_BRANCH (a beta) or $STABLE_BRANCH (a stable), not $GITHUB_REF_NAME."
+                     exit 1 ;;
+                esac
               else
-                v="$base-beta.0"   # cache warm-up / dry run only
-                publish=false
+                mode=warmup
               fi ;;
-            workflow_dispatch:tag)
-              if [ "$BETA" = true ]; then
-                echo "::error::beta=true publishes from a branch; run it with --ref quaver (or another branch), not a tag."
-                exit 1
-              fi
-              v="$base-beta.0"
-              channel=beta
-              publish=false ;;
-            *)
-              v="$base-beta.0"   # cache warm-up / dry run only
-              channel=beta
-              publish=false ;;
+            *) mode=warmup ;;   # the schedule, or a manual run on a tag
           esac
+          if [ "$mode" = stable ] && [ -z "$(git ls-remote --heads origin "refs/heads/$BETA_BRANCH")" ]; then
+            # the switch to two release branches: merging this workflow into quaver must not release
+            echo "::notice::There is no $BETA_BRANCH branch yet, so $STABLE_BRANCH only builds and tests (no stable release)."
+            mode=check
+          fi
+          case "$mode" in
+            beta)   v="$base-beta.$GITHUB_RUN_NUMBER"; channel=beta;   publish=true ;;
+            stable) v="$base";                         channel=stable; publish=true ;;
+            check)  v="$base-ci.$GITHUB_RUN_NUMBER";   channel=none;   publish=false ;;
+            *)      v="$base-beta.0";                  channel=none;   publish=false ;;
+          esac
+          if [ "$mode" = stable ]; then
+            # vX.Y.Z already released from another commit: QUAVER_VERSION's bump after it hadn't reached this
+            # commit (two promotions close together). Take the next free patch, as the bump would have
+            # (QUAVER_VERSION on quaver already says it). A re-run of the same commit keeps its version.
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              -q '.[] | [.tag_name, .target_commitish] | @tsv' > /tmp/releases.tsv
+            rel_commit() {   # the commit a release (or draft) of tag $1 is on, empty if there's none
+              local c
+              c=$(git ls-remote origin "refs/tags/$1^{}" "refs/tags/$1" | awk 'NR==1 {print $1}')
+              [ -n "$c" ] || c=$(awk -F'\t' -v t="$1" '$1 == t {print $2; exit}' /tmp/releases.tsv)
+              echo "$c"
+            }
+            while :; do
+              c=$(rel_commit "${pfx}v$v")
+              [ -z "$c" ] || [ "$c" = "$GITHUB_SHA" ] && break
+              echo "::notice::${pfx}v$v is already released from $c; this commit says QUAVER_VERSION $base."
+              v="${v%.*}.$(( ${v##*.} + 1 ))"
+            done
+          fi
           # the firmware's sources: the tree of every top-level entry except companion/ and docs/
           fwtree=$(git ls-tree HEAD | awk -F'\t' '$2 != "companion" && $2 != "docs"' | git hash-object --stdin)
           tchash="${{ runner.os }}-${{ hashFiles('tools/rockboxdev.sh', 'tools/toolchain-patches/**') }}"
@@ -146,19 +170,21 @@ jobs:
             echo "tckey=rbdev-mipsel-v2-$tchash"
             echo "ccprefix=ccache-erosq-v1-$tchash-"   # bump v1 to throw every compiler cache away
             echo "cckey=ccache-erosq-v1-$tchash-$fwtree"
+            echo "mode=$mode"
             echo "version=$v"
-            echo "tag=v$v"
+            echo "tag=${pfx}v$v"
             echo "channel=$channel"
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
-          echo "Version $v ($channel), publish=$publish"
+          msg="Mode $mode: version $v$([ "$publish" = true ] && echo ", published as ${pfx}v$v" || echo ", nothing published")$([ "$DRY_RUN" = 1 ] && echo ' (dry run)')."
+          echo "::notice::$msg"
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Toolchain cache lookup (warm-up runs only)
-        # quaver push, schedule, manual run: if quaver already has the toolchain, there's nothing to do.
-        # lookup-only doesn't download it; the scheduled run restores it for real, so the cache counts
-        # as used and isn't evicted
+        # if the toolchain is already cached there's nothing to do. lookup-only doesn't download it; the
+        # scheduled run restores it for real, so the cache counts as used and isn't evicted
         id: look
-        if: steps.v.outputs.publish == 'false'
+        if: steps.v.outputs.mode == 'warmup'
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.RBDEV_PREFIX }}
@@ -166,10 +192,8 @@ jobs:
           lookup-only: ${{ github.event_name != 'schedule' }}
 
       - name: Compiler cache lookup (warm-up runs only)
-        # the same for the compiler cache of this firmware tree: a warm-up run builds the firmware only
-        # when quaver has no compiler cache for it yet (a merge that changed the firmware)
         id: cclook
-        if: steps.v.outputs.publish == 'false'
+        if: steps.v.outputs.mode == 'warmup'
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -179,16 +203,14 @@ jobs:
       - name: Plan
         id: plan
         env:
-          PUBLISH: ${{ steps.v.outputs.publish }}
+          MODE: ${{ steps.v.outputs.mode }}
           HIT: ${{ steps.look.outputs.cache-hit }}
           CCHIT: ${{ steps.cclook.outputs.cache-hit }}
           KEY: ${{ steps.v.outputs.tckey }}
           CCKEY: ${{ steps.v.outputs.cckey }}
         run: |
           run=true
-          if [ "$PUBLISH" = skip ]; then
-            run=false
-          elif [ "$PUBLISH" = false ] && [ "$HIT" = true ] && [ "$CCHIT" = true ]; then
+          if [ "$MODE" = warmup ] && [ "$HIT" = true ] && [ "$CCHIT" = true ]; then
             run=false
             msg="Toolchain cache $KEY and compiler cache $CCKEY are already on $GITHUB_REF_NAME: nothing to build."
             echo "::notice::$msg"
@@ -197,32 +219,33 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - name: What changed
-        # Companion checks: skipped only when this branch, compared with quaver from where it forked, changes
-        # no file under companion/ (renames out of it count). Tags, manual runs and anything unclear (the
-        # compare fails, or lists 300 files, its limit) run them. The firmware is built on every
-        # publishing run whatever changed: each beta's firmware is built from its own commit (with the
-        # compiler cache, an unchanged firmware is a relink)
+        # Companion checks: always on the release branches and manual runs. On any other branch, skipped only
+        # when it changes no file under companion/ compared with quaver-beta from where it forked (renames out
+        # of it count); anything unclear (the compare fails, or lists 300 files, its limit) runs them. The
+        # firmware is built on every run but a warm-up, whatever changed
         id: ch
-        if: steps.v.outputs.publish == 'true'
+        if: steps.v.outputs.mode != 'warmup'
         env:
           GH_TOKEN: ${{ github.token }}
+          MODE: ${{ steps.v.outputs.mode }}
         run: |
           companion=true
-          why="a tag or a manual run"
-          if [ "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE" = push:branch ]; then
-            if gh api "repos/$GITHUB_REPOSITORY/compare/$MAIN_BRANCH...$GITHUB_SHA" > /tmp/compare.json 2> /tmp/compare.err; then
+          why="a release branch or a manual run"
+          if [ "$MODE" = check ] && [ "$GITHUB_EVENT_NAME" = push ] \
+             && [ "$GITHUB_REF_NAME" != "$BETA_BRANCH" ] && [ "$GITHUB_REF_NAME" != "$STABLE_BRANCH" ]; then
+            if gh api "repos/$GITHUB_REPOSITORY/compare/$BETA_BRANCH...$GITHUB_SHA" > /tmp/compare.json 2> /tmp/compare.err; then
               n=$(jq '.files | length' /tmp/compare.json)
               if [ "$n" -ge 300 ]; then
-                why="$n files changed against $MAIN_BRANCH (the compare stops at 300)"
+                why="$n files changed against $BETA_BRANCH (the compare stops at 300)"
               elif jq -r '.files[] | .filename, (.previous_filename // empty)' /tmp/compare.json \
                    | grep -q '^companion/'; then
                 why="the branch changes the companion"
               else
                 companion=false
-                why="the branch changes no companion file ($n files against $MAIN_BRANCH)"
+                why="the branch changes no companion file ($n files against $BETA_BRANCH)"
               fi
             else
-              why="couldn't compare with $MAIN_BRANCH: $(head -c 300 /tmp/compare.err)"
+              why="couldn't compare with $BETA_BRANCH: $(head -c 300 /tmp/compare.err)"
             fi
           fi
           msg="Companion checks: $([ "$companion" = true ] && echo run || echo skipped), because $why."
@@ -255,7 +278,7 @@ jobs:
             msg="Toolchain: cache miss for $KEY on $GITHUB_REF_NAME; building it from the pinned sources."
             echo "::notice::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
-            if [ "${{ steps.tc.outputs.cache-hit }}" = true ]; then
+            if [ "$HIT" = true ]; then
               echo "::warning::The cached toolchain has no working mipsel-elf-gcc; rebuilding it."
             fi
             rm -rf "$RBDEV_PREFIX"
@@ -322,7 +345,7 @@ jobs:
 
       - name: Restore compiler cache
         # this firmware tree's entry, else the newest for this toolchain: this branch's own first, then
-        # quaver's. A cold cache (none at all) only makes the build slower
+        # the default branch's (quaver-beta). A cold cache (none at all) only makes the build slower
         id: cc
         if: steps.plan.outputs.run == 'true'
         uses: actions/cache/restore@v4
@@ -332,33 +355,36 @@ jobs:
           restore-keys: ${{ steps.v.outputs.ccprefix }}
 
       - name: Build firmware (warm-up runs only)
-        # seeds quaver's compiler cache; no zip, nothing published
-        if: steps.plan.outputs.run == 'true' && steps.v.outputs.publish == 'false'
+        # seeds the compiler cache; no zip, nothing published
+        if: steps.plan.outputs.run == 'true' && steps.v.outputs.mode == 'warmup'
         run: |
           export PATH="$RBDEV_PREFIX/bin:$PATH"
           ccache -z >/dev/null
           tools/quaver-release.sh --firmware-only
 
       - name: Set up Go
-        if: steps.v.outputs.publish == 'true' && steps.ch.outputs.companion == 'true'
+        if: steps.ch.outputs.companion == 'true'
         uses: actions/setup-go@v5
         with:
           go-version-file: companion/go.mod
           cache-dependency-path: companion/go.sum
 
       - name: Companion checks
-        if: steps.v.outputs.publish == 'true' && steps.ch.outputs.companion == 'true'
+        if: steps.ch.outputs.companion == 'true'
         working-directory: companion
         run: |
           go vet ./...
           go test ./...
 
       - name: Build release assets
-        if: steps.v.outputs.publish == 'true'
+        # every run but a warm-up, feature branches included (their assets are checked, then thrown away)
+        if: steps.v.outputs.mode != 'warmup'
+        env:
+          V: ${{ steps.v.outputs.version }}
         run: |
           export PATH="$RBDEV_PREFIX/bin:$PATH"
           ccache -z >/dev/null
-          tools/quaver-release.sh "${{ steps.v.outputs.version }}"
+          tools/quaver-release.sh "$V"
           cd dist && sha256sum -c SHA256SUMS
 
       - name: Compiler cache stats
@@ -378,37 +404,12 @@ jobs:
 
       - name: Save compiler cache
         # under this firmware tree's key, unless that's exactly what was restored. A branch's entry helps
-        # its own later pushes; quaver's (warm-up runs) helps every branch
+        # its own later pushes; quaver-beta's (every beta) helps every branch
         if: steps.plan.outputs.run == 'true' && steps.cc.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.v.outputs.cckey }}
-
-      - name: Publish GitHub release
-        if: steps.v.outputs.publish == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.v.outputs.tag }}
-          V: ${{ steps.v.outputs.version }}
-          CHANNEL: ${{ steps.v.outputs.channel }}
-        run: |
-          assets=("dist/quaver-$V-erosq.zip" "dist/quaver-companion-$V.tar.gz" dist/SHA256SUMS)
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            # re-run of the same run number or tag: replace the assets
-            gh release upload "$TAG" "${assets[@]}" --clobber
-          elif [ "$CHANNEL" = beta ]; then
-            subject=$(git log -1 --format=%s "$GITHUB_SHA")
-            # shellcheck disable=SC2016 # the backticks are Markdown
-            notes=$(printf 'Beta build from branch `%s` at %s: %s\n\nNot a stable release. Install the firmware by extracting the zip to the card root, or run `brew upgrade quaver-beta`.' \
-              "$GITHUB_REF_NAME" "${GITHUB_SHA:0:10}" "$subject")
-            gh release create "$TAG" "${assets[@]}" --prerelease --target "$GITHUB_SHA" \
-              --title "Quaver $V (beta)" --notes "$notes"
-          else
-            gh release create "$TAG" "${assets[@]}" --verify-tag --title "Quaver $V" --generate-notes
-          fi
-          gh release view "$TAG" --json url,isPrerelease,assets \
-            -q '"\(.url) prerelease=\(.isPrerelease) assets=\([.assets[].name] | join(", "))"'
 
       - name: Companion checksum for the tap
         id: sums
@@ -420,11 +421,102 @@ jobs:
           [ -n "$sha" ] || { echo "::error::quaver-companion-$V.tar.gz is not in SHA256SUMS"; exit 1; }
           echo "companion_sha=$sha" >> "$GITHUB_OUTPUT"
 
-      - name: Prune old betas
-        if: steps.plan.outputs.run == 'true'
+      - name: Keep the assets for publishing
+        if: steps.v.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ steps.v.outputs.version }}
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    # The GitHub release and pruning. One per channel at a time and never cancelled once running
+    # (cancel-in-progress: false), so there's never a half-made release. If several wait, GitHub keeps
+    # only the newest waiting one, which holds everything the others did.
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: quaver-publish-${{ needs.build.outputs.channel }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          DRY_RUN: ${{ steps.v.outputs.publish == 'true' && '0' || '1' }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          V: ${{ needs.build.outputs.version }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          assets=("dist/quaver-$V-erosq.zip" "dist/quaver-companion-$V.tar.gz" dist/SHA256SUMS)
+          # every release and draft, to find this tag (drafts have no git tag yet) and the stable before it
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            -q '.[] | [.tag_name, .target_commitish, (.id|tostring), (.draft|tostring), (.prerelease|tostring)] | @tsv' \
+            > /tmp/releases.tsv
+          id=$(awk -F'\t' -v t="$TAG" '$1 == t {print $3; exit}' /tmp/releases.tsv)
+          if [ -n "$id" ]; then
+            on=$(awk -F'\t' -v t="$TAG" '$1 == t {print $2; exit}' /tmp/releases.tsv)
+            tagc=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" -q '.[] | select(.ref == "refs/tags/'"$TAG"'") | .object.sha' 2>/dev/null || true)
+            if [ "$on" != "$GITHUB_SHA" ] && [ "${tagc:-}" != "$GITHUB_SHA" ]; then
+              # another run published this version from another commit while this one built
+              echo "::error::$TAG was published from ${tagc:-$on} while this run built $GITHUB_SHA. Re-run this workflow: it takes the next free version."
+              exit 1
+            fi
+            # a re-run of the same commit: replace the assets
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            exit 0
+          fi
+          draft=()
+          title_pfx=""
+          if [ "$DRY_RUN" = 1 ]; then
+            draft=(--draft)
+            title_pfx="[dry run] "
+          fi
+          if [ "$CHANNEL" = beta ]; then
+            subject=$(printf '%s\n' "$SUBJECT" | head -1)
+            [ -n "$subject" ] || subject="a manual run"
+            # shellcheck disable=SC2016 # the backticks are Markdown
+            notes=$(printf 'Beta build from `%s` at %s: %s\n\nNot a stable release. Install the firmware by extracting the zip to the card root, or run `brew upgrade quaver-beta`.' \
+              "$GITHUB_REF_NAME" "${GITHUB_SHA:0:10}" "$subject")
+            gh release create "$TAG" "${assets[@]}" "${draft[@]}" --prerelease --target "$GITHUB_SHA" \
+              --title "${title_pfx}Quaver $V (beta)" --notes "$notes"
+          else
+            # notes from the previous stable; "latest" (the stable feed) only if no higher stable exists
+            pfx="${TAG%v"$V"}"
+            # stable releases of this prefix (drafts only in a dry run, where every release is one)
+            stables=$(awk -F'\t' -v p="$pfx" '$5 == "false" && ($4 == "false" || p != "") && index($1, p "v") == 1 {print substr($1, length(p) + 2)}' /tmp/releases.tsv \
+              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true)
+            prev=""
+            for s in $stables; do
+              if [ "$s" != "$V" ] && [ "$(printf '%s\n%s\n' "$s" "$V" | sort -V | tail -1)" = "$V" ]; then
+                prev=$(printf '%s\n%s\n' "$prev" "$s" | grep . | sort -V | tail -1)
+              fi
+            done
+            top=$(printf '%s\n%s\n' "$stables" "$V" | grep . | sort -V | tail -1)
+            latest=false
+            [ "$top" = "$V" ] && latest=true
+            start=()
+            # drafts have no tag to start from
+            [ -n "$prev" ] && [ "$DRY_RUN" != 1 ] && start=(--notes-start-tag "v$prev")
+            gh release create "$TAG" "${assets[@]}" "${draft[@]}" --target "$GITHUB_SHA" --latest="$latest" \
+              --title "${title_pfx}Quaver $V" --generate-notes "${start[@]}"
+          fi
+          gh release view "$TAG" --json url,isPrerelease,isDraft,assets \
+            -q '"\(.url) prerelease=\(.isPrerelease) draft=\(.isDraft) assets=\([.assets[].name] | join(", "))"' || true
+
+      - name: Prune old betas
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           # Published (non-draft) prereleases tagged v<X.Y.Z>-beta.<n> only; stable releases and drafts are never touched.
           # Sorted by version, not creation time, so a late run of an older beta can't push the newest out of the feed.
@@ -439,66 +531,23 @@ jobs:
           fi
           for t in $old; do
             if [ "$DRY_RUN" = 1 ]; then
-              echo "would delete $t"
+              echo "would delete $t (dry run)"
             else
               echo "deleting $t"
               gh release delete "$t" --cleanup-tag --yes
             fi
           done
 
-      - name: Bump QUAVER_VERSION to the next patch on quaver
-        # After stable vX.Y.Z: QUAVER_VERSION on quaver becomes X.Y.(Z+1), so later betas are X.Y.(Z+1)-beta.N.
-        # Only if quaver still says X.Y.Z (a hand-made minor/major bump is never overwritten) and the tag is on
-        # quaver. The commit can't start a run: pushes made with GITHUB_TOKEN never trigger workflows, and the
-        # message has [skip ci] (a push to quaver would only warm the toolchain cache anyway).
-        if: steps.v.outputs.publish == 'true' && steps.v.outputs.channel == 'stable'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.v.outputs.version }}
-          MAIN_BRANCH: quaver
-        run: |
-          set -euo pipefail
-          next="${V%.*}.$(( ${V##*.} + 1 ))"
-          rel=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$MAIN_BRANCH" -q .status)
-          case "$rel" in
-            identical|ahead) ;;
-            *) echo "::warning::Tag v$V ($GITHUB_SHA) is not on $MAIN_BRANCH ($rel), so QUAVER_VERSION was not bumped. Bump it by hand (docs/quaver/RELEASING.md)."
-               exit 0 ;;
-          esac
-          for attempt in 1 2 3; do
-            git fetch --no-tags --depth=1 origin "$MAIN_BRANCH"
-            git checkout -q -B quaver-version-bump FETCH_HEAD
-            cur=$(tr -d ' \t\r\n' < QUAVER_VERSION)
-            if [ "$cur" != "$V" ]; then
-              echo "::notice::QUAVER_VERSION on $MAIN_BRANCH is already $cur (not $V), so it was left alone."
-              exit 0
-            fi
-            echo "$next" > QUAVER_VERSION
-            git -c user.name="github-actions[bot]" \
-                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-                commit -q -m "quaver: QUAVER_VERSION $next after v$V [skip ci]" QUAVER_VERSION
-            if git push -q origin "HEAD:refs/heads/$MAIN_BRANCH"; then
-              echo "QUAVER_VERSION on $MAIN_BRANCH: $V -> $next"
-              exit 0
-            fi
-            echo "push raced another commit, retrying ($attempt)"
-            sleep 5
-          done
-          echo "::error::Could not push the QUAVER_VERSION bump to $MAIN_BRANCH. Set it to $next by hand."
-          exit 1
-
   tap:
-    # Homebrew tap update, in its own job so it can be serialised across branches: one tap
-    # push per channel at a time, and never cancelled (cancel-in-progress: false). If several
-    # runs queue, GitHub keeps only the newest pending one, which is the one we want. A
-    # separate group per channel, so a queued stable update is never replaced by a beta.
-    # tools/quaver-tap-update.sh also refuses any version not newer than the tap's.
-    needs: release
-    if: needs.release.outputs.publish == 'true'
+    # Homebrew tap update, one push per channel at a time across all runs, and never cancelled
+    # (cancel-in-progress: false). If several runs queue, GitHub keeps only the newest pending one, which
+    # is the one we want. A separate group per channel, so a queued stable update is never replaced by a
+    # beta. tools/quaver-tap-update.sh also refuses any version not newer than the tap's.
+    needs: [build, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
-      group: quaver-homebrew-tap-${{ needs.release.outputs.channel }}
+      group: quaver-homebrew-tap-${{ needs.build.outputs.channel }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -518,15 +567,21 @@ jobs:
       - name: Update Homebrew tap
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          V: ${{ needs.release.outputs.version }}
-          CHANNEL: ${{ needs.release.outputs.channel }}
-          SHA: ${{ needs.release.outputs.companion_sha }}
+          V: ${{ needs.build.outputs.version }}
+          TAG: ${{ needs.build.outputs.tag }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          SHA: ${{ needs.build.outputs.companion_sha }}
         run: |
           if [ ! -x tools/quaver-tap-update.sh ]; then
             echo "::warning::tools/quaver-tap-update.sh is missing on this commit, so the Homebrew tap was not updated."
             exit 0
           fi
-          url_base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$V"
+          url_base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG"
+          if [ "$DRY_RUN" = 1 ]; then
+            tools/quaver-tap-update.sh "$CHANNEL" "$V" "$SHA" "$url_base" --dry-run
+            echo "::notice::Dry run: the Homebrew tap was not updated."
+            exit 0
+          fi
           if [ -z "$TAP_TOKEN" ]; then
             # still check that the formula renders, and whether it would push; --dry-run changes nothing
             tools/quaver-tap-update.sh "$CHANNEL" "$V" "$SHA" "$url_base" --dry-run
@@ -538,3 +593,97 @@ jobs:
           case "$out" in
             *skipped:*) echo "::notice::Homebrew tap not updated: ${out##*skipped: }" ;;
           esac
+
+  bump:
+    # After stable vX.Y.Z: QUAVER_VERSION on quaver becomes X.Y.(Z+1), then quaver is merged back into
+    # quaver-beta, so later betas are X.Y.(Z+1)-beta.N and the branches don't diverge. Never cancelled.
+    # Neither push starts a run: pushes made with GITHUB_TOKEN never trigger workflows, and both commits
+    # carry [skip ci]. So the bump doesn't release again, and the merge-back publishes no beta of its own.
+    needs: [build, publish]
+    if: needs.build.outputs.channel == 'stable'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: quaver-version-bump
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # every commit but no file contents (a partial clone): enough to merge, and quick
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Bump QUAVER_VERSION to the next patch on quaver
+        # Only if quaver still says X.Y.Z (a hand-made minor/major bump is never overwritten) and the
+        # released commit is on quaver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          next="${V%.*}.$(( ${V##*.} + 1 ))"
+          rel=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$STABLE_BRANCH" -q .status)
+          case "$rel" in
+            identical|ahead) ;;
+            *) echo "::warning::v$V ($GITHUB_SHA) is not on $STABLE_BRANCH ($rel), so QUAVER_VERSION was not bumped. Bump it by hand (docs/quaver/RELEASING.md)."
+               exit 0 ;;
+          esac
+          for attempt in 1 2 3; do
+            git fetch -q --no-tags origin "$STABLE_BRANCH"
+            git checkout -q -B quaver-version-bump FETCH_HEAD
+            cur=$(tr -d ' \t\r\n' < QUAVER_VERSION)
+            if [ "$cur" != "$V" ]; then
+              echo "::notice::QUAVER_VERSION on $STABLE_BRANCH is already $cur (not $V), so it was left alone."
+              exit 0
+            fi
+            echo "$next" > QUAVER_VERSION
+            git commit -q -m "quaver: QUAVER_VERSION $next after v$V [skip ci]" QUAVER_VERSION
+            if git push -q origin "HEAD:refs/heads/$STABLE_BRANCH"; then
+              echo "::notice::QUAVER_VERSION on $STABLE_BRANCH: $V -> $next"
+              exit 0
+            fi
+            echo "push raced another commit, retrying ($attempt)"
+            sleep 5
+          done
+          echo "::error::Could not push the QUAVER_VERSION bump to $STABLE_BRANCH. Set it to $next by hand."
+          exit 1
+
+      - name: Merge quaver back into quaver-beta
+        # Brings the bump (and anything else on quaver only) to quaver-beta. If both changed QUAVER_VERSION
+        # (a minor bump by hand on quaver-beta), quaver-beta's is kept. Any other conflict stops with an error
+        # and nothing pushed: merge by hand
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            git fetch -q --no-tags origin "$STABLE_BRANCH" "$BETA_BRANCH"
+            stable=$(git rev-parse "origin/$STABLE_BRANCH")
+            git checkout -q -B quaver-merge-back "origin/$BETA_BRANCH"
+            if git merge-base --is-ancestor "$stable" HEAD; then
+              echo "$BETA_BRANCH already has everything on $STABLE_BRANCH."
+              exit 0
+            fi
+            msg="Merge $STABLE_BRANCH into $BETA_BRANCH after the release [skip ci]"
+            if ! git merge -q --no-ff -m "$msg" "$stable"; then
+              conflicts=$(git diff --name-only --diff-filter=U)
+              if [ "$conflicts" = QUAVER_VERSION ]; then
+                git checkout --ours QUAVER_VERSION
+                git add QUAVER_VERSION
+                git commit -q --no-edit
+                echo "::notice::QUAVER_VERSION differs: $BETA_BRANCH keeps $(cat QUAVER_VERSION)."
+              else
+                git merge --abort
+                echo "::error::Merging $STABLE_BRANCH into $BETA_BRANCH conflicts in: $(echo "$conflicts" | tr '\n' ' '). Merge it by hand (docs/quaver/RELEASING.md)."
+                exit 1
+              fi
+            fi
+            if git push -q origin "HEAD:refs/heads/$BETA_BRANCH"; then
+              echo "::notice::Merged $STABLE_BRANCH (${stable:0:10}) into $BETA_BRANCH: QUAVER_VERSION $(cat QUAVER_VERSION) there."
+              exit 0
+            fi
+            echo "push raced another commit, retrying ($attempt)"
+            sleep 5
+          done
+          echo "::error::Could not push the merge of $STABLE_BRANCH into $BETA_BRANCH. Merge it by hand."
+          exit 1
