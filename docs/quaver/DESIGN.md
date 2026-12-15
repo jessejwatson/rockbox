@@ -974,7 +974,9 @@ music 1x, podcasts 1.5x:
 | then an episode, picked while the song plays | 0.65–0.70 s from its first tone |
 | then the song again, picked while the episode plays | 1.00 s from its first tone |
 
-No silent 50 ms window at either change. Set in the picker (podcasts 1.5x, music 0.75x), then a restart: with
+Switching the speed adds no gap: with both kinds at 1x there's no silence at either change. A manual change
+while time-stretch is on leaves 0–50 ms of silence, varying from run to run, whether the speed changes or not (46 ms
+with both at 1.5x, where nothing here acts). That's stock time-stretch at a track picked by hand. Set in the picker (podcasts 1.5x, music 0.75x), then a restart: with
 nothing playing the row says 1.5x and the picker *PODCAST SPEED* (an episode played last); the resumed episode plays
 at 0.65–0.70 s a tone. With a song last, the resumed song plays at 1.30–1.35 s a tone (0.75x).
 
