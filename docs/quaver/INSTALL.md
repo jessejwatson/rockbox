@@ -56,6 +56,91 @@ playback logs are kept. `.rockbox/quaver.version` shows the installed version (`
 The companion can update the firmware while it's syncing the card. The sync pauses within a second or two for the
 install, then carries on where it was (see [USING.md](USING.md#firmware-updates)).
 
+## Linux server (headless)
+
+The companion runs on a Linux computer without a desktop, such as a home server you reach over SSH, with the player
+plugged into it. The agent then syncs it whenever it's plugged in, as on a desktop. Three things are different
+without a desktop, and the companion handles each:
+
+- **Nothing mounts the card.** The agent mounts it with udisks when it's plugged in (the player by its USB id,
+  `c502:0023`, or any FAT volume labelled `QUAVER`; another USB disk is mounted to look and unmounted again unless
+  it has `.rockbox/` or `.quaver/`). A card that something else already mounted is used where it is.
+- **There's no keyring** to keep the server password in. The companion stores it in
+  `~/.config/quaver/credentials.json`, readable only by you (mode 0600), and says so once when you save the server.
+  On a computer with a keyring nothing changes.
+- **No one is logged in** to start the agent. `quaver agent install` runs it as a systemd user service with
+  lingering on, so it starts at boot and keeps running after you log out.
+
+Notifications are skipped without a desktop. The agent's log has everything.
+
+### Steps
+
+Over SSH, as the user that will run the agent (not root):
+
+1. Install the companion: `brew install jessejwatson/tap/quaver` ([Homebrew on Linux](https://docs.brew.sh/Homebrew-on-Linux)),
+   or put a release's `quaver` binary in `~/.local/bin`.
+2. Install udisks: `sudo apt install udisks2` (Debian/Ubuntu) or `sudo dnf install udisks2` (Fedora).
+3. Let your user mount USB disks without a desktop session. udisks asks for the admin password otherwise, and the
+   agent can't type it. From a checkout of this repository (or the file from GitHub):
+
+   ```sh
+   sed "s/@USER@/$USER/" packaging/linux/50-quaver.rules | sudo tee /etc/polkit-1/rules.d/50-quaver.rules
+   ```
+
+   This allows mounting, unmounting and powering off **USB** drives for your user only.
+4. Run `quaver`, add your Navidrome server, and plug in the player (with *USB mode* on the player, or the card in a
+   reader). The card is mounted at `/media/<you>/QUAVER` (or `/run/media/<you>/QUAVER`) and shows on Home: set it up
+   as on a desktop. A card without Quaver on it yet (formatted, labelled `QUAVER`) shows once the firmware is on it:
+   `quaver install /media/<you>/QUAVER`.
+5. `quaver agent install`. It writes `~/.config/systemd/user/quaver-agent.service` (or uses brew services if
+   quaver came from Homebrew), turns lingering on (`loginctl enable-linger`), starts the agent and checks that it's
+   running. If it can't turn lingering on, it prints the `sudo loginctl enable-linger <you>` to run.
+6. `quaver agent status` shows the agent, the service, lingering, auto-mount and where the password is kept.
+
+To check it works, unplug the player, plug it in again and watch the log:
+`journalctl --user -u quaver-agent -f` (or `-u homebrew.quaver` with brew services), and the agent's log in
+`~/.local/state/quaver/`.
+
+After `brew upgrade quaver`, the agent restarts itself as the new version, as on macOS. With a binary in
+`~/.local/bin`, replace the file and the agent notices within 5 minutes.
+
+`quaver agent uninstall` stops the agent and removes the unit. It leaves lingering on
+(`loginctl disable-linger` turns it off).
+
+### Passwords for a service
+
+Instead of the file, a service manager can give the password: `QUAVER_PASSWORD_FILE=/path/to/file` (the file holds
+the password, or `apikey:<key>` for an API key), or `QUAVER_PASSWORD` itself. Either is used for every server and
+overrides the keyring and the file. `quaver agent install` copies `QUAVER_PASSWORD_FILE` into the unit when it's set.
+
+### Without udisks
+
+If you can't use udisks, a udev rule can mount the card at `/media/<you>/QUAVER` when it's plugged in, where the
+agent looks for it:
+
+```sh
+sed -e "s/@USER@/$USER/g" -e "s/@UID@/$(id -u)/g" -e "s/@GID@/$(id -g)/g" packaging/linux/99-quaver-automount.rules |
+  sudo tee /etc/udev/rules.d/99-quaver-automount.rules
+sudo udevadm control --reload
+```
+
+Then turn the agent's own mounting off: `auto_mount: false` under `agent:` in `~/.config/quaver/config.yaml`.
+Ejecting from the companion needs udisks; without it, `sudo umount /media/<you>/QUAVER`.
+
+### Troubleshooting
+
+- **The card isn't mounted.** `quaver agent status` says whether udisks is there. The log says
+  `udisks refused to mount the card` when the polkit rule is missing or names another user (step 3), and
+  `udisksctl not found` without udisks2. `lsblk -o NAME,LABEL,FSTYPE,TRAN` should show the card as `vfat` on `usb`.
+  A card that isn't FAT32 isn't mounted (see [1. Card](#1-card)). A blank card in a reader that isn't labelled `QUAVER`
+  is unmounted again: label it (`sudo fatlabel /dev/sdX1 QUAVER`) or mount it yourself (`udisksctl mount -b /dev/sdX1`).
+- **The agent stops when you log out**, or doesn't start at boot: lingering is off. `loginctl show-user $USER
+  --property=Linger` should say `yes`; else `sudo loginctl enable-linger $USER`.
+- **`systemctl --user` fails over SSH** with `Failed to connect to bus`: your SSH session has no user manager
+  (`su` or `sudo -u` doesn't start one). Log in as the user directly over SSH, or turn lingering on first.
+- **A keyring appears later** (a desktop installed on the server): the password in the file is still used. It moves
+  to the keyring the next time you save the server.
+
 ## Going back to upstream Rockbox
 
 Install a normal Rockbox build for the same target over `.rockbox/` (for example with Rockbox Utility). To get

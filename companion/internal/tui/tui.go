@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"strings"
 	gosync "sync"
 	"time"
@@ -60,12 +61,15 @@ type Env struct {
 	log    *slog.Logger
 }
 
+// goos is the OS the hints are for (tests set it).
+var goos = runtime.GOOS
+
 func (e *Env) defaults() {
 	if e.SaveCfg == nil {
 		e.SaveCfg = e.Cfg.Save
 	}
 	if e.Keys == nil {
-		e.Keys = keychain.OS{}
+		e.Keys = keychain.Default // B1-T55: the keyring, else a 0600 file
 	}
 	if e.Roots == nil {
 		e.Roots = func() []string { return device.Roots(e.Cfg.Agent.WatchPaths) }

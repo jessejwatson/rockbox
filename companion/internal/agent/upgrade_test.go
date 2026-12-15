@@ -78,7 +78,7 @@ func TestIdleAgentExitsAfterUpgrade(t *testing.T) {
 		t.Fatal("the agent didn't exit after the upgrade")
 	}
 	if logs.count("upgrade installed: the agent restarts once no sync is running") != 1 ||
-		logs.count("agent exiting to restart as the installed version (brew services starts it)") != 1 {
+		logs.count("agent exiting to restart as the installed version (its service starts it)") != 1 {
 		t.Fatalf("logs: %v", logs.n)
 	}
 }

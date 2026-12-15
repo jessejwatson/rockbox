@@ -362,6 +362,9 @@ func (h *home) view(m *Model) string {
 		b.WriteString(sAccent.Render("  "+m.update) + "\n")
 	}
 	ag := "not running (brew services start " + control.ServiceName() + ")"
+	if goos == "linux" { // B1-T55: a systemd service with lingering, brew or not
+		ag = "not running (quaver agent install)"
+	}
 	if m.env.AgentRunning() {
 		ag = "running"
 		if !m.env.Cfg.Agent.AutoSync {

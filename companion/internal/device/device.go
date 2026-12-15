@@ -4,6 +4,7 @@
 package device
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -381,11 +382,39 @@ func Notify(title, msg string) {
 		script := fmt.Sprintf("display notification %q with title %q", msg, title)
 		_ = exec.Command("osascript", "-e", script).Run()
 	default:
+		// B1-T55: a headless server has no desktop to show it: not tried
+		// without a session bus or a display, and never waited on for
+		// long (notify-send waits for a notification daemon that isn't
+		// there). The log has it either way.
+		if !HasDesktop(os.Getenv, fileExists) {
+			return
+		}
 		if p, err := exec.LookPath("notify-send"); err == nil {
-			_ = exec.Command(p, title, msg).Run()
+			ctx, cancel := context.WithTimeout(context.Background(), NotifyTimeout)
+			defer cancel()
+			_ = exec.CommandContext(ctx, p, "--expire-time=10000", title, msg).Run()
 		}
 	}
 }
+
+// NotifyTimeout is the longest a notification is waited for.
+var NotifyTimeout = 3 * time.Second
+
+// HasDesktop reports whether a desktop notification can be shown on
+// Linux: a display (X11 or Wayland), and a D-Bus session bus (its address,
+// or the user bus at $XDG_RUNTIME_DIR/bus).
+func HasDesktop(getenv func(string) string, exists func(string) bool) bool {
+	if getenv("DISPLAY") == "" && getenv("WAYLAND_DISPLAY") == "" {
+		return false
+	}
+	if getenv("DBUS_SESSION_BUS_ADDRESS") != "" {
+		return true
+	}
+	rt := getenv("XDG_RUNTIME_DIR")
+	return rt != "" && exists(filepath.Join(rt, "bus"))
+}
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // EjectCommands returns the commands that eject a mount on this OS, in order of preference.
 func EjectCommands(goos, mount string) [][]string {

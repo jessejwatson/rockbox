@@ -60,6 +60,10 @@ type Agent struct {
 	// or unplugged (B1-T54: the list of cards, known.Registry), before
 	// the card's sync.
 	Seen func(mount string, present bool)
+	// Mount, if set, mounts the cards plugged in that nothing mounted
+	// (B1-T55: device.Mounter.Scan on a Linux server), before each look
+	// for cards.
+	Mount func(ctx context.Context)
 
 	mu    gosync.Mutex
 	cards map[string]*card
@@ -210,6 +214,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			checkUpgrade()
 		}
 		seen := map[string]bool{}
+		if a.Mount != nil {
+			a.Mount(ctx)
+		}
 		for _, c := range device.Detect(a.Roots()) {
 			if !c.Managed {
 				continue
@@ -268,7 +275,7 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 		// never in the middle of a sync: they finish first
 		if upgradeTo != "" && !a.syncing() && (a.Busy == nil || !a.Busy()) {
-			a.Log.Info("agent exiting to restart as the installed version (brew services starts it)",
+			a.Log.Info("agent exiting to restart as the installed version (its service starts it)",
 				"running", a.Upgrade.Version, "installed", upgradeTo)
 			return ErrUpgraded
 		}
