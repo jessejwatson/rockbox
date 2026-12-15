@@ -527,8 +527,9 @@ bool quaver_podcasts_played(const struct gui_synclist *l, int item);
  * and every 30 s while it plays. Podcasts: the episode played last
  * (/.quaver/last-episode); its position is podcasts.state's.
  *
- * Both are UI-thread only. get() is cheap (a copy of what's kept in RAM; no
- * file read after the first call), so a card can call it as it draws.
+ * Both are UI-thread only. get() is cheap (a copy of what's kept in RAM; a
+ * song's tags are read once, when the saved song changes), so a card can
+ * call it as it draws; while its track plays, elapsed is the live one.
  * Nothing resumable (a fresh card, the music's playlist or every one of its
  * songs gone, the episode deleted): has is false, and the card is hidden.
  * A song gone since is skipped to the next one there. */
@@ -565,16 +566,35 @@ bool quaver_resume_podcast_get(struct quaver_resume_info *info);
  * from the saved track and position (a song gone since: the next one
  * there), at the music speed (B1-T52); the episode alone from its saved
  * position, at the podcast speed. If it's what plays already (or is
- * paused) it carries on. Saves the music first if music plays. Returns
- * GO_TO_WPS (it plays: show Now Playing), GO_TO_ROOT (USB came during it:
- * go Home) or GO_TO_PREVIOUS (it couldn't: has is false now, or BACK left
- * the wait while a database commit holds the memory, UTL-T22: it then
- * finishes in the background). */
+ * paused) it carries on. Saves the music first if music plays. Asks
+ * before erasing a changed playlist, as stock does (warn_on_pl_erase()).
+ * Returns GO_TO_WPS (it plays: show Now Playing) or GO_TO_PREVIOUS (it
+ * didn't: has is false now; the question was answered No; or BACK left the
+ * wait while a database commit holds the memory, UTL-T22, and it finishes
+ * in the background). */
 int quaver_resume_music_play(void);
 int quaver_resume_podcast_play(void);
 /* Changes whenever either one's info changes (a save, a play, USB): a
  * card drawn from get() needs drawing again. */
 unsigned int quaver_resume_generation(void);
+/* Its hooks: quaver_init() (boot: the files read, gone songs skipped),
+ * the action update (the music followed), quaver.c's TRACK_FINISH handler
+ * (a song's position as it stops; audio thread), after USB, and
+ * apps/quaver_podcasts.c: an episode starts (_episode_started), is about
+ * to replace the playlist (_music_save: the music kept first), or its
+ * position is saved (_changed) */
+void quaver_resume_init(void);
+void quaver_resume_tick(void);
+void quaver_resume_track_finish(const struct track_event *ev);
+void quaver_resume_after_usb(void);
+void quaver_resume_music_save(void);
+void quaver_resume_episode_started(const char *path);
+void quaver_resume_changed(void);
+/* apps/quaver_podcasts.c for the podcast card: an episode's title, show,
+ * cover and saved position into *info (false: not an episode, or gone),
+ * and playing one as OK on it does */
+bool quaver_podcasts_episode(const char *path, struct quaver_resume_info *info);
+bool quaver_podcasts_play(const char *path);
 
 #endif /* QUAVER */
 

@@ -3037,6 +3037,18 @@ char *tagtree_get_title(struct tree_context* c)
     return "?";
 }
 
+#ifdef QUAVER
+/* B1-T57: a row of a menu (as Music's "Shuffle All", which plays from the
+ * menu itself): its name, for the music resume card's caption. NULL when
+ * the list isn't a menu. */
+char *quaver_tagtree_menu_row(struct tree_context *c, char *buf, size_t size)
+{
+    if (c->currtable != TABLE_ROOT)
+        return NULL;
+    return tagtree_get_entry_name(c, c->selected_item, buf, size) ? buf : NULL;
+}
+#endif
+
 int tagtree_get_attr(struct tree_context* c)
 {
     int attr = -1;

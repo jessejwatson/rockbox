@@ -189,6 +189,7 @@ static void short_play_track_finish(unsigned short id, void *data)
     struct track_event *ev = data;
     (void)id;
     quaver_speed_track_finish(ev);  /* B1-T52: the next track's speed */
+    quaver_resume_track_finish(ev); /* B1-T57: a song's position as it stops */
     if ((ev->flags & TEF_AUTO_SKIP) && ev->id3 &&
         (ev->id3->elapsed < SHORT_PLAY_MS ||
          ev->id3->elapsed < ev->id3->length / 4))
@@ -395,6 +396,7 @@ static void quaver_action_update(unsigned short id, void *data)
     short_play_tick();
     quaver_podcasts_tick(); /* B1-T43: an episode's position */
     quaver_speed_tick();    /* B1-T52: the speed of what plays */
+    quaver_resume_tick();   /* B1-T57: the music kept for its card */
     resume_tick();
     quaver_appearance_tick();
     pending_settings_tick();
@@ -406,6 +408,7 @@ void quaver_init(void)
     add_event(PLAYBACK_EVENT_TRACK_FINISH, short_play_track_finish);
     add_event(PLAYBACK_EVENT_START_PLAYBACK, short_play_start);
     quaver_podcasts_init(); /* B1-T43: episode positions, pruned */
+    quaver_resume_init();   /* B1-T57: the last music and episode */
     quaver_speed_init();    /* B1-T50: the saved playback speed */
     /* the USB status block: there, and no old sync shown (UTL-T13) */
     quaver_usb_status_reset();
@@ -928,6 +931,7 @@ void quaver_pending_settings_after_usb(void)
     next_check = current_tick; /* a Scheduled switch missed during USB */
     quaver_liked_forget(); /* a sync may have changed Favourites */
     quaver_podcasts_prune(); /* B1-T43: episodes a sync removed */
+    quaver_resume_after_usb(); /* B1-T57: songs or episodes a sync removed */
 }
 
 static void pending_settings_tick(void)

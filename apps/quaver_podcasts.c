@@ -418,6 +418,7 @@ static void save_position(const struct mp3entry *id3, bool ended)
     long pos = id3->elapsed, len = id3->length;
     bool played = ended || (len > 0 && pos + NEAR_END_MS >= len);
     state_set(id3->path, played ? 0 : pos, len, played);
+    quaver_resume_changed(); /* B1-T57: the podcast card's position */
 }
 
 /* set by the UI thread before it stops an episode's repeat: that stop
@@ -471,6 +472,7 @@ void quaver_podcasts_tick(void)
          * Files), it goes on from its own position: stock's resume point
          * can be older than the last save here */
         strmemccpy(cur_path, id3->path, sizeof(cur_path));
+        quaver_resume_episode_started(id3->path); /* B1-T57: the last one */
         cur_alone = playlist_amount() == 1;
         cur_since = current_tick;
         next_save = current_tick + SAVE_EVERY;
@@ -803,6 +805,8 @@ static bool play_episode(const char *path)
         start = st.pos;
     if (!warn_on_pl_erase())
         return false;
+    /* B1-T57: the music this replaces, kept for its resume card */
+    quaver_resume_music_save();
     if (playlist_create(NULL, NULL) < 0 ||
         playlist_insert_track(NULL, path, PLAYLIST_INSERT_LAST, false, true) < 0)
         return false;
@@ -942,4 +946,45 @@ int quaver_podcasts_screen(void)
         /* back from the episodes: their marks may have changed */
         show_unplayed[sel] = count_unplayed(pool + shows[sel]);
     }
+}
+
+/* B1-T57: the podcast resume card (apps/quaver_resume.c) */
+bool quaver_podcasts_episode(const char *path, struct quaver_resume_info *info)
+{
+    struct pc_state st;
+    char file[MAX_PATH];
+
+    if (!is_episode(path) || !file_exists(path))
+        return false;
+    /* /Podcasts/<Show>/<file> */
+    const char *show = path + sizeof(PODCAST_DIR);
+    const char *slash = strchr(show, '/');
+    if (!slash)
+        return false;
+    size_t n = MIN((size_t)(slash - show), sizeof(info->label) - 1);
+    memcpy(info->label, show, n);
+    info->label[n] = '\0';
+    strmemccpy(info->artist, info->label, sizeof(info->artist));
+    strmemccpy(info->album, info->label, sizeof(info->album));
+    strmemccpy(file, slash + 1, sizeof(file));
+    ep_title(file, info->title, sizeof(info->title));
+    strmemccpy(info->path, path, sizeof(info->path));
+    snprintf(info->cover, sizeof(info->cover), PODCAST_DIR "/%s/cover.jpg",
+             info->label);
+    if (!file_exists(info->cover))
+        info->cover[0] = '\0';
+    info->index = 0;
+    info->count = 1;
+    if (state_get(path, &st))
+    {
+        info->played = st.played;
+        info->elapsed = st.played ? 0 : st.pos;
+        info->length = st.len;
+    }
+    return true;
+}
+
+bool quaver_podcasts_play(const char *path)
+{
+    return play_episode(path);
 }
