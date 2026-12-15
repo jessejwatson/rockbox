@@ -224,9 +224,10 @@ void quaver_power_wake(void);
 
 /* Sleep Timer (B1-T26), apps/quaver_sleep.c. quaver_sleep is in seconds
  * and shows the timer as it is: quaver_sleep_value() is 0 (Off) when no
- * timer runs, so it reads Off after the timer has gone off. The picker (a
- * round window like Orbit's volume display; the Now Playing menu's Sleep
- * Timer and Settings > Behaviour > Sleep Timer) steps through Off, 30s,
+ * timer runs, so it reads Off after the timer has gone off. The picker
+ * (full screen: Orbit's volume ring, or Line's segmented bar, B1-T29; the
+ * Now Playing menu's Sleep Timer and Settings > Behaviour > Sleep Timer)
+ * steps through Off, 30s,
  * 1-5min, every 5 min to 1h, then every 15 min to 12h. OK starts the timer
  * from now (Off stops it), BACK leaves it, hold OK sets Off. */
 void quaver_sleep_changed(int seconds);    /* the setting's callback */

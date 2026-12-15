@@ -9,11 +9,12 @@
  * Quaver: the Sleep Timer and its picker (B1-T26).
  *
  * The setting (quaver_sleep) is in seconds and shows the timer as it is:
- * 0 (Off) when no timer runs. The picker is a round window like Orbit's
- * volume display: 60 ticks round a ring, filled clockwise from 12 to show
- * where the value is on the ladder, and the time large in the middle. It is
- * drawn here in the theme's colours and accent, so it looks the same in
- * Line, Tiles and Orbit, light and dark. The Now Playing menu's Sleep Timer
+ * 0 (Off) when no timer runs. The picker fills the screen under the status
+ * bar in the theme's colours and accent, with the time large in the middle
+ * and the value's place on the ladder shown round or under it: in Orbit
+ * the volume display's ring of 60 ticks, filled clockwise from 12; in Line
+ * a bar of 20 segments like Tiles' progress bar (B1-T29). Tiles keeps the
+ * ring in a round window over the list. The Now Playing menu's Sleep Timer
  * row and Settings > Behaviour > Sleep Timer open it.
  *
  * The ladder: Off, 30s, 1, 2, 3, 4, 5min, every 5 min to 1h, then every
@@ -151,7 +152,7 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
 
 #define SUB 8 /* coordinates in 1/8 px */
 
-enum { SH_DISC, SH_RING, SH_SEG };
+enum { SH_DISC, SH_RING, SH_SEG, SH_RRECT };
 struct shape {
     int type;
     int x0, y0, x1, y1, r, r2; /* 1/8 px */
@@ -168,6 +169,18 @@ static bool shape_in(const struct shape *s, int x, int y)
         {
             long d2 = dx * dx + dy * dy;
             return d2 >= (long)s->r * s->r && d2 <= (long)s->r2 * s->r2;
+        }
+        case SH_RRECT: /* x0,y0 - x1,y1, corner radius r */
+        {
+            if (x < s->x0 || x > s->x1 || y < s->y0 || y > s->y1)
+                return false;
+            int cx = x < s->x0 + s->r ? s->x0 + s->r :
+                     x > s->x1 - s->r ? s->x1 - s->r : x;
+            int cy = y < s->y0 + s->r ? s->y0 + s->r :
+                     y > s->y1 - s->r ? s->y1 - s->r : y;
+            dx = x - cx;
+            dy = y - cy;
+            return dx * dx + dy * dy <= (long)s->r * s->r;
         }
         case SH_SEG: /* x0,y0 - x1,y1, round ends, radius r */
         {
@@ -257,6 +270,8 @@ static unsigned mix(unsigned a, unsigned b, int pct) /* pct of a */
 }
 
 struct look {
+    int style;          /* enum quaver_theme */
+    bool dark;
     unsigned fg, bg, acc, muted, track;
 };
 
@@ -290,6 +305,8 @@ static void get_look(struct look *l)
             if (!strcmp(p + 1, accents[i]))
                 accent = i;
     }
+    l->style = style;
+    l->dark = dark;
     l->acc = quaver_usb_accent[style][dark][accent][0];
     l->muted = mix(l->fg, l->bg, 58);
     l->track = mix(l->fg, l->bg, 18);
@@ -297,8 +314,10 @@ static void get_look(struct look *l)
 
 /* --- the picker ------------------------------------------------------- */
 
-/* Orbit's volume ring: radius 100 round (160, 131), 60 ticks 14 px long.
- * The window is a disc a little larger, under the status bar (24 px). */
+/* Orbit and Tiles: Orbit's volume ring, radius 100 round (160, 131), 60
+ * ticks 14 px long. Orbit clears the whole screen under the status bar,
+ * like its volume display; Tiles (to be removed) keeps a round window, a
+ * disc a little larger than the ring. */
 #define CX       (LCD_WIDTH / 2)
 #define CY       131
 #define R_OUT    100
@@ -306,12 +325,31 @@ static void get_look(struct look *l)
 #define R_WIN    106
 #define TICKS    60
 
+/* Line: the time large, SLEEP TIMER under it and a segmented bar, the
+ * geometry of Tiles' Now Playing bar (segon.bmp), which Line's Now Playing
+ * uses too: 20 segments 10 x 10 px, 4 px apart, corner radius 2.5, 276 px
+ * from x 22. Empty segments are Line's divider colour. */
+#define SEGS       20
+#define SEG_W      10
+#define SEG_GAP    4
+#define SEG_H      10
+#define SEG_R      (SUB * 5 / 2)  /* 2.5 px, in 1/8 px */
+#define SEG_EMPTY_LIGHT LCD_RGBPACK(0xDA, 0xDA, 0xD4)
+#define SEG_EMPTY_DARK  LCD_RGBPACK(0x2C, 0x2C, 0x2F)
+#define SEG_X      ((LCD_WIDTH - (SEGS * SEG_W + (SEGS - 1) * SEG_GAP)) / 2)
+#define SEG_Y      172
+#define LINE_BASE  132  /* the time's baseline */
+
 #define FONT_BIG     FONT_DIR "/58-InterDisplay-Medium.fnt"  /* digits only */
 #define FONT_UNIT    FONT_DIR "/29-Inter-Bold.fnt"
 #define FONT_CAPTION FONT_DIR "/13-Inter-MediumCaps.fnt"
+/* Line's: Tiles' big time digits (space to colon) and Line's title font */
+#define FONT_BIG_LINE  FONT_DIR "/64-Inter-SemiBold-Digits.fnt"
+#define FONT_UNIT_LINE FONT_DIR "/23-Inter-SemiBold.fnt"
 
 static struct {
     int big, unit, caption;     /* font ids, FONT_UI if not loaded */
+    int top;                    /* the screen under the status bar */
     struct look l;
     struct viewport vp;
 } pk;
@@ -386,17 +424,53 @@ static void put_time(const char *s, int cx, int baseline, int maxw)
     }
 }
 
-/* Everything inside the window's edge: the ticks and the text */
-static void pk_draw(int idx)
+static int ladder_fill(int idx, int n) /* of n, at least 1 unless Off */
+{
+    return idx ? MAX((idx * n + (LADDER_COUNT - 1) / 2) / (LADDER_COUNT - 1), 1)
+               : 0;
+}
+
+/* "SLEEP TIMER", centred, its top at y */
+static void put_caption(int y)
+{
+    const char *caption = str(LANG_SLEEP_TIMER);
+    char upper[32];
+    size_t n;
+    for (n = 0; caption[n] && n < sizeof(upper) - 1; n++)
+        upper[n] = (caption[n] >= 'a' && caption[n] <= 'z') ?
+                   caption[n] - 'a' + 'A' : caption[n];
+    upper[n] = '\0';
+    pk.vp.font = pk.caption;
+    lcd_set_foreground(pk.l.muted);
+    lcd_set_drawmode(DRMODE_FG);
+    lcd_putsxy(CX - text_w(upper, pk.caption) / 2, y, upper);
+    lcd_set_drawmode(DRMODE_SOLID);
+}
+
+static void put_value(int idx, int baseline, int maxw)
+{
+    char buf[32];
+    lcd_set_foreground(pk.l.fg);
+    lcd_set_drawmode(DRMODE_FG);
+    put_time(quaver_sleep_format(buf, sizeof(buf), ladder_value(idx), NULL),
+             CX, baseline, maxw);
+    lcd_set_drawmode(DRMODE_SOLID);
+}
+
+/* Orbit and Tiles: the ring of ticks and the time in it */
+static void draw_ring(int idx)
 {
     const struct look *l = &pk.l;
     int C = CX * SUB + SUB / 2, M = CY * SUB + SUB / 2;
-    int filled = idx ? MAX((idx * TICKS + (LADDER_COUNT - 1) / 2)
-                           / (LADDER_COUNT - 1), 1) : 0;
-    char buf[32];
-    struct font *big = font_get(pk.big);
+    int filled = ladder_fill(idx, TICKS);
 
-    clear_disc(CX, CY, R_WIN - 2, l->bg);
+    if (l->style == QUAVER_THEME_ORBIT)
+    {
+        lcd_set_foreground(l->bg);
+        lcd_fillrect(0, pk.top, LCD_WIDTH, LCD_HEIGHT - pk.top);
+    }
+    else
+        clear_disc(CX, CY, R_WIN - 2, l->bg);
 
     for (int t = 0; t < TICKS; t++)
     {
@@ -416,29 +490,45 @@ static void pk_draw(int idx)
     }
 
     /* the time, centred a little above the middle, and the caption */
-    int bh = pk.big != FONT_UI ? big->ascent : font_get(pk.unit)->ascent;
+    int bh = font_get(pk.big != FONT_UI ? pk.big : pk.unit)->ascent;
     int baseline = CY + bh / 2 - 6;
-    lcd_set_foreground(l->fg);
-    lcd_set_drawmode(DRMODE_FG);
-    put_time(quaver_sleep_format(buf, sizeof(buf), ladder_value(idx), NULL),
-             CX, baseline, 2 * (R_TICK - 12));
-
-    const char *caption = str(LANG_SLEEP_TIMER);
-    char upper[32];
-    size_t n;
-    for (n = 0; caption[n] && n < sizeof(upper) - 1; n++)
-        upper[n] = (caption[n] >= 'a' && caption[n] <= 'z') ?
-                   caption[n] - 'a' + 'A' : caption[n];
-    upper[n] = '\0';
-    pk.vp.font = pk.caption;
-    lcd_set_foreground(l->muted);
-    lcd_putsxy(CX - text_w(upper, pk.caption) / 2, baseline + 14, upper);
-    lcd_set_drawmode(DRMODE_SOLID);
-
-    lcd_update_rect(CX - R_WIN, CY - R_WIN, 2 * R_WIN + 1, 2 * R_WIN + 1);
+    put_value(idx, baseline, 2 * (R_TICK - 12));
+    put_caption(baseline + 14);
 }
 
-/* The window's edge, over what's on the screen */
+/* Line: the time, SLEEP TIMER and the segmented bar, full screen */
+static void draw_bar(int idx)
+{
+    const struct look *l = &pk.l;
+    int filled = ladder_fill(idx, SEGS);
+    unsigned empty = l->dark ? SEG_EMPTY_DARK : SEG_EMPTY_LIGHT;
+
+    lcd_set_foreground(l->bg);
+    lcd_fillrect(0, pk.top, LCD_WIDTH, LCD_HEIGHT - pk.top);
+
+    put_value(idx, LINE_BASE, LCD_WIDTH - 2 * SEG_X);
+    put_caption(LINE_BASE + 12);
+
+    for (int i = 0; i < SEGS; i++)
+    {
+        int x = SEG_X + i * (SEG_W + SEG_GAP);
+        struct shape sh = { .type = SH_RRECT, .x0 = x * SUB, .y0 = SEG_Y * SUB,
+                            .x1 = (x + SEG_W) * SUB, .y1 = (SEG_Y + SEG_H) * SUB,
+                            .r = SEG_R };
+        fill_shape(&sh, i < filled ? l->acc : empty, x, SEG_Y, SEG_W, SEG_H);
+    }
+}
+
+static void pk_draw(int idx)
+{
+    if (pk.l.style == QUAVER_THEME_LINE)
+        draw_bar(idx);
+    else
+        draw_ring(idx);
+    lcd_update_rect(0, pk.top, LCD_WIDTH, LCD_HEIGHT - pk.top);
+}
+
+/* Tiles' round window's edge, over what's on the screen */
 static void pk_frame(void)
 {
     const struct look *l = &pk.l;
@@ -462,17 +552,24 @@ bool quaver_sleep_picker(void)
     bool usb = false, done = false;
 
     get_look(&pk.l);
-    /* The skinned status bar off while the window shows: its updates
+    {
+        /* the screen under the status bar, before it goes off */
+        struct viewport ui;
+        viewport_set_defaults(&ui, SCREEN_MAIN);
+        pk.top = ui.y;
+    }
+    /* The skinned status bar off while the picker shows: its updates
      * redraw the theme's list (Orbit's and Tiles' are drawn by the
-     * status bar skin) over the window. Back on with a full redraw. */
+     * status bar skin) over it. Back on with a full redraw. */
     viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
-    pk.big = pk_load(FONT_BIG);
-    pk.unit = pk_load(FONT_UNIT);
+    pk.big = pk_load(pk.l.style == QUAVER_THEME_LINE ? FONT_BIG_LINE : FONT_BIG);
+    pk.unit = pk_load(pk.l.style == QUAVER_THEME_LINE ? FONT_UNIT_LINE : FONT_UNIT);
     pk.caption = pk_load(FONT_CAPTION);
     viewport_set_fullscreen(&pk.vp, SCREEN_MAIN);
     pk.vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     last = lcd_set_viewport(&pk.vp);
-    pk_frame();
+    if (pk.l.style == QUAVER_THEME_TILES)
+        pk_frame();
 
     while (!done)
     {
