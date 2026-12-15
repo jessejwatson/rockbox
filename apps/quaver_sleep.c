@@ -294,14 +294,12 @@ static void get_look(struct look *l)
 /* Line: the time large, SLEEP TIMER under it and a segmented bar, the
  * geometry of Line's Now Playing bar (segon.bmp): 20 segments 10 x 10 px, 4 px apart, corner radius 2.5, 276 px
  * from x 22. Empty segments are Line's divider colour. */
-#define SEGS       20
-#define SEG_W      10
-#define SEG_GAP    4
-#define SEG_H      10
-#define SEG_R      (SUB * 5 / 2)  /* 2.5 px, in 1/8 px */
-#define SEG_EMPTY_LIGHT LCD_RGBPACK(0xDA, 0xDA, 0xD4)
-#define SEG_EMPTY_DARK  LCD_RGBPACK(0x2C, 0x2C, 0x2F)
-#define SEG_X      ((LCD_WIDTH - (SEGS * SEG_W + (SEGS - 1) * SEG_GAP)) / 2)
+#define SEGS       QUAVER_LINE_SEGS      /* apps/quaver.h, shared with */
+#define SEG_W      QUAVER_LINE_SEG_W     /* the USB screen (B1-T36) */
+#define SEG_GAP    QUAVER_LINE_SEG_GAP
+#define SEG_H      QUAVER_LINE_SEG_H
+#define SEG_R      (SUB * QUAVER_LINE_SEG_R_X2 / 2)  /* 2.5 px, in 1/8 px */
+#define SEG_X      QUAVER_LINE_SEG_X
 #define SEG_Y      172
 #define LINE_BASE  132  /* the time's baseline */
 
@@ -466,7 +464,7 @@ static void draw_bar(int idx)
 {
     const struct look *l = &pk.l;
     int filled = ladder_fill(idx, SEGS);
-    unsigned empty = l->dark ? SEG_EMPTY_DARK : SEG_EMPTY_LIGHT;
+    unsigned empty = QUAVER_LINE_DIVIDER(l->dark);
 
     lcd_set_foreground(l->bg);
     lcd_fillrect(0, pk.top, LCD_WIDTH, LCD_HEIGHT - pk.top);
