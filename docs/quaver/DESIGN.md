@@ -622,29 +622,39 @@ Every row in Tiles (Light, then Dark), with Repeat on One and the longest Sleep 
 |---|---|
 | ![](screenshots/now-playing-menu/tiles-light-rows.png) | ![](screenshots/now-playing-menu/tiles-dark-rows.png) |
 
-### Sleep timer picker (B1-T26)
+### Sleep timer picker (B1-T26, B1-T29)
 
-OK on the menu's Sleep Timer row, or on *Settings → Behaviour → Sleep Timer*, opens a round window modelled on Orbit's
-volume display (`apps/quaver_sleep.c`). It's drawn in C in every theme, so it looks the same in Line, Tiles and Orbit.
+OK on the menu's Sleep Timer row, or on *Settings → Behaviour → Sleep Timer*, opens the picker
+(`apps/quaver_sleep.c`). It's drawn in C in each theme's colours and accent, with one layout per theme:
 
-- **Shape:** Orbit's volume ring: 60 ticks, 14 px long (radius 86 to 100), round (160, 131). They sit on a disc of the
-  page colour, radius 106, with a 1.5 px edge in the ring-track colour. Ticks fill clockwise from 12 o'clock in the
-  accent, the rest are the track colour. The fill is the value's place on the ladder (step × 60 / 61), not its length
-  in time, so 5 minutes doesn't round to an empty ring.
-- **Text:** the time in the middle: digits in `58-InterDisplay-Medium` (the volume's font, digits only) and the units
-  (`s`, `min`, `h`, *Off*) in `29-Inter-Bold`, on one baseline. If that were too wide inside the ring it would all go
-  in `29-Inter-Bold` (nothing on the ladder is). *SLEEP TIMER* is under it in `13-Inter-MediumCaps`, secondary
-  colour, like *VOLUME dB*. The fonts are loaded when the window opens and unloaded when it closes, so they cost
-  nothing the rest of the time (Orbit's skin already has the 58 px font loaded).
+- **Orbit: full screen, like Orbit's Now Playing volume display** (B1-T29). Everything under the status bar is
+  cleared to the page colour, so no list shows round it. Orbit's volume ring: 60 ticks, 14 px long (radius 86 to
+  100), round (160, 131). Ticks fill clockwise from 12 o'clock in the accent, the rest are the track colour. The fill
+  is the value's place on the ladder (step × 60 / 61), not its length in time, so 5 minutes doesn't round to an
+  empty ring. The time is in the middle: digits in `58-InterDisplay-Medium` (the volume's font, digits only) and the
+  units (`s`, `min`, `h`, *Off*) in `29-Inter-Bold`, on one baseline, with *SLEEP TIMER* under it in
+  `13-Inter-MediumCaps`, secondary colour, like *VOLUME dB*.
+- **Line: full screen, a segmented bar** (B1-T29), the look of Tiles' Now Playing progress bar (`segon.bmp` /
+  `segoff.bmp`). 20 segments, 10 × 10 px, 4 px apart, corner radius 2, 276 px wide, centred, from y 172. Filled
+  segments are the accent, the rest the divider colour, filled by the place on the ladder (step × 20 / 61, at least
+  one for 30s). Above the bar, centred: the time with its digits in `64-Inter-SemiBold-Digits` (Tiles' big time) and
+  its units in `23-Inter-SemiBold` (Line's title font), baseline y 132, then *SLEEP TIMER* in `13-Inter-MediumCaps`.
+  The segment geometry is the `SEG_*` constants, ready to match Line's own segmented bar when the player and volume
+  display get one.
+- **Tiles** (to be removed) keeps B1-T26's round window over the list: the same ring on a page-coloured disc of radius
+  106 with a 1.5 px edge in the track colour.
+- **Fonts** are loaded when the picker opens and unloaded when it closes, so they cost nothing the rest of the time.
+  Each theme's skin already has some of them loaded.
 - **Colours:** the theme's text and page colours (`fg_color`, `bg_color`) and its accent, worked out from the theme
   name as the USB screen does (`quaver_usb_accent` in `apps/bitmaps/quaver_usb_art.h`). Secondary is 58 % text on
   the page and the track 18 %, as on the USB screen.
 - **Drawing:** anti-aliased shapes (4 × 4 samples a pixel, `lcd_alpha_bitmap_part()`), the same code as the USB
-  screen's. The edge is drawn once. Each step redraws only the inside: a solid disc, the 60 ticks (each in its own
-  small box) and the text.
-- **Status bar:** off while the window shows (`viewportmanager_theme_enable(false)`). Orbit's and Tiles' lists are
-  drawn by the status-bar skin, and its next update drew the list over the window. When the window closes, the theme
-  comes back with a full redraw.
+  screen's. Each step clears the screen under the status bar (Tiles: the inside of the disc) and redraws the ticks or
+  segments, each in its own small box, and the text.
+- **Status bar:** off while the picker shows (`viewportmanager_theme_enable(false)`), so it stays as it was when the
+  picker opened (the clock doesn't tick). Orbit's and Tiles' lists are drawn by the status-bar skin, and its next
+  update drew the list over the picker. The area under it is the UI viewport, read before the status bar goes off.
+  When the picker closes, the theme comes back with a full redraw.
 - **Ladder:** Off, 30s, 1, 2, 3, 4, 5min, every 5 min to 1h, then every 15 min to 12h: 62 steps. It doesn't wrap. It
   opens at the time left, rounded up to the next step (Off if no timer is running).
 - **Buttons:** it reads `CONTEXT_SETTINGS`, so Natural scrolling doesn't turn the wheel round: clockwise is always
@@ -660,14 +670,18 @@ volume display (`apps/quaver_sleep.c`). It's drawn in C in every theme, so it lo
 | | Off | 30s | 45min | 1h 15min | 12h |
 |---|---|---|---|---|---|
 | Orbit Dark | ![](screenshots/sleep-timer/orbit-dark-off.png) | ![](screenshots/sleep-timer/orbit-dark-30s.png) | ![](screenshots/sleep-timer/orbit-dark-45min.png) | ![](screenshots/sleep-timer/orbit-dark-1h15min.png) | ![](screenshots/sleep-timer/orbit-dark-12h.png) |
+| Orbit Light | ![](screenshots/sleep-timer/orbit-light-off.png) | ![](screenshots/sleep-timer/orbit-light-30s.png) | ![](screenshots/sleep-timer/orbit-light-45min.png) | ![](screenshots/sleep-timer/orbit-light-1h15min.png) | ![](screenshots/sleep-timer/orbit-light-12h.png) |
+| Line Dark | ![](screenshots/sleep-timer/line-dark-off.png) | ![](screenshots/sleep-timer/line-dark-30s.png) | ![](screenshots/sleep-timer/line-dark-45min.png) | ![](screenshots/sleep-timer/line-dark-1h15min.png) | ![](screenshots/sleep-timer/line-dark-12h.png) |
 | Line Light | ![](screenshots/sleep-timer/line-light-off.png) | ![](screenshots/sleep-timer/line-light-30s.png) | ![](screenshots/sleep-timer/line-light-45min.png) | ![](screenshots/sleep-timer/line-light-1h15min.png) | ![](screenshots/sleep-timer/line-light-12h.png) |
-| Tiles Dark | ![](screenshots/sleep-timer/tiles-dark-off.png) | ![](screenshots/sleep-timer/tiles-dark-30s.png) | ![](screenshots/sleep-timer/tiles-dark-45min.png) | ![](screenshots/sleep-timer/tiles-dark-1h15min.png) | ![](screenshots/sleep-timer/tiles-dark-12h.png) |
+| Tiles Dark (B1-T26) | ![](screenshots/sleep-timer/tiles-dark-off.png) | ![](screenshots/sleep-timer/tiles-dark-30s.png) | ![](screenshots/sleep-timer/tiles-dark-45min.png) | ![](screenshots/sleep-timer/tiles-dark-1h15min.png) | ![](screenshots/sleep-timer/tiles-dark-12h.png) |
 
-From *Settings → Behaviour* (Orbit Dark), and in Tiles at 11h 45min, then the row, then hold OK (Off):
+Line Dark, the buttons: 45min, OK (the row), reopened at 45min, turned to 1h, BACK (still 45min), then hold OK (Off):
 
-| Behaviour | Tiles: 11h 45min, the row, hold OK |
-|---|---|
-| ![](screenshots/sleep-timer/orbit-dark-behaviour.png) | ![](screenshots/sleep-timer/tiles-dark-row.png) |
+![](screenshots/sleep-timer/line-dark-buttons.png)
+
+Tiles at 11h 45min, then the row, then hold OK (Off):
+
+![](screenshots/sleep-timer/tiles-dark-row.png)
 
 ## USB screen
 

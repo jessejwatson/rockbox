@@ -157,8 +157,9 @@ style:
   playlist are added in Navidrome, songs you take out are removed, and a playlist you make on the player (*New
   Playlist…*) is created in Navidrome and synced from then on. See [Playlists on the player](#playlists-on-the-player).
 
-**The sleep timer picker** is a round window like Orbit's volume display, in your theme's colours: the time in the
-middle and a ring of ticks that fills clockwise as the time gets longer.
+**The sleep timer picker** fills the screen in your theme's colours with the time large in the middle. In Orbit, a
+ring of ticks round it fills clockwise as the time gets longer, like the volume display. In Line, a bar of segments
+under it fills from the left. (Tiles shows the ring in a round window.)
 
 - Turn the wheel (or press PREV / NEXT) to change the time: Off, 30s, 1min, 2, 3, 4, 5min, then every 5 minutes to
   1h, then every 15 minutes to 12h. Clockwise is longer. It stops at Off and at 12h, and doesn't wrap round.
