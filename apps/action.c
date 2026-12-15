@@ -572,7 +572,7 @@ static inline void quaver_scroll_direction(int context, int *button)
     if ((*button & (BUTTON_SCROLL_BACK | BUTTON_SCROLL_FWD)) &&
         (context == CONTEXT_STD || context == CONTEXT_TREE ||
          context == CONTEXT_LIST || context == CONTEXT_MAINMENU) &&
-        quaver_natural_scrolling())
+        quaver_wheel_natural()) /* B1-T38: not on Line's Home */
     {
         *button ^= BUTTON_SCROLL_BACK | BUTTON_SCROLL_FWD;
     }

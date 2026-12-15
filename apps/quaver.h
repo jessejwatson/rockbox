@@ -128,6 +128,11 @@ enum quaver_scrolling {
     QUAVER_SCROLL_COUNT
 };
 bool quaver_natural_scrolling(void);
+/* The wheel turns round (apps/action.c): natural scrolling, except on
+ * Line's Home (B1-T38), where the selection moves and the page doesn't, so
+ * clockwise goes down as in standard. Orbit's Home (a moving ring) and
+ * every list keep natural. */
+bool quaver_wheel_natural(void);
 int quaver_scrolling_screen(void);
 
 /* Accent (Settings > Appearance > Colours), apps/quaver.c. Swatch 1 is the
@@ -344,6 +349,8 @@ bool quaver_list_wheel(struct gui_synclist *l, int dir, bool fast);
 bool quaver_list_action(struct gui_synclist *l, int *action);
 void quaver_list_reset(struct gui_synclist *l);
 void quaver_list_drawing(const struct gui_synclist *l);
+/* B1-T38: the list drawn last is Home's own (quaver_home_list()) */
+bool quaver_list_home_shown(void);
 int quaver_list_jump(void);  /* the list drawn last: enum quaver_jump */
 /* %Qn / %Qm: item starts with a track number ("03 Song", "3. Song",
  * "03 - Song", "2-03 Song") and neighbour (the next item, or the one

@@ -367,6 +367,14 @@ back to the default, Line.
 means Natural; it used to be Standard in Line), and *List Wraparound* (stock `list wraparound`, shown in Behaviour as
 Off / On) is Off, so the wheel stops at a list's first and last item.
 
+**Line's Home scrolls standard** (B1-T38). On Line's Home (B1-T35) the selection moves over a card and two buttons
+that stay put, so the content doesn't move and Natural would read backwards: clockwise moves the selection down there
+(Player → Library → Settings) with either setting. Every list, including the menus opened from Home, keeps Natural,
+and Orbit's Home (a ring that turns) is unchanged. `apps/action.c` turns the wheel round when `quaver_wheel_natural()`
+(`apps/quaver.c`) says so: Natural, unless the theme is Line, Home is open and the list drawn last is Home's own
+(`quaver_list_home_shown()`, a flag `gui_synclist_draw()` sets through `quaver_list_drawing()` with #82's
+`quaver_home_list()`). A flag, not the list: menu lists live on the stack.
+
 ## Orbit
 
 From [design-concepts/Orbit.dc.html](design-concepts/Orbit.dc.html) and the two Orbit guides: *the screen mirrors the

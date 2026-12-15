@@ -457,6 +457,16 @@ bool quaver_home_list(const struct gui_synclist *l)
     return home_open && l->title && !strcmp(l->title, QUAVER_NAME);
 }
 
+/* B1-T38: Line's Home moves the selection over a page that stays, so
+ * clockwise goes down there even with natural scrolling */
+bool quaver_wheel_natural(void)
+{
+    if (!quaver_natural_scrolling())
+        return false;
+    return !(global_settings.quaver_theme == QUAVER_THEME_LINE &&
+             home_open && quaver_list_home_shown());
+}
+
 static void home_redraw_tick(void)
 {
     if (!home_redraw_pending)
