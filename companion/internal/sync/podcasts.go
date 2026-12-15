@@ -86,8 +86,9 @@ type CacheSource struct {
 // Fetch copies the episode from the cache. B1-T46: one the agent is
 // downloading just now is waited for, and one not cached is downloaded
 // into the cache first, so the agent and a sync never fetch the same
-// episode at once. Only a cache that fails on this computer's side (its
-// disk) falls back to downloading straight to the card.
+// episode at once. A cache that fails on this computer's side (its disk),
+// or an agent download that has stalled (podcast.ErrCacheStalled), falls
+// back to downloading straight to the card.
 func (c CacheSource) Fetch(ctx context.Context, ep EpisodeRef, dst string) (int64, bool, error) {
 	src, release, downloaded, err := c.Cache.Fetch(ctx, c.HTTP, ep.FeedURL, ep.Episode)
 	if err == nil {

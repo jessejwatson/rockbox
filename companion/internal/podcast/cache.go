@@ -336,8 +336,17 @@ func (c *Cache) Download(ctx context.Context, hc *http.Client, feedURL string, e
 }
 
 // BusyPoll is how often Fetch looks again while another process (the
-// agent) downloads the episode it wants.
-var BusyPoll = time.Second
+// agent) downloads the episode it wants; CacheWait is how long it waits
+// while that download's file doesn't grow, before it gives up
+// (ErrCacheStalled) and the caller downloads the episode itself.
+var (
+	BusyPoll  = time.Second
+	CacheWait = 90 * time.Second
+)
+
+// ErrCacheStalled: another process holds the episode, and its download
+// hasn't grown for CacheWait.
+var ErrCacheStalled = errors.New("podcast cache: the episode's download there has stalled")
 
 // Fetch returns an episode's cached file, held until release (B1-T46): the
 // one cached, else the one another process (the agent) is downloading just
@@ -346,7 +355,10 @@ var BusyPoll = time.Second
 // episode at once: the host (Megaphone's CDN, for one) dropped both.
 func (c *Cache) Fetch(ctx context.Context, hc *http.Client, feedURL string, e Episode) (path string, release func(), downloaded bool, err error) {
 	key := Key(feedURL, e.GUID)
+	part := c.File(key, e.Ext()) + ".part"
 	tried := false
+	var size int64 = -2 // the other download's size when last seen to change
+	since := time.Now()
 	for {
 		if p, rel, ok := c.Open(key); ok {
 			return p, rel, downloaded, nil
@@ -356,7 +368,16 @@ func (c *Cache) Fetch(ctx context.Context, hc *http.Client, feedURL string, e Ep
 		}
 		rel, err := c.lock(key, true)
 		switch {
-		case errors.Is(err, errBusy): // being written, or read for a copy: wait
+		case errors.Is(err, errBusy): // being written, or read for a copy: wait while it moves
+			var now int64 = -1
+			if fi, err := os.Stat(part); err == nil {
+				now = fi.Size()
+			}
+			if now != size {
+				size, since = now, time.Now()
+			} else if time.Since(since) >= CacheWait {
+				return "", nil, false, ErrCacheStalled
+			}
 			if err := wait(ctx, BusyPoll); err != nil {
 				return "", nil, false, err
 			}

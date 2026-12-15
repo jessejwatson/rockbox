@@ -92,7 +92,8 @@ func (e *HostError) Kind() string {
 		return KindTLS
 	case errors.Is(e.Err, syscall.ECONNREFUSED):
 		return KindRefused
-	case errors.Is(e.Err, context.DeadlineExceeded), errors.Is(e.Err, os.ErrDeadlineExceeded), errors.As(e.Err, &ne) && ne.Timeout():
+	case errors.Is(e.Err, ErrStalled), errors.Is(e.Err, context.DeadlineExceeded), errors.Is(e.Err, os.ErrDeadlineExceeded),
+		errors.As(e.Err, &ne) && ne.Timeout():
 		return KindTimeout
 	case errors.Is(e.Err, ErrCut), errors.Is(e.Err, io.ErrUnexpectedEOF), errors.Is(e.Err, syscall.ECONNRESET),
 		errors.Is(e.Err, syscall.EPIPE), errors.Is(e.Err, io.EOF):
@@ -100,6 +101,10 @@ func (e *HostError) Kind() string {
 	}
 	return KindConnect
 }
+
+// ErrStalled is a download that sent nothing for IdleTimeout (B1-T46): a
+// connection gone quiet without closing.
+var ErrStalled = errors.New("the host stopped sending")
 
 // ErrCut is a download whose body ended before the length its host gave.
 var ErrCut = errors.New("the download stopped partway")
@@ -112,10 +117,12 @@ var UserAgent = func() string { return "Quaver/dev (podcast client)" }
 // Get fetches a URL, as a HostError when the host fails. The error says
 // where the redirects led (Final).
 func Get(ctx context.Context, hc *http.Client, u string) (*http.Response, error) {
-	return get(ctx, hc, u, nil)
+	return get(ctx, hc, u, nil, nil)
 }
 
-func get(ctx context.Context, hc *http.Client, u string, mod func(*http.Request)) (*http.Response, error) {
+// get is Get with mod changing the request, and keep accepting a status
+// besides 2xx (the answer is returned, not a HostError).
+func get(ctx context.Context, hc *http.Client, u string, mod func(*http.Request), keep func(status int) bool) (*http.Response, error) {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
@@ -140,7 +147,7 @@ func get(ctx context.Context, hc *http.Client, u string, mod func(*http.Request)
 		}
 		return nil, he
 	}
-	if resp.StatusCode/100 != 2 {
+	if resp.StatusCode/100 != 2 && (keep == nil || !keep(resp.StatusCode)) {
 		resp.Body.Close()
 		return nil, &HostError{URL: u, Final: finalURL(resp, u), Status: resp.StatusCode, Err: errors.New(resp.Status)}
 	}

@@ -121,10 +121,11 @@ func TestDownloadRestartsWithoutRanges(t *testing.T) {
 	}
 }
 
-// A connection that keeps dropping fails after Retries resumes, as a cut
-// (not "can't reach"), naming where the redirect led, and leaves no file.
+// A connection that keeps dropping with nothing sent fails after Retries
+// resumes, as a cut (not "can't reach"), naming where the redirect led, and
+// leaves no file.
 func TestDownloadKeepsDropping(t *testing.T) {
-	d := newDropper(t, 100_000, 10_000, 100)
+	d := newDropper(t, 100_000, 0, 100)
 	dst := filepath.Join(t.TempDir(), "ep.part")
 	_, err := DownloadTo(context.Background(), nil, d.URL+"/ep.mp3", dst)
 	var he *HostError
@@ -238,4 +239,215 @@ func TestCacheFetchWaitsForAgentsDownload(t *testing.T) {
 	if _, _, _, err := c.Fetch(context.Background(), nil, feed, e3); !errors.As(err, &he) || he.Kind() != KindCut || c.Has(Key(feed, "g3")) {
 		t.Fatal(err)
 	}
+}
+
+// Review of #93 (4): a resume that makes progress starts the retry budget
+// again, so a long episode on a flaky link gets there.
+func TestDownloadProgressResetsRetries(t *testing.T) {
+	d := newDropper(t, 60_000, 10_000, 100) // every answer drops after 10 KB
+	dst := filepath.Join(t.TempDir(), "ep.part")
+	n, err := DownloadTo(context.Background(), nil, d.URL+"/ep.mp3", dst)
+	got, _ := os.ReadFile(dst)
+	if err != nil || n != 60_000 || !bytes.Equal(got, d.body) || d.gets != 6 {
+		t.Fatalf("n %d err %v, %d answers", n, err, d.gets)
+	}
+}
+
+// Review of #93 (1): a 206 to a plain GET, without a Content-Range, is the
+// file (as a 200 is), not a hot loop of requests.
+func TestDownload206ToPlainGet(t *testing.T) {
+	quick(t)
+	var hits int
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+		w.WriteHeader(http.StatusPartialContent)
+		w.Write([]byte("abc"))
+	}))
+	defer srv.Close()
+	dst := filepath.Join(t.TempDir(), "ep.part")
+	n, err := DownloadTo(context.Background(), nil, srv.URL, dst)
+	if b, _ := os.ReadFile(dst); err != nil || n != 3 || string(b) != "abc" || hits != 1 {
+		t.Fatalf("n %d err %v, %d requests", n, err, hits)
+	}
+}
+
+// adServer is a host that inserts ads (Megaphone, Art19, Acast): each
+// version of the episode differs, with its own ETag and length. The first
+// answer is version A, cut at 400 bytes; then the host has version B.
+// honour: it answers If-Range as HTTP says (200 with B when it doesn't
+// match); else it sends B's range anyway.
+func adServer(t *testing.T, honour bool) (*httptest.Server, []byte, *[]string) {
+	quick(t)
+	a, b := bytes.Repeat([]byte("A"), 1000), bytes.Repeat([]byte("B"), 1500)
+	var mu sync.Mutex
+	var ifRange []string
+	first := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		f := first
+		first = false
+		ifRange = append(ifRange, r.Header.Get("If-Range"))
+		mu.Unlock()
+		if f {
+			conn, buf, _ := w.(http.Hijacker).Hijack()
+			fmt.Fprintf(buf, "HTTP/1.1 200 OK\r\nETag: \"a\"\r\nContent-Length: %d\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n", len(a))
+			buf.Write(a[:400])
+			buf.Flush()
+			conn.Close()
+			return
+		}
+		w.Header().Set("ETag", `"b"`)
+		if honour || r.Header.Get("Range") == "" {
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b)) // If-Range "a" isn't "b": all of B
+			return
+		}
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes 400-%d/%d", len(b)-1, len(b)))
+		w.Header().Set("Content-Length", fmt.Sprint(len(b)-400))
+		w.WriteHeader(http.StatusPartialContent)
+		w.Write(b[400:])
+	}))
+	t.Cleanup(srv.Close)
+	return srv, b, &ifRange
+}
+
+// Review of #93 (2): a resume never splices two versions of the episode
+// (400 bytes of A and 1,100 of B, as Pam reproduced). It asks If-Range with
+// the first answer's ETag; a host that changed the file sends it all again,
+// and one that sends another version's range anyway is caught by its total.
+func TestDownloadNeverSplicesVersions(t *testing.T) {
+	for _, honour := range []bool{true, false} {
+		srv, b, ifRange := adServer(t, honour)
+		dst := filepath.Join(t.TempDir(), "ep.part")
+		n, err := DownloadTo(context.Background(), nil, srv.URL, dst)
+		got, _ := os.ReadFile(dst)
+		if err != nil || n != int64(len(b)) || !bytes.Equal(got, b) {
+			t.Fatalf("honour %v: n %d err %v, file %q…", honour, n, err, got[:min(len(got), 410)][395:])
+		}
+		if (*ifRange)[1] != `"a"` {
+			t.Fatalf("If-Range %q", *ifRange)
+		}
+	}
+}
+
+// Review of #93 (3): a host that goes quiet without closing is a drop after
+// IdleTimeout, resumed; one that stays quiet fails as a timeout, rather
+// than hanging the sync.
+func TestDownloadStalls(t *testing.T) {
+	quick(t)
+	saved := IdleTimeout
+	IdleTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { IdleTimeout = saved })
+	body := bytes.Repeat([]byte("x"), 1000)
+	var mu sync.Mutex
+	stalls := 1
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		stall := stalls > 0
+		stalls--
+		mu.Unlock()
+		if stall {
+			w.Header().Set("ETag", `"x"`)
+			w.Header().Set("Content-Length", "1000")
+			w.Write(body[:3])
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
+		}
+		w.Header().Set("ETag", `"x"`)
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+	}))
+	defer srv.Close()
+	dst := filepath.Join(t.TempDir(), "ep.part")
+	if n, err := DownloadTo(context.Background(), nil, srv.URL, dst); err != nil || n != 1000 {
+		t.Fatal(n, err)
+	}
+	mu.Lock()
+	stalls = 1000
+	mu.Unlock()
+	t0 := time.Now()
+	_, err := DownloadTo(context.Background(), nil, srv.URL, dst)
+	var he *HostError
+	if !errors.As(err, &he) || he.Kind() != KindTimeout || !errors.Is(err, ErrStalled) || time.Since(t0) > 5*time.Second {
+		t.Fatalf("%v after %s", err, time.Since(t0))
+	}
+}
+
+// Review of #93 (5): a file of unknown length (chunked) that drops after
+// its last byte is whole when the resume's 416 says it's that long.
+func TestDownload416AtEnd(t *testing.T) {
+	quick(t)
+	body := bytes.Repeat([]byte("z"), 500)
+	var mu sync.Mutex
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		n++
+		first := n == 1
+		mu.Unlock()
+		if first { // chunked, all of it, then the connection drops before the last chunk
+			conn, buf, _ := w.(http.Hijacker).Hijack()
+			fmt.Fprintf(buf, "HTTP/1.1 200 OK\r\nETag: \"z\"\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n%x\r\n%s\r\n", len(body), body)
+			buf.Flush()
+			conn.Close()
+			return
+		}
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", len(body)))
+		w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+	}))
+	defer srv.Close()
+	dst := filepath.Join(t.TempDir(), "ep.part")
+	got, err := DownloadTo(context.Background(), nil, srv.URL, dst)
+	if b, _ := os.ReadFile(dst); err != nil || got != 500 || !bytes.Equal(b, body) || n != 2 {
+		t.Fatal(got, err, n)
+	}
+}
+
+// Review of #93 (3): a sync waiting behind the agent's download stops
+// waiting once that download's file stops growing for CacheWait.
+func TestCacheFetchGivesUpOnStalledAgent(t *testing.T) {
+	sp, sw := BusyPoll, CacheWait
+	BusyPoll, CacheWait = 5*time.Millisecond, 60*time.Millisecond
+	t.Cleanup(func() { BusyPoll, CacheWait = sp, sw })
+	c := &Cache{Dir: t.TempDir()}
+	e := Episode{GUID: "g", URL: "http://127.0.0.1:1/ep.mp3", Type: "audio/mpeg"}
+	key := Key("feed", e.GUID)
+	rel, err := c.lock(key, true) // the agent, stuck
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rel()
+	os.WriteFile(c.File(key, e.Ext())+".part", []byte("abc"), 0o644)
+	t0 := time.Now()
+	if _, _, _, err := c.Fetch(context.Background(), nil, "feed", e); !errors.Is(err, ErrCacheStalled) || time.Since(t0) > 2*time.Second {
+		t.Fatalf("%v after %s", err, time.Since(t0))
+	}
+}
+
+// A 206 to a plain GET that starts past 0 isn't the file: it fails (after
+// the retries), and nothing is kept.
+func TestDownload206NotFromStart(t *testing.T) {
+	quick(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Range", "bytes 400-499/500")
+		w.WriteHeader(http.StatusPartialContent)
+		w.Write(bytes.Repeat([]byte("q"), 100))
+	}))
+	defer srv.Close()
+	dst := filepath.Join(t.TempDir(), "ep.part")
+	if n, err := DownloadTo(context.Background(), nil, srv.URL, dst); err == nil || !strings.Contains(err.Error(), "not from its start") {
+		t.Fatal(n, err)
+	}
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		t.Fatal("left a file")
+	}
+}
+
+// quick makes retries instant for a test.
+func quick(t *testing.T) {
+	saved := RetryWait
+	RetryWait = func(int) time.Duration { return 0 }
+	t.Cleanup(func() { RetryWait = saved })
 }

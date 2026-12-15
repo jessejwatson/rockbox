@@ -604,7 +604,13 @@ Podcasts/<Show>/cover.jpg                     the show's artwork, like album cov
   skipped this time, its episodes on the card stay, and the rest of the
   sync carries on. A download whose connection drops partway (some hosts'
   networks, Megaphone's among them, do that now and then on long episodes)
-  picks up where it stopped, a few times, before giving up. An episode its
+  picks up where it stopped, before giving up after a few tries that get
+  nowhere. A host that sends nothing for a minute counts as a drop. A
+  resume only continues the same version of the file: hosts that insert
+  ads can send a different one each time, and then the download starts
+  over rather than joining two. With the cache on, a sync that wants an
+  episode the agent is still downloading waits for it, unless that
+  download has stopped moving. An episode its
   host won't send fails like a song does, as a *Podcast host problem* (the
   feed or episode host, not Quaver), saying what happened: the host refused
   it (with its HTTP status), timed out, dropped the connection partway, or
