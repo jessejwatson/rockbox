@@ -98,6 +98,9 @@ type Result struct {
 	// terminal UI (CacheTip), never a notification.
 	Episodes, EpisodesRemoved int
 	Tip                       string `json:",omitempty"`
+	// PodcastNote says why no podcast episodes were planned despite
+	// subscriptions (B1-T45: Plan.PodcastNote).
+	PodcastNote string `json:",omitempty"`
 	// Warnings are problems that didn't fail the sync or a song: a
 	// playlist edit the server refused, kept on the player (B1-T13).
 	Warnings []*Problem `json:",omitempty"`
@@ -539,6 +542,7 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 	if s.podDownloaded > 0 && s.podCache == nil { // B1-T42: no tip with the cache on
 		r.Tip = CacheTip
 	}
+	r.PodcastNote = p.PodcastNote
 	r.Took = s.Now().Sub(s.started)
 	s.Progress(Event{Phase: "done"})
 	s.Log.Info("sync done", "result", r.String())

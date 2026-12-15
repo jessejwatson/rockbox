@@ -50,6 +50,9 @@ type Plan struct {
 	EpisodesKept                map[string]bool
 	ShowArt                     map[string]string
 	EpisodesAdd, EpisodesRemove int
+	// PodcastNote says why no episodes were planned despite subscriptions
+	// (B1-T45); "" otherwise.
+	PodcastNote string
 }
 
 // ErrNoSpace is returned when the plan doesn't fit.
@@ -333,6 +336,9 @@ func (p *Plan) Summary() string {
 	if len(p.Episodes) > 0 || p.EpisodesRemove > 0 {
 		fmt.Fprintf(&b, "Podcasts: %d episodes   Add: %d   Remove: %d\n", len(p.Episodes), p.EpisodesAdd, p.EpisodesRemove)
 	}
+	if p.PodcastNote != "" {
+		fmt.Fprintf(&b, "Podcasts: none, because %s\n", p.PodcastNote)
+	}
 	if p.FillDropped > 0 {
 		fmt.Fprintf(&b, "Dropped %d fill songs to make room\n", p.FillDropped)
 	}
@@ -409,6 +415,7 @@ type PlanInfo struct {
 	Episodes       int            `json:"episodes,omitempty"`
 	EpisodesAdd    int            `json:"episodes_add,omitempty"`
 	EpisodesRemove int            `json:"episodes_remove,omitempty"`
+	PodcastNote    string         `json:"podcast_note,omitempty"`
 	Reasons        map[string]int `json:"reasons,omitempty"`
 	Sources        map[string]int `json:"sources,omitempty"` // wanted songs by Item.Source
 	AddPaths       []string       `json:"add_paths,omitempty"`
@@ -429,7 +436,7 @@ func (p *Plan) Info(removed func(id string) string, r *Result) PlanInfo {
 		AddBytes: p.AddBytes, RemoveBytes: p.RemoveBytes, Free: p.Free, Reserve: p.Reserve,
 		Playlists: len(p.Playlists), Favourites: len(p.Favourites), FillDropped: p.FillDropped,
 		Reasons: map[string]int{}, Sources: map[string]int{},
-		Episodes: len(p.Episodes), EpisodesAdd: p.EpisodesAdd, EpisodesRemove: p.EpisodesRemove}
+		Episodes: len(p.Episodes), EpisodesAdd: p.EpisodesAdd, EpisodesRemove: p.EpisodesRemove, PodcastNote: p.PodcastNote}
 	if len(p.Episodes) > 0 {
 		in.Sources["podcast"] = len(p.Episodes)
 	}
@@ -476,6 +483,9 @@ func (in *PlanInfo) Summary() string {
 	fmt.Fprintf(&b, "Playlists: %d   Favourites: %d\n", in.Playlists, in.Favourites)
 	if in.Episodes > 0 || in.EpisodesRemove > 0 {
 		fmt.Fprintf(&b, "Podcasts: %d episodes   Add: %d   Remove: %d\n", in.Episodes, in.EpisodesAdd, in.EpisodesRemove)
+	}
+	if in.PodcastNote != "" {
+		fmt.Fprintf(&b, "Podcasts: none, because %s\n", in.PodcastNote)
 	}
 	if in.FillDropped > 0 {
 		fmt.Fprintf(&b, "Dropped %d fill songs to make room\n", in.FillDropped)

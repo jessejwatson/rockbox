@@ -591,6 +591,9 @@ func (s *syncScreen) doneView(b *strings.Builder, width int) {
 		}
 		// B1-T44: set when this sync downloaded episodes from their hosts
 		// (qsync.CacheTip): one dim line, not a notification
+		if s.result.PodcastNote != "" { // B1-T45: why no episodes came
+			b.WriteString("\n" + sText.Render("  Podcasts: none, because "+s.result.PodcastNote+".") + "\n")
+		}
 		if s.result.Tip != "" {
 			b.WriteString("\n" + sDim.Render("  "+s.result.Tip) + "\n")
 		}
