@@ -328,6 +328,8 @@ enum skin_token_type {
     /* quaver (B1-T43): a podcast list row's detail line, and played */
     SKIN_TOKEN_QUAVER_LIST_DETAIL,
     SKIN_TOKEN_QUAVER_LIST_PLAYED,
+    /* quaver (B1-T51): what Line's Home shows (apps/quaver.h) */
+    SKIN_TOKEN_QUAVER_HOME,
 };
 
 /*

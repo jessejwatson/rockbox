@@ -77,26 +77,29 @@
 #define QUAVER_LINE_SECONDARY(dark) \
     ((dark) ? LCD_RGBPACK(0x9a, 0x9a, 0x94) : LCD_RGBPACK(0x66, 0x66, 0x5f))
 
-/* Home (root menu): Player, Library (database), Settings. Playlists and
- * Favourites are in the Library (apps/quaver-tagnavi.config); Files,
- * Plugins, System and Shortcuts live in Settings > Advanced. */
-#define QUAVER_ROOT_MENU "wps, database, settings"
-#define QUAVER_PLAYER_NAME  "Player"
-#define QUAVER_LIBRARY_NAME "Library"
+/* Home (root menu, B1-T51): Player (Line's Now Playing card), Music (the
+ * database), Podcasts (apps/quaver_podcasts.c), Settings. Playlists and
+ * Favourites are in Music (apps/quaver-tagnavi.config); Files, Plugins,
+ * System and Shortcuts live in Settings > Advanced. "podcasts" is
+ * root_menu.c's own menu_table entry, GO_TO_QUAVER_PODCASTS. */
+#define QUAVER_ROOT_MENU "wps, database, podcasts, settings"
+#define QUAVER_PLAYER_NAME   "Player"
+#define QUAVER_MUSIC_NAME    "Music"
+#define QUAVER_PODCASTS_NAME "Podcasts"
 
-/* Library rows that aren't database views (apps/quaver-tagnavi.config):
+/* Music rows that aren't database views (apps/quaver-tagnavi.config):
  *   "Playlists"  %playlists            the playlist catalogue (/Playlists)
  *   "Favourites" %playlist "<path>"    one playlist's songs; hidden when the
  *                                      file is missing
  * apps/tagtree.c tags them with these custom actions, apps/tree.c opens
  * them with quaver_tagtree_open() inside the database browser, so BACK
- * returns to the same Library row. */
+ * returns to the same Music row. */
 #define QUAVER_CUSTOMACTION_PLAYLISTS 0x70
-#define QUAVER_CUSTOMACTION_PLAYLIST  0x71 /* and "Podcasts" %podcasts */
+#define QUAVER_CUSTOMACTION_PLAYLIST  0x71
 #ifdef HAVE_TAGCACHE
 struct tree_context;
 /* returns GO_TO_WPS (something plays), GO_TO_ROOT (USB, menu) or
- * GO_TO_PREVIOUS (back to the Library) */
+ * GO_TO_PREVIOUS (back to Music) */
 int quaver_tagtree_open(struct tree_context *c);
 /* While the database update commits, stock refuses every search
  * (UTL-T26). Waits for the commit; past the first second it shows one
@@ -364,6 +367,21 @@ void quaver_list_reset(struct gui_synclist *l);
 void quaver_list_drawing(const struct gui_synclist *l);
 /* B1-T38: the list drawn last is Home's own (quaver_home_list()) */
 bool quaver_list_home_shown(void);
+/* Line's Home (B1-T51): the card, Music and Podcasts fill the page; the
+ * selection stops at Podcasts, and the wheel's extra travel there (as for
+ * Jump to top, QUAVER_JUMP_DETENTS after a pause) slides Music and
+ * Podcasts up under the card in QUAVER_HOME_FRAMES frames, uncovering
+ * Settings, which it selects. One step back slides them down to Podcasts.
+ * %Qh, quaver_home_layout(): what Home shows (0 when the list drawn last
+ * isn't Home): */
+#define QUAVER_HOME_CARD     1  /* the card selected; Music and Podcasts */
+#define QUAVER_HOME_MUSIC    2  /* Music selected */
+#define QUAVER_HOME_PODCASTS 3  /* Podcasts selected */
+#define QUAVER_HOME_SLIDE    4  /* 4, 5, 6: the slide's frames, 12 px each */
+#define QUAVER_HOME_SETTINGS 7  /* slid up: Podcasts, and Settings selected */
+#define QUAVER_HOME_FRAMES   3
+#define QUAVER_HOME_FRAME_TICKS (HZ / 30)  /* a frame's time on screen */
+int quaver_home_layout(void);
 int quaver_list_jump(void);  /* the list drawn last: enum quaver_jump */
 /* %Qn / %Qm: item starts with a track number ("03 Song", "3. Song",
  * "03 - Song", "2-03 Song") and neighbour (the next item, or the one
@@ -436,13 +454,16 @@ bool quaver_resume_retrying(void);
  * (Player then returns to Home) */
 bool quaver_resume_pending(void);
 
-/* Library → Podcasts (B1-T43), apps/quaver_podcasts.c. The card:
+/* Home → Podcasts (B1-T43; on Home since B1-T51), apps/quaver_podcasts.c.
+ * The card:
  * /Podcasts/<Show>/<YYYY-MM-DD> <Title>.<ext>; each episode's position and
  * played state in /.quaver/podcasts.state ("<path>\t<position_ms>\t
  * <length_ms>\t<played 0|1>", written only by the firmware). An episode
  * plays alone from its own position; it is played at its end or within
  * 30 s of it. */
-int quaver_podcasts_screen(void);  /* GO_TO_WPS, GO_TO_ROOT, GO_TO_PREVIOUS */
+/* GO_TO_WPS, GO_TO_ROOT, GO_TO_PREVIOUS (BACK, or no shows: root_menu.c
+ * goes Home). It opens on the show it was last left on. */
+int quaver_podcasts_screen(void);
 void quaver_podcasts_init(void);   /* quaver_init(): the position saves */
 void quaver_podcasts_tick(void);   /* each action update: 30 s, pause */
 void quaver_podcasts_prune(void);  /* boot, after USB: gone episodes */

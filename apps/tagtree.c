@@ -129,9 +129,8 @@ enum variables {
     menu_edit,
     menu_shuffle_songs,
 #ifdef QUAVER
-    menu_quaver_playlists, /* quaver: Library → Playlists */
-    menu_quaver_playlist,  /* quaver: Library → Favourites */
-    menu_quaver_podcasts,  /* quaver: Library → Podcasts (B1-T43) */
+    menu_quaver_playlists, /* quaver: Music → Playlists */
+    menu_quaver_playlist,  /* quaver: Music → Favourites */
 #endif
 };
 
@@ -375,11 +374,11 @@ static int get_token_str(char *buf, int size)
 }
 
 #ifdef QUAVER
-/* quaver: Library rows that open the playlist catalogue or one playlist */
+/* quaver: Music rows that open the playlist catalogue or one playlist
+ * (Podcasts was one too, until it moved to Home in B1-T51) */
 #define QUAVER_TAG_TABLE \
         TAG_MATCH("%playlists", menu_quaver_playlists) \
-        TAG_MATCH("%playlist", menu_quaver_playlist) \
-        TAG_MATCH("%podcasts", menu_quaver_podcasts)
+        TAG_MATCH("%playlist", menu_quaver_playlist)
 #else
 #define QUAVER_TAG_TABLE
 #endif
@@ -432,7 +431,7 @@ static int get_tag(int *tag)
         TAG_MATCH("%byfirstletter", menu_byfirstletter) \
         TAG_MATCH("%hide_special", var_hide_special) \
         TAG_MATCH("canonicalartist", tag_virt_canonicalartist) \
-        QUAVER_TAG_TABLE /* quaver: Library rows, empty upstream */ \
+        QUAVER_TAG_TABLE /* quaver: Music rows, empty upstream */ \
     /* END OF TAG_TABLE MACRO */
 
     /* build two separate arrays tag strings and symbol map*/
@@ -882,8 +881,7 @@ static bool parse_search(struct menu_entry *entry, const char *str)
 #ifdef QUAVER
     /* quaver: "Playlists" %playlists, "Favourites" %playlist "<path>";
        the path is kept in si.name */
-    if (entry->type == menu_quaver_playlists ||
-        entry->type == menu_quaver_podcasts)
+    if (entry->type == menu_quaver_playlists)
         return true;
     if (entry->type == menu_quaver_playlist)
         return get_token_str(inst->name, sizeof inst->name) == 0;
@@ -2129,10 +2127,7 @@ static int load_root(struct tree_context *c)
 #ifdef QUAVER
             case menu_quaver_playlists:
             case menu_quaver_playlist:
-            case menu_quaver_podcasts:
-                /* opened by tree.c with quaver_tagtree_open(), never entered;
-                   Podcasts shares Favourites' action (the row's type says
-                   which, there) */
+                /* opened by tree.c with quaver_tagtree_open(), never entered */
                 dptr->newtable = TABLE_ROOT;
                 dptr->extraseek = i;
                 dptr->customaction = menu->items[i]->type == menu_quaver_playlists ?
@@ -2154,9 +2149,9 @@ static int load_root(struct tree_context *c)
 }
 
 #ifdef QUAVER
-/* quaver: open Library → Playlists or Favourites in place: the catalogue
+/* quaver: open Music → Playlists or Favourites in place: the catalogue
    and the playlist viewer browse inside this one (rockbox_browse keeps
-   the tree context), so BACK comes back to the same Library row. */
+   the tree context), so BACK comes back to the same Music row. */
 int quaver_tagtree_open(struct tree_context *c)
 {
     struct tagentry *dptr = tagtree_get_entry(c, c->selected_item);
@@ -2166,9 +2161,6 @@ int quaver_tagtree_open(struct tree_context *c)
 
     if (e->type == menu_quaver_playlists)
         return catalog_view_playlists() ? GO_TO_WPS : GO_TO_PREVIOUS;
-
-    if (e->type == menu_quaver_podcasts) /* B1-T43 */
-        return quaver_podcasts_screen();
 
     if (e->type == menu_quaver_playlist)
     {

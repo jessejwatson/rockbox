@@ -6,7 +6,7 @@
  *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
  *                     \/            \/     \/    \/            \/
  *
- * Quaver: Library → Podcasts (B1-T43).
+ * Quaver: Podcasts (B1-T43), a Home item since B1-T51 (in Library before).
  *
  * The card (contract with the companion, B1-T40):
  *   /Podcasts/<Show>/<YYYY-MM-DD> <Title>.<ext>, /Podcasts/<Show>/cover.jpg
@@ -900,6 +900,10 @@ static int episodes_screen(int show)
     }
 }
 
+/* the show the list was last left on (B1-T51): Podcasts opens there again,
+ * as after BACK on Now Playing. By name: a sync can add or remove shows */
+static char last_show[MAX_PATH];
+
 int quaver_podcasts_screen(void)
 {
     struct simplelist_info info;
@@ -911,6 +915,9 @@ int quaver_podcasts_screen(void)
         splash(HZ * 2, "No podcasts \xe2\x80\x94 subscribe in the Quaver app");
         return GO_TO_PREVIOUS;
     }
+    for (int i = 0; i < show_count; i++)
+        if (!strcmp(pool + shows[i], last_show))
+            sel = i;
     while (1)
     {
         simplelist_info_init(&info, "Podcasts", show_count, NULL);
@@ -918,6 +925,8 @@ int quaver_podcasts_screen(void)
         info.get_icon = show_get_icon;
         info.selection = sel;
         bool usb = simplelist_show_list(&info);
+        if (info.selection >= 0)
+            strmemccpy(last_show, pool + shows[info.selection], sizeof(last_show));
         int to = list_exit(&info, usb);
         if (to)
             return to;

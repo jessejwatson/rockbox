@@ -1471,6 +1471,17 @@ const char *get_token_value(struct gui_wps *gwps,
                 *intval = jump + 1;
             return jump_text[jump];
         }
+        /* quaver (B1-T51): what Line's Home shows, %if(%Qh,=,7) */
+        case SKIN_TOKEN_QUAVER_HOME:
+        {
+            int layout = quaver_home_layout();
+            if (intval)
+                *intval = layout;
+            if (!layout)
+                return NULL;
+            snprintf(buf, buf_size, "%d", layout);
+            return buf;
+        }
         /* quaver (B1-T33): a list item's track number, and the rest */
         case SKIN_TOKEN_QUAVER_TRACK_NUMBER:
         case SKIN_TOKEN_QUAVER_TRACK_TITLE:

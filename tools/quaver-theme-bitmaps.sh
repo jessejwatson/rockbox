@@ -35,6 +35,16 @@
 #                        (%x9, stretched to its viewport; radius 12): 1.5 px
 #                        in the divider colour
 #   framesel.bmp 36x36   the same, 3 px in the accent: the selected one
+# Home's slide to Settings (B1-T51), neither in the accent:
+#   row.bmp      288x42  a row's border (as frame.bmp at the row's size),
+#                        filled with the page colour: the rows that slide
+#                        under the card hide Settings behind them
+#   fade.bmp     288x18  the page colour, opaque at the top to clear at the
+#                        bottom: drawn under the card's lower edge over the
+#                        rows sliding under it
+# Both use the page colour as the screen shows it (RGB565, 0F0F10 -> 080C10,
+# F4F4F1 -> F7F7F7): the skin's %Vb colours are truncated to 565 and
+# bitmaps rounded, so 0F0F10 itself would be a step lighter than the page.
 #
 # Needs ImageMagick (magick or convert) and rsvg-convert (librsvg2-bin,
 # macOS: brew install librsvg).
@@ -67,8 +77,8 @@ icons() { # out.bmp "colour fill body" ...: one 16 px frame each, top to bottom
     svg "$out" 16 "$y" "$body"
 }
 
-line() { # dir mute divider text [accent ink]
-    a=${5:-#FF6A2B} k=${6:-#111111}
+line() { # dir mute divider text page [accent ink]
+    a=${6:-#FF6A2B} k=${7:-#111111}
     svg "$1/noart.bmp" 78 78 "<rect width='78' height='78' rx='7' fill='$a'/><g transform='scale(0.672414)'>\
 <circle cx='88.2' cy='58' r='37.1' fill='$k'/><rect x='13.9' y='97.4' width='88.2' height='2.3' fill='$k'/></g>"
     svg "$1/battery.bmp" 26 13 "<g transform='scale(1.18)'><rect x='0.5' y='0.5' width='18' height='10' rx='2.5' fill='none' stroke='$2'/>\
@@ -91,6 +101,11 @@ line() { # dir mute divider text [accent ink]
     # accent (selected)
     svg "$1/frame.bmp" 36 36 "<rect x='0.75' y='0.75' width='34.5' height='34.5' rx='12' fill='none' stroke='$3' stroke-width='1.5'/>"
     svg "$1/framesel.bmp" 36 36 "<rect x='1.5' y='1.5' width='33' height='33' rx='12' fill='none' stroke='$a' stroke-width='3'/>"
+    # Home's slide (B1-T51): a row, filled; and the fade under the card
+    svg "$1/row.bmp" 288 42 "<rect x='0.75' y='0.75' width='286.5' height='40.5' rx='12' fill='$5' stroke='$3' stroke-width='1.5'/>"
+    svg "$1/fade.bmp" 288 18 "<defs><linearGradient id='f' x1='0' y1='0' x2='0' y2='1'>\
+<stop offset='0' stop-color='$5' stop-opacity='1'/><stop offset='1' stop-color='$5' stop-opacity='0'/></linearGradient></defs>\
+<rect width='288' height='18' fill='url(#f)'/>"
     # The list title's icon: the Tango 24 px strip as monochrome line art in
     # the text colour, as tools/quaver-icons.sh does at 16 px
     "$IM" "$ROOT/icons/tango_icons.24x24.bmp" -alpha on \
@@ -100,8 +115,8 @@ line() { # dir mute divider text [accent ink]
 
 draw() { # style mode dir [accent ink]
     case "$1-$2" in
-        *-light) line "$3" "#66665F" "#DADAD4" "#121212" ${4:+"$4" "$5"} ;;   # Line
-        *-dark)  line "$3" "#9A9A94" "#2C2C2F" "#F2F2EE" ${4:+"$4" "$5"} ;;
+        *-light) line "$3" "#66665F" "#DADAD4" "#121212" "#F7F7F7" ${4:+"$4" "$5"} ;;   # Line
+        *-dark)  line "$3" "#9A9A94" "#2C2C2F" "#F2F2EE" "#080C10" ${4:+"$4" "$5"} ;;
     esac
 }
 
