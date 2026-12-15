@@ -193,7 +193,10 @@ jobs:
             echo "channel=$channel"
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
-          msg="Mode $mode: version $v$([ "$publish" = true ] && echo ", published as ${pfx}v$v" || echo ", nothing published")$([ "$DRY_RUN" = 1 ] && echo ' (dry run)')."
+          what=", nothing published"
+          [ "$publish" = true ] && what=", published as ${pfx}v$v"
+          [ "$DRY_RUN" = 1 ] && what="$what (dry run)"
+          msg="Mode $mode: version $v$what."
           echo "::notice::$msg"
           echo "$msg" >> "$GITHUB_STEP_SUMMARY"
 
