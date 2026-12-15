@@ -58,6 +58,7 @@ func newFixture(t *testing.T) *fixture {
 		Deps: qsync.Deps{FreeSpace: func(string) (uint64, error) { return 1 << 40, nil },
 			Notify: func(string, string) {}, Eject: func(string) error { return nil }},
 		ClientFor: func(*config.Device) (*subsonic.Client, error) { return s.Client(), nil },
+		Poll:      -1, // tests probe Home themselves (probeHome)
 	}
 	// stop this process's syncs (the in-process owner) before the temp dirs
 	// go: a cancelled or finished run still writes its status file and log
@@ -568,7 +569,7 @@ func TestTwoTUIsDrawTheSameSync(t *testing.T) {
 	// B: another TUI (its own Model and Env) follows it through the socket
 	e := f.env
 	envB := &Env{Cfg: e.Cfg, SaveCfg: e.SaveCfg, Keys: e.Keys, Roots: e.Roots, AgentRunning: e.AgentRunning,
-		Version: e.Version, Deps: e.Deps, ClientFor: e.ClientFor}
+		Version: e.Version, Deps: e.Deps, ClientFor: e.ClientFor, Poll: -1}
 	t.Cleanup(envB.shutdown)
 	mB := New(envB)
 	drive(t, mB, mB.Init())

@@ -428,23 +428,29 @@ cd companion && go build -o quaver ./cmd/quaver
 
 ```
 quaver                      full-screen terminal UI
-quaver sync [--device PATH] [--dry-run] [--yes]
-quaver sync pause|resume|stop [--device PATH]
+quaver sync [--device PATH | --card NAME] [--dry-run] [--yes]
+quaver sync pause|resume|stop [--device PATH | --card NAME]
                             pause, carry on or stop the sync running on a card
                             (stop --force ends a sync that doesn't answer)
-quaver sync status [--device PATH]
+quaver sync status [--device PATH | --card NAME]
                             the running sync, or how the last one ended and why
-quaver sync status --usb [--device PATH | PATH]
+                            (with --card, also for a card that isn't plugged in)
+quaver sync status --usb [--device PATH | --card NAME | PATH]
                             the USB status block on the card, decoded: what the
                             player's USB screen reads
 quaver agent                background watcher (run by brew services)
 quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]
                             copy or update firmware onto a mounted card
                             (--zip installs a release zip you downloaded)
-quaver status               list detected devices and the last sync
-quaver settings [--device PATH] [list|get|set|discard|export|import|...]
+quaver status               list detected devices and the last sync, then the
+                            known cards that aren't plugged in
+quaver cards [list | remove NAME-OR-ID [--yes]]
+                            every card this computer has seen; remove forgets
+                            one on this computer (see "Cards on this computer")
+quaver settings [--device PATH | --card NAME] [list|get|set|discard|...]
                             the player's own settings (quaver settings help; see
-                            "Settings from your Mac")
+                            "Settings from your Mac"), also for a card that
+                            isn't plugged in
 quaver config [list | get NAME | set NAME VALUE]
                             the companion's options on this computer:
                             auto_update_firmware, channel, auto_sync, notify,
@@ -473,6 +479,55 @@ quaver version              this version and channel, the agent, and a newer
 
 Use `quaver sync --dry-run` to see the plan from the command line without
 changing anything.
+
+`--card NAME` works wherever `--device PATH` does: NAME is the card's name (any
+case) or its id from `device.yaml` (the first few characters are enough), and
+the card is found wherever it's mounted now. `quaver cards` lists the names.
+
+### Cards on this computer
+
+Home lists every card this computer has seen, plugged in or not:
+
+- **Plugged in:** *● connected*, where it's mounted, the last sync and its
+  result (*added 12, removed 3*, or *✗ failed: …*), free space and firmware.
+- **Not plugged in:** *○ last seen 5 min ago* (or a date), the last sync and its
+  result, and *N changes saved for its next sync* when you changed its settings
+  meanwhile.
+
+Home updates by itself: plug a card in or unplug it and Home shows it within
+about a second, without a key. (It looks at the mount folders, `/Volumes` on a
+Mac and `/run/media/<you>`, `/media/<you>` and `/media` on Linux, plus
+`watch_paths`, once a second while Home is showing; other screens are left
+alone, and Home catches up when you go back to it.)
+
+**Settings while a card is unplugged.** Select the card and press `e` for
+*Device settings* (what to sync, podcasts and the rest) or `p` for *Player
+settings*. They show this computer's copy, as the card was when it was last
+plugged in, with *○ <card> isn't plugged in* at the top. Change them as usual
+and save (`w`): the status line says *Saved; applied at the next sync of
+<card>*, and the changes show as pending. When the card is plugged in again
+(Home, the agent or any `quaver` command sees it) or synced, they're written to
+it before anything else, then cleared here:
+
+- device settings to `.quaver/device.yaml`;
+- player settings to `.quaver/pending-settings.cfg`, which the player applies
+  as usual (see "Settings from your Mac").
+
+If the card's `device.yaml` was changed meanwhile on another computer, only the
+settings you changed here replace its values; the rest stays as the other
+computer left it, and the log says so. In *Device settings*, `x` drops the
+changes saved here; in *Player settings*, `x` drops the one on that row. If a
+card is unplugged while one of its settings screens is open, saving works the
+same way: the change waits for its next sync.
+
+From a terminal, `quaver settings --card NAME set …` does the same for player
+settings (see "Settings from your Mac"). A dry run (`quaver sync --dry-run`)
+plans with the changes saved here but writes nothing.
+
+**Remove a card.** On Home, select a card that isn't plugged in and press `d`,
+then `y`. This computer forgets it, and the changes saved here for it. The card
+itself isn't changed: plug it in again and it's back. From a terminal: `quaver
+cards remove NAME` (it asks; `--yes` doesn't).
 
 ### What a sync does
 
@@ -752,7 +807,7 @@ quaver sync stop       # ends it; progress is saved, and the next sync carries o
 ```
 
 In the terminal UI's Sync screen, press `p` to pause or resume and `x` to stop.
-Add `--device PATH` if more than one card is plugged in. They work on any
+Add `--device PATH` or `--card NAME` if more than one card is plugged in. They work on any
 sync on the card: the background agent's, the terminal UI's, or another
 `quaver sync`. A pause takes effect at once, even in the middle of a big
 download or a server transcode: the files in progress are dropped (their
@@ -951,6 +1006,9 @@ Keys:
 - `x` drops the queued change on that row.
 - `s` saves a copy of the player's settings on this computer; `o` queues that copy back.
 
+A player that isn't plugged in has *Player settings* too: changes are saved on this computer and written to it at
+its next sync (see [Cards on this computer](#cards-on-this-computer)).
+
 **In a terminal:**
 
 ```
@@ -976,7 +1034,13 @@ Plain names:
 Anything else uses the Rockbox name from `config.cfg`, in quotes when it has spaces. Values are checked before
 anything is written: a Quaver setting must be one of its choices, and a Rockbox setting must be one the player has,
 with a valid value. `import` takes an export or any Rockbox `.cfg`, such as a theme. It skips, and lists, names the
-player doesn't have and values it can't use. Add `--device PATH` when more than one player is plugged in.
+player doesn't have and values it can't use. Add `--device PATH` or `--card NAME` when more than one player is plugged in.
+
+**When the player isn't plugged in**, use `--card NAME`: `quaver settings --card Kitchen set theme orbit` saves the
+change on this computer (*saved on this computer: written to Kitchen at its next sync*), and `list` and `get` show
+this computer's copy, with that change pending. `discard`, `import` and `restore-profile` work the same way;
+`discard` only drops changes saved on this computer (a card's own `pending-settings.cfg` waits for the card). See
+[Cards on this computer](#cards-on-this-computer).
 
 ### Card format
 
@@ -995,6 +1059,7 @@ anything itself.
 | Player settings waiting to be applied | `.quaver/pending-settings.cfg` on the card |
 | What the player did with them | `.quaver/settings-applied.json` on the card |
 | Saved copies of player settings | `~/.config/quaver/profiles/<device id>.cfg` |
+| Cards this computer has seen, and settings saved for their next sync | `~/.config/quaver/cards.yaml` |
 | Logs (macOS) | `~/Library/Logs/quaver/` |
 | Logs (Linux) | `~/.local/state/quaver/` (or `$XDG_STATE_HOME/quaver/`) |
 | Progress of the running sync | `sync-<device id>.json` in the log folder |

@@ -23,6 +23,7 @@ import (
 	"quaver/internal/device"
 	"quaver/internal/firmware"
 	"quaver/internal/keychain"
+	"quaver/internal/known"
 	"quaver/internal/lyrics"
 	"quaver/internal/playlist"
 	"quaver/internal/podcast"
@@ -61,6 +62,11 @@ type Deps struct {
 	// PodcastsFromConfig, PodcastsFromDisk); nil leaves the card's
 	// episodes as they are.
 	Podcasts *PodcastDeps
+	// Cards, if set, is this computer's list of cards (B1-T54): settings
+	// saved for the card while it was unplugged are written to it before
+	// the plan (a dry run plans with them, writing nothing), and the
+	// sync's result is recorded.
+	Cards *known.Registry
 }
 
 func (d *Deps) defaults() {
@@ -294,9 +300,15 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 	defer func() {
 		if !ok {
 			s.finishStatus(nil, err)
+			if s.Cards != nil && !dryRun {
+				s.Cards.Synced(mount, dev.ID, Summary(nil, s.problemErr(err)), true)
+			}
 			s.end()
 		}
 	}()
+	if err := s.applySaved(); err != nil {
+		return nil, err
+	}
 	if s.State, err = device.LoadState(mount); err != nil {
 		return nil, err
 	}
@@ -314,6 +326,38 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 	}
 	ok = true
 	return s, nil
+}
+
+// applySaved writes the settings this computer saved for the card while it
+// was unplugged (B1-T54) before the plan; a dry run only plans with them.
+func (s *Session) applySaved() error {
+	if s.Cards == nil {
+		return nil
+	}
+	if s.DryRun {
+		c, err := s.Cards.Get(s.Dev.ID)
+		if err != nil || c == nil || !c.HasPending() {
+			return nil
+		}
+		d, _, err := known.Merge(c, s.Dev)
+		if err != nil {
+			return err
+		}
+		s.Dev = d
+		if c.Pending != nil && len(c.Pending.Fields) > 0 {
+			s.Log.Info("dry run: planned with device settings saved on this computer", "fields", strings.Join(c.Pending.Fields, ","))
+		}
+		return nil
+	}
+	if _, err := s.Cards.Apply(s.Mount, s.Log); err != nil {
+		return err
+	}
+	dev, err := config.LoadDevice(s.Mount)
+	if err != nil {
+		return fmt.Errorf("%s: %w", s.Mount, err)
+	}
+	s.Dev = dev
+	return nil
 }
 
 // end releases the lock and the session's watchers (once).
@@ -979,6 +1023,11 @@ func (s *Session) playlists() error {
 // Finish notifies and ejects if configured.
 func (s *Session) Finish(notify bool, res *Result, err error) {
 	s.finishStatus(res, err)
+	if s.Cards != nil && !s.DryRun {
+		if e := s.Cards.Synced(s.Mount, s.Dev.ID, Summary(res, err), err != nil || (res != nil && res.Failed > 0)); e != nil {
+			s.Log.Warn("cards.yaml: couldn't record the sync", "err", e)
+		}
+	}
 	name := s.Dev.Name
 	if name == "" {
 		name = filepath.Base(s.Mount)
@@ -1020,6 +1069,36 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 			s.Log.Warn("eject failed", "err", e)
 		}
 	}
+}
+
+// Summary is one line on how a sync ended, for the list of cards (B1-T54).
+func Summary(res *Result, err error) string {
+	switch {
+	case errors.Is(err, ErrStopped):
+		return "stopped; the next sync carries on"
+	case err != nil:
+		msg := err.Error()
+		if p := ProblemOf(err); p != nil {
+			msg = p.Cause.Label()
+		}
+		if len(msg) > 80 {
+			msg = msg[:77] + "…"
+		}
+		return "failed: " + msg
+	case res == nil:
+		return "done"
+	}
+	out := fmt.Sprintf("added %d, removed %d", res.Added+res.Replaced, res.Removed)
+	if res.Episodes > 0 {
+		out += fmt.Sprintf(", %d episode%s", res.Episodes, map[bool]string{true: "", false: "s"}[res.Episodes == 1])
+	}
+	if res.Failed > 0 {
+		out += fmt.Sprintf(", %d failed", res.Failed)
+	}
+	if n := len(res.Warnings); n > 0 {
+		out += fmt.Sprintf(", %d warning%s", n, map[bool]string{true: "", false: "s"}[n == 1])
+	}
+	return out
 }
 
 // NewLogger opens the log file (append) and returns a logger that also writes to extra.

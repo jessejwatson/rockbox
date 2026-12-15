@@ -4,12 +4,14 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"quaver/internal/config"
+	"quaver/internal/known"
 	"quaver/internal/subsonic"
 	qsync "quaver/internal/sync"
 )
@@ -36,7 +38,11 @@ type setting struct {
 
 type settings struct {
 	list
-	mount     string
+	mount string
+	// unplugged: the card isn't mounted, and changes are saved on this
+	// computer for its next sync (B1-T54); card is this computer's record.
+	unplugged bool
+	card      *known.Card
 	dev       *config.Device
 	folders   []folderInfo
 	playlists []subsonic.Playlist
@@ -59,9 +65,59 @@ func newSettings(m *Model, mount string) *settings {
 	return s
 }
 
+// newCardSettings edits an unplugged card's device settings (B1-T54):
+// this computer's copy, with the changes saved here before.
+func newCardSettings(m *Model, c *known.Card) *settings {
+	return &settings{mount: c.Mount, unplugged: true, card: c, dev: c.PendingDevice()}
+}
+
 func (s *settings) title() string { return "Device settings" }
 func (s *settings) keys() string {
-	return "↑/↓ move · space toggle · ←/→ change · ctrl+s or w save · r reload from server"
+	k := "↑/↓ move · space toggle · ←/→ change · ctrl+s or w save · r reload from server"
+	if s.unplugged {
+		k += " · x drop the changes saved for the next sync"
+	}
+	return k
+}
+
+// save writes device.yaml, or, when the card isn't plugged in (or was
+// unplugged meanwhile), saves the change on this computer for its next sync.
+func (s *settings) save(m *Model) {
+	if err := s.dev.Validate(); err != nil {
+		m.fail(err)
+		return
+	}
+	if !s.unplugged {
+		if _, err := os.Stat(config.DevicePath(s.mount)); err == nil {
+			if err := s.dev.Save(s.mount); err != nil {
+				m.fail(err)
+				return
+			}
+			m.env.Cards.Seen(s.mount) // this computer's copy
+			s.dirty = false
+			m.status = "Saved device.yaml."
+			return
+		}
+		c, err := m.env.Cards.Get(s.dev.ID)
+		if err != nil || c == nil {
+			m.fail(fmt.Errorf("the card was unplugged, and this computer has no record of it: plug it in and save again"))
+			return
+		}
+		s.unplugged, s.card = true, c
+	}
+	if err := m.env.Cards.QueueDevice(s.card.ID, s.dev); err != nil {
+		m.fail(err)
+		return
+	}
+	s.reloadCard(m)
+	s.dirty = false
+	m.status = "Saved; applied at the next sync of " + s.card.Name + "."
+}
+
+func (s *settings) reloadCard(m *Model) {
+	if c, err := m.env.Cards.Get(s.card.ID); err == nil && c != nil {
+		s.card = c
+	}
 }
 
 func (s *settings) init(m *Model) tea.Cmd { return s.load(m) }
@@ -221,16 +277,18 @@ func (s *settings) update(m *Model, msg tea.Msg) tea.Cmd {
 		case "r":
 			return s.load(m)
 		case "ctrl+s", "w":
-			if err := s.dev.Validate(); err != nil {
+			s.save(m)
+		case "x":
+			if !s.unplugged {
+				return nil
+			}
+			if err := m.env.Cards.DiscardDevice(s.card.ID); err != nil {
 				m.fail(err)
 				return nil
 			}
-			if err := s.dev.Save(s.mount); err != nil {
-				m.fail(err)
-				return nil
-			}
-			s.dirty = false
-			m.status = "Saved device.yaml."
+			s.reloadCard(m)
+			s.dev, s.dirty = s.card.PendingDevice(), false
+			m.status = "Dropped the device settings saved for " + s.card.Name + "."
 		}
 		if r.label == "Server" {
 			return s.load(m)
@@ -241,6 +299,16 @@ func (s *settings) update(m *Model, msg tea.Msg) tea.Cmd {
 
 func (s *settings) view(m *Model) string {
 	var b strings.Builder
+	if s.unplugged {
+		b.WriteString(sAccent.Render("  ○ "+s.card.Name+" isn't plugged in: changes are saved on this computer and written to it at its next sync.") + "\n")
+		if p := s.card.Pending; p != nil && len(p.Fields) > 0 {
+			var ls []string
+			for _, f := range p.Fields {
+				ls = append(ls, known.FieldLabel(f))
+			}
+			b.WriteString(sDim.Render("  ● saved for the next sync: "+strings.Join(ls, ", ")) + "\n")
+		}
+	}
 	sec := ""
 	for i, r := range s.rows(m) {
 		if r.section != sec {

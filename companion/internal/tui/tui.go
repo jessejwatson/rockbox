@@ -20,6 +20,7 @@ import (
 	"quaver/internal/device"
 	"quaver/internal/firmware"
 	"quaver/internal/keychain"
+	"quaver/internal/known"
 	"quaver/internal/podcast"
 	"quaver/internal/subsonic"
 	qsync "quaver/internal/sync"
@@ -45,6 +46,14 @@ type Env struct {
 	// Searcher finds podcasts for the Podcasts screen (B1-T41); defaults to
 	// Apple's directory.
 	Searcher podcast.Searcher
+	// Cards is this computer's list of cards (B1-T54); defaults to
+	// cards.yaml in the config directory.
+	Cards *known.Registry
+	// Now is the clock (tests fake it); defaults to time.Now.
+	Now func() time.Time
+	// Poll is how often Home looks for cards plugged in or unplugged
+	// (default a second; negative: never, as in tests, which probe).
+	Poll time.Duration
 
 	mu     gosync.Mutex
 	locals []*control.Local // this process as the owner
@@ -76,6 +85,18 @@ func (e *Env) defaults() {
 	if e.Searcher == nil {
 		e.Searcher = &podcast.ITunes{HTTP: e.HTTP}
 	}
+	if e.Now == nil {
+		e.Now = time.Now
+	}
+	if e.Cards == nil {
+		e.Cards = known.Default()
+	}
+	if e.Cards.Now == nil {
+		e.Cards.Now = e.Now
+	}
+	if e.Poll == 0 {
+		e.Poll = time.Second
+	}
 }
 
 // connect reaches the owner, or makes this process the owner: its syncs
@@ -90,6 +111,9 @@ func (e *Env) connect() (*control.Conn, error) {
 	deps := e.Deps
 	if deps.Log == nil {
 		deps.Log = e.log
+	}
+	if deps.Cards == nil {
+		deps.Cards = e.Cards // B1-T54
 	}
 	if deps.UpdateFirmware == nil {
 		deps.UpdateFirmware = firmware.Hook(deps.Log) // B1-T21
@@ -116,6 +140,21 @@ func (e *Env) connect() (*control.Conn, error) {
 		e.mu.Unlock()
 	}
 	return c, err
+}
+
+// logger is the sync log (one file for the TUI's lifetime), or nil.
+func (e *Env) logger() *slog.Logger {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.Deps.Log != nil {
+		return e.Deps.Log
+	}
+	if e.log == nil {
+		if lg, _, err := qsync.NewLogger(nil); err == nil {
+			e.log = lg
+		}
+	}
+	return e.log
 }
 
 // shutdown stops the syncs this process owns (cleanly) as the TUI exits.
@@ -245,6 +284,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.update = string(msg)
 		}
 		return m, nil
+	case homeProbeMsg, cardsMsg:
+		// Home's, even under another screen (B1-T54: live plug and unplug)
+		return m, m.stack[0].update(m, msg)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.MouseMsg:

@@ -56,6 +56,10 @@ type Agent struct {
 	// DefaultPodcastEvery), one at a time, alongside any sync.
 	Podcasts     func(ctx context.Context, mounts []string)
 	PodcastEvery time.Duration
+	// Seen, if set, is told when a managed card is plugged in (present)
+	// or unplugged (B1-T54: the list of cards, known.Registry), before
+	// the card's sync.
+	Seen func(mount string, present bool)
 
 	mu    gosync.Mutex
 	cards map[string]*card
@@ -214,6 +218,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			if !present[c.Mount] {
 				present[c.Mount] = true
 				a.Log.Info("card detected", "mount", c.Mount)
+				if a.Seen != nil {
+					a.Seen(c.Mount, true)
+				}
 				if next, _ := a.Waiting(c.Mount); a.Now().Before(next) {
 					a.Log.Info("not syncing yet: the last sync had a server or connection problem", "mount", c.Mount,
 						"at", next.Format(time.Kitchen))
@@ -236,6 +243,9 @@ func (a *Agent) Run(ctx context.Context) error {
 			if !seen[m] {
 				a.Log.Info("card removed", "mount", m)
 				delete(present, m)
+				if a.Seen != nil {
+					a.Seen(m, false)
+				}
 				a.removed(m)
 			}
 		}

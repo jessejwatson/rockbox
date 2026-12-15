@@ -78,6 +78,7 @@ func agentLine() string {
 func syncControlCmd(action string, args []string) error {
 	fs := flag.NewFlagSet("sync "+action, flag.ContinueOnError)
 	devPath := fs.String("device", "", "card mount path")
+	cardName := fs.String("card", "", "a card this computer knows, by name or id (quaver cards)")
 	force := false
 	if action == qsync.ReqStop {
 		fs.BoolVar(&force, "force", false, "if the sync doesn't stop, end its process (and clear its lock)")
@@ -89,7 +90,7 @@ func syncControlCmd(action string, args []string) error {
 	if err != nil {
 		return err
 	}
-	mount, err := pickDevice(cfg, *devPath)
+	mount, err := pickMount(cfg, *devPath, *cardName)
 	if err != nil {
 		return err
 	}

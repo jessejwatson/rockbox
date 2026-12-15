@@ -37,7 +37,7 @@ func ownerConfig(cfg *config.Config, log *slog.Logger) control.Config {
 				return nil, err
 			}
 			return qsync.Open(ctx, mount, c, qsync.Deps{Log: log, UpdateFirmware: firmware.Hook(log),
-				Podcasts: qsync.PodcastsFromDisk()}, false) // B1-T40: the subscriptions as they are now
+				Podcasts: qsync.PodcastsFromDisk(), Cards: cardsRegistry()}, false) // B1-T40: the subscriptions as they are now; B1-T54
 		},
 		Notify: cfg.Agent.Notify,
 		Log:    log,

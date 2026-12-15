@@ -1391,3 +1391,52 @@ lets go.
 - Each sync downloads into `.quaver/tmp/<host>-<pid>-<start>/` and removes only its own folder, plus folders of
   dead processes on this computer.
 - Downloads have no total time limit: they fail after 2 minutes with no data.
+
+## Companion: known cards and settings for the next sync (B1-T54)
+
+The companion keeps a list of every card it has seen in `cards.yaml` in its config folder
+(`companion/internal/known`). An entry is keyed by the card's `device.yaml` id and holds:
+
+- the name, the last mount path, first and last seen, the firmware version;
+- the last sync's time and a one-line result (`sync.Summary`: *added 12, removed 3*, *failed: server*), and whether
+  it failed;
+- copies of `device.yaml` and of the player settings (`config.cfg` with the `.resume.cfg` sound settings, and the
+  card's own `pending-settings.cfg`), so both can be shown and edited while it's unplugged;
+- `pending`: changes made on this computer while it was unplugged. `pending.device` is the whole edited
+  `device.yaml`, and `pending.fields` the yaml paths that differ from the copy (`transcode.format`,
+  `podcasts.keep`; a list such as `libraries` is one field). `pending.player` is player settings, validated as
+  `quaver settings set` validates them.
+
+**Who writes it.** Every writer takes an `flock` on `cards.yaml.lock` and replaces the file atomically:
+- the agent, as it detects a card (`agent.Agent.Seen`) and loses one;
+- the terminal UI, as Home scans;
+- the CLI, when it picks a card (`--device`, `--card`, or the only one plugged in), in `quaver status` and
+  `quaver cards`;
+- every sync, at the end (`Session.Finish`), or when it fails to start. A dry run records nothing.
+
+A card that's plugged in and unchanged has its last-seen time rewritten at most once a minute.
+
+**Applying.** Pending changes are written to the card as soon as it's seen (`Registry.Observe`, unless a sync holds
+its lock) and, failing that, by the sync itself, after it takes the lock and before it reads `state.json` and plans
+(`sync.Open` → `applySaved`). Device changes are merged one field at a time (`known.Merge`): the card's current
+`device.yaml`, with each edited field set from the edit. If the card's `device.yaml` differs from the copy (another
+computer saved it), the edited fields still win, the rest stays as on the card, and the log notes it. Player
+changes go into the card's `pending-settings.cfg` through `devsettings.Queue`, so the player applies them as in
+*Settings from the companion*. After both are written, `pending` is cleared and the copies refreshed. A dry run
+plans with the merged `device.yaml` in memory and writes nothing.
+
+**Settings screens.** `known.PlayerSettings` is the player settings of a mounted card (`OnCard`: the card's files)
+or of an unplugged one (`Unplugged`: the copy, with `pending.player` shown as pending). The terminal UI's *Player
+settings* and `quaver settings` use either, so every command works on both. Saving to a card that has gone (its
+`device.yaml` missing) falls back to `Unplugged`, if this computer knows the card.
+
+**Live Home.** Home looks at the mount folders once a second while it's on top: a `device.Detect` of the roots,
+reduced to a signature (mount, managed, firmware). Only a changed signature runs the full scan (names, state,
+free space, the list of cards). Cards that were connected at the last scan and are gone are marked last seen now.
+The poll messages go to Home even under another screen, and Home ignores them there; it rescans when it's back on
+top. The agent's control socket was the other choice, but it only carries sync runs, and the terminal UI often
+runs without an agent. A poll works the same either way, and a `readdir` of two or three folders a second costs
+nothing. `Env.Poll` sets the interval, and tests switch it off and probe by hand.
+
+**Remove** (`d` on Home for an unplugged card, `quaver cards remove`) deletes the entry and its pending changes.
+It never touches the card, and the card is listed again the next time it's plugged in.
