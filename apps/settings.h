@@ -344,6 +344,12 @@ struct system_status
 #ifdef HAVE_PITCHCONTROL
     int32_t resume_pitch;
     int32_t resume_speed;
+#ifdef QUAVER
+    /* quaver (B1-T52): the podcast speed (resume_speed is music's), and
+     * which played last, 1 a podcast episode */
+    int32_t quaver_podcast_speed;
+    int quaver_speed_podcast;
+#endif
 #endif
     int runtime;       /* current runtime since last charge */
     int topruntime;    /* top known runtime */

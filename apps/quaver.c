@@ -188,6 +188,7 @@ static void short_play_track_finish(unsigned short id, void *data)
 {
     struct track_event *ev = data;
     (void)id;
+    quaver_speed_track_finish(ev);  /* B1-T52: the next track's speed */
     if ((ev->flags & TEF_AUTO_SKIP) && ev->id3 &&
         (ev->id3->elapsed < SHORT_PLAY_MS ||
          ev->id3->elapsed < ev->id3->length / 4))
@@ -211,6 +212,7 @@ static void short_play_start(unsigned short id, void *data)
     (void)data;
     short_plays = 0;
     short_stop = false;
+    quaver_speed_playback_start();  /* B1-T52: this track's speed */
 }
 
 static void short_play_tick(void)
@@ -392,6 +394,7 @@ static void quaver_action_update(unsigned short id, void *data)
     (void)data;
     short_play_tick();
     quaver_podcasts_tick(); /* B1-T43: an episode's position */
+    quaver_speed_tick();    /* B1-T52: the speed of what plays */
     resume_tick();
     quaver_appearance_tick();
     pending_settings_tick();
