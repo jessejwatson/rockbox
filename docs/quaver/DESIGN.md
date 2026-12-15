@@ -592,10 +592,19 @@ episode, `<path>\t<position_ms>\t<length_ms>\t<played 0|1>`, the path from the c
 `podcasts.state.tmp` and renamed over the file (a rename replaces it at once; a temp file left by a power cut is
 taken as the state at boot). Lines for files that are gone are dropped at boot and after USB.
 
+**Reading the state** (B1-T48, as the companion's `podcast.ParseState` reads it): paths compare without case (FAT
+names don't have one) and may lack the leading `/` or use `\`; a BOM, CRLF and blank, comment and garbage lines are
+skipped; a line cut short after its length is taken as not played; the last line of a path wins. A line longer than
+the line buffer (a path can't be) is skipped whole, not read as pieces. The prune at boot and after USB rewrites
+the file with one line per path, each with a leading `/`.
+
 **Lists:** stock simplelists, so the skins draw them (Line's B1-T34 look, Orbit's ring), with the jump buttons,
 BACK, hold BACK, MENU and the scrolling direction of every list. Shows by name, with `%Qd` = *N new* (episodes not played).
-Episodes newest first (file names in reverse: the date leads), the title without date and extension, `%Qd` =
-*date · New / N min left / Played* and `%Qg` set for played. Hold OK (`ACTION_STD_CONTEXT`) opens a one-row list,
+Episodes newest first (file names in reverse: the date leads; on the same day, by title, Z to A), the title
+without date, extension and the companion's ` [1a2b3c]` key (it adds one to a name another file has), `%Qd` =
+*date · New / N min left / Played* (no date for the companion's `0000-00-00`: none in the feed) and `%Qg` set for
+played. Listed: audio files only; not hidden ones (`.` first: macOS `._` files, `.DS_Store`), not `.part`, and not
+a path longer than `MAX_PATH` (it would be cut to another path). Hold OK (`ACTION_STD_CONTEXT`) opens a one-row list,
 *Mark as played* or *Mark as unplayed*. No database: `/Podcasts` isn't in the scan paths (`/Music:/Playlists`).
 
 **Playing:** OK makes a one-track playlist (`playlist_create()`, `playlist_insert_track()`, `playlist_start()` at
@@ -615,7 +624,9 @@ guards the file and its cache (the audio thread writes too).
 
 **Memory:** nothing is allocated when the lists open or an episode plays (an allocation while music plays shrinks
 the audio buffer, which restarts playback, B1-T31). Static: the names pool 24 KB (128 shows, 512 episodes a show),
-the state cache 16 KB (1024 episodes, by path checksum).
+the state cache 33 KB (2048 episodes, by path checksum, plus 64 lookup slots). Past 2048 paths (40 shows of the
+companion's 50 episodes) it stays right but gets slower: a path not cached is looked up in the file, and the paths
+read from the file keep their slots, so lookups can't push each other out into reading the file at every row.
 
 ## Files
 
