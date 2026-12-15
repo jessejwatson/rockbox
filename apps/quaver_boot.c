@@ -70,7 +70,7 @@ static unsigned INIT_ATTR mix(unsigned a, unsigned b, int pct) /* pct of a */
 
 /* The theme in use, from its name quaver-<style>-<mode>[-<accent>], as the
  * USB screen reads it (apps/quaver_usb.c); before the settings load, or
- * for a theme that isn't Quaver's, Orbit Dark's colours and accent */
+ * for a theme that isn't Quaver's, Line Dark's colours and accent */
 static void INIT_ATTR get_look(struct boot_look *l)
 {
     static const char *const styles[QUAVER_THEME_COUNT] = { "line", "orbit" };
@@ -82,7 +82,7 @@ static void INIT_ATTR get_look(struct boot_look *l)
     if (settings_loaded)
     {
         const char *p = global_settings.wps_file;
-        int style = QUAVER_THEME_ORBIT, accent = 0;
+        int style = QUAVER_THEME_LINE, accent = 0;
         bool dark = true;
 
         l->bg = global_settings.bg_color;

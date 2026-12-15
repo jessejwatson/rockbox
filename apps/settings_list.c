@@ -445,7 +445,7 @@ static const char* quaver_time_formatter(char *buffer, size_t buffer_size,
 
 #define DEFAULT_BACKDROP    BACKDROP_DIR "/cabbiev2.bmp"
 
-/* quaver: boot straight into the Quaver Orbit Dark theme without a config.cfg */
+/* quaver: boot straight into the Quaver Line Dark theme without a config.cfg */
 #ifdef QUAVER
 #undef DEFAULT_WPSNAME
 #undef DEFAULT_SBSNAME
@@ -1646,8 +1646,15 @@ const struct settings_list settings[] = {
                 "screen scroll step", UNIT_PIXEL, 1, LCD_WIDTH, 1, NULL, NULL, NULL),
     OFFON_SETTING(0,scroll_paginated,LANG_SCROLL_PAGINATED,
                   false,"scroll paginated",NULL),
+#ifdef QUAVER
+    /* quaver: Off by default, and shown as Off / On in Behaviour (B1-T32);
+     * saved as "off,on" like OFFON_SETTING */
+    BOOL_SETTING(0,list_wraparound,LANG_LIST_WRAPAROUND,false,"list wraparound",
+                 off_on,LANG_ON,LANG_OFF,NULL),
+#else
     OFFON_SETTING(0,list_wraparound,LANG_LIST_WRAPAROUND,
                   true,"list wraparound",NULL),
+#endif
     CHOICE_SETTING(0, list_order, LANG_LIST_ORDER,
 #if defined(HAVE_SCROLLWHEEL) && !defined(FIIO_M3K)
                    1,
@@ -2608,7 +2615,7 @@ const struct settings_list settings[] = {
      * QUAVER_APPLY_ON_SELECT: no live preview; the theme loads once, when a
      * different value is confirmed (UTL-T06) */
     CHOICE_SETTING(QUAVER_APPLY_ON_SELECT, quaver_theme, LANG_QUAVER_THEME,
-                   QUAVER_THEME_ORBIT, "appearance theme", QUAVER_THEME_STYLES,
+                   QUAVER_THEME_LINE, "appearance theme", QUAVER_THEME_STYLES,
                    quaver_appearance_changed, QUAVER_THEME_COUNT,
                    ID2P(LANG_QUAVER_THEME_LINE), ID2P(LANG_QUAVER_THEME_ORBIT)),
     /* quaver: Colours, the accent swatch (USA-T03). The menu shows it with

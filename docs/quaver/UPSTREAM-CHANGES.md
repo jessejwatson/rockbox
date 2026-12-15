@@ -159,6 +159,8 @@ self-contained.
 | `apps/settings_list.c` | B1-T30 | The Tiles theme is gone: `appearance theme` is line/orbit, default **orbit**. The compiled theme defaults are now **Orbit Dark** (`quaver-orbit-dark`, Orbit icons, `QUAVER_DARK_*` = Orbit Dark's colours). A `config.cfg` saying `tiles` falls back to the default |
 | `apps/lang/english.lang` | B1-T30 | Removed `LANG_QUAVER_THEME_TILES` and the Tiles words `LANG_QUAVER_SLEEP_SHORT`, `_ADD_TO_LIST`, `_NEW_PLAYLIST_SHORT` (USA-T10) |
 | `wps/WPSLIST` | B1-T30 | The Tiles entries (`quaver-tiles-<mode>` and their accent variants) removed: four `quaver-<style>-<mode>` themes |
+| `apps/settings_list.c` | B1-T32 | `appearance theme` defaults to **line** again, and the compiled theme defaults are **Line Dark** (`quaver-line-dark`, Line icons, `QUAVER_DARK_*` = Line Dark's colours). `list wraparound` is Off on Quaver and shown as Off / On (`BOOL_SETTING` with `LANG_OFF`/`LANG_ON`, still saved as `off`/`on`); upstream's `OFFON_SETTING` (On) stays under `#else` |
+| `apps/menus/main_menu.c` | B1-T32 | *Settings → Behaviour → List Wraparound* (stock `list_wraparound`), after *Scrolling* |
 
 ## Known issues
 

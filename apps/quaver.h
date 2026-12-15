@@ -44,18 +44,19 @@
  * style = line|orbit (enum quaver_theme), mode = light|dark */
 #define QUAVER_THEME_STYLES "line,orbit" /* cfg values, enum order */
 
-/* Compiled-in default theme (a card without config.cfg): Orbit Dark (B1-T30) */
-#define QUAVER_DEFAULT_THEME   "quaver-orbit-dark"
-#define QUAVER_DEFAULT_ICONS   "quaver_orbit_dark.16x16"
-#define QUAVER_DEFAULT_VIEWERS "quaver_orbit_viewers_dark.16x16"
+/* Compiled-in default theme (a card without config.cfg): Line Dark (B1-T32;
+ * Orbit Dark in B1-T30) */
+#define QUAVER_DEFAULT_THEME   "quaver-line-dark"
+#define QUAVER_DEFAULT_ICONS   "quaver_line_dark.16x16"
+#define QUAVER_DEFAULT_VIEWERS "quaver_line_viewers_dark.16x16"
 
-/* Orbit Dark palette, the compiled defaults (docs/quaver/DESIGN.md): the
- * colours of themes/quaver-orbit-dark.cfg (wps/WPSLIST) and Orbit's accent */
-#define QUAVER_DARK_BG      LCD_RGBPACK(0x08, 0x0c, 0x10)
-#define QUAVER_DARK_FG      LCD_RGBPACK(0xef, 0xf3, 0xf7)
-#define QUAVER_DARK_SEL     LCD_RGBPACK(0x18, 0x1c, 0x21) /* list selector */
-#define QUAVER_DARK_SEP     LCD_RGBPACK(0x26, 0x29, 0x32)
-#define QUAVER_DARK_ACC     LCD_RGBPACK(0x3b, 0xe3, 0xc4) /* accent */
+/* Line Dark palette, the compiled defaults (docs/quaver/DESIGN.md): the
+ * colours of themes/quaver-line-dark.cfg (wps/WPSLIST) and Line's accent */
+#define QUAVER_DARK_BG      LCD_RGBPACK(0x0f, 0x0f, 0x10)
+#define QUAVER_DARK_FG      LCD_RGBPACK(0xf2, 0xf2, 0xee)
+#define QUAVER_DARK_SEL     LCD_RGBPACK(0xff, 0x6a, 0x2b) /* list selector */
+#define QUAVER_DARK_SEP     LCD_RGBPACK(0x2c, 0x2c, 0x2f)
+#define QUAVER_DARK_ACC     LCD_RGBPACK(0xff, 0x6a, 0x2b) /* accent */
 
 /* Home (root menu): Player, Library (database), Settings. Playlists and
  * Favourites are in the Library (apps/quaver-tagnavi.config); Files,
@@ -116,8 +117,9 @@ enum quaver_theme {
 
 /* Settings > Behaviour > Scrolling (USA-T08). Natural turns the wheel's
  * direction round in lists and menus (apps/action.c). "theme", the default
- * and never offered in the menu, follows the theme: Natural for Orbit,
- * Standard for Line. Picking a value keeps it across theme changes. */
+ * and never offered in the menu, was "follow the theme" (Natural for
+ * Orbit, Standard for Line); since B1-T32 every theme's default is
+ * Natural, so it means Natural. Picking a value keeps it. */
 #define QUAVER_SCROLLINGS "theme,natural,standard" /* cfg values, enum order */
 enum quaver_scrolling {
     QUAVER_SCROLL_THEME = 0,

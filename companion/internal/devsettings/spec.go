@@ -74,7 +74,7 @@ var Items = []Item{
 	{Key: "colours", Name: "appearance accent", Section: "Appearance", Label: "Colours", Quaver: true, Default: "original",
 		Choices: []Choice{{"original", "Original"}, {"red", "Red"}, {"amber", "Amber"},
 			{"green", "Green"}, {"violet", "Violet"}, {"pink", "Pink"}}},
-	{Key: "theme", Name: "appearance theme", Section: "Appearance", Label: "Theme", Quaver: true, Default: "orbit",
+	{Key: "theme", Name: "appearance theme", Section: "Appearance", Label: "Theme", Quaver: true, Default: "line",
 		Choices: []Choice{{"line", "Line"}, {"orbit", "Orbit"}}},
 
 	// stock "start in screen": On = Now Playing (wps), Off = the menu (root);
@@ -89,11 +89,14 @@ var Items = []Item{
 			{"1", "1 s"}, {"2", "2 s"}, {"3", "3 s"}, {"4", "4 s"}, {"5", "5 s"}, {"6", "6 s"}, {"7", "7 s"}, {"8", "8 s"}, {"9", "9 s"}, {"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"25", "25 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "1 min"}, {"90", "1.5 min"}, {"120", "2 min"}, {"180", "3 min"}, {"240", "4 min"}, {"300", "5 min"}, {"600", "10 min"}, {"900", "15 min"}, {"1200", "20 min"}, {"1500", "25 min"}, {"1800", "30 min"}, {"2700", "45 min"}, {"3600", "1 h"}, {"4500", "1¼ h"}, {"5400", "1½ h"}, {"6300", "1¾ h"}, {"7200", "2 h"}}},
 	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour", Label: "Auto Power Off", Min: 0, Max: 60, Step: 1,
 		Unit: "min", Zero: "Off", Default: "10"},
-	// USA-T08: "theme" (the default, never offered) follows the theme: Natural
-	// for Orbit, Standard for Line; picking a value keeps it
+	// USA-T08: "theme" (the default, never offered) followed the theme; since
+	// B1-T32 it is Natural in every theme. Picking a value keeps it
 	{Key: "scrolling", Name: "scrolling", Section: "Behaviour", Label: "Scrolling", Quaver: true, Default: "theme",
 		Choices: []Choice{{"natural", "Natural"}, {"standard", "Standard"}},
-		Hidden:  []Choice{{"theme", "Theme default"}}},
+		Hidden:  []Choice{{"theme", "Natural (default)"}}},
+	// B1-T32: stock "list wraparound", Off on Quaver, shown as Off / On
+	{Key: "wraparound", Name: "list wraparound", Section: "Behaviour", Label: "List Wraparound",
+		Choices: []Choice{{"off", "Off"}, {"on", "On"}}, Default: "off"},
 	{Key: "jump-letter", Name: "jump letter", Section: "Behaviour", Label: "Jump Letter", Quaver: true,
 		Choices: yesNo, Default: "on"}, // OFFON_SETTING: the player shows No / Yes
 	// USA-T09: what a short press of the power button does (apps/action.c);

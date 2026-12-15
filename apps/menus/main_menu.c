@@ -599,6 +599,8 @@ MENUITEM_SETTING(quaver_power_button_item, &global_settings.quaver_power_button,
 MENUITEM_FUNCTION(quaver_timedate_item, MENU_FUNC_CHECK_RETVAL,
                   ID2P(LANG_QUAVER_DATE_TIME), time_screen, NULL, Icon_Menu_setting);
 #endif
+/* quaver: List Wraparound (B1-T32), stock's setting, Off by default */
+MENUITEM_SETTING(quaver_wraparound_item, &global_settings.list_wraparound, NULL);
 MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
           &quaver_resume_item,
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
@@ -608,7 +610,7 @@ MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
 #if CONFIG_RTC
           &quaver_timedate_item,
 #endif
-          &quaver_scrolling_item, &quaver_jump_letter_item,
+          &quaver_scrolling_item, &quaver_wraparound_item, &quaver_jump_letter_item,
           &quaver_power_button_item /* quaver: power button (USA-T09) */);
 
 /* --- About: version, model, storage, battery --- */

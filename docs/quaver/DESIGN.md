@@ -4,7 +4,7 @@ Quaver's look on the 320×240 screen of the HiFi Walker H2 (Rockbox target `eros
 one accent colour, the Inter typeface and monochrome line icons. There are two theme **styles**, **Line** and
 **Orbit** (design references in [design-concepts/](design-concepts/)), each in a **light** and a **dark** mode: four
 Rockbox themes in all. *Settings → Appearance* chooses the style (*Theme*) and the mode (*Mode*). A new card starts in
-**Orbit Dark** (B1-T30; a third style, Tiles, was removed then).
+**Line Dark** (B1-T32; Orbit Dark from B1-T30, when a third style, Tiles, was removed).
 
 Status: Line and Orbit each have their own theme, described below (Orbit: see [Orbit](#orbit)).
 
@@ -22,7 +22,7 @@ typography, one list, one highlight, nothing else on screen.
 | Accent: highlight bar, fallback art, filled segments, icons on | `#FF6A2B` | `#FF6A2B` |
 | Text on the accent                     | `#111111` | `#111111` |
 
-A card without `config.cfg` boots into Orbit Dark, whose colours are the compiled defaults (see
+A card without `config.cfg` boots into Line Dark, whose colours are the compiled defaults (see
 [Naming contract](#naming-contract)).
 
 ## Type
@@ -201,11 +201,16 @@ its colour swap to `swap()` in `tools/quaver-skins.sh` (which makes the dark ski
 in `tools/quaver-theme-bitmaps.sh`, add its icons, and point its two `WPSLIST` entries at its own files instead of
 Line's.
 
-**Compiled defaults:** a card without `config.cfg` boots into `quaver-orbit-dark` (B1-T30). The skins, Orbit icons,
-`19-Inter` font and Orbit Dark colours are built in (`apps/quaver.h`, `QUAVER_DEFAULT_*` and `QUAVER_DARK_*`; the
-boot and USB screens take Orbit's accent `QUAVER_DARK_ACC` until the settings load). The settings default to Theme
-**Orbit** and Mode **Dark**. A `config.cfg` that still says `appearance theme: tiles` isn't a valid value, so it
-falls back to the default, Orbit.
+**Compiled defaults:** a card without `config.cfg` boots into `quaver-line-dark` (B1-T32; `quaver-orbit-dark` in
+B1-T30). The skins, Line icons, `19-Inter` font and Line Dark colours are built in (`apps/quaver.h`,
+`QUAVER_DEFAULT_*` and `QUAVER_DARK_*`; the boot screen takes Line's accent `QUAVER_DARK_ACC` until the settings
+load). The settings default to Theme **Line** and Mode **Dark** (Dark was already the Mode default, so Line Dark
+matches Orbit Dark's mode). A `config.cfg` that still says `appearance theme: tiles` isn't a valid value, so it falls
+back to the default, Line.
+
+**Behaviour defaults** (B1-T32): *Scrolling* is Natural in both themes (the hidden `theme` value, the default, now
+means Natural; it used to be Standard in Line), and *List Wraparound* (stock `list wraparound`, shown in Behaviour as
+Off / On) is Off, so the wheel stops at a list's first and last item.
 
 ## Orbit
 
@@ -372,7 +377,7 @@ Edit the light skins, then run `tools/quaver-skins.sh` to regenerate the dark on
 *Settings → Appearance* is the first Settings item:
 
 - **Colours:** the accent ([Accent colours](#accent-colours)).
-- **Theme:** **Orbit** (default) or **Line**.
+- **Theme:** **Line** (default) or **Orbit**.
 - **Mode:** **Dark** (default), **Light** or **Auto**. Auto uses the RTC: light from *Light from* (default 07:00)
   and dark from *Dark from* (default 19:00), in 30-minute steps.
 
@@ -797,8 +802,8 @@ from `show_logo_boot()` in `apps/main.c`):
 - **Small text:** SYSFIXED, because the theme's fonts load later, in `settings_apply()`. The grey is half the text
   colour, half the page.
 
-**Two draws.** The first comes right after the LCD starts, before the settings load. It uses Orbit Dark, the
-compiled-in default look (`QUAVER_DARK_*`, the accent `QUAVER_DARK_ACC`; Line Dark before B1-T30), and has no version line, because the disk isn't mounted yet. Right after
+**Two draws.** The first comes right after the LCD starts, before the settings load. It uses Line Dark, the
+compiled-in default look (`QUAVER_DARK_*`, the accent `QUAVER_DARK_ACC`; Orbit Dark between B1-T30 and B1-T32), and has no version line, because the disk isn't mounted yet. Right after
 `settings_load()`, before the dircache and database start, `quaver_boot_settings_loaded()` redraws it:
 
 - the page and text colours are the user's (`background color`, `foreground color`);
@@ -806,7 +811,7 @@ compiled-in default look (`QUAVER_DARK_*`, the accent `QUAVER_DARK_ACC`; Line Da
   `quaver_usb_accent` table);
 - the version line is added.
 
-A default or Orbit Dark user sees no change between the two draws, apart from the version appearing. A light theme
+A default or Line Dark user sees no change between the two draws, apart from the version appearing. A light theme
 switches from dark to light once, as soon as the settings are read: stock init isn't reordered to read them sooner.
 
 **Later redraws.** Stock also calls `show_logo_boot()` after the boot-time database commit's progress screen. That
@@ -839,8 +844,8 @@ installed by the companion) only lights the LCD for its recovery menu and for er
 
 From the simulator (`tools/quaver-screenshots.sh build-sim`), in `screenshots/<style>/<mode>/`.
 
-**Switching** (one session on a fresh card): `orbit/dark/first-boot.png` shows the compiled defaults (Orbit Dark,
-B1-T30). Each other theme has `appearance.png` (the menu after choosing it) and `switched.png` (the main menu in the
+**Switching** (one session on a fresh card): `orbit/dark/first-boot.png` shows the compiled defaults as they were in
+B1-T30 (Orbit Dark; since B1-T32 a fresh card starts in Line Dark, and these were not retaken). Each other theme has `appearance.png` (the menu after choosing it) and `switched.png` (the main menu in the
 new theme).
 
 | First boot | → Orbit Light | → Line Light | → Line Dark |

@@ -249,7 +249,7 @@ static void get_look(struct look *l)
     static const char *const styles[QUAVER_THEME_COUNT] = { "line", "orbit" };
     static const char *const accents[] = QUAVER_ACCENT_NAMES;
     const char *name = global_settings.wps_file;
-    int style = QUAVER_THEME_ORBIT, accent = 0;
+    int style = QUAVER_THEME_LINE, accent = 0;
     bool dark = true;
 
     l->fg = global_settings.fg_color;
