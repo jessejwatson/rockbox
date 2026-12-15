@@ -729,7 +729,7 @@ static void get_look(struct look *l)
     const char *name = global_settings.wps_file;
     int accent = 0;
 
-    l->style = QUAVER_THEME_ORBIT;
+    l->style = QUAVER_THEME_LINE;
     l->dark = true;
     l->fg = global_settings.fg_color;
     l->bg = global_settings.bg_color;
