@@ -299,6 +299,12 @@ static int browser(void* param)
             last_ft_dirlevel = tc->dirlevel;
             tc->dirlevel = last_db_dirlevel;
             tc->selected_item = last_db_selection;
+#ifdef QUAVER
+            /* quaver (B1-T58): Music opens on its resume card, so one OK
+             * resumes */
+            if (last_db_dirlevel == 0 && quaver_card_load(QUAVER_CARD_MUSIC))
+                tc->selected_item = 0;
+#endif
             push_current_activity(ACTIVITY_DATABASEBROWSER);
         break;
 #endif /*HAVE_TAGCACHE*/

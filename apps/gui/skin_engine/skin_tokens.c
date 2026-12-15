@@ -1503,6 +1503,15 @@ const char *get_token_value(struct gui_wps *gwps,
             return skinlist_get_item_detail(li->offset, quaver_li_wrap(li),
                                             buf, buf_size);
         }
+        /* quaver (B1-T58): the resume card, and whether it has a cover */
+        case SKIN_TOKEN_QUAVER_CARD:
+        {
+            struct listitem *li = (struct listitem *)SKINOFFSETTOPTR(get_skin_buffer(data), token->value.data);
+            if (!li) return NULL;
+            return skinlist_get_item_card(li->offset, quaver_li_wrap(li)) ? "c" : NULL;
+        }
+        case SKIN_TOKEN_QUAVER_CARD_HAS_COVER:
+            return quaver_card_has_cover(skinlist_current()) ? "a" : NULL;
         /* quaver (B1-T50): the playback speed, NULL at 1x */
         case SKIN_TOKEN_QUAVER_SPEED:
         {

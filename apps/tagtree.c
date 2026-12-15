@@ -2081,6 +2081,18 @@ static int load_root(struct tree_context *c)
 
 #ifdef QUAVER
     int hidden = 0; /* quaver: rows hidden because their playlist is missing */
+    int card = 0;   /* quaver (B1-T58): Music's resume card, the first row */
+    if (c->dirlevel == 0 && c->currextra == rootmenu
+        && menu->itemcount < c->cache.max_entries
+        && quaver_card_load(QUAVER_CARD_MUSIC))
+    {
+        dptr->name = (char *)quaver_card_title(QUAVER_CARD_MUSIC);
+        dptr->newtable = TABLE_ROOT;
+        dptr->extraseek = -1;
+        dptr->customaction = QUAVER_CUSTOMACTION_RESUME;
+        dptr++;
+        card = 1;
+    }
 #endif
     for (i = 0; i < menu->itemcount; i++)
     {
@@ -2140,7 +2152,7 @@ static int load_root(struct tree_context *c)
     }
 
 #ifdef QUAVER
-    i -= hidden;
+    i += card - hidden;
 #endif
     current_offset = 0;
     current_entry_count = i;
@@ -2156,6 +2168,11 @@ int quaver_tagtree_open(struct tree_context *c)
 {
     struct tagentry *dptr = tagtree_get_entry(c, c->selected_item);
     if (!dptr || c->currtable != TABLE_ROOT || !menus[c->currextra])
+        return GO_TO_PREVIOUS;
+    /* quaver (B1-T58): the resume card plays what Music last played */
+    if (dptr->customaction == QUAVER_CUSTOMACTION_RESUME)
+        return quaver_card_play(QUAVER_CARD_MUSIC);
+    if (dptr->extraseek < 0)
         return GO_TO_PREVIOUS;
     const struct menu_entry *e = menus[c->currextra]->items[dptr->extraseek];
 
@@ -2183,6 +2200,15 @@ int quaver_tagtree_open(struct tree_context *c)
     return GO_TO_PREVIOUS;
 }
 #endif
+
+/* quaver (B1-T58): Music's own list shows its resume card, the first row */
+bool quaver_tagtree_card(struct tree_context *c)
+{
+    if (c->currtable != TABLE_ROOT || c->dirlevel != 0 || c->filesindir <= 0)
+        return false;
+    struct tagentry *dptr = tagtree_get_entry(c, 0);
+    return dptr && dptr->customaction == QUAVER_CUSTOMACTION_RESUME;
+}
 
 int tagtree_load(struct tree_context* c)
 {

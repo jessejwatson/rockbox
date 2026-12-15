@@ -31,7 +31,14 @@ back to Home meanwhile: the song then resumes by itself when the database update
 
 **Podcasts** lists your shows: see [Podcasts](#podcasts).
 
-**Music** is the database, plus your playlists and favourites:
+**Music** is the database, plus your playlists and favourites. At the top, under the big *Music* title, a
+**resume card** shows the last song Music played: its cover, its title and where it was playing from (*Album ·
+Artist*, *Playlist: Road Trip*, *Shuffle All*), with a thin line for how far into the song it got. Music opens
+with the card selected, so one OK carries on: the same song in the same list (album, artist, playlist…), from where
+it stopped, in Now Playing. Turn the wheel to move down to the views below it. A card that isn't selected has a
+plain border; the selected one has a border in your accent colour. With nothing to resume (a new card, or the song's
+file is gone) there's no card and Music starts at *Shuffle All*. Orbit shows the same card beside the ring when it is
+selected; on the ring it is the first item, named after the song.
 
 | View | Shows |
 |------|-------|
@@ -285,6 +292,11 @@ viewer. The next sync stars or unstars them on the server.
 folder of episodes named `<YYYY-MM-DD> <Title>`). With no shows it says *No podcasts — subscribe in the Quaver
 app*. Podcasts aren't in Music's database, so episodes never show up in Songs, Albums or Shuffle All.
 
+- **Resume card:** at the top, under the big *Podcasts* title, the last episode you played: the show's cover, the
+  episode's title, the show's name and the time left, with a thin line for how far you got. Podcasts opens with it
+  selected, so one OK carries on with that episode, from its place, in Now Playing. It isn't there when there's
+  nothing to resume (no episode played yet, or its file is gone). When you come back from a show's episodes, the
+  selection stays on that show.
 - **Shows:** each show with the number of episodes you haven't finished (*3 new*: not played yet, started ones included). OK opens it.
 - **Episodes:** newest first. Each shows its title and, under it, its date and a mark: *New* (not started),
   *23 min left* (in progress) or *Played* (greyed).
@@ -295,8 +307,8 @@ app*. Podcasts aren't in Music's database, so episodes never show up in Songs, A
 - Only audio files are listed: a show's `cover.jpg`, other files, hidden files (such as the `._` files a Mac leaves)
   and unfinished downloads (`.part`) aren't. An episode the feed gave no date shows none and comes last.
 - BACK, hold BACK, MENU, the wheel and the jump buttons work as in the other lists.
-- BACK from the shows goes Home, on *Podcasts*. *Podcasts* opens on the show you were last in: BACK on Now Playing,
-  after you picked an episode, returns to *Podcasts* on its show.
+- BACK from the shows goes Home, on *Podcasts*. Without a resume card, *Podcasts* opens on the show you were last
+  in: BACK on Now Playing, after you picked an episode, returns to *Podcasts* on its show.
 
 Every episode keeps its own place: play music, another episode, or turn the player off, and the episode carries on
 from where you stopped it. The place is saved when you stop, pause or skip, when the player turns off, and every

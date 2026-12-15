@@ -735,10 +735,21 @@ static bool ep_played(int i)
     return state_get(path, &st) && st.played;
 }
 
+/* B1-T58: the shows list's first item is the resume card, when there's an
+ * episode to resume (apps/quaver_card.c) */
+static int show_card;
+
 static const char *show_get_name(int i, void *data, char *buf, size_t size)
 {
     (void)data; (void)buf; (void)size;
-    return pool + shows[i];
+    if (i < show_card)
+        return quaver_card_title(QUAVER_CARD_PODCAST);
+    return pool + shows[i - show_card];
+}
+
+bool quaver_podcasts_card(const struct gui_synclist *l)
+{
+    return show_card && l && l->callback_get_item_name == show_get_name;
 }
 
 static const char *ep_get_name(int i, void *data, char *buf, size_t size)
@@ -749,8 +760,8 @@ static const char *ep_get_name(int i, void *data, char *buf, size_t size)
 
 static enum themable_icons show_get_icon(int i, void *data)
 {
-    (void)i; (void)data;
-    return Icon_Folder;
+    (void)data;
+    return i < show_card ? Icon_Radio_screen : Icon_Folder;
 }
 
 static enum themable_icons ep_get_icon(int i, void *data)
@@ -771,7 +782,9 @@ const char *quaver_podcasts_detail(const struct gui_synclist *l, int item,
         return ep_detail(item, buf, size);
     if (l->callback_get_item_name == show_get_name)
     {
-        int n = show_unplayed[item];
+        if (item < show_card)
+            return NULL;    /* the card's: apps/quaver_card.c */
+        int n = show_unplayed[item - show_card];
         if (!n)
             return NULL;
         snprintf(buf, size, "%d new", n);
@@ -927,24 +940,43 @@ int quaver_podcasts_screen(void)
     for (int i = 0; i < show_count; i++)
         if (!strcmp(pool + shows[i], last_show))
             sel = i;
+    /* B1-T58: it opens on the resume card, so one OK resumes */
+    show_card = quaver_card_load(QUAVER_CARD_PODCAST);
+    if (show_card)
+        sel = 0;
     while (1)
     {
-        simplelist_info_init(&info, "Podcasts", show_count, NULL);
+        simplelist_info_init(&info, "Podcasts", show_count + show_card, NULL);
         info.get_name = show_get_name;
         info.get_icon = show_get_icon;
         info.selection = sel;
         bool usb = simplelist_show_list(&info);
-        if (info.selection >= 0)
-            strmemccpy(last_show, pool + shows[info.selection], sizeof(last_show));
+        if (info.selection >= show_card)
+            strmemccpy(last_show, pool + shows[info.selection - show_card],
+                       sizeof(last_show));
         int to = list_exit(&info, usb);
         if (to)
             return to;
         sel = info.selection;
-        to = episodes_screen(sel);
+        if (sel < show_card)
+        {
+            to = quaver_card_play(QUAVER_CARD_PODCAST);
+            if (to == GO_TO_WPS || to == GO_TO_ROOT)
+                return to;
+            /* it couldn't play: the card may be gone */
+            show_card = quaver_card_load(QUAVER_CARD_PODCAST);
+            sel = 0;
+            continue;
+        }
+        int show = sel - show_card;
+        to = episodes_screen(show);
         if (to != GO_TO_PREVIOUS)
             return to;
-        /* back from the episodes: their marks may have changed */
-        show_unplayed[sel] = count_unplayed(pool + shows[sel]);
+        /* back from the episodes: their marks may have changed, and the
+         * episode to resume */
+        show_unplayed[show] = count_unplayed(pool + shows[show]);
+        show_card = quaver_card_load(QUAVER_CARD_PODCAST);
+        sel = show + show_card;
     }
 }
 

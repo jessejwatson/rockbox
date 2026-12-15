@@ -124,15 +124,16 @@ def vp(x, y, w, h, font, c, col, cond, body):
 DETAIL_H = 13        # %Qd: the small capitals (font 2), under the title
 
 
-def row(c, state, o, y, col, sel):
+def row(c, state, o, y, col, sel, extra=()):
     """The item at offset o in a row: (the track number, the text, the
     podcast detail line). The text is the item, or a track's title without
-    its number (%Qm); a played episode's is grey (%Qg), unless selected."""
+    its number (%Qm); a played episode's is grey (%Qg), unless selected.
+    extra: more conditions (where the resume card is, B1-T58)."""
     font, nfont, h, nh, ny = (3, 4, 23, 17, y + 5) if sel else (4, 5, 17, 15, y + 1)
     s = '%s' if sel else ''
     text = '%s%%?%s<%s|%s>' % (s, lt(o, 'Qn')[1:], lt(o, 'Qm'), lt(o))
     tw = W - (TEXT_X - X)
-    cond = [qj(state), lt(o)]
+    cond = [qj(state), lt(o)] + list(extra)
     if sel or col == c['mute']:
         texts = vp(TEXT_X, y, tw, h, font, c, col, cond, text)
     else:
@@ -141,8 +142,9 @@ def row(c, state, o, y, col, sel):
     dy = y + h + 1
     # the bottom row's would be off the screen: none
     detail = '' if dy + DETAIL_H > 240 else vp(
-        TEXT_X, dy, tw, DETAIL_H, 2, c, c['mute'], [qj(state), lt(o, 'Qd')], lt(o, 'Qd'))
-    return (vp(X, ny, NUM_W, nh, nfont, c, c['mute'], [qj(state), lt(o, 'Qn')],
+        TEXT_X, dy, tw, DETAIL_H, 2, c, c['mute'], [qj(state), lt(o, 'Qd')] + list(extra),
+        lt(o, 'Qd'))
+    return (vp(X, ny, NUM_W, nh, nfont, c, c['mute'], [qj(state), lt(o, 'Qn')] + list(extra),
                '%ar' + lt(o, 'Qn')),
             texts, detail)
 
@@ -155,6 +157,62 @@ def button(c, y, text, font, col, frame, cond, h):
     return ('%%Vl(i,%d,%d,16,16,-)%%Vb(%s)\n%%?and(%s)<%%xd(J,%d)>\n'
             % (x, iy - LIST_Y, c['bg'], ','.join(cond), frame + 1),
             vp(x + 24, y, tw + 4, h, font, c, col, cond, text))
+
+
+# The resume card (B1-T58), the first item of Music and Podcasts when there
+# is something to resume (apps/quaver_card.c): Home's card (B1-T35) scaled
+# down, its border in the accent when selected, a cover (or Now Playing's
+# tile with the page's icon), the title, a second line (%Qd: "Album ·
+# Artist", "Show · 23 min left") and a thin progress line (%Qp; the
+# viewport's background is its track).
+# It takes CARD_H where a row would be, so the rows next to it move:
+#   selected (%Qc): under the big title, centred like a selected row, the
+#     rows under it CARD_SHIFT lower (the third one gone);
+#   the item above the selected one (%Qc(-1)): under the header, where the
+#     big title would have moved to, which gives it room;
+#   "Jump to bottom" selected: the card under the button, the next item
+#     under it.
+# Two items up it is a row like any other (its title, and %Qd under it).
+CARD = '%Qc'
+CARD_ABOVE = '%Qc(-1,nowrap)'
+CARD_H = 60
+CARD_SEL_Y, CARD_ABOVE_Y, CARD_BOTTOM_Y = 90, 38, 140
+CARD_SHIFT = 12           # the rows under a selected card
+CARD_ART = 44             # CARD_ART in apps/quaver.h
+CARD_TEXT_X = X + 8 + CARD_ART + 12
+
+
+def card(c, top, cond, o, sel):
+    """The card's viewports, its top at y top (on the screen)."""
+    a = ','.join(cond)
+
+    def lvp(x, y, w, h, extra='', font='-'):
+        return '%%Vl(i,%d,%d,%d,%d,%s)%%Vb(%s)%s\n' % (x, y - LIST_Y, w, h, font, c['bg'], extra)
+
+    tw = X + W - 12 - CARD_TEXT_X
+    out = [lvp(X, top, W, CARD_H) + '%%?and(%s)<%%x9(%s)>\n' % (a, 'G' if sel else 'F'),
+           lvp(X + 8, top + 8, CARD_ART, CARD_ART, '%%Vf(%s)' % c['div'])
+           + '%%?and(%s)<%%Qw>\n' % a,
+           # no cover: the page's icon on the tile (Home's rows' icons)
+           ''.join('%%Vl(i,%d,%d,24,24,-)%%Vb(%s)\n%%?and(%s,%s,%%if(%%Lt,%s,%s))<%%xd(T,%d)>\n'
+                   % (X + 8 + (CARD_ART - 24) // 2, top + 8 + (CARD_ART - 24) // 2 - LIST_Y,
+                      c['div'], a, empty('%Qa'), op, 'Podcasts', icon)
+                   for op, icon in (('!=', ICON_MUSIC), ('=', ICON_PODCASTS))),
+           vp(CARD_TEXT_X, top + 7, tw, 20, 4, c, c['fg'], cond + [lt(o)], lt(o)),
+           vp(CARD_TEXT_X, top + 28, tw, 17, 5, c, c['mute'], cond + [lt(o, 'Qd')],
+              lt(o, 'Qd')),
+           '%%Vl(i,%d,%d,%d,3,-)%%Vb(%s)%%Vf(%s)\n%%?and(%s)<%%Qp>\n'
+           % (CARD_TEXT_X, top + 49 - LIST_Y, tw, c['div'], ACC, a)]
+    return ''.join(out)
+
+
+def cards(c):
+    out = ['#\n# The resume card (B1-T58): selected, above the selected item, and\n'
+           '# under "Jump to bottom"\n']
+    out.append(card(c, CARD_SEL_Y, [qj(QJ_ITEM), CARD], 0, True))
+    out.append(card(c, CARD_ABOVE_Y, [qj(QJ_ITEM), CARD_ABOVE], -1, False))
+    out.append(card(c, CARD_BOTTOM_Y, [qj(QJ_BOTTOM), CARD], 0, False))
+    return ''.join(out)
 
 
 # Every list redraw clears the list area, Home's card included, and the
@@ -343,7 +401,8 @@ def sbs(mode):
     out.append('%%Vi(-,0,%d,320,%d,1)\n%%Lb(i,320,%d)\n' % (LIST_Y, 240 - LIST_Y, 240 - LIST_Y))
     title_big = 'and(%s,%%or(%s,%%and(%s,%s)))' % (NOT_HOME, qj(QJ_BOTTOM, False),
                                                    qj(QJ_ITEM, False), empty(lt(-1)))
-    title_up = 'and(%s,%s,%s)' % (qj(QJ_ITEM), lt(-1), empty(lt(-2)))
+    title_up = 'and(%s,%s,%s,%s)' % (qj(QJ_ITEM), lt(-1), empty(lt(-2)),
+                                      empty(CARD_ABOVE))
     out.append('''\
 #
 # Header, as on Now Playing: the list title in small capitals once the big
@@ -365,6 +424,7 @@ def sbs(mode):
     # Images first: hiding one clears its rectangle. Home's first of all: they
     # are hidden as Home closes, before the next list draws.
     out.append(home_list(c))
+    out.append(cards(c))
     tb = button(c, MID_Y, TOP, 3, ACC, 1, [qj(QJ_TOP)], 23)
     bb = button(c, MID_Y, BOTTOM, 3, ACC, 2, [qj(QJ_BOTTOM)], 23)
     # "Jump to top" under the last item, only where the firmware has the
@@ -387,7 +447,22 @@ def sbs(mode):
         out.append('#\n# Neighbours when %s\n' % name)
         for r, o in sorted(SHOW[state].items()):
             y, col = ROWS[r]
-            out.append(''.join(row(c, state, o, y, c[col], False)))
+            # the resume card's place (B1-T58)
+            extra = []
+            if state == QJ_ITEM and o == -1:
+                extra = [empty(CARD_ABOVE)]
+            elif (state == QJ_ITEM and o > 0) or state == QJ_BOTTOM:
+                extra = [empty(CARD)]
+            out.append(''.join(row(c, state, o, y, c[col], False, extra)))
+        # the rows under the card, moved down
+        if state == QJ_ITEM:
+            for r in (1, 2):
+                y, col = ROWS[r]
+                out.append(''.join(row(c, state, r, y + CARD_SHIFT, c[col], False,
+                                       [CARD])))
+        if state == QJ_BOTTOM:
+            out.append(''.join(row(c, state, 1, CARD_BOTTOM_Y + CARD_H + 6, c['fg'],
+                                   False, [CARD])))
 
     out.append('#\n# The jump buttons: selected in the middle, or "Jump to top"\n'
                '# under the last item\n')
@@ -398,7 +473,7 @@ def sbs(mode):
         out.append('%%Vl(i,%d,%d,%d,29,6)%%Vb(%s)%%Vf(%s)\n%%?%s<%%Lt>\n'
                    % (TEXT_X, y - LIST_Y, W - (TEXT_X - X), c['bg'], c['fg'], cond))
     out.append(home(c))
-    num, text, detail = row(c, QJ_ITEM, 0, MID_Y, ACC, True)
+    num, text, detail = row(c, QJ_ITEM, 0, MID_Y, ACC, True, [empty(CARD)])
     out.append('#\n# The selected item\'s podcast detail line (B1-T43)\n')
     out.append(detail)
     out.append('#\n'

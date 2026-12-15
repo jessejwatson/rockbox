@@ -105,6 +105,8 @@ struct tree_context;
 /* returns GO_TO_WPS (something plays), GO_TO_ROOT (USB, menu) or
  * GO_TO_PREVIOUS (back to Music) */
 int quaver_tagtree_open(struct tree_context *c);
+/* B1-T58: c is Music's own list, its first row the resume card */
+bool quaver_tagtree_card(struct tree_context *c);
 /* While the database update commits, stock refuses every search
  * (UTL-T26). Waits for the commit; past the first second it shows one
  * steady "Committing database" screen with a progress bar, for at least
@@ -595,6 +597,43 @@ void quaver_resume_changed(void);
  * and playing one as OK on it does */
 bool quaver_podcasts_episode(const char *path, struct quaver_resume_info *info);
 bool quaver_podcasts_play(const char *path);
+
+/* The resume cards at the top of Music and Podcasts (B1-T58),
+ * apps/quaver_card.c: the first item of Music's own list (the database's
+ * root, apps/tagtree.c) and of Podcasts' shows, when there is something to
+ * resume. The skins draw it: %Qc(offset) the item is the card, %Qa it has
+ * a cover, %Qw draws the cover, %Qo a rounded border, %Qp the progress;
+ * its %LT is the title and its %Qd the second line. */
+enum {
+    QUAVER_CARD_NONE = 0,
+    QUAVER_CARD_MUSIC,
+    QUAVER_CARD_PODCAST,
+    QUAVER_CARD_KINDS
+};
+#define CARD_ART          44   /* the cover, px (Line and Orbit) */
+#define CARD_BORDER_W     2    /* %Qo's border, px */
+#define CARD_BORDER_R_X8  (10 * 8)  /* its corner radius, 1/8 px */
+#define QUAVER_CUSTOMACTION_RESUME 0x72  /* Music's card (apps/tree.c) */
+/* reads what to resume (a page opens): true if the page has a card */
+bool quaver_card_load(int kind);
+bool quaver_card_valid(int kind);
+const char *quaver_card_title(int kind);
+/* OK on the card: B1-T57's play(): GO_TO_WPS (it plays), GO_TO_ROOT (USB)
+ * or GO_TO_PREVIOUS (it couldn't) */
+int quaver_card_play(int kind);
+struct gui_synclist;
+struct screen;
+struct viewport;
+int quaver_card_kind(const struct gui_synclist *l);  /* the list's card */
+bool quaver_card_at(const struct gui_synclist *l, int item);
+const char *quaver_card_detail(const struct gui_synclist *l, int item);
+bool quaver_card_has_cover(const struct gui_synclist *l);
+enum { QUAVER_CARD_DRAW_COVER, QUAVER_CARD_DRAW_BORDER, QUAVER_CARD_DRAW_PROGRESS };
+void quaver_card_draw(int what, const struct gui_synclist *l,
+                      struct screen *display, struct viewport *vp);
+/* the lists with a card: Music's root (apps/tree.c), Podcasts' shows */
+bool quaver_tree_card(const struct gui_synclist *l);
+bool quaver_podcasts_card(const struct gui_synclist *l);
 
 #endif /* QUAVER */
 

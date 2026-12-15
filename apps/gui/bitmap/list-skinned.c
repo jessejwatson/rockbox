@@ -130,8 +130,22 @@ enum themable_icons skinlist_get_item_icon(int offset, bool wrap)
 /* quaver (B1-T43): %Qd / %Qg (apps/quaver_podcasts.c) */
 const char* skinlist_get_item_detail(int offset, bool wrap, char* buf, size_t buf_size)
 {
-    return quaver_podcasts_detail(current_list, offset_to_item(offset, wrap),
-                                  buf, buf_size);
+    int item = offset_to_item(offset, wrap);
+    /* quaver (B1-T58): the resume card's second line */
+    if (quaver_card_at(current_list, item))
+        return quaver_card_detail(current_list, item);
+    return quaver_podcasts_detail(current_list, item, buf, buf_size);
+}
+
+/* quaver (B1-T58): %Qc, the resume card (apps/quaver_card.c) */
+bool skinlist_get_item_card(int offset, bool wrap)
+{
+    return quaver_card_at(current_list, offset_to_item(offset, wrap));
+}
+
+const struct gui_synclist *skinlist_current(void)
+{
+    return current_list;
 }
 
 bool skinlist_get_item_played(int offset, bool wrap)

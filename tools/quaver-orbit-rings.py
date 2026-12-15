@@ -150,6 +150,11 @@ HINT = ('%?if(%Lt,=,Now Playing)<'
         '|OK to open>').format(ICON_MENU_SETTING)
 # Podcasts (B1-T43): a podcast row's detail line (%Qd: "2026-03-03 · 12 min
 # left", "3 new") replaces "N · hint"; it is empty in every other list
+# The resume card (B1-T58), list coordinates: between neighbours -1 and
+# +1, right of the selected node, centred on it
+CARD_X, CARD_Y, CARD_W, CARD_H = 84, 78, 228, 60
+CARD_ART = 44                  # CARD_ART in apps/quaver.h
+CARD_TEXT_X = CARD_X + 8 + CARD_ART + 10
 HINT_LINE = '%?Qd<%Qd|%LN · {hint}>'.format(hint=HINT)
 
 # ---------------------------------------------------------------- icons
@@ -524,14 +529,36 @@ def sbs(mode, c):
 %Vl(i,0,0,64,216,-)%Vb({bg})
 %xd(A)
 #
-# Selected item: accent node, label, hint
+# The resume card (B1-T58), the first item of Music and Podcasts when
+# there is something to resume (apps/quaver_card.c), selected: a panel
+# right of the node with a rounded border in the accent (%Qo), the cover
+# (%Qw; without one, a tile in the surface colour), the title, a second
+# line (%Qd: "Album · Artist", "Show · 23 min left") and the progress
+# (%Qp, on a track in the viewport's background colour). Away from the selection it is a neighbour like any other
+# (its title). One-branch conditionals: a false one clears nothing.
+%Vl(i,{cx},{cy},{cw},{ch},-)%Vb({bg})%Vf({acc})
+%?Qc<%Qo>
+%Vl(i,{ax},{ay},{ca},{ca},-)%Vb({bg})%Vf({surf})
+%?Qc<%Qw>
+%Vl(i,{tx},{ty},{tw},24,3)%Vb({bg})%Vf({fg})
+%?Qc<%LT>
+%Vl(i,{tx},{dy},{tw},18,4)%Vb({bg})%Vf({mute})
+%?and(%Qc,%Qd)<%Qd>
+%Vl(i,{tx},{py},{tw},3,-)%Vb({line})%Vf({acc})
+%?Qc<%Qp>
+#
+# Selected item: accent node, label, hint (not on the card)
 %Vl(i,{sx},{sy},40,40,-)%Vb({bg})
 %xd(S,%LI,2)
 %Vl(i,90,84,222,24,3)%Vb({bg})%Vf({fg})
-%s%LT
+%?if(%Qc,<,1)<%s%LT>
 %Vl(i,90,110,222,16,4)%Vb({bg})%Vf({mute})
-{hint}
-""".format(sx=node_spots()[0][2], sy=node_spots()[0][3], hint=HINT_LINE, **c)
+%?if(%Qc,<,1)<{hint}>
+""".format(sx=node_spots()[0][2], sy=node_spots()[0][3], hint=HINT_LINE,
+           cx=CARD_X, cy=CARD_Y, cw=CARD_W, ch=CARD_H, ca=CARD_ART,
+           ax=CARD_X + 8, ay=CARD_Y + (CARD_H - CARD_ART) // 2,
+           tx=CARD_TEXT_X, tw=CARD_X + CARD_W - 10 - CARD_TEXT_X,
+           ty=CARD_Y + 5, dy=CARD_Y + 29, py=CARD_Y + CARD_H - 11, **c)
     labels = {sp[5]: sp[0] for sp in node_spots()}
     for k, nx, ny, tx, ty in rows:
         col = c['fg'] if abs(k) == 1 else c['mute']
