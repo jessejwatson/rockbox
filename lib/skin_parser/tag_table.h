@@ -314,6 +314,10 @@ enum skin_token_type {
     SKIN_TOKEN_SUBSTRING,
 
     SKIN_TOKEN_DRAWRECTANGLE,
+
+    /* quaver (UTL-T30): the playing song is in Favourites. Last, so stock
+     * token numbers don't move; handled in skin_tokens.c under QUAVER */
+    SKIN_TOKEN_QUAVER_LIKED,
 };
 
 /*

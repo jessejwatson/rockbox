@@ -76,6 +76,9 @@
 #if CONFIG_STORAGE_HAS(ATA)
 #include "ata.h" /* ata_disk_isssd() */
 #endif
+#ifdef QUAVER
+#include "quaver.h" /* quaver_liked() */
+#endif
 
 #define NOINLINE __attribute__ ((noinline))
 
@@ -1400,6 +1403,13 @@ const char *get_token_value(struct gui_wps *gwps,
             else
                 return NULL;
             break;
+
+#ifdef QUAVER
+        /* quaver (UTL-T30): the playing song is in Favourites, kept per
+         * song by quaver_liked() (not read from the file every redraw) */
+        case SKIN_TOKEN_QUAVER_LIKED:
+            return (state->id3 && quaver_liked(state->id3->path)) ? "f" : NULL;
+#endif
 
         case SKIN_TOKEN_VOLUME:
             format_sound_value_ex(buf, buf_size, SOUND_VOLUME,

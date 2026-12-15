@@ -143,6 +143,10 @@ style:
 - In a setting's value list (*Screen Timeout*'s choices, for example), MENU and hold MENU first close the list without
   changing the setting, then open the menu or go Home. Hold OK there moves to the setting's default value; OK keeps it
   and BACK leaves the setting as it was.
+- **Orbit** shows the state on Now Playing without opening the menu: a heart at the bottom left (filled in the accent
+  colour when the song is liked, grey when it isn't), and Shuffle and Repeat at the bottom right (grey when off, the
+  accent colour when on). Repeat's icon shows the mode: two arrows for *All*, one loop with a 1 for *One*, the shuffle
+  arrows for *Repeat Shuffle* and two bars for *A-B*. They only show the state; MENU opens the menu to change it.
 - With nothing playing, it has only Shuffle, Repeat and Sleep Timer.
 - Shuffle and Repeat are kept when you turn the player off. Sleep Timer shows Off again after a restart.
 - *Settings → Behaviour → Sleep Timer* is the same timer. It shows Off once the timer has gone off or been cancelled
@@ -279,6 +283,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 25 | Library without the database | Delete `.rockbox/database_*.tcd` with the player off, turn it on and open *Library*: *Database is not ready / Initialize Now*. Yes: *Building database… N found*, then *Committing database*. Press BACK and open *Library* again during it: the progress shows again, never the question. When it's done, *Library → Songs* lists every song once. Meanwhile *Settings → Advanced → Files → Playlists → Favourites.m3u8* plays. A favourite whose file is damaged (it ends as soon as it starts) shows *Can't play these songs* once instead of flicking between songs, with Repeat on. | |
 | 26 | First press when the screen is off | *Power Button*: Turn Off Screen. In *Library*, with the highlight on *Artists*, press POWER, then OK: the screen comes on and *Library* still shows (OK again opens *Artists*). Do the same in *Settings* and in the Now Playing menu (MENU on Now Playing). Let the screen go off by itself in *Library* and hold MENU: the screen comes on, and you stay in *Library*. Play a song; on Now Playing, press POWER, then OK: the song pauses straight away (the screen comes on too); OK again plays it. In *Library* with the screen off, press the volume buttons: the volume changes. | |
 | 27 | Screen stays on over USB | *Screen Timeout*: 10 seconds. Plug in and sync with the companion: the screen stays on through *Syncing* (a minute or more), and while *Paused* for a firmware install. After *Sync complete* and *Safe to unplug* it goes off about 10 s later. Plug in again without syncing: it goes off after 10 s. Copy a big file in Finder: it stays on while it copies and goes off about 40 s after the copy ends. Plug in holding a button (charging only): it goes off after 10 s. Set *Screen Timeout* back | |
+| 28 | Orbit indicators | *Theme*: Orbit, Dark. Play a song that isn't in Favourites: bottom left a grey heart, bottom right two grey icons (shuffle, repeat). MENU → *Shuffle*: OK, BACK: the shuffle icon turns the accent colour. MENU → *Repeat*: OK (All), BACK: the repeat icon is coloured; again (One): the icon changes to one loop with a 1; again (Off): grey. MENU → *Like*: OK, BACK: the heart fills in the accent colour at once; *Liked* again: grey. Next song and back: still right. Sync a favourite from the server, unplug: its heart shows filled. Do it again in Light and with another colour. MENU still opens the menu; the icons never cover the ring or a long title. | |
 
 ## Companion
 

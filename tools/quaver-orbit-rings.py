@@ -255,7 +255,16 @@ HUB = 16                           # play state dot
 BOX_HUB = (int(CX) - HUB // 2, 186, HUB, HUB)
 BOX_VOL = (100, 80, 120, 58)
 BOX_VOLLBL = (100, 144, 120, 14)
-BOXES = (BOX_ART, BOX_HUB, BOX_TITLE, BOX_ARTIST, BOX_TIME, BOX_VOL, BOX_VOLLBL)
+# Indicators in the bottom corners, outside the ring (UTL-T30): like on the
+# left, shuffle and repeat on the right, lined up with the top line's
+# playlist position and battery. Not buttons: MENU opens the Now Playing
+# menu, which changes them.
+IND, IND_ICON = 24, 16             # disc and icon size
+BOX_LIKE = (12, 208, IND, IND)
+BOX_SHUF = (260, 208, IND, IND)
+BOX_REP = (288, 208, IND, IND)
+BOXES = (BOX_ART, BOX_HUB, BOX_TITLE, BOX_ARTIST, BOX_TIME, BOX_VOL, BOX_VOLLBL,
+         BOX_LIKE, BOX_SHUF, BOX_REP)
 
 
 def polar(x, y):
@@ -536,6 +545,11 @@ def wps(mode, c, tiles):
 %Fl(4,{text})
 %Fl(5,{big})
 %xl(H,hub.bmp,0,0,5)
+# Indicators, one strip each: like (%Qf: liked, not), shuffle (%ps: on,
+# off), repeat (%mm: off, all, one, shuffle, A-B)
+%xl(L,like.bmp,0,0,2)
+%xl(S,shuffle.bmp,0,0,2)
+%xl(R,repeat.bmp,0,0,5)
 # Album art, rounded by four corner images (tools/quaver-art-corners.py,
 # docs/quaver/DESIGN.md "Rounded album art"), or the placeholder
 %xl(W,artc-tl.bmp,0,0)
@@ -567,6 +581,18 @@ def wps(mode, c, tiles):
 """.format(**c)
     s += battery(c)
     box = lambda b: '%d,%d,%d,%d' % b
+    s += """\
+#
+# Like, shuffle and repeat. After the ring's viewport, whose box the
+# shuffle one overlaps (not its tiles): a full redraw clears the ring's
+# box first.
+%V({like},-)%Vb({bg})
+%xd(L,%Qf)
+%V({shuf},-)%Vb({bg})
+%xd(S,%ps)
+%V({rep},-)%Vb({bg})
+%xd(R,%mm)
+""".format(like=box(BOX_LIKE), shuf=box(BOX_SHUF), rep=box(BOX_REP), **c)
     s += """\
 #
 # Centre: art, track and play state, or the volume while it changes.
@@ -617,6 +643,142 @@ def hub_strip(c):
     return [stop, play, pause, play, play]
 
 
+# ---------------------------------------------------------------- indicators
+
+def _arc(cx, cy, r, a0, a1, n=16):
+    """Points on a circle, degrees, y down (0 = right, 90 = down)."""
+    return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * k / n)),
+             cy + r * math.sin(math.radians(a0 + (a1 - a0) * k / n)))
+            for k in range(n + 1)]
+
+
+# Stroke icons on a 24-unit grid (the Line set's shuffle and repeat, from
+# tools/quaver-theme-bitmaps.sh modes.bmp, as polylines), stroke 2, round
+# ends. Repeat One is one loop with a "1" (a "1" between the rails of the
+# repeat icon doesn't read at 16 px). Repeat Shuffle and A-B are set in Settings >
+# Advanced (the menu cycles Off, All, One): Shuffle shows the shuffle icon
+# (a mark inside the loop doesn't read either), A-B two bars and an arrow.
+_REPEAT = [
+    [(17, 2), (21, 6), (17, 10)],
+    [(3, 11), (3, 10)] + _arc(7, 10, 4, 180, 270) + [(21, 6)],
+    [(7, 22), (3, 18), (7, 14)],
+    [(21, 13), (21, 14)] + _arc(17, 14, 4, 0, 90) + [(3, 18)],
+]
+def _loop_one():
+    """Repeat One: one loop, clockwise from the top right round to the top
+    left, an arrowhead at its end, and a "1" inside."""
+    a1 = 240
+    tip = (12 + 8 * math.cos(math.radians(a1)), 12 + 8 * math.sin(math.radians(a1)))
+    t = math.radians(a1)
+    dx, dy = -math.sin(t), math.cos(t)         # clockwise direction at the end
+    head = []
+    for turn in (135, -135):
+        r = math.radians(turn)
+        hx = dx * math.cos(r) - dy * math.sin(r)
+        hy = dx * math.sin(r) + dy * math.cos(r)
+        head.append((tip[0] + 4 * hx, tip[1] + 4 * hy))
+    return [_arc(12, 12, 8, -60, a1, 40), [head[0], tip, head[1]],
+            [(10, 10), (12.5, 8), (12.5, 16)]]
+
+
+ICON_STROKES = {
+    'shuffle': [[(16, 3), (21, 3), (21, 8)], [(4, 20), (21, 3)],
+                [(21, 16), (21, 21), (16, 21)], [(15, 15), (21, 21)],
+                [(4, 4), (9, 9)]],
+    'repeat': _REPEAT,
+    'repeat1': _loop_one(),
+    'ab': [[(4, 7), (4, 17)], [(20, 7), (20, 17)], [(8, 12), (16, 12)],
+           [(11, 9), (8, 12), (11, 15)]],
+}
+ICON_STROKE = 2.0
+
+
+def _seg_dist(px, py, a, b):
+    ax, ay = a
+    dx, dy = b[0] - ax, b[1] - ay
+    t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy)
+                                         / (dx * dx + dy * dy)))
+    return math.hypot(px - ax - t * dx, py - ay - t * dy)
+
+
+def _strokes_in(lines):
+    segs = [(l[i], l[i + 1]) for l in lines for i in range(len(l) - 1)]
+    return lambda x, y: min(_seg_dist(x, y, a, b) for a, b in segs) <= ICON_STROKE / 2
+
+
+def _heart_sdf():
+    """Signed distance to a heart (24-unit grid, like the Line set's):
+    two r=5 lobes and the tangents to a point at (12, 21)."""
+    lobes = ((7.0, 8.5), (17.0, 8.5))
+    r, tip = 5.0, (12.0, 21.0)
+
+    def tangent(c, side):
+        d = math.hypot(tip[0] - c[0], tip[1] - c[1])
+        base = math.atan2(c[1] - tip[1], c[0] - tip[0])
+        a = base + side * math.asin(r / d)
+        t = math.sqrt(d * d - r * r)
+        return (tip[0] + t * math.cos(a), tip[1] + t * math.sin(a))
+    poly = [tangent(lobes[0], -1), lobes[0], lobes[1], tangent(lobes[1], 1), tip]
+
+    def inside(x, y):
+        n = len(poly)
+        sign = None
+        for i in range(n):
+            (ax, ay), (bx, by) = poly[i], poly[(i + 1) % n]
+            cr = (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+            if cr != 0:
+                if sign is None:
+                    sign = cr > 0
+                elif (cr > 0) != sign:
+                    return False
+        return True
+
+    def sdf(x, y):
+        d = min(math.hypot(x - cx, y - cy) - r for cx, cy in lobes)
+        n = len(poly)
+        e = min(_seg_dist(x, y, poly[i], poly[(i + 1) % n]) for i in range(n))
+        return min(d, -e if inside(x, y) else e)
+    return sdf
+
+
+def indicator(c, on, mark):
+    """One IND px disc: the accent with the icon in the ink when on, the
+    node colour with it in the secondary colour when off (like the ring
+    menu's nodes). mark(u, v) is true where the icon is, on its 24-unit
+    grid."""
+    bg = rgb(c['bg'])
+    fill, ink = (rgb(c['acc']), rgb(c['ink'])) if on else (rgb(c['surf']), rgb(c['mute']))
+    r = IND / 2.0
+    k = 24.0 / IND_ICON
+    o = (IND - IND_ICON) / 2.0
+
+    def fn(x, y):
+        if (x - r) ** 2 + (y - r) ** 2 > r * r:
+            return bg
+        return ink if mark((x - o) * k, (y - o) * k) else fill
+    return render(IND, IND, fn)
+
+
+def indicator_strips(c):
+    """like.bmp, shuffle.bmp, repeat.bmp: frames in the order %xd picks
+    them (a tag that is set or not gives frame 1 when set)."""
+    heart = _heart_sdf()
+    w = ICON_STROKE / 2
+    outline = lambda u, v: abs(heart(u, v)) <= w
+    filled = lambda u, v: heart(u, v) <= w
+    st = {k: _strokes_in(v) for k, v in ICON_STROKES.items()}
+    return {
+        'like.bmp': [indicator(c, True, filled), indicator(c, False, outline)],
+        'shuffle.bmp': [indicator(c, True, st['shuffle']),
+                        indicator(c, False, st['shuffle'])],
+        'repeat.bmp': [indicator(c, False, st['repeat']),
+                       indicator(c, True, st['repeat']),
+                       indicator(c, True, st['repeat1']),
+                       indicator(c, True, st['shuffle']),
+                       indicator(c, True, st['ab'])],
+    }
+
+
 # ---------------------------------------------------------------- main
 
 ICONS = []
@@ -631,7 +793,7 @@ def main():
     for t in rects:
         for b in BOXES:
             if overlaps(t, b):
-                sys.exit('ring tile %r overlaps centre box %r' % (t, b))
+                sys.exit('ring tile %r overlaps box %r' % (t, b))
     acc = _load_accents()
     for mode, c in MODES.items():
         build(mode, '', c, rects)
@@ -659,6 +821,8 @@ def build(mode, accent, c, rects):
         fill, ink = (cc['acc'], cc['ink']) if k == 0 else (cc['surf'], cc['mute'])
         write_bmp(os.path.join(d, f), size, node_strip(size, fill, ink, under, ICONS, x, y))
     write_bmp(os.path.join(d, 'hub.bmp'), HUB, hub_strip(c))
+    for f, frames in indicator_strips(c).items():
+        write_bmp(os.path.join(d, f), IND, frames)
     ART_CORNERS.corners(d, ART, ART_R, cc['bg'], cc['surf'])
     ART_CORNERS.placeholder(d, ART, ART_R, cc['bg'], cc['acc'])
     tiles = []

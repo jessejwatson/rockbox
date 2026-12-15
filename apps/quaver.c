@@ -868,6 +868,7 @@ void quaver_pending_settings_after_usb(void)
 {
     pending_after_usb = true;
     next_check = current_tick; /* a Scheduled switch missed during USB */
+    quaver_liked_forget(); /* a sync may have changed Favourites */
 }
 
 static void pending_settings_tick(void)
