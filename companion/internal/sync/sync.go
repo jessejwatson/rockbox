@@ -25,6 +25,7 @@ import (
 	"quaver/internal/keychain"
 	"quaver/internal/lyrics"
 	"quaver/internal/playlist"
+	"quaver/internal/podcast"
 	"quaver/internal/scrobble"
 	"quaver/internal/subsonic"
 	"quaver/internal/tags"
@@ -56,6 +57,10 @@ type Deps struct {
 	// UpdateFirmware updates the card's firmware before the plan (B1-T21:
 	// firmware.Auto.Run); nil when auto_update_firmware is off.
 	UpdateFirmware func(ctx context.Context, mount string) (*firmware.Update, error)
+	// Podcasts are the subscriptions and where episodes come from (B1-T40:
+	// PodcastsFromConfig, PodcastsFromDisk); nil leaves the card's
+	// episodes as they are.
+	Podcasts *PodcastDeps
 }
 
 func (d *Deps) defaults() {
@@ -88,6 +93,11 @@ type Result struct {
 	// Playlists is how many server playlists the player's edits updated or
 	// created (B1-T13).
 	Playlists int
+	// Episodes and EpisodesRemoved are the podcast episodes added and
+	// removed (B1-T40); Tip is a one-line hint for the CLI and the
+	// terminal UI (CacheTip), never a notification.
+	Episodes, EpisodesRemoved int
+	Tip                       string `json:",omitempty"`
 	// Warnings are problems that didn't fail the sync or a song: a
 	// playlist edit the server refused, kept on the player (B1-T13).
 	Warnings []*Problem `json:",omitempty"`
@@ -106,6 +116,9 @@ type Result struct {
 func (r *Result) String() string {
 	s := fmt.Sprintf("added %d, replaced %d, removed %d, downloaded %s, scrobbled %d, starred %d, unstarred %d, playlists updated %d in %s",
 		r.Added, r.Replaced, r.Removed, HumanBytes(r.Bytes), r.Scrobbles.Submitted, r.Starred, r.Unstarred, r.Playlists, r.Took.Round(time.Second))
+	if r.Episodes > 0 || r.EpisodesRemoved > 0 {
+		s += fmt.Sprintf(", podcast episodes added %d, removed %d", r.Episodes, r.EpisodesRemoved)
+	}
 	if r.Failed > 0 {
 		s += fmt.Sprintf(" (%d failed", r.Failed)
 		for i, p := range r.Problems {
@@ -193,6 +206,12 @@ type Session struct {
 	tmpDir    string          // this session's own folder in .quaver/tmp (see tmp.go)
 	attempted int             // downloads that ended (done or failed), across pauses
 	stopFor   *Problem        // the problem that stopped the downloads early
+	// podcasts (B1-T40): the player's marks as read at the plan, the card
+	// paths of the episodes removed, and the episodes downloaded from
+	// their hosts
+	podMarks        *podcast.State
+	removedEpisodes []string
+	podDownloaded   int
 }
 
 // where is what Classify needs to know about this session.
@@ -320,7 +339,7 @@ func (s *Session) publishPlan() {
 	if s.status == nil {
 		return
 	}
-	in := s.Plan.Info(func(id string) string { return s.State.Songs[id].Path }, &s.Result)
+	in := s.Plan.Info(s.RemovePath, &s.Result)
 	s.status.stage(StagePlanned, "", &in)
 }
 
@@ -390,6 +409,9 @@ func (s *Session) plan(ctx context.Context) error {
 		return err
 	}
 	s.assignPaths(wanted)
+	if err := s.planPodcasts(ctx, p); err != nil { // before the fill, which takes what room is left
+		return err
+	}
 	s.diff(p)
 	if err := s.fill(ctx, p); err != nil {
 		return err
@@ -481,12 +503,21 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 	// (skipping what's done) after a resume. state.json is saved after each.
 	steps := []func(context.Context) error{
 		func(ctx context.Context) error { return s.remove(ctx, p.Remove) }, // 6. remove
-		func(ctx context.Context) error { // 7. download
-			jobs := append(append([]*Item{}, p.Add...), p.Replace...)
-			return s.download(ctx, jobs)
+		func(context.Context) error { return s.finishPodcasts() },
+		func(ctx context.Context) error { // 7. download: the songs, then the episodes
+			var jobs, eps []*Item
+			for _, it := range append(append([]*Item{}, p.Add...), p.Replace...) {
+				if it.Episode != nil {
+					eps = append(eps, it)
+				} else {
+					jobs = append(jobs, it)
+				}
+			}
+			return s.download(ctx, append(jobs, eps...))
 		},
-		s.art,    // 8. art
-		s.lyrics, // 9. lyrics
+		s.art,        // 8. art
+		s.podcastArt, // the shows' covers
+		s.lyrics,     // 9. lyrics
 		func(context.Context) error { return s.playlists() }, // 10. playlists
 	}
 	for _, fn := range steps {
@@ -503,6 +534,9 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 		return r, err
 	}
 	s.removeTmp()
+	if s.podDownloaded > 0 {
+		r.Tip = CacheTip
+	}
 	r.Took = s.Now().Sub(s.started)
 	s.Progress(Event{Phase: "done"})
 	s.Log.Info("sync done", "result", r.String())
@@ -514,6 +548,13 @@ func (s *Session) remove(ctx context.Context, ids []string) error {
 	for i, id := range ids {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if isEpisode(id) {
+			if st, ok := s.State.Podcasts[strings.TrimPrefix(id, podPrefix)]; ok {
+				s.Progress(Event{Phase: "remove", File: st.Path, Done: i, Total: len(ids)})
+				s.removeEpisode(strings.TrimPrefix(id, podPrefix))
+			}
+			continue
 		}
 		st, ok := s.State.Songs[id]
 		if !ok {
@@ -657,6 +698,8 @@ func (s *Session) failed(it *Item, err error) *Problem {
 	s.Log.Error(string(p.Cause)+" problem: download failed", "id", it.Song.ID, "path", it.Path, "detail", p.Detail, "err", err)
 	switch {
 	case p.key == "card|full" || p.key == "card|readonly" || p.key == "card|removed":
+	case p.Cause == CauseFeed: // a podcast host: its episodes fail, the rest carries on (B1-T40)
+		return p
 	case p.Cause != CauseBug && agg.Count >= StopAfter && float64(agg.Count) >= StopShare*float64(s.attempted):
 	default:
 		return p
@@ -670,6 +713,9 @@ func (s *Session) failed(it *Item, err error) *Problem {
 
 // fetch downloads one item to tmp, then renames it into place and records it.
 func (s *Session) fetch(ctx context.Context, it *Item) (int64, error) {
+	if it.Episode != nil {
+		return s.fetchEpisode(ctx, it)
+	}
 	final := s.abs(it.Path)
 	s.mu.Lock()
 	old, had := s.State.Songs[it.Song.ID]

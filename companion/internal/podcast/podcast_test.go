@@ -2,8 +2,11 @@
 package podcast
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -181,5 +184,51 @@ func TestSubscribeAndImport(t *testing.T) {
 	got := Import(&p, []Show{{Title: "Show A", FeedURL: s.FeedURL("a")}, {FeedURL: "https://b/feed"}, {Title: "C", FeedURL: "https://c/feed"}})
 	if len(got) != 2 || len(p.Subscriptions) != 3 || p.Subscriptions[1].Title != "https://b/feed" {
 		t.Fatalf("%+v %+v", got, p)
+	}
+}
+
+func TestState(t *testing.T) {
+	m := t.TempDir()
+	st, err := ReadState(m)
+	if err != nil || len(st.Marks) != 0 || st.Played("/Podcasts/A/x.mp3") {
+		t.Fatal(st, err)
+	}
+	os.MkdirAll(filepath.Join(m, ".quaver"), 0o755)
+	text := "\uFEFF# a comment\n/Podcasts/A/2024-05-01 One.mp3\t1000\t60000\t0\r\n" +
+		"/Podcasts/A/2024-05-02 Two.mp3\t60000\t60000\t1\nsomething else\n/Podcasts/A/bad.mp3\tx\t1\t1\n" +
+		"/Podcasts/Café/2024-05-03 Ünï.mp3\t5\t9\t1\n/Podcasts/A/2024-05-01 One.mp3\t2000\t60000\t1\n"
+	os.WriteFile(StatePath(m), []byte(text), 0o644)
+	before, _ := os.ReadFile(StatePath(m))
+	st, err = ReadState(m)
+	if err != nil || len(st.Marks) != 3 || !st.Played("Podcasts/a/2024-05-02 TWO.mp3") || st.Played("/Podcasts/A/bad.mp3") ||
+		!st.Played("/Podcasts/Café/2024-05-03 Ünï.mp3") {
+		t.Fatalf("%+v %v", st, err)
+	}
+	// a later line for the same file wins
+	if m := st.Find("/Podcasts/A/2024-05-01 One.mp3"); m == nil || m.Position != 2000 || !m.Played {
+		t.Fatalf("%+v", m)
+	}
+	if after, _ := os.ReadFile(StatePath(m)); !bytes.Equal(before, after) {
+		t.Fatal("reading changed the file")
+	}
+}
+
+func TestDownloadTo(t *testing.T) {
+	s := fakepod.New()
+	defer s.Close()
+	s.AddShow("a", "A", 1)
+	dst := filepath.Join(t.TempDir(), "x.part")
+	f, _ := Fetch(context.Background(), nil, s.FeedURL("a"))
+	n, err := DownloadTo(context.Background(), nil, f.Episodes[0].URL, dst)
+	if fi, _ := os.Stat(dst); err != nil || n == 0 || fi.Size() != n {
+		t.Fatal(n, err)
+	}
+	s.EpisodeStatus["a"] = 503
+	var he *HostError
+	if _, err = DownloadTo(context.Background(), nil, f.Episodes[0].URL, dst+"2"); !errors.As(err, &he) || he.Status != 503 {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dst + "2"); !os.IsNotExist(err) {
+		t.Fatal("left a file")
 	}
 }

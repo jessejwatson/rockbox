@@ -1,0 +1,491 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package sync
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"quaver/internal/art"
+	"quaver/internal/config"
+	"quaver/internal/device"
+	"quaver/internal/podcast"
+	"quaver/internal/subsonic"
+)
+
+// Podcasts (B1-T40): the shows this computer subscribes to come after the
+// server's music. Each card takes the newest Keep episodes of the shows it
+// wants (device.yaml podcasts), in /Podcasts/<Show>/<YYYY-MM-DD> <Title>.<ext>
+// with the show's cover.jpg. Quaver changes only the files it put there
+// (state.json "podcasts"). The player's /.quaver/podcasts.state says which
+// were played: with remove_played on, they're removed at the next sync.
+// The companion only reads that file; the player is its one writer.
+
+// PodcastDir is the card's podcast folder.
+const PodcastDir = "Podcasts"
+
+// podPrefix marks an episode's id in a plan's items and removals.
+const podPrefix = "pod:"
+
+// CacheTip is what a sync that downloaded episodes from their hosts says
+// (the CLI and the terminal UI show it; never a notification).
+const CacheTip = "Tip: `quaver config set podcasts.cache true` downloads new episodes in the background so syncs are faster"
+
+// PodcastDeps is what a session needs for podcasts. A nil Deps.Podcasts
+// leaves the card's episodes as they are.
+type PodcastDeps struct {
+	// Subscriptions are the shows subscribed to, read at each plan.
+	Subscriptions func() ([]config.Subscription, error)
+	HTTP          *http.Client
+	// Source gets the episodes; nil downloads them from their hosts
+	// (HostSource). B1-T42's computer-side cache is another.
+	Source EpisodeSource
+}
+
+// EpisodeSource gets an episode's audio for a sync.
+type EpisodeSource interface {
+	// Fetch writes the episode to dst (a temporary file that the sync
+	// renames into place). fromHost says it was downloaded from the
+	// episode's host just now, which is when the sync shows CacheTip. A
+	// failure on the host's side is a *podcast.HostError.
+	Fetch(ctx context.Context, ep EpisodeRef, dst string) (n int64, fromHost bool, err error)
+}
+
+// HostSource downloads each episode from its host.
+type HostSource struct{ HTTP *http.Client }
+
+// Fetch downloads the episode's enclosure to dst.
+func (h HostSource) Fetch(ctx context.Context, ep EpisodeRef, dst string) (int64, bool, error) {
+	n, err := podcast.DownloadTo(ctx, h.HTTP, ep.Episode.URL, dst)
+	return n, err == nil, err
+}
+
+// PodcastsFromConfig reads the subscriptions from cfg at each plan (the
+// terminal UI's own config, which it edits).
+func PodcastsFromConfig(cfg *config.Config) *PodcastDeps {
+	return &PodcastDeps{Subscriptions: func() ([]config.Subscription, error) {
+		return append([]config.Subscription(nil), cfg.Podcasts.Subscriptions...), nil
+	}}
+}
+
+// PodcastsFromDisk loads config.yaml at each plan (the agent, which runs
+// for days while quaver podcast add changes the file).
+func PodcastsFromDisk() *PodcastDeps {
+	return &PodcastDeps{Subscriptions: func() ([]config.Subscription, error) {
+		cfg, err := config.Load()
+		if err != nil {
+			return nil, err
+		}
+		return cfg.Podcasts.Subscriptions, nil
+	}}
+}
+
+func (s *Session) episodeSource() EpisodeSource {
+	if s.Podcasts.Source != nil {
+		return s.Podcasts.Source
+	}
+	return HostSource{HTTP: s.Podcasts.HTTP}
+}
+
+// EpisodeRef is a wanted episode: the Item's podcast half.
+type EpisodeRef struct {
+	Key     string
+	FeedURL string
+	Show    string
+	Episode podcast.Episode
+}
+
+// isEpisode reports whether a plan id is an episode's.
+func isEpisode(id string) bool { return strings.HasPrefix(id, podPrefix) }
+
+// RemovePath is the card path of a plan's removal (a song or an episode).
+func (s *Session) RemovePath(id string) string {
+	if isEpisode(id) {
+		return s.State.Podcasts[strings.TrimPrefix(id, podPrefix)].Path
+	}
+	return s.State.Songs[id].Path
+}
+
+// episodeDate is the file name's date: the day the feed says, or 0000-00-00.
+func episodeDate(t time.Time) string {
+	if t.IsZero() {
+		return "0000-00-00"
+	}
+	return t.Format("2006-01-02")
+}
+
+// EpisodePath is Podcasts/<show dir>/<YYYY-MM-DD> <Title>.<ext>, within MaxPath.
+func EpisodePath(showDir string, e podcast.Episode) string {
+	name := CleanPart(episodeDate(e.Published) + " " + or(e.Title, "Episode"))
+	ext := "." + e.Ext()
+	if over := utf8.RuneCountInString(path.Join(PodcastDir, showDir, name)+ext) - MaxPath; over > 0 {
+		name = strings.TrimRight(truncRunes(name, max(utf8.RuneCountInString(name)-over, 12)), ". ")
+	}
+	return path.Join(PodcastDir, showDir, name) + ext
+}
+
+// showDir is the show's folder name: the one its episodes are already in,
+// else its title.
+func (s *Session) showDir(feedURL, title string) string {
+	for _, st := range s.State.Podcasts {
+		if config.SameFeed(st.FeedURL, feedURL) {
+			return path.Base(path.Dir(st.Path))
+		}
+	}
+	return CleanPart(title)
+}
+
+// fetchFeed reads a feed (the HTTP client of the session's podcast deps).
+func (s *Session) fetchFeed(ctx context.Context, feedURL string) (*podcast.Feed, error) {
+	return podcast.Fetch(ctx, s.Podcasts.HTTP, feedURL)
+}
+
+// planPodcasts collects the wanted episodes into p.Episodes. A feed that
+// fails is a warning: its show is skipped (its episodes on the card stay).
+func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
+	p.Episodes, p.EpisodesKept, p.ShowArt = map[string]*Item{}, map[string]bool{}, map[string]string{}
+	marks, err := podcast.ReadState(s.Mount)
+	if err != nil {
+		s.Log.Warn("podcasts: can't read the player's state; nothing counts as played", "err", err)
+		marks = &podcast.State{}
+	}
+	s.podMarks = marks
+	pc := s.Dev.Podcasts
+	var subs []config.Subscription
+	if s.Podcasts != nil && s.Podcasts.Subscriptions != nil {
+		subs, err = s.Podcasts.Subscriptions()
+	}
+	if s.Podcasts == nil || s.Podcasts.Subscriptions == nil || err != nil {
+		if err != nil { // without the subscriptions, nothing is removed
+			s.Log.Warn("podcasts: can't read the subscriptions; the card's episodes stay", "err", err)
+		}
+		for key := range s.State.Podcasts {
+			p.EpisodesKept[key] = true
+		}
+		return nil
+	}
+	if !pc.Enabled {
+		return nil // podcasts off for this card: its episodes are removed
+	}
+	played := func(st device.EpisodeState) bool { return marks.Played("/" + st.Path) }
+	used := map[string]bool{}
+	for _, st := range s.State.Podcasts {
+		used[strings.ToLower(st.Path)] = true
+	}
+	for i, sub := range subs {
+		if !pc.Wants(sub.FeedURL) {
+			continue
+		}
+		s.Progress(Event{Phase: "podcasts", File: or(sub.Title, sub.FeedURL), Done: i, Total: len(subs)})
+		f, err := s.fetchFeed(ctx, sub.FeedURL)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			s.feedFailed(sub, err)
+			for key, st := range s.State.Podcasts {
+				if config.SameFeed(st.FeedURL, sub.FeedURL) && !(pc.RemovePlayed && played(st)) {
+					p.EpisodesKept[key] = true
+				}
+			}
+			continue
+		}
+		show := or(f.Title, sub.Title)
+		dir := s.showDir(sub.FeedURL, show)
+		if f.Image != "" {
+			p.ShowArt[path.Join(PodcastDir, dir)] = f.Image
+		}
+		for _, e := range f.Newest(pc.Keep) {
+			key := podcast.Key(sub.FeedURL, e.GUID)
+			old, had := s.State.Podcasts[key]
+			if pc.RemovePlayed && (had && played(old) || !had && !s.State.PodcastsPlayed[key].IsZero()) {
+				continue // finished on the player: removed, and not downloaded again
+			}
+			it := &Item{Song: subsonic.Song{ID: podPrefix + key, Title: e.Title, Artist: show}, Source: "podcast",
+				Ext: e.Ext(), Profile: "podcast", EstSize: e.EstSize(),
+				Episode: &EpisodeRef{Key: key, FeedURL: sub.FeedURL, Show: show, Episode: e}}
+			if had {
+				it.Path = old.Path
+			} else {
+				it.Path = EpisodePath(dir, e)
+				// a file Quaver didn't put there (another episode's, or
+				// the user's) is never replaced. One the size the feed
+				// gives is this episode, from a sync that stopped
+				// before it was recorded: fetchEpisode adopts it.
+				if used[strings.ToLower(it.Path)] || s.foreign(it.Path, e.Length) {
+					it.Path = withSuffix(it.Path, key[:6])
+				}
+				used[strings.ToLower(it.Path)] = true
+			}
+			p.Episodes[key] = it
+		}
+	}
+	return nil
+}
+
+// foreign reports whether a file not recorded as Quaver's is at the card
+// path p, unless it's size bytes (size > 0): a download a stopped sync
+// renamed into place but didn't record.
+func (s *Session) foreign(p string, size int64) bool {
+	fi, err := os.Stat(s.abs(p))
+	if err != nil {
+		return false
+	}
+	return size <= 0 || fi.Size() != size
+}
+
+// feedFailed records a feed that failed as a warning (the show is skipped).
+func (s *Session) feedFailed(sub config.Subscription, err error) {
+	pr := podcastProblem(err, or(sub.Title, sub.FeedURL))
+	pr.Message = "couldn't read the feed of " + or(sub.Title, sub.FeedURL) + ": " + pr.Message
+	pr.Next = "The show is skipped this time and its episodes on the card stay. " + pr.Next
+	s.Log.Warn(string(pr.Cause)+" problem: podcast feed failed", "show", sub.Title, "feed", sub.FeedURL, "err", err)
+	s.Result.Warnings = append(s.Result.Warnings, pr)
+}
+
+// diffPodcasts adds the episodes to fetch and the ones to remove to p.
+func (s *Session) diffPodcasts(p *Plan) {
+	keys := make([]string, 0, len(p.Episodes))
+	for k := range p.Episodes {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	p.EpisodesAdd, p.EpisodesRemove = 0, 0
+	for _, k := range keys {
+		it := p.Episodes[k]
+		old, had := s.State.Podcasts[k]
+		switch {
+		case !had:
+			it.Reason = "new episode"
+		case !exists(s.abs(old.Path)):
+			it.Reason = ReasonMissing
+		default:
+			continue
+		}
+		p.Reasons[it.Reason]++
+		p.Add = append(p.Add, it)
+		p.AddBytes += it.EstSize
+		p.EpisodesAdd++
+	}
+	var gone []string
+	for k, old := range s.State.Podcasts {
+		if _, ok := p.Episodes[k]; !ok && !p.EpisodesKept[k] {
+			gone = append(gone, podPrefix+k)
+			p.RemoveBytes += old.Size
+		}
+	}
+	sort.Strings(gone)
+	p.Remove = append(p.Remove, gone...)
+	p.EpisodesRemove = len(gone)
+}
+
+// fetchEpisode gets an episode from the source (downloads it from its host
+// by default), then renames it into place and records it.
+func (s *Session) fetchEpisode(ctx context.Context, it *Item) (int64, error) {
+	ref := it.Episode
+	final := s.abs(it.Path)
+	s.mu.Lock()
+	_, had := s.State.Podcasts[ref.Key]
+	s.mu.Unlock()
+	// resume: a previous run renamed the file but didn't record it
+	if !had && ref.Episode.Length > 0 {
+		if fi, err := os.Stat(final); err == nil && fi.Size() == ref.Episode.Length {
+			s.recordEpisode(it, fi.Size())
+			return 0, nil
+		}
+	}
+	tmp := filepath.Join(s.tmpDir, CleanPart(ref.Key)+".part")
+	n, fromHost, err := s.episodeSource().Fetch(ctx, *ref, tmp)
+	if err != nil {
+		os.Remove(tmp)
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		return 0, &EpisodeError{Show: ref.Show, Err: err}
+	}
+	if fromHost {
+		s.mu.Lock()
+		s.podDownloaded++
+		s.mu.Unlock()
+	}
+	if err := os.MkdirAll(filepath.Dir(final), 0o755); err != nil {
+		os.Remove(tmp)
+		return 0, err
+	}
+	if err := config.RenameReplace(tmp, final); err != nil {
+		os.Remove(tmp)
+		return 0, err
+	}
+	if !ref.Episode.Published.IsZero() {
+		_ = os.Chtimes(final, ref.Episode.Published, ref.Episode.Published)
+	}
+	s.recordEpisode(it, n)
+	return n, nil
+}
+
+// recordEpisode records an episode now on the card as Quaver's.
+func (s *Session) recordEpisode(it *Item, size int64) {
+	ref := it.Episode
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old, had := s.State.Podcasts[ref.Key]
+	if had && old.Path != it.Path {
+		os.Remove(s.abs(old.Path))
+	}
+	s.State.Podcasts[ref.Key] = device.EpisodeState{Path: it.Path, Size: size, Show: ref.Show, FeedURL: ref.FeedURL,
+		GUID: ref.Episode.GUID, Title: ref.Episode.Title, Published: ref.Episode.Published}
+	s.Result.Episodes++
+}
+
+// EpisodeError is an episode download that failed on its host's side.
+type EpisodeError struct {
+	Show string
+	Err  error
+}
+
+func (e *EpisodeError) Error() string { return e.Show + ": " + e.Err.Error() }
+func (e *EpisodeError) Unwrap() error { return e.Err }
+
+// removeEpisode deletes an episode Quaver put on the card (call with the
+// plan's removal). Played ones are remembered, so they aren't fetched again.
+func (s *Session) removeEpisode(key string) {
+	st, ok := s.State.Podcasts[key]
+	if !ok {
+		return
+	}
+	if err := os.Remove(s.abs(st.Path)); err != nil && !os.IsNotExist(err) {
+		s.Log.Warn("remove", "path", st.Path, "err", err)
+	}
+	if s.podMarks != nil && s.podMarks.Played("/"+st.Path) {
+		s.State.PodcastsPlayed[key] = s.Now().UTC()
+	}
+	s.mu.Lock()
+	delete(s.State.Podcasts, key)
+	s.mu.Unlock()
+	s.removedEpisodes = append(s.removedEpisodes, st.Path)
+	s.Result.EpisodesRemoved++
+}
+
+// PlayedFor is how long a removed played episode is remembered.
+const PlayedFor = 400 * 24 * time.Hour
+
+// finishPodcasts tidies after the removals: the covers and folders of
+// shows with none left, and old played-episode records. The player's
+// podcasts.state isn't touched: the player drops the lines of files that
+// are gone.
+func (s *Session) finishPodcasts() error {
+	for k, t := range s.State.PodcastsPlayed {
+		if s.Now().Sub(t) > PlayedFor {
+			delete(s.State.PodcastsPlayed, k)
+		}
+	}
+	live := map[string]bool{}
+	for _, st := range s.State.Podcasts {
+		live[path.Dir(st.Path)] = true
+	}
+	for dir, a := range s.State.PodcastArt {
+		if !live[dir] {
+			os.Remove(s.abs(a.Path))
+			delete(s.State.PodcastArt, dir)
+		}
+	}
+	for _, p := range s.removedEpisodes {
+		d := path.Dir(p)
+		if d != PodcastDir && strings.HasPrefix(d, PodcastDir+"/") && !live[d] {
+			os.Remove(s.abs(d)) // only if empty: other files there stay
+		}
+	}
+	return nil
+}
+
+// podcastArt writes each show's cover.jpg (baseline, art_size), from the
+// feed's artwork. A cover that fails is logged and skipped.
+func (s *Session) podcastArt(ctx context.Context) error {
+	if s.Dev.ArtSize <= 0 || s.Plan == nil {
+		return nil
+	}
+	live := map[string]bool{}
+	for _, st := range s.State.Podcasts {
+		live[path.Dir(st.Path)] = true
+	}
+	dirs := make([]string, 0, len(live))
+	for d := range live {
+		dirs = append(dirs, d)
+	}
+	sort.Strings(dirs)
+	for i, dir := range dirs {
+		img := s.Plan.ShowArt[dir]
+		if img == "" {
+			continue
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		dest := path.Join(dir, "cover.jpg")
+		if a, ok := s.State.PodcastArt[dir]; ok && a.Image == img && exists(s.abs(dest)) {
+			continue
+		}
+		s.Progress(Event{Phase: "art", File: dest, Done: i, Total: len(dirs)})
+		if err := s.fetchShowArt(ctx, img, dest); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			s.Log.Warn("podcast cover", "show", dir, "image", img, "err", err)
+			continue
+		}
+		s.State.PodcastArt[dir] = device.ShowArt{Path: dest, Image: img}
+	}
+	return nil
+}
+
+func (s *Session) fetchShowArt(ctx context.Context, img, dest string) error {
+	resp, err := podcast.Get(ctx, s.Podcasts.HTTP, img)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	b, err := art.Baseline(io.LimitReader(resp.Body, 32<<20), s.Dev.ArtSize)
+	if err != nil {
+		return err
+	}
+	return config.WriteAtomic(s.abs(dest), b, 0o644)
+}
+
+// podcastProblem is a podcast host's failure in plain words: the feed or
+// episode host, not Quaver (B1-T40).
+func podcastProblem(err error, show string) *Problem {
+	var he *podcast.HostError
+	if errors.As(err, &he) {
+		p := &Problem{Cause: CauseFeed, Detail: he.URL}
+		switch {
+		case he.Status == 404 || he.Status == 410:
+			p.Message = fmt.Sprintf("%s says it isn't there (HTTP %d)", he.Host(), he.Status)
+			p.Next = "The show may have moved: check its feed address (quaver podcast list), or subscribe again from a search."
+		case he.Status != 0:
+			p.Message = fmt.Sprintf("%s returned an error (HTTP %d)", he.Host(), he.Status)
+			p.Next = "It's on the podcast host's side; the next sync tries again."
+		case errors.Is(he.Err, podcast.ErrNotFeed):
+			p.Message = he.Host() + " didn't send a podcast feed"
+			p.Next = "Check the feed address (quaver podcast list)."
+		default:
+			p.Message = "can't reach " + he.Host()
+			p.Next = "Check this computer's internet connection; the next sync tries again."
+		}
+		p.key = "feed|" + he.Host() + "|" + fmt.Sprint(he.Status)
+		return p
+	}
+	if p := fileProblem(err, Where{}); p != nil {
+		return p
+	}
+	return &Problem{Cause: CauseBug, Message: "something unexpected went wrong in Quaver with " + show, Detail: err.Error(),
+		Next: "Please report it, with the log.", Log: LogPath(), key: "bug|" + err.Error()}
+}

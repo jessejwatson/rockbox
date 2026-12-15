@@ -55,6 +55,8 @@ func usbBlock(st *Status, dl Event) usbstatus.Block {
 			b.Message = "Uploading play history"
 		case "plan":
 			b.Message = "Planning"
+		case "podcasts":
+			b.Message = "Reading podcast feeds"
 		case PhaseFirmware:
 			b.Message = "Updating firmware"
 		}

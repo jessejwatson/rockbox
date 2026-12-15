@@ -180,6 +180,10 @@ func TestUSBStatusAgreesWithStatus(t *testing.T) {
 	if b = usbBlock(st, dl); b.Percent != 10000 || b.Message != "Lyrics" {
 		t.Fatalf("%+v", b)
 	}
+	// B1-T40: reading the podcast feeds, before the plan
+	if b = usbBlock(&Status{Stage: StagePreparing, Event: Event{Phase: "podcasts"}}, Event{}); b.Message != "Reading podcast feeds" {
+		t.Fatalf("%+v", b)
+	}
 	// no sizes: by files
 	if b = usbBlock(&Status{Stage: StageRunning}, Event{Done: 1, Total: 4}); b.Percent != 2500 {
 		t.Fatalf("%+v", b)
