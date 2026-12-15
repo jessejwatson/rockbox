@@ -243,3 +243,45 @@ func TestDownloadTo(t *testing.T) {
 		t.Fatal("left a file")
 	}
 }
+
+// B1-T45: a <link> in the channel or an item (as nearly every real feed has,
+// Huberman Lab's and Rebel News's among them) didn't hide the episodes after
+// it: the parser closed <link> as HTML's void element, and its </link> then
+// ended the channel.
+func TestParseFeedWithLinks(t *testing.T) {
+	const feed = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <atom:link href="https://feeds.example.com/show" rel="self" type="application/rss+xml"/>
+    <title>Show</title>
+    <link>https://www.example.com</link>
+    <description>Stray HTML: line<br>break</description>
+    <itunes:image href="https://example.com/cover.jpg"/>
+    <item>
+      <title>One</title>
+      <link>https://www.example.com/1</link>
+      <description><![CDATA[<p>notes</p>]]></description>
+      <guid isPermaLink="false">g1</guid>
+      <pubDate>Mon, 14 Dec 2026 09:00:00 -0000</pubDate>
+      <enclosure url="https://example.com/1.mp3" length="0" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Two</title>
+      <link>https://www.example.com/2</link>
+      <guid isPermaLink="false">g2</guid>
+      <pubDate>Thu, 10 Dec 2026 09:00:00 -0000</pubDate>
+      <enclosure url="https://example.com/2.mp3" length="10" type="audio/mpeg"/>
+    </item>
+  </channel>
+</rss>`
+	f, err := Parse(strings.NewReader(feed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Title != "Show" || f.Image != "https://example.com/cover.jpg" || len(f.Episodes) != 2 {
+		t.Fatalf("%+v", f)
+	}
+	if n := f.Newest(1); len(n) != 1 || n[0].GUID != "g1" {
+		t.Fatalf("%+v", n)
+	}
+}

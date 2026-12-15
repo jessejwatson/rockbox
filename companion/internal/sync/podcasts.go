@@ -46,7 +46,10 @@ const CacheTip = "Tip: `quaver config set podcasts.cache true` downloads new epi
 type PodcastDeps struct {
 	// Subscriptions are the shows subscribed to, read at each plan.
 	Subscriptions func() ([]config.Subscription, error)
-	HTTP          *http.Client
+	// From says where the subscriptions come from, for the log (B1-T45):
+	// config.yaml's path.
+	From string
+	HTTP *http.Client
 	// Cache is the computer's episode cache (B1-T42), read at each plan;
 	// nil, or a nil cache: podcasts.cache is off.
 	Cache func() *podcast.Cache
@@ -123,6 +126,7 @@ func copyFile(src, dst string) (int64, error) {
 // each plan (the terminal UI's own config, which it edits).
 func PodcastsFromConfig(cfg *config.Config) *PodcastDeps {
 	return &PodcastDeps{
+		From: config.Path() + " (as this quaver loaded it)",
 		Subscriptions: func() ([]config.Subscription, error) {
 			return append([]config.Subscription(nil), cfg.Podcasts.Subscriptions...), nil
 		},
@@ -139,6 +143,7 @@ func PodcastsFromConfig(cfg *config.Config) *PodcastDeps {
 // for days while quaver podcast add and quaver config change the file).
 func PodcastsFromDisk() *PodcastDeps {
 	return &PodcastDeps{
+		From: config.Path(),
 		Subscriptions: func() ([]config.Subscription, error) {
 			cfg, err := config.Load()
 			if err != nil {
@@ -239,12 +244,17 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 	if s.Podcasts == nil || s.Podcasts.Subscriptions == nil || err != nil {
 		if err != nil { // without the subscriptions, nothing is removed
 			s.Log.Warn("podcasts: can't read the subscriptions; the card's episodes stay", "err", err)
+			p.PodcastNote = "couldn't read the subscriptions (" + err.Error() + "); the card's episodes stay"
+		} else {
+			s.Log.Info("podcasts: not part of this sync (no podcast settings passed to it); the card's episodes stay")
 		}
 		for key := range s.State.Podcasts {
 			p.EpisodesKept[key] = true
 		}
 		return nil
 	}
+	n := podCounts{subs: len(subs)}
+	defer func() { s.podcastsPlanned(p, pc, n) }()
 	if !pc.Enabled {
 		return nil // podcasts off for this card: its episodes are removed
 	}
@@ -257,6 +267,7 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 		if !pc.Wants(sub.FeedURL) {
 			continue
 		}
+		n.wanted++
 		s.Progress(Event{Phase: "podcasts", File: or(sub.Title, sub.FeedURL), Done: i, Total: len(subs)})
 		f, err := s.fetchFeed(ctx, sub.FeedURL)
 		if err != nil {
@@ -264,6 +275,7 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 				return ctx.Err()
 			}
 			s.feedFailed(sub, err)
+			n.failed++
 			for key, st := range s.State.Podcasts {
 				if config.SameFeed(st.FeedURL, sub.FeedURL) && !(pc.RemovePlayed && played(st)) {
 					p.EpisodesKept[key] = true
@@ -276,6 +288,11 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 				s.Log.Warn("podcast cache", "err", err)
 			}
 		}
+		n.read++
+		n.audio += len(f.Episodes)
+		if len(f.Episodes) == 0 {
+			s.Log.Warn("podcasts: the feed lists no episodes with audio", "show", or(f.Title, sub.Title), "feed", sub.FeedURL)
+		}
 		show := or(f.Title, sub.Title)
 		dir := s.showDir(sub.FeedURL, show)
 		if f.Image != "" {
@@ -285,6 +302,7 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 			key := podcast.Key(sub.FeedURL, e.GUID)
 			old, had := s.State.Podcasts[key]
 			if pc.RemovePlayed && (had && played(old) || !had && !s.State.PodcastsPlayed[key].IsZero()) {
+				n.played++
 				continue // finished on the player: removed, and not downloaded again
 			}
 			it := &Item{Song: subsonic.Song{ID: podPrefix + key, Title: e.Title, Artist: show}, Source: "podcast",
@@ -318,6 +336,40 @@ func (s *Session) foreign(p string, size int64) bool {
 		return false
 	}
 	return size <= 0 || fi.Size() != size
+}
+
+// podCounts is what the podcast plan saw, for its log line and for why it
+// planned no episodes (B1-T45).
+type podCounts struct{ subs, wanted, read, failed, audio, played int }
+
+// podcastsPlanned logs what the podcast plan did, and with subscriptions
+// but no episodes, says why in p.PodcastNote (the plan summary and the
+// sync result show it).
+func (s *Session) podcastsPlanned(p *Plan, pc config.DevicePodcasts, n podCounts) {
+	var why string
+	switch {
+	case len(p.Episodes) > 0 || n.subs == 0:
+	case !pc.Enabled:
+		why = "podcasts are off for this card (podcasts.enabled in its device.yaml, or Device settings)"
+	case n.wanted == 0:
+		why = fmt.Sprintf("the card takes only chosen shows, and none of your %d subscriptions is chosen (Device settings, or podcasts.selected in its device.yaml)", n.subs)
+	case n.read == 0:
+		why = "none of the feeds could be read (see the warnings)"
+	case n.audio == 0:
+		why = "the feeds list no episodes with audio"
+	case n.played > 0:
+		why = "you've finished the newest episodes on the player (remove_played)"
+	default:
+		why = "no episode was planned"
+	}
+	p.PodcastNote = why
+	if n.subs == 0 {
+		s.Log.Info("podcasts: no subscriptions", "config", s.Podcasts.From, "card_episodes", len(s.State.Podcasts))
+		return
+	}
+	s.Log.Info("podcasts planned", "config", s.Podcasts.From, "subscriptions", n.subs, "enabled", pc.Enabled, "shows", pc.Shows,
+		"selected", len(pc.Selected), "keep", pc.Keep, "remove_played", pc.RemovePlayed, "taken", n.wanted, "feeds_read", n.read,
+		"feeds_failed", n.failed, "feed_episodes", n.audio, "played_skipped", n.played, "episodes", len(p.Episodes), "why_none", why)
 }
 
 // feedFailed records a feed that failed as a warning (the show is skipped).

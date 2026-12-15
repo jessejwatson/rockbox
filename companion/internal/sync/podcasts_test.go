@@ -435,3 +435,45 @@ func TestPodcastsStatePathForms(t *testing.T) {
 		t.Fatalf("%+v %v", r, e.podFiles())
 	}
 }
+
+// B1-T45: with subscriptions but no episodes planned, the plan summary and
+// the sync result say why.
+func TestPodcastsWhyNone(t *testing.T) {
+	e := newPodEnv(t)
+	why := func() string {
+		t.Helper()
+		s, r := e.mustSync()
+		if r.PodcastNote != s.Plan.PodcastNote || (r.PodcastNote != "" && !strings.Contains(s.Plan.Summary(), "Podcasts: none, because "+r.PodcastNote)) {
+			t.Fatalf("%q %q\n%s", r.PodcastNote, s.Plan.PodcastNote, s.Plan.Summary())
+		}
+		if in := s.Plan.Info(s.RemovePath, nil); in.PodcastNote != r.PodcastNote || (r.PodcastNote != "" && !strings.Contains(in.Summary(), r.PodcastNote)) {
+			t.Fatalf("%+v", in)
+		}
+		return r.PodcastNote
+	}
+	e.dev.Podcasts.Enabled = false
+	e.save()
+	if w := why(); !strings.Contains(w, "podcasts are off for this card") {
+		t.Fatal(w)
+	}
+	e.dev.Podcasts.Enabled, e.dev.Podcasts.Shows, e.dev.Podcasts.Selected = true, "selected", []string{}
+	e.save()
+	if w := why(); !strings.Contains(w, "none of your 2 subscriptions is chosen") {
+		t.Fatal(w)
+	}
+	e.dev.Podcasts.Shows = "all"
+	e.save()
+	e.pods.FeedStatus["a"], e.pods.FeedStatus["b"] = 500, 404
+	if w := why(); !strings.Contains(w, "none of the feeds could be read") {
+		t.Fatal(w)
+	}
+	e.pods.FeedStatus = map[string]int{}
+	if w := why(); w != "" {
+		t.Fatalf("episodes came, but %q", w)
+	}
+	// no subscriptions at all: nothing to say
+	e.subs = nil
+	if w := why(); w != "" {
+		t.Fatal(w)
+	}
+}

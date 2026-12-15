@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -140,12 +141,19 @@ func (n *nsText) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 // ErrNotFeed is a document that isn't an RSS feed.
 var ErrNotFeed = errors.New("not a podcast feed (no RSS channel)")
 
+// autoClose is HTML's void elements, for stray HTML in a feed, except
+// <link>: in RSS it holds the site's address, and closing it at once makes
+// its </link> end the channel, so the feed seems to have no episodes
+// (B1-T45). Go matches these by local name, so atom:link is covered too
+// (it's always empty).
+var autoClose = slices.DeleteFunc(slices.Clone(xml.HTMLAutoClose), func(s string) bool { return s == "link" })
+
 // Parse reads an RSS feed. Items without an audio enclosure are left out.
 func Parse(r io.Reader) (*Feed, error) {
 	var doc rss
 	d := xml.NewDecoder(r)
 	d.Strict = false
-	d.AutoClose = xml.HTMLAutoClose
+	d.AutoClose = autoClose
 	d.Entity = xml.HTMLEntity
 	d.CharsetReader = charsetReader
 	if err := decodeRSS(d, &doc); err != nil {

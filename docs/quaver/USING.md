@@ -594,6 +594,12 @@ Podcasts/<Show>/cover.jpg                     the show's artwork, like album cov
   removed (`Podcasts: 4 episodes   Add: 2   Remove: 1`), and
   `quaver sync --dry-run` lists them. Episodes count in the space check
   before fill albums, so fill takes what room is left.
+- **No episodes?** When you subscribe to shows but a sync plans none, the
+  plan and the result say why, e.g. `Podcasts: none, because podcasts are
+  off for this card (…)`, or the card takes only chosen shows and none is
+  chosen, or no feed could be read. Each sync also logs a `podcasts
+  planned` line in `quaver.log`: the `config.yaml` the subscriptions came
+  from, the card's settings, and the feeds and episodes it found.
 - **Problems.** A feed that can't be read is a warning: that show is
   skipped this time, its episodes on the card stay, and the rest of the
   sync carries on. An episode its host won't send fails like a song does,

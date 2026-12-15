@@ -295,6 +295,9 @@ func printDone(w io.Writer, res *qsync.Result) {
 	for _, x := range res.Warnings {
 		fmt.Fprintln(w, "Warning: "+x.Summary())
 	}
+	if res.PodcastNote != "" { // B1-T45
+		fmt.Fprintln(w, "Podcasts: none, because "+res.PodcastNote+".")
+	}
 	if res.Tip != "" { // B1-T40: once, never a notification
 		fmt.Fprintln(w, res.Tip)
 	}
