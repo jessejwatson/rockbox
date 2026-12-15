@@ -318,6 +318,8 @@ enum skin_token_type {
     /* quaver (UTL-T30): the playing song is in Favourites. Last, so stock
      * token numbers don't move; handled in skin_tokens.c under QUAVER */
     SKIN_TOKEN_QUAVER_LIKED,
+    /* quaver (B1-T27): the sleep timer's time left, nothing when it's off */
+    SKIN_TOKEN_QUAVER_SLEEP_LEFT,
 };
 
 /*

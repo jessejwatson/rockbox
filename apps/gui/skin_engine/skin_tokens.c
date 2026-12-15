@@ -1409,6 +1409,9 @@ const char *get_token_value(struct gui_wps *gwps,
          * song by quaver_liked() (not read from the file every redraw) */
         case SKIN_TOKEN_QUAVER_LIKED:
             return (state->id3 && quaver_liked(state->id3->path)) ? "f" : NULL;
+        /* quaver (B1-T27): the sleep timer's time left, NULL when off */
+        case SKIN_TOKEN_QUAVER_SLEEP_LEFT:
+            return quaver_sleep_left(buf, buf_size);
 #endif
 
         case SKIN_TOKEN_VOLUME:
