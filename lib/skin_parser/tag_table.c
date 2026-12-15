@@ -229,6 +229,13 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_QUAVER_LIKED,             "Qf" , "", SKIN_REFRESH_DYNAMIC),
     /* quaver (B1-T27): %Qs, the sleep timer's time left ("1h 15min") */
     TAG(SKIN_TOKEN_QUAVER_SLEEP_LEFT,        "Qs" , "", SKIN_REFRESH_DYNAMIC),
+    /* quaver (B1-T33): %Qj, Line's jump button: 0 none, 1 Jump to top
+     * (after the last item), 2 Jump to bottom (before the first) */
+    TAG(SKIN_TOKEN_QUAVER_LIST_JUMP,         "Qj" , "", SKIN_REFRESH_DYNAMIC),
+    /* quaver (B1-T33): %Qn(offset) / %Qm(offset), a list item's track
+     * number ("03") and the rest ("Song"); offset as %LT */
+    TAG(SKIN_TOKEN_QUAVER_TRACK_NUMBER,      "Qn" , "|IS", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_QUAVER_TRACK_TITLE,       "Qm" , "|IS", SKIN_REFRESH_DYNAMIC),
 
     /* This uses the bar tag params also but the first item can be a string
      * and we don't allow no params. */

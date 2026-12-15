@@ -326,6 +326,9 @@ struct substring {
 struct listitem {
     bool wrap;
     int16_t offset;
+#ifdef QUAVER
+    bool quaver_list_wrap; /* quaver (B1-T33): wrap as the list does */
+#endif
 };
 
 struct listitem_viewport_cfg {

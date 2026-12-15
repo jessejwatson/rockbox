@@ -189,6 +189,12 @@ struct gui_synclist
     int scroll_base_y; /* used for swipe scrolling */
     int scroll_mode; /* see apps/gui/bitmap/list.c */
 #endif
+#ifdef QUAVER
+    /* quaver (B1-T33): Line's jump buttons, apps/quaver_list.c */
+    int quaver_jump;        /* enum quaver_jump: a button is selected */
+    int quaver_travel;      /* wheel steps pushed past the end item */
+    long quaver_step_tick;  /* the last wheel step */
+#endif
 };
 
 #ifdef HAVE_TOUCHSCREEN

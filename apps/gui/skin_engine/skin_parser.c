@@ -555,6 +555,11 @@ static int parse_listitem(struct skin_element *element,
     if (!li)
         return -1;
     token->value.data = PTRTOSKINOFFSET(skin_buffer, li);
+#ifdef QUAVER
+    /* quaver (B1-T33): no "wrap"/"nowrap": wrap as the list does, so with
+     * wraparound off %LT(-1) is empty above the first item */
+    li->quaver_list_wrap = element->params_count < 2;
+#endif
     if (element->params_count == 0)
         li->offset = 0;
     else
@@ -2475,6 +2480,10 @@ static int skin_element_callback(struct skin_element* element, void* data)
                     break;
                 case SKIN_TOKEN_LIST_ITEM_TEXT:
                 case SKIN_TOKEN_LIST_ITEM_ICON:
+#ifdef QUAVER
+                case SKIN_TOKEN_QUAVER_TRACK_NUMBER: /* quaver (B1-T33) */
+                case SKIN_TOKEN_QUAVER_TRACK_TITLE:
+#endif
                     function = parse_listitem;
                     break;
                 case SKIN_TOKEN_DISABLE_THEME:
