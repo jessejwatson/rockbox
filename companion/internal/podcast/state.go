@@ -21,7 +21,8 @@ import (
 //	/Podcasts/<Show>/<YYYY-MM-DD> <Title>.<ext>	<position ms>	<length ms>	<played 0|1>
 //
 // Lines starting with # are comments; a missing file means nothing has
-// been played. Lines it can't read are skipped.
+// been played. Lines it can't read are skipped. Paths match with or
+// without the leading /, and in any case (FAT).
 const StateFile = ".quaver/podcasts.state"
 
 // Mark is one episode's line.
@@ -68,9 +69,12 @@ func ParseState(r io.Reader) *State {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		if len(f) < 4 || !strings.HasPrefix(f[0], "/") {
+		if len(f) < 4 || strings.TrimSpace(f[0]) == "" {
 			continue
 		}
+		// the player writes "/Podcasts/..."; a path without the leading
+		// / (or with \ separators) is the same file
+		f[0] = "/" + strings.TrimLeft(strings.ReplaceAll(f[0], "\\", "/"), "/")
 		pos, e1 := strconv.ParseInt(strings.TrimSpace(f[1]), 10, 64)
 		ln, e2 := strconv.ParseInt(strings.TrimSpace(f[2]), 10, 64)
 		if e1 != nil || e2 != nil {

@@ -420,3 +420,16 @@ func TestPodcastsDryRun(t *testing.T) {
 		t.Fatal("a dry run changed the card")
 	}
 }
+
+// The player writes paths from the card root with a leading /
+// ("/Podcasts/<Show>/<file>", the B1-T43 contract); without it they're
+// the same files.
+func TestPodcastsStatePathForms(t *testing.T) {
+	e := newPodEnv(t)
+	e.mustSync()
+	os.WriteFile(podcast.StatePath(e.card), []byte("# player\n/"+pA5+"\t3723000\t3723000\t1\n"+pB3+"\t3723000\t3723000\t1\n"), 0o644)
+	_, r := e.mustSync()
+	if e.exists(pA5) || e.exists(pB3) || !e.exists(pA4) || !e.exists(pB2) || r.EpisodesRemoved != 2 {
+		t.Fatalf("%+v %v", r, e.podFiles())
+	}
+}

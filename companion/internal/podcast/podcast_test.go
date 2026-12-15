@@ -196,11 +196,22 @@ func TestState(t *testing.T) {
 	os.MkdirAll(filepath.Join(m, ".quaver"), 0o755)
 	text := "\uFEFF# a comment\n/Podcasts/A/2024-05-01 One.mp3\t1000\t60000\t0\r\n" +
 		"/Podcasts/A/2024-05-02 Two.mp3\t60000\t60000\t1\nsomething else\n/Podcasts/A/bad.mp3\tx\t1\t1\n" +
-		"/Podcasts/Café/2024-05-03 Ünï.mp3\t5\t9\t1\n/Podcasts/A/2024-05-01 One.mp3\t2000\t60000\t1\n"
+		"/Podcasts/Café/2024-05-03 Ünï.mp3\t5\t9\t1\n/Podcasts/A/2024-05-01 One.mp3\t2000\t60000\t1\n" +
+		"Podcasts/B/2024-05-04 No Slash.mp3\t7\t9\t1\n"
 	os.WriteFile(StatePath(m), []byte(text), 0o644)
 	before, _ := os.ReadFile(StatePath(m))
 	st, err = ReadState(m)
-	if err != nil || len(st.Marks) != 3 || !st.Played("Podcasts/a/2024-05-02 TWO.mp3") || st.Played("/Podcasts/A/bad.mp3") ||
+	// the player's form (leading /) and without it, both ways round
+	for _, p := range []string{"/Podcasts/A/2024-05-02 Two.mp3", "Podcasts/A/2024-05-02 Two.mp3",
+		"/Podcasts/B/2024-05-04 No Slash.mp3", "Podcasts/B/2024-05-04 No Slash.mp3", "/podcasts/b/2024-05-04 no slash.MP3"} {
+		if !st.Played(p) {
+			t.Errorf("%s: not found", p)
+		}
+	}
+	if m := st.Find("Podcasts/B/2024-05-04 No Slash.mp3"); m == nil || m.Path != "/Podcasts/B/2024-05-04 No Slash.mp3" || m.Position != 7 {
+		t.Fatalf("%+v", m)
+	}
+	if err != nil || len(st.Marks) != 4 || !st.Played("Podcasts/a/2024-05-02 TWO.mp3") || st.Played("/Podcasts/A/bad.mp3") ||
 		!st.Played("/Podcasts/Café/2024-05-03 Ünï.mp3") {
 		t.Fatalf("%+v %v", st, err)
 	}
