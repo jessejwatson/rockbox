@@ -1133,14 +1133,14 @@ void root_menu(void)
                  * button to be handled by HOST instead of rockbox */
                 ignore_back_button_stub(true);
 #ifdef QUAVER
-                quaver_home_redraw(true); /* quaver (B1-T35): Line's Home opens */
+                quaver_home_open(true); /* quaver (B1-T35): Home opens */
 #endif
 
                 next_screen = do_menu(&root_menu_, &selected, NULL, false);
 
                 ignore_back_button_stub(false);
 #ifdef QUAVER
-                quaver_home_redraw(false); /* quaver (B1-T35): and closes */
+                quaver_home_open(false); /* quaver (B1-T35): and closes */
 #endif
 #ifdef QUAVER
                 /* quaver: hold MENU (ACTION_STD_MENU) is Home everywhere,
