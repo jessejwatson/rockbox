@@ -48,6 +48,8 @@
 #include "button.h"
 #include "audio.h"
 #include "playlist.h"
+#include "gui/skin_engine/skin_engine.h"
+#include "gui/statusbar-skinned.h"
 #include "splash.h"
 #include "core_alloc.h"
 #include "action.h"
@@ -386,6 +388,8 @@ static void resume_tick(void)
     }
 }
 
+static void home_redraw_tick(void);
+
 static void quaver_action_update(unsigned short id, void *data)
 {
     (void)id;
@@ -394,6 +398,7 @@ static void quaver_action_update(unsigned short id, void *data)
     resume_tick();
     quaver_appearance_tick();
     pending_settings_tick();
+    home_redraw_tick();
 }
 
 void quaver_init(void)
@@ -432,6 +437,33 @@ const char *quaver_sleep_left(char *buf, size_t size)
     else
         snprintf(buf, size, "%dh %dmin", h, m);
     return buf;
+}
+
+/* Line's Home opening or closing (see quaver.h). The full update is asked
+ * for on the next button-loop tick: by then the screen's list has drawn
+ * once and is waiting for a button, so it draws again after the update. */
+static bool home_redraw_pending;
+static bool home_open;
+
+void quaver_home_redraw(bool open)
+{
+    home_open = open;
+    if (global_settings.quaver_theme == QUAVER_THEME_LINE)
+        home_redraw_pending = true;
+}
+
+bool quaver_home_list(const struct gui_synclist *l)
+{
+    return home_open && l->title && !strcmp(l->title, QUAVER_NAME);
+}
+
+static void home_redraw_tick(void)
+{
+    if (!home_redraw_pending)
+        return;
+    home_redraw_pending = false;
+    skin_request_full_update(CUSTOM_STATUSBAR);
+    sb_skin_force_next_update();
 }
 
 /* Fast-spin jump letter (see quaver.h) */

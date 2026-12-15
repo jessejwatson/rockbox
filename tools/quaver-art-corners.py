@@ -16,6 +16,8 @@
 #
 # Writes, for each theme and mode in THEMES, into wps/quaver-<theme>-<mode>/:
 #   artc-tl.bmp, artc-tr.bmp, artc-bl.bmp, artc-br.bmp   r x r corners
+#   artmask.bmp   the four corners in one size x size image, magenta between
+#                 (Line's Home card, B1-T35: one image, one handle)
 # (the corners don't depend on the accent: variants load the base theme's).
 # With --accent, also artnone.bmp, the no-art placeholder: an accent-tinted
 # rounded tile with a note in the accent colour (Orbit's, through
@@ -148,6 +150,22 @@ def placeholder(d, size, r, page, accent):
     write_bmp(os.path.join(d, "artnone.bmp"), size, size, px)
 
 
+def mask(d, size, r, page):
+    """The whole size x size box as one image, the corners as in corners()
+    and magenta inside: Line's Home card (B1-T35) uses one image, not four,
+    to spend one buflib handle. Its art sits on the page, so the edge pixels
+    mix with the page colour only."""
+    inside = in_round_rect(size, size, r)
+    page = m565(page)
+
+    def px(x, y):
+        if r <= x < size - r or r <= y < size - r:
+            return MAGENTA
+        c = coverage(inside, x, y)
+        return MAGENTA if c >= 0.5 else page
+    write_bmp(os.path.join(d, "artmask.bmp"), size, size, px)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Rounded album art corners for a Rockbox skin")
     ap.add_argument("--out", help="output directory (one art box; else all THEMES)")
@@ -170,7 +188,8 @@ def main():
             page, surface, _ = (rgb(h) for h in t[mode])
             d = os.path.join(ROOT, "wps", "quaver-%s-%s" % (theme, mode))
             corners(d, t["size"], t["radius"], page, surface)
-            print("wps/quaver-%s-%s: artc-{tl,tr,bl,br}.bmp" % (theme, mode))
+            mask(d, t["size"], t["radius"], page)
+            print("wps/quaver-%s-%s: artc-{tl,tr,bl,br}.bmp, artmask.bmp" % (theme, mode))
 
 
 if __name__ == "__main__":

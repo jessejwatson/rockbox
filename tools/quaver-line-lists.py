@@ -32,8 +32,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Line's palette (DESIGN.md): page, text, secondary, accent. tools/quaver-skins.sh
 # has the same light -> dark swap.
 MODES = {
-    'light': dict(bg='F4F4F1', fg='121212', mute='66665F'),
-    'dark':  dict(bg='0F0F10', fg='F2F2EE', mute='9A9A94'),
+    'light': dict(bg='F4F4F1', fg='121212', mute='66665F', div='DADAD4'),
+    'dark':  dict(bg='0F0F10', fg='F2F2EE', mute='9A9A94', div='2C2C2F'),
 }
 ACC = 'FF6A2B'   # the original accent; quaver-accents.py swaps %Vf(FF6A2B)
 
@@ -87,8 +87,16 @@ def font_width(name, text):
     return w
 
 
-def qj(v):
-    return '%%if(%%Qj,=,%d)' % v
+# Home (the root menu, B1-T35) is drawn by the status bar's own viewports
+# (see home()); the list viewports draw nothing there. Its title is Quaver's
+# name (QUAVER_NAME in apps/quaver.h).
+HOME = '%if(%Lt,=,Quaver)'
+NOT_HOME = '%if(%Lt,!=,Quaver)'
+
+
+def qj(v, home=True):
+    # the %Qj state, and (for a list viewport) not on Home
+    return ('%%if(%%Qj,=,%d)' % v) + (',' + NOT_HOME if home else '')
 
 
 def empty(tag):
@@ -127,6 +135,70 @@ def button(c, y, text, font, col, frame, cond, h):
             vp(x + 24, y, tw + 4, h, font, c, col, cond, text))
 
 
+# Every list redraw clears the list area, Home's card included, and the
+# status bar's next update then redraws only what changed: images and
+# dynamic tags, not text or %it. An empty dynamic tag at the end of each of
+# Home's text lines makes the update redraw it (a scrolling line carries on).
+REDRAW = '%ss(0,0,%Lt)'
+
+
+def home_list(c):
+    """Home's list viewports (B1-T35): the borders and the card's art. Both
+    change only when the list is redrawn (the selection, a new song: a full
+    status bar update draws the list again), and they are images, which the
+    status bar's partial updates don't repaint after a list redraw clears
+    the list area: %Cd draws only on a full refresh, and a status bar image
+    as big as the card clears it all when it changes frame."""
+    first, last = empty(lt(-1))[1:], empty(lt(1))[1:]
+    rows = ((30, 112, first), (148, 42, 'and(%s,%s)' % (lt(-1), lt(1))),
+            (196, 42, last))
+    out = ["#\n# Home (B1-T35): the borders of the card and the rows, in the\n"
+           "# accent on the selected one; then the card's cover or the no-art\n"
+           "# tile, with Now Playing's rounded corners\n"]
+    for y, h, sel in rows:
+        out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?%s<%%?%s<%%x9(G)|%%x9(F)>>\n'
+                   % (y - LIST_Y, h, c['bg'], HOME[1:], sel))
+    out.append('%%Vl(i,29,%d,78,78,-)%%Vb(%s)\n%%?%s<%%?C<%%Cd%%xd(M)|%%xd(N)>>\n'
+               % (38 - LIST_Y, c['bg'], HOME[1:]))
+    return ''.join(out)
+
+
+def home(c):
+    """Home (B1-T35): the Player item as a now-playing card in the top 3/5,
+    Library and Settings as rows in the last two fifths. The selected one has
+    a bold accent border. The text, the icons and the progress are the
+    status bar's own viewports (group h, shown only on Home), not list
+    items: list items only redraw on a button, and the card follows
+    playback. They don't overlap the art or the borders (home_list()). The
+    other list viewports draw nothing on Home (NOT_HOME)."""
+    return """#
+# Home (B1-T35): the card's text, by whether a song is loaded (%%it, else the
+# file name; %%?mp stopped), and its progress: Now Playing's segments cut to
+# 19 (262 px), so the card has 13 px margins; all empty when stopped. The
+# rows' icons and names. Shown by the control viewport above. The borders
+# and the art are list viewports (above).
+%%Vl(h,117,38,175,27,3)%%Vb(%(bg)s)%%Vf(%(fg)s)
+%%s%%?mp<Nothing playing|%%?it<%%it|%%fn>>%(redraw)s
+%%Vl(h,117,68,175,20,4)%%Vb(%(bg)s)%%Vf(%(mute)s)
+%%s%%?mp<Pick some music in|%%?ia<%%ia|%%?iA<%%iA|>>>%(redraw)s
+%%Vl(h,117,90,175,18,5)%%Vb(%(bg)s)%%Vf(%(mute)s)
+%%s%%?mp<the Library|%%?id<%%id|>>%(redraw)s
+%%Vl(h,29,124,262,10,-)%%Vb(%(bg)s)
+%%?mp<%%pb(0,0,262,10,nobar,backdrop,O)|%%pb(0,0,262,10,image,S,backdrop,O)>
+#
+# Library and Settings: a row each, with an icon (Line's, in the text
+# colour: the note, Icon_Audio, and the gear, Icon_System_menu) and the name
+%%Vl(h,30,157,24,24,-)%%Vb(%(bg)s)
+%%xd(T,1)
+%%Vl(h,30,205,24,24,-)%%Vb(%(bg)s)
+%%xd(T,25)
+%%Vl(h,66,158,220,23,3)%%Vb(%(bg)s)%%Vf(%(fg)s)
+Library%(redraw)s
+%%Vl(h,66,206,220,23,3)%%Vb(%(bg)s)%%Vf(%(fg)s)
+Settings%(redraw)s
+""" % dict(redraw=REDRAW, **c)
+
+
 def sbs(mode):
     c = MODES[mode]
     c['acc'] = ACC
@@ -143,18 +215,30 @@ def sbs(mode):
 %xl(J,jump.bmp,0,0,3)
 # The list title's icon (%Li), one 24 px frame per Rockbox icon
 %xl(T,titles.bmp,0,0,32)
+# Home (B1-T35): the border of the card and the rows (9-segment images,
+# stretched to the viewport: divider; accent, selected), the art's rounded
+# corners in one image (magenta inside), and Now Playing's no-art tile and
+# segments
+%xl(F,frame.bmp,0,0)
+%xl(G,framesel.bmp,0,0)
+%xl(M,artmask.bmp,0,0)
+%xl(N,noart.bmp,0,0)
+%Cl(0,0,78,78,c,c)
+%xl(S,segon.bmp,0,0)
+%xl(O,segoff.bmp,0,0)
 #
 # Lists: one item fills the list area, so the selection stays in the middle
 # and %LT(offset) draws its neighbours (tools/quaver-line-lists.py says why
 # every viewport below is a one-branch conditional)
 ''')
     out.append('%%Vi(-,0,%d,320,%d,1)\n%%Lb(i,320,%d)\n' % (LIST_Y, 240 - LIST_Y, 240 - LIST_Y))
-    title_big = 'or(%s,%%and(%s,%s))' % (qj(QJ_BOTTOM), qj(QJ_ITEM), empty(lt(-1)))
+    title_big = 'and(%s,%%or(%s,%%and(%s,%s)))' % (NOT_HOME, qj(QJ_BOTTOM, False),
+                                                   qj(QJ_ITEM, False), empty(lt(-1)))
     title_up = 'and(%s,%s,%s)' % (qj(QJ_ITEM), lt(-1), empty(lt(-2)))
     out.append('''\
 #
 # Header, as on Now Playing: the list title in small capitals once the big
-# title has scrolled away, the clock, the battery
+# title has scrolled away (always on Home), the clock, the battery
 %%V(16,8,200,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%?or(%%%(big)s,%%%(up)s)<|%%s%%Lt>
 %%V(216,8,56,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
@@ -163,9 +247,15 @@ def sbs(mode):
 %%xd(B)
 %%V(281,13,16,7,-)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%bl(0,0,16,7,-,noborder)
-''' % dict(big=title_big, up=title_up, **c))
+#
+# Home (B1-T35): its viewports
+%%V(319,0,1,1,-)%%Vb(%(bg)s)
+%%?%(home)s<%%Vd(h)>
+''' % dict(home=HOME[1:], big=title_big, up=title_up, **c))
 
-    # Images first: hiding one clears its rectangle
+    # Images first: hiding one clears its rectangle. Home's first of all: they
+    # are hidden as Home closes, before the next list draws.
+    out.append(home_list(c))
     tb = button(c, MID_Y, TOP, 3, ACC, 1, [qj(QJ_TOP)], 23)
     bb = button(c, MID_Y, BOTTOM, 3, ACC, 2, [qj(QJ_BOTTOM)], 23)
     # "Jump to top" under the last item, only where the firmware has the
@@ -198,6 +288,7 @@ def sbs(mode):
     for y, cond in ((TITLE_Y, title_big), (TITLE_UP_Y, title_up)):
         out.append('%%Vl(i,%d,%d,%d,29,6)%%Vb(%s)%%Vf(%s)\n%%?%s<%%Lt>\n'
                    % (TEXT_X, y - LIST_Y, W - (TEXT_X - X), c['bg'], c['fg'], cond))
+    out.append(home(c))
     num, text = row(c, QJ_ITEM, 0, MID_Y, ACC, True)
     out.append('#\n'
                '# The selected item: bigger, in the accent, no bar. Last, because\n'

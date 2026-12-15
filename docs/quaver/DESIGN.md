@@ -56,9 +56,9 @@ seconds tick.
 - **Now Playing** (`.wps`, its own header instead of the status bar): the big-time player (B1-T28), see
   [Line Now Playing](#line-now-playing).
 - **USB**: the themed USB screen, see [USB screen](#usb-screen) (UTL-T13).
-- **Settings, Home and every other list** use the same list style. Home (the root menu) is a list titled "Quaver"
-  with no icon: *Player*, *Library*, *Settings*, in the list style below. Its own redesign is B1-T35.
-  ![](screenshots/line/lists/dark-home.png) ![](screenshots/line/lists/light-home.png)
+- **Home** (the root menu): a now-playing card for *Player*, and rows for *Library* and *Settings*, see
+  [Line Home](#line-home) (B1-T35).
+- **Settings and every other list** use the list style, see [Line lists](#line-lists).
 
 ### Line lists
 
@@ -141,6 +141,77 @@ three `%Qj` states, plus the numbers, the title and the buttons). It's buflib me
 | Light | ![](screenshots/line/lists/light-top.png) | ![](screenshots/line/lists/light-middle.png) | ![](screenshots/line/lists/light-last.png) | ![](screenshots/line/lists/light-jumptop.png) | ![](screenshots/line/lists/light-jumpbottom.png) | ![](screenshots/line/lists/light-tracks.png) | ![](screenshots/line/lists/light-settings.png) |
 | Dark, green | ![](screenshots/line/lists/dark-green-top.png) | ![](screenshots/line/lists/dark-green-middle.png) | ![](screenshots/line/lists/dark-green-last.png) | ![](screenshots/line/lists/dark-green-jumptop.png) | ![](screenshots/line/lists/dark-green-jumpbottom.png) | ![](screenshots/line/lists/dark-green-tracks.png) | ![](screenshots/line/lists/dark-green-settings.png) |
 | Light, pink | ![](screenshots/line/lists/light-pink-top.png) | ![](screenshots/line/lists/light-pink-middle.png) | ![](screenshots/line/lists/light-pink-last.png) | ![](screenshots/line/lists/light-pink-jumptop.png) | ![](screenshots/line/lists/light-pink-jumpbottom.png) | ![](screenshots/line/lists/light-pink-tracks.png) | ![](screenshots/line/lists/light-pink-settings.png) |
+
+### Line Home
+
+Home is the root menu: three items, *Player*, *Library* and *Settings* (`QUAVER_ROOT_MENU`), in a list titled
+"Quaver". Line draws it in the `.sbs`, from the same generator as the lists (`tools/quaver-line-lists.py`,
+`home_list()` and `home()`), when the list title is "Quaver" (`QUAVER_NAME`). Every other list viewport has
+`%if(%Lt,!=,Quaver)` in its condition, so it draws nothing on Home.
+
+| Part | Where (x, y, w × h) | What |
+|---|---|---|
+| Header | as on the lists | "QUAVER" in small capitals, the clock, the battery |
+| **Card** (*Player*) | 16, 30, 288 × 112: the top 3/5 under the header | the art (78 px at 29, 38), and to its right the title (`23-Inter-SemiBold`), artist (`17-Inter`) and album (`15-Inter`), each scrolling when long. Under them, 19 of Now Playing's segments (262 px at 29, 124), filled in the accent as the song plays |
+| **Library** row | 16, 148, 288 × 42 | the note icon (`Icon_Audio`) and "Library" (`23-Inter-SemiBold`) |
+| **Settings** row | 16, 196, 288 × 42 | the gear icon (`Icon_System_menu`) and "Settings" |
+
+- **Selection:** the selected one of the three has a 3 px border in the accent. The others have a 1.5 px border
+  in the divider colour, and nothing else changes. Both are 9-segment images (`%x9`, 36 × 36, radius 12,
+  `framesel.bmp` and `frame.bmp`), stretched to the card's or row's viewport.
+- **Icons:** frames of `titles.bmp`, the list titles' 24 px strip (Line's icons in the text colour).
+- **Art:** the cover with its corners rounded by `artmask.bmp`, the four corners of Now Playing's
+  art in one 78 × 78 image, magenta inside (`tools/quaver-art-corners.py`). Without art, Now Playing's tile
+  (`noart.bmp`).
+- **Nothing playing** (playback stopped: a new card, a cleared or finished playlist, or a restart with *Resume on
+  Power On* off): the tile, "Nothing playing", "Pick some music in / the Library", and the segments empty.
+  *Player* still does what it did: it resumes the last playlist if there is one, else opens the Library
+  (`root_menu.c`). The skin can't tell those two apart without a new tag.
+- **Paused:** the song, as when playing.
+- **OK** is unchanged: *Player* opens Now Playing (or resumes, or opens the Library), *Library* and *Settings*
+  open them.
+
+**How it's drawn.** Home's parts come from three places, because of when each is redrawn:
+
+- **The list redraws only on a button** (and after a full status bar update), and clears the list area first.
+  The borders and the art are images that change only then (the selection, a new song). So they are list
+  viewports, first in the list (`home_list()`). `%Cd` draws only on a full refresh, which a list draw is. A new
+  song brings a full status bar update, and the list draws again after it.
+- **The card's text, the icons and the progress** follow playback, so they are status bar viewports (group
+  `h`, shown by a 1 × 1 control viewport when the title is "Quaver"). After a list redraw has cleared them, the
+  status bar's next update is a partial one, which repaints images and dynamic tags but not text. So each of
+  Home's text lines ends in `%ss(0,0,%Lt)`, an empty dynamic tag that makes the update redraw the line. A
+  scrolling title carries on.
+- **Images clear their rectangle when they're hidden.** The first list draw after Home opens hides the last
+  list's title icon and draws Home's art, and the order of the two in the file can only suit one direction. So
+  `root_menu.c` calls `quaver_home_redraw()` (`apps/quaver.c`) as Home opens and as it closes. On the next
+  button-loop tick it asks for a full status bar update, after which the list draws again, with nothing left to
+  hide. Line only: Orbit's Home is untouched. Opening Home, the borders and art appear at once, and the text and
+  progress a moment later.
+- **No jump buttons** on Home: see [Line lists: jump buttons](#line-lists-jump-buttons-and-track-numbers-b1-t33).
+
+**Memory** (Line Dark, simulator, both skins loaded, temporary print in `skin_load`):
+
+| | before (Home as a list) | after |
+|---|---:|---:|
+| core buflib handles | 34 | 40 |
+| `.sbs` skin handles | 4 | 10 |
+| `.sbs` parse tree | 59,648 B | 88,272 B |
+| `.sbs` images | 48,845 B | 96,503 B |
+
+The six new handles are `frame.bmp`, `framesel.bmp`, `artmask.bmp`, `noart.bmp`, `segon.bmp` and `segoff.bmp`. The
+status bar loads its own copies; the `.wps` has the same files. The album art buffer is the status bar's own
+slot (`%Cl`). The first try, with whole-size border bitmaps and the four corner images, cost 43 handles and
+300 KB of images.
+
+**Screens** (simulator):
+
+| | Nothing playing: *Player* | *Library* | *Settings* | A song without art | A song with art: *Player* | *Library* | *Settings* |
+|---|---|---|---|---|---|---|---|
+| Dark | ![](screenshots/line/home/dark-empty-player.png) | ![](screenshots/line/home/dark-empty-library.png) | ![](screenshots/line/home/dark-empty-settings.png) | ![](screenshots/line/home/dark-noart.png) | ![](screenshots/line/home/dark-art-player.png) | ![](screenshots/line/home/dark-art-library.png) | ![](screenshots/line/home/dark-art-settings.png) |
+| Light | ![](screenshots/line/home/light-empty-player.png) | ![](screenshots/line/home/light-empty-library.png) | ![](screenshots/line/home/light-empty-settings.png) | ![](screenshots/line/home/light-noart.png) | ![](screenshots/line/home/light-art-player.png) | ![](screenshots/line/home/light-art-library.png) | ![](screenshots/line/home/light-art-settings.png) |
+| Dark, green | ![](screenshots/line/home/dark-green-empty-player.png) | ![](screenshots/line/home/dark-green-empty-library.png) | ![](screenshots/line/home/dark-green-empty-settings.png) | ![](screenshots/line/home/dark-green-noart.png) | ![](screenshots/line/home/dark-green-art-player.png) | ![](screenshots/line/home/dark-green-art-library.png) | ![](screenshots/line/home/dark-green-art-settings.png) |
+| Light, pink | ![](screenshots/line/home/light-pink-empty-player.png) | ![](screenshots/line/home/light-pink-empty-library.png) | ![](screenshots/line/home/light-pink-empty-settings.png) | ![](screenshots/line/home/light-pink-noart.png) | ![](screenshots/line/home/light-pink-art-player.png) | ![](screenshots/line/home/light-pink-art-library.png) | ![](screenshots/line/home/light-pink-art-settings.png) |
 
 ### Line Now Playing
 
@@ -455,6 +526,10 @@ Firmware for Line's list skin (B1-T34). Code in `apps/quaver_list.c`, hooks in `
   don't change; the skin draws the button from `%Qj`. OK goes to the other end, hold OK (context menu) does nothing,
   BACK and MENU work as usual. The fast-spin jump letter doesn't show on a button.
 - **Lists of 1 or 2 items** have no buttons: the other end is a step away, and a step past the end stops as stock.
+- **Home** has no buttons either (B1-T35): its skin, a card and two rows, has nowhere to draw them. `root_menu.c`
+  calls `quaver_home_redraw(true)` as Home opens and `(false)` as it closes, and `jump_enabled()` asks
+  `quaver_home_list()`, true for a list titled "Quaver" while Home is open. So a list opened over Home (the Now
+  Playing menu) keeps its buttons, and Library, Settings and every other list have them again once Home closes.
   Lists that select several lines at once (`selected_size` > 1) keep stock behaviour.
 - With `list wraparound` on, there are no buttons and the wheel wraps as stock.
 

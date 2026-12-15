@@ -53,9 +53,11 @@ static bool jump_enabled(const struct gui_synclist *l)
 {
     /* Lists of 1 or 2 items have no buttons: the other end is one step
      * away. Lists that select several lines at once (selected_size > 1)
-     * keep stock behaviour too. */
+     * keep stock behaviour too, and so does Home (B1-T35), whose skin
+     * draws no buttons. */
     return global_settings.quaver_theme == QUAVER_THEME_LINE
-        && !l->wraparound && l->nb_items >= 3 && l->selected_size == 1;
+        && !l->wraparound && l->nb_items >= 3 && l->selected_size == 1
+        && !quaver_home_list(l);
 }
 
 static void jump_set(struct gui_synclist *l, int jump)
