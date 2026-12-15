@@ -352,6 +352,47 @@ the rest are from the simulator.
 | Volume (light) | ![](screenshots/orbit/light/design-volume.png) | ![](screenshots/orbit/light/volume.png) |
 | Volume (dark) | ![](screenshots/orbit/dark/design-volume.png) | ![](screenshots/orbit/dark/volume.png) |
 
+## Line lists: jump buttons and track numbers (B1-T33)
+
+Firmware for Line's list skin (B1-T34). Code in `apps/quaver_list.c`, hooks in `apps/gui/list.c` (all under
+`QUAVER`). Orbit's lists are unchanged.
+
+**Jump buttons.** With `list wraparound` off, a Line list of 3 or more items has two buttons that aren't list items
+(callers and item counts don't change):
+
+- **Jump to top**, after the last item. From the last item, turning on down reaches it; OK selects the first item.
+- **Jump to bottom**, before the first item. From the first item, turning on up reaches it; OK selects the last item.
+- **Extra travel:** a button is `QUAVER_JUMP_DETENTS` (3) wheel steps past the end item, where items are one step
+  apart. A step that comes less than ¼ s after the last one, with nothing counted yet, is the rest of a spin and
+  doesn't count; nor do held-button repeats or accelerated steps. So a fast spin stops on the end item, and three
+  deliberate detents reach the button. The count resets after 1 s without a step or on a step back.
+- **Off a button:** one step back selects the end item again. Further steps on stay on the button (no wrap).
+- **While a button is selected** the list's selection stays on the end item, so `%LT`, `%Lc` and the item viewports
+  don't change; the skin draws the button from `%Qj`. OK goes to the other end, hold OK (context menu) does nothing,
+  BACK and MENU work as usual. The fast-spin jump letter doesn't show on a button.
+- **Lists of 1 or 2 items** have no buttons: the other end is a step away, and a step past the end stops as stock.
+  Lists that select several lines at once (`selected_size` > 1) keep stock behaviour.
+- With `list wraparound` on, there are no buttons and the wheel wraps as stock.
+
+**Skin tags** (contract with the Line skin, B1-T34):
+
+| Tag | Value |
+|---|---|
+| `%Qj` | The jump button selected in the list drawn last: empty (an item), `1` (Jump to top, after the last item), `2` (Jump to bottom, before the first). `%?Qj<item\|top\|bottom>`. A global, so a control viewport outside `%Lb` can use it; meaningful on list screens |
+| `%Qn(offset)` | The track number at the start of the item at `offset` (same forms as `%LT`: `(k)`, `(k,wrap)`, `(k,nowrap)`): `03 Song` / `3. Song` / `03 - Song` → `03` / `3` / `03`; `01-04 Song` (disc-track) → `01-04`. Empty when the item has none, so `%?Qn(k)<…>` is false |
+| `%Qm(offset)` | The rest: `Song`. The whole text when the item has no track number |
+
+- **The split rule:** digits (optionally `-` and more digits), then `" "`, `"."`, `". "` or `" - "`, then a non-empty
+  title. *1979* (no separator, no title) stays whole.
+- **Track lists only:** the firmware can't tell a list's kind from the skin, so the split also needs the item's
+  neighbour (the next item, or the one before at the end) to start with a number. Database track lists (`%02d %s`),
+  folders of numbered files and playlists split; Songs (*title - artist*), Albums, Artists and Settings don't, so
+  *99 Luftballons - Nena* in Songs stays whole. A list where two neighbours happen to start with a number and a space
+  would split; in a numbered playlist view (*1. 01-01 Polaris*) the number is the position.
+- **`%LT(k)` / `%LI(k)`** with no `wrap`/`nowrap` now wrap only if `list wraparound` is on (stock wraps always), so
+  with it off they're empty past the first/last item and the skin can tell an end of the list is in view. An explicit
+  `wrap` / `nowrap` behaves as stock (Orbit uses `nowrap`).
+
 ## Files
 
 | File | Made by |

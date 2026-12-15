@@ -304,6 +304,37 @@ bool quaver_np_menu_take(void);
 #define QUAVER_JUMP_LETTER_HIDE  (HZ / 2)
 struct gui_synclist;
 void quaver_jump_letter_step(struct gui_synclist *lists);
+
+/* Line's lists (B1-T33), apps/quaver_list.c. With list wraparound off, a
+ * Line list of 3 or more items has two buttons that aren't items: Jump to
+ * top after the last item and Jump to bottom before the first. The wheel
+ * reaches one QUAVER_JUMP_DETENTS steps past the end item, after a pause
+ * (a fast spin stops on the end item), and one step goes back. OK on it
+ * selects the other end. The selection stays on the end item meanwhile.
+ * The skin shows it with %Qj (quaver_list_jump()). apps/gui/list.c calls:
+ *  - quaver_list_wheel() before a wheel step moves the selection: true if
+ *    it was a step onto, on or off a button (the list doesn't move);
+ *  - quaver_list_action() first in gui_synclist_do_button(): OK (and hold
+ *    OK) on a button; true if handled;
+ *  - quaver_list_reset() when the list is set up or its items change, and
+ *    quaver_list_drawing() as it draws. */
+enum quaver_jump {
+    QUAVER_JUMP_NONE = 0,
+    QUAVER_JUMP_TOP,        /* after the last item */
+    QUAVER_JUMP_BOTTOM,     /* before the first item */
+};
+#define QUAVER_JUMP_DETENTS 3
+bool quaver_list_wheel(struct gui_synclist *l, int dir, bool fast);
+bool quaver_list_action(struct gui_synclist *l, int *action);
+void quaver_list_reset(struct gui_synclist *l);
+void quaver_list_drawing(const struct gui_synclist *l);
+int quaver_list_jump(void);  /* the list drawn last: enum quaver_jump */
+/* %Qn / %Qm: item starts with a track number ("03 Song", "3. Song",
+ * "03 - Song", "2-03 Song") and neighbour (the next item, or the one
+ * before; NULL in a one-item list) does too: the number's length in
+ * *num_len and the title in *rest */
+bool quaver_list_split(const char *item, const char *neighbour,
+                       int *num_len, const char **rest);
 int quaver_jump_letter_timeout(struct gui_synclist *lists, int timeout);
 
 /* Settings from the companion (docs/quaver/DESIGN.md, "Settings from the

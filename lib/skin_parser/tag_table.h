@@ -320,6 +320,11 @@ enum skin_token_type {
     SKIN_TOKEN_QUAVER_LIKED,
     /* quaver (B1-T27): the sleep timer's time left, nothing when it's off */
     SKIN_TOKEN_QUAVER_SLEEP_LEFT,
+    /* quaver (B1-T33): Line's lists: the jump button selected, and a list
+     * item's track number and the rest of its text */
+    SKIN_TOKEN_QUAVER_LIST_JUMP,
+    SKIN_TOKEN_QUAVER_TRACK_NUMBER,
+    SKIN_TOKEN_QUAVER_TRACK_TITLE,
 };
 
 /*

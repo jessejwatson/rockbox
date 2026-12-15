@@ -164,6 +164,12 @@ void gui_synclist_init(struct gui_synclist * gui_list,
     gui_list->nb_items = 0;
     gui_list->selected_item = 0;
     gui_synclist_init_display_settings(gui_list);
+#ifdef QUAVER
+    /* quaver (B1-T33): no jump button, no wheel step yet */
+    gui_list->quaver_jump = 0;
+    gui_list->quaver_step_tick = current_tick - HZ;
+    quaver_list_reset(gui_list);
+#endif
 #ifdef HAVE_TOUCHSCREEN
     gui_list->y_pos = 0;
     gui_list->scroll_base_y = 0;
@@ -230,6 +236,9 @@ int gui_list_get_item_offset(struct gui_synclist * gui_list,
  */
 void gui_synclist_draw(struct gui_synclist *gui_list)
 {
+#ifdef QUAVER
+    quaver_list_drawing(gui_list); /* quaver (B1-T33): for %Qj */
+#endif
     if (list_is_dirty(gui_list))
     {
         list_init_viewports(gui_list);
@@ -383,6 +392,9 @@ void gui_synclist_select_item(struct gui_synclist * gui_list, int item_number)
         return;
     if (item_number != gui_list->selected_item)
     {
+#ifdef QUAVER
+        quaver_list_reset(gui_list); /* quaver (B1-T33): off a jump button */
+#endif
         gui_list->selected_item = item_number;
         _gui_synclist_speak_item(gui_list);
     }
@@ -459,6 +471,9 @@ void gui_synclist_set_title(struct gui_synclist * gui_list,
 void gui_synclist_set_nb_items(struct gui_synclist * lists, int nb_items)
 {
     lists->nb_items = nb_items;
+#ifdef QUAVER
+    quaver_list_reset(lists); /* quaver (B1-T33): no jump button */
+#endif
     FOR_NB_SCREENS(i)
     {
         lists->offset_position[i] = 0;
@@ -668,6 +683,12 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
     /* repeat actions block list wraparound */
     bool allow_wrap = lists->wraparound;
 
+#ifdef QUAVER
+    /* quaver (B1-T33): OK on Line's jump buttons */
+    if (quaver_list_action(lists, actionptr))
+        return true;
+#endif
+
     switch (action)
     {
         case ACTION_REDRAW:
@@ -707,6 +728,17 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
             /*Fallthrough*/
         case ACTION_STD_PREV:
 
+#ifdef QUAVER
+            /* quaver (B1-T33): onto, on or off Line's Jump to bottom */
+            if (quaver_list_wheel(lists, -1, action == ACTION_STD_PREVREPEAT
+                                             || next_item_modifier > 1))
+            {
+                gui_synclist_draw(lists);
+                yield();
+                *actionptr = ACTION_STD_PREV;
+                return true;
+            }
+#endif
             gui_list_select_at_offset(lists, -next_item_modifier, allow_wrap);
 #ifndef HAVE_WHEEL_ACCELERATION
             if (button_queue_count() < FRAMEDROP_TRIGGER)
@@ -723,6 +755,17 @@ bool gui_synclist_do_button(struct gui_synclist * lists, int *actionptr)
             allow_wrap = false; /* Prevent list wraparound on repeating actions */
             /*Fallthrough*/
         case ACTION_STD_NEXT:
+#ifdef QUAVER
+            /* quaver (B1-T33): onto, on or off Line's Jump to top */
+            if (quaver_list_wheel(lists, 1, action == ACTION_STD_NEXTREPEAT
+                                            || next_item_modifier > 1))
+            {
+                gui_synclist_draw(lists);
+                yield();
+                *actionptr = ACTION_STD_NEXT;
+                return true;
+            }
+#endif
             gui_list_select_at_offset(lists, next_item_modifier, allow_wrap);
 #ifndef HAVE_WHEEL_ACCELERATION
             if (button_queue_count() < FRAMEDROP_TRIGGER)

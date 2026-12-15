@@ -82,6 +82,48 @@
 
 #define NOINLINE __attribute__ ((noinline))
 
+#ifdef QUAVER
+/* quaver (B1-T33): %LT(k)/%LI(k)/%Qn(k)/%Qm(k) with no "wrap"/"nowrap"
+ * wrap as the list does: with list wraparound off, they are empty past
+ * the first/last item, so the skin can tell an end of the list is in view */
+static bool quaver_li_wrap(const struct listitem *li)
+{
+    return li->wrap && (!li->quaver_list_wrap || global_settings.list_wraparound);
+}
+
+/* quaver (B1-T33): %Qn / %Qm, the list item's track number, or the rest of
+ * its text (all of it when it has no number): quaver_list_split() */
+static const char *quaver_track_split(const struct listitem *li, bool number,
+                                      char *buf, size_t buf_size)
+{
+    char item[MAX_PATH], next[MAX_PATH];
+    bool wrap = quaver_li_wrap(li);
+    const char *s = skinlist_get_item_text(li->offset, wrap, buf, buf_size);
+    const char *rest;
+    int len;
+
+    if (!s)
+        return NULL;
+    strmemccpy(item, s, sizeof(item));
+    /* the neighbour: the next item, or the one before at the end */
+    s = skinlist_get_item_text(li->offset + 1, false, next, sizeof(next));
+    if (!s)
+        s = skinlist_get_item_text(li->offset - 1, false, next, sizeof(next));
+    if (!quaver_list_split(item, s, &len, &rest))
+    {
+        if (number)
+            return NULL;
+        strmemccpy(buf, item, buf_size);
+        return buf;
+    }
+    if (number)
+        strmemccpy(buf, item, MIN((size_t)len + 1, buf_size));
+    else
+        strmemccpy(buf, rest, buf_size);
+    return buf;
+}
+#endif
+
 static const char* get_codectype(const struct mp3entry* id3)
 {
     if (id3 && id3->codectype < AFMT_NUM_CODECS) {
@@ -1336,6 +1378,10 @@ const char *get_token_value(struct gui_wps *gwps,
         {
             struct listitem *li = (struct listitem *)SKINOFFSETTOPTR(get_skin_buffer(data), token->value.data);
             if (!li) return NULL;
+#ifdef QUAVER
+            return skinlist_get_item_text(li->offset, quaver_li_wrap(li),
+                                          buf, buf_size);
+#endif
             return skinlist_get_item_text(li->offset, li->wrap, buf, buf_size);
         }
         case SKIN_TOKEN_LIST_ITEM_ROW:
@@ -1359,7 +1405,11 @@ const char *get_token_value(struct gui_wps *gwps,
         {
             struct listitem *li = (struct listitem *)SKINOFFSETTOPTR(get_skin_buffer(data), token->value.data);
             if (!li) return NULL;
+#ifdef QUAVER
+            int icon = skinlist_get_item_icon(li->offset, quaver_li_wrap(li));
+#else
             int icon = skinlist_get_item_icon(li->offset, li->wrap);
+#endif
             numeric_ret = icon;
             itoa_buf(buf, buf_size, numeric_ret);
             numeric_buf = buf;
@@ -1412,6 +1462,25 @@ const char *get_token_value(struct gui_wps *gwps,
         /* quaver (B1-T27): the sleep timer's time left, NULL when off */
         case SKIN_TOKEN_QUAVER_SLEEP_LEFT:
             return quaver_sleep_left(buf, buf_size);
+        /* quaver (B1-T33): Line's list jump button, %?Qj<|top|bottom> */
+        case SKIN_TOKEN_QUAVER_LIST_JUMP:
+        {
+            static const char *const jump_text[] = { NULL, "1", "2" };
+            int jump = quaver_list_jump();
+            if (intval)
+                *intval = jump + 1;
+            return jump_text[jump];
+        }
+        /* quaver (B1-T33): a list item's track number, and the rest */
+        case SKIN_TOKEN_QUAVER_TRACK_NUMBER:
+        case SKIN_TOKEN_QUAVER_TRACK_TITLE:
+        {
+            struct listitem *li = (struct listitem *)SKINOFFSETTOPTR(get_skin_buffer(data), token->value.data);
+            if (!li) return NULL;
+            return quaver_track_split(li,
+                    token->type == SKIN_TOKEN_QUAVER_TRACK_NUMBER,
+                    buf, buf_size);
+        }
 #endif
 
         case SKIN_TOKEN_VOLUME:
