@@ -325,6 +325,9 @@ enum skin_token_type {
     SKIN_TOKEN_QUAVER_LIST_JUMP,
     SKIN_TOKEN_QUAVER_TRACK_NUMBER,
     SKIN_TOKEN_QUAVER_TRACK_TITLE,
+    /* quaver (B1-T43): a podcast list row's detail line, and played */
+    SKIN_TOKEN_QUAVER_LIST_DETAIL,
+    SKIN_TOKEN_QUAVER_LIST_PLAYED,
 };
 
 /*

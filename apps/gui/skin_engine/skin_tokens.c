@@ -1481,6 +1481,17 @@ const char *get_token_value(struct gui_wps *gwps,
                     token->type == SKIN_TOKEN_QUAVER_TRACK_NUMBER,
                     buf, buf_size);
         }
+        /* quaver (B1-T43): a podcast row's detail line, and played */
+        case SKIN_TOKEN_QUAVER_LIST_DETAIL:
+        case SKIN_TOKEN_QUAVER_LIST_PLAYED:
+        {
+            struct listitem *li = (struct listitem *)SKINOFFSETTOPTR(get_skin_buffer(data), token->value.data);
+            if (!li) return NULL;
+            if (token->type == SKIN_TOKEN_QUAVER_LIST_PLAYED)
+                return skinlist_get_item_played(li->offset, quaver_li_wrap(li)) ? "g" : NULL;
+            return skinlist_get_item_detail(li->offset, quaver_li_wrap(li),
+                                            buf, buf_size);
+        }
 #endif
 
         case SKIN_TOKEN_VOLUME:

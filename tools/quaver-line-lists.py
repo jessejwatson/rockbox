@@ -12,6 +12,11 @@
 # last: "Jump to top". The jump buttons are B1-T33's (%Qj: 0 an item is
 # selected, 1 "Jump to top", 2 "Jump to bottom"). Track lists: %Qn(offset) is
 # the track number, drawn small and grey, %Qm(offset) the rest.
+# Podcasts (B1-T43): %Qd(offset) is a row's detail line ("2026-03-03 · 12 min
+# left", "3 new"), drawn in the small capitals under the title, in the
+# gap between rows; %Qg(offset) greys a played episode's title (not the
+# selected one's). Both are empty in every other list, where the viewports
+# that use them draw nothing.
 #
 # Why every list viewport is a one-branch %?and(...)<...>: the list draws all
 # its viewports in turn, and many overlap (each row exists once per %Qj
@@ -114,15 +119,30 @@ def vp(x, y, w, h, font, c, col, cond, body):
             % (x, y - LIST_Y, w, h, font, c['bg'], col, ','.join(cond), body))
 
 
+DETAIL_H = 13        # %Qd: the small capitals (font 2), under the title
+
+
 def row(c, state, o, y, col, sel):
-    """The item at offset o in a row: (the track number, the text). The text
-    is the item, or a track's title without its number (%Qm)."""
+    """The item at offset o in a row: (the track number, the text, the
+    podcast detail line). The text is the item, or a track's title without
+    its number (%Qm); a played episode's is grey (%Qg), unless selected."""
     font, nfont, h, nh, ny = (3, 4, 23, 17, y + 5) if sel else (4, 5, 17, 15, y + 1)
     s = '%s' if sel else ''
+    text = '%s%%?%s<%s|%s>' % (s, lt(o, 'Qn')[1:], lt(o, 'Qm'), lt(o))
+    tw = W - (TEXT_X - X)
+    cond = [qj(state), lt(o)]
+    if sel or col == c['mute']:
+        texts = vp(TEXT_X, y, tw, h, font, c, col, cond, text)
+    else:
+        texts = (vp(TEXT_X, y, tw, h, font, c, col, cond + [empty(lt(o, 'Qg'))], text)
+                 + vp(TEXT_X, y, tw, h, font, c, c['mute'], cond + [lt(o, 'Qg')], text))
+    dy = y + h + 1
+    # the bottom row's would be off the screen: none
+    detail = '' if dy + DETAIL_H > 240 else vp(
+        TEXT_X, dy, tw, DETAIL_H, 2, c, c['mute'], [qj(state), lt(o, 'Qd')], lt(o, 'Qd'))
     return (vp(X, ny, NUM_W, nh, nfont, c, c['mute'], [qj(state), lt(o, 'Qn')],
                '%ar' + lt(o, 'Qn')),
-            vp(TEXT_X, y, W - (TEXT_X - X), h, font, c, col, [qj(state), lt(o)],
-               '%s%%?%s<%s|%s>' % (s, lt(o, 'Qn')[1:], lt(o, 'Qm'), lt(o))))
+            texts, detail)
 
 
 def button(c, y, text, font, col, frame, cond, h):
@@ -289,7 +309,9 @@ def sbs(mode):
         out.append('%%Vl(i,%d,%d,%d,29,6)%%Vb(%s)%%Vf(%s)\n%%?%s<%%Lt>\n'
                    % (TEXT_X, y - LIST_Y, W - (TEXT_X - X), c['bg'], c['fg'], cond))
     out.append(home(c))
-    num, text = row(c, QJ_ITEM, 0, MID_Y, ACC, True)
+    num, text, detail = row(c, QJ_ITEM, 0, MID_Y, ACC, True)
+    out.append('#\n# The selected item\'s podcast detail line (B1-T43)\n')
+    out.append(detail)
     out.append('#\n'
                '# The selected item: bigger, in the accent, no bar. Last, because\n'
                '# only the last viewport can scroll: the list draws every viewport\n'

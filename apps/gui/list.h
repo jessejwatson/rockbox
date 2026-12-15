@@ -285,6 +285,12 @@ int skinlist_get_item_number(void);
 int skinlist_get_item_row(void);
 int skinlist_get_item_column(void);
 enum themable_icons skinlist_get_item_icon(int offset, bool wrap);
+#ifdef QUAVER
+/* quaver (B1-T43): %Qd / %Qg, a podcast row's detail line and played
+ * (apps/quaver_podcasts.c); NULL / false in other lists */
+const char* skinlist_get_item_detail(int offset, bool wrap, char* buf, size_t buf_size);
+bool skinlist_get_item_played(int offset, bool wrap);
+#endif
 bool skinlist_needs_scrollbar(enum screen_type screen);
 void skinlist_get_scrollbar(int* nb_item, int* first_shown, int* last_shown);
 int skinlist_get_line_count(enum screen_type screen, struct gui_synclist *list);

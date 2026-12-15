@@ -236,6 +236,11 @@ static const struct tag_info legal_tags[] =
      * number ("03") and the rest ("Song"); offset as %LT */
     TAG(SKIN_TOKEN_QUAVER_TRACK_NUMBER,      "Qn" , "|IS", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_QUAVER_TRACK_TITLE,       "Qm" , "|IS", SKIN_REFRESH_DYNAMIC),
+    /* quaver (B1-T43): %Qd(offset), a podcast row's detail line ("2026-03-01
+     * · 23 min left", "3 new"); %Qg(offset), the episode is played. Empty
+     * in other lists; offset as %LT */
+    TAG(SKIN_TOKEN_QUAVER_LIST_DETAIL,       "Qd" , "|IS", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_QUAVER_LIST_PLAYED,       "Qg" , "|IS", SKIN_REFRESH_DYNAMIC),
 
     /* This uses the bar tag params also but the first item can be a string
      * and we don't allow no params. */

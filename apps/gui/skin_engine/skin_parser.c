@@ -2483,6 +2483,8 @@ static int skin_element_callback(struct skin_element* element, void* data)
 #ifdef QUAVER
                 case SKIN_TOKEN_QUAVER_TRACK_NUMBER: /* quaver (B1-T33) */
                 case SKIN_TOKEN_QUAVER_TRACK_TITLE:
+                case SKIN_TOKEN_QUAVER_LIST_DETAIL: /* quaver (B1-T43) */
+                case SKIN_TOKEN_QUAVER_LIST_PLAYED:
 #endif
                     function = parse_listitem;
                     break;

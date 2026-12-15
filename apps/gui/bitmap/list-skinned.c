@@ -40,6 +40,9 @@
 #include "skin_engine/skin_engine.h"
 #include "skin_engine/skin_display.h"
 #include "appevents.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver (B1-T43): podcast rows */
+#endif
 
 static struct listitem_viewport_cfg *listcfg[NB_SCREENS] = {NULL};
 static struct gui_synclist *current_list;
@@ -122,6 +125,20 @@ enum themable_icons skinlist_get_item_icon(int offset, bool wrap)
         return Icon_NOICON;
     return current_list->callback_get_item_icon(item, current_list->data);
 }
+
+#ifdef QUAVER
+/* quaver (B1-T43): %Qd / %Qg (apps/quaver_podcasts.c) */
+const char* skinlist_get_item_detail(int offset, bool wrap, char* buf, size_t buf_size)
+{
+    return quaver_podcasts_detail(current_list, offset_to_item(offset, wrap),
+                                  buf, buf_size);
+}
+
+bool skinlist_get_item_played(int offset, bool wrap)
+{
+    return quaver_podcasts_played(current_list, offset_to_item(offset, wrap));
+}
+#endif
 
 static bool is_selected = false;
 bool skinlist_is_selected_item(void)
