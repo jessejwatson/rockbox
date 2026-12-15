@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:media="http://search.yahoo.com/mrss/" xmlns:omny="https://omny.fm/rss-extensions" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:googleplay="http://www.google.com/schemas/play-podcasts/1.0" version="2.0">
+  <channel>
+    <atom:link href="https://www.omnycontent.com/d/playlist/aaaa-bbbb/cccc-dddd/eeee-ffff/podcast.rss" rel="self" type="application/rss+xml" />
+    <title>Morning Radio Best Of</title>
+    <link>https://omny.fm/shows/morning-radio-best-of</link>
+    <description>The best bits.</description>
+    <language>en-au</language>
+    <copyright>Example Radio</copyright>
+    <itunes:author>Example Radio</itunes:author>
+    <itunes:image href="https://www.omnycontent.com/d/playlist/aaaa-bbbb/cccc-dddd/eeee-ffff/image.jpg?t=1700000000&amp;size=Large" />
+    <image>
+      <url>https://www.omnycontent.com/d/playlist/aaaa-bbbb/cccc-dddd/eeee-ffff/image.jpg?t=1700000000&amp;size=Large</url>
+      <title>Morning Radio Best Of</title>
+      <link>https://omny.fm/shows/morning-radio-best-of</link>
+    </image>
+    <itunes:category text="Comedy" />
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:type>episodic</itunes:type>
+    <item>
+      <title>Wednesday Best Bits</title>
+      <itunes:title>Wednesday Best Bits</itunes:title>
+      <description><![CDATA[<p>The best of Wednesday.</p><p>See <a href="https://omnystudio.com/listener">omnystudio.com/listener</a> for privacy information.</p>]]></description>
+      <itunes:summary>The best of Wednesday.</itunes:summary>
+      <content:encoded><![CDATA[<p>The best of Wednesday.</p>]]></content:encoded>
+      <omny:clipId>11112222-3333-4444-5555-666677778888</omny:clipId>
+      <pubDate>Wed, 09 Dec 2026 23:00:00 +0000</pubDate>
+      <guid isPermaLink="false"><![CDATA[11112222-3333-4444-5555-666677778888]]></guid>
+      <link>https://omny.fm/shows/morning-radio-best-of/wednesday-best-bits</link>
+      <itunes:image href="https://www.omnycontent.com/d/clip/aaaa/cccc/1111/image.jpg?t=1765321200&amp;size=Large" />
+      <itunes:duration>2406</itunes:duration>
+      <itunes:episodeType>full</itunes:episodeType>
+      <media:content url="https://traffic.omny.fm/d/clips/aaaa-bbbb/cccc-dddd/11112222-3333-4444-5555-666677778888/audio.mp3?utm_source=Podcast&amp;in_playlist=eeee-ffff" type="audio/mpeg">
+        <media:player url="https://omny.fm/shows/morning-radio-best-of/wednesday-best-bits/embed" />
+      </media:content>
+      <enclosure url="https://traffic.omny.fm/d/clips/aaaa-bbbb/cccc-dddd/11112222-3333-4444-5555-666677778888/audio.mp3?utm_source=Podcast&amp;in_playlist=eeee-ffff" length="38500000" type="audio/mpeg" />
+    </item>
+    <item>
+      <title>Tuesday Best Bits</title>
+      <description><![CDATA[<p>The best of Tuesday.</p>]]></description>
+      <pubDate>Tue, 08 Dec 2026 23:00:00 +0000</pubDate>
+      <guid isPermaLink="false"><![CDATA[99990000-3333-4444-5555-666677778888]]></guid>
+      <link>https://omny.fm/shows/morning-radio-best-of/tuesday-best-bits</link>
+      <itunes:duration>2213</itunes:duration>
+      <media:content url="https://traffic.omny.fm/d/clips/aaaa-bbbb/cccc-dddd/99990000-3333-4444-5555-666677778888/audio.mp3?utm_source=Podcast&amp;in_playlist=eeee-ffff" type="audio/mpeg">
+        <media:player url="https://omny.fm/shows/morning-radio-best-of/tuesday-best-bits/embed" />
+      </media:content>
+      <enclosure url="https://traffic.omny.fm/d/clips/aaaa-bbbb/cccc-dddd/99990000-3333-4444-5555-666677778888/audio.mp3?utm_source=Podcast&amp;in_playlist=eeee-ffff" length="35400000" type="audio/mpeg" />
+    </item>
+  </channel>
+</rss>

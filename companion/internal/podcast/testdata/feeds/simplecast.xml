@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:googleplay="http://www.google.com/schemas/play-podcasts/1.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+  <channel>
+    <atom:link href="https://feeds.simplecast.com/AbCdEfGh" rel="self" title="MP3 Audio" type="application/atom+xml"/>
+    <atom:link href="https://simplecast.superfeedr.com" rel="hub" xmlns="http://www.w3.org/2005/Atom"/>
+    <generator>https://simplecast.com</generator>
+    <title>Code &amp; Coffee</title>
+    <description>A podcast about software.</description>
+    <copyright>2026 Code &amp; Coffee</copyright>
+    <language>en</language>
+    <pubDate>Fri, 11 Dec 2026 08:00:00 +0000</pubDate>
+    <lastBuildDate>Fri, 11 Dec 2026 08:05:31 +0000</lastBuildDate>
+    <image>
+      <link>https://code-and-coffee.simplecast.com</link>
+      <title>Code &amp; Coffee</title>
+      <url>https://image.simplecastcdn.com/images/aa/bb/cover_3000x3000.jpg</url>
+    </image>
+    <link>https://code-and-coffee.simplecast.com</link>
+    <itunes:type>episodic</itunes:type>
+    <itunes:summary>A podcast about software.</itunes:summary>
+    <itunes:author>Code &amp; Coffee</itunes:author>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:image href="https://image.simplecastcdn.com/images/aa/bb/cover_3000x3000.jpg"/>
+    <itunes:new-feed-url>https://feeds.simplecast.com/AbCdEfGh</itunes:new-feed-url>
+    <itunes:keywords>code, software</itunes:keywords>
+    <itunes:owner>
+      <itunes:name>Code &amp; Coffee</itunes:name>
+      <itunes:email>hello@codecoffee.example</itunes:email>
+    </itunes:owner>
+    <itunes:category text="Technology"/>
+    <item>
+      <guid isPermaLink="false">4f3e2d1c-0b0a-4999-8888-777766665555</guid>
+      <title>Rust in Production, with Dana</title>
+      <description><![CDATA[<p>Dana on running Rust.</p>]]></description>
+      <pubDate>Fri, 11 Dec 2026 08:00:00 +0000</pubDate>
+      <author>hello@codecoffee.example (Code &amp; Coffee)</author>
+      <link>https://code-and-coffee.simplecast.com/episodes/rust-in-production-with-dana-Xy12Ab</link>
+      <content:encoded><![CDATA[<p>Dana on running Rust.</p>]]></content:encoded>
+      <enclosure length="45678901" type="audio/mpeg" url="https://injector.simplecastaudio.com/11111111-2222-3333-4444-555555555555/episodes/4f3e2d1c-0b0a-4999-8888-777766665555/audio/128/default.mp3?aid=rss_feed&amp;awCollectionId=11111111-2222-3333-4444-555555555555&amp;awEpisodeId=4f3e2d1c-0b0a-4999-8888-777766665555&amp;feed=AbCdEfGh"/>
+      <itunes:title>Rust in Production, with Dana</itunes:title>
+      <itunes:author>Code &amp; Coffee</itunes:author>
+      <itunes:image href="https://image.simplecastcdn.com/images/aa/bb/ep.jpg"/>
+      <itunes:duration>00:47:35</itunes:duration>
+      <itunes:summary>Dana on running Rust.</itunes:summary>
+      <itunes:subtitle>Dana on running Rust.</itunes:subtitle>
+      <itunes:explicit>false</itunes:explicit>
+      <itunes:episodeType>full</itunes:episodeType>
+      <itunes:episode>88</itunes:episode>
+    </item>
+    <item>
+      <guid isPermaLink="false">4f3e2d1c-0b0a-4999-8888-777766665554</guid>
+      <title>Tests That Help</title>
+      <description><![CDATA[<p>Testing.</p>]]></description>
+      <pubDate>Fri, 04 Dec 2026 08:00:00 +0000</pubDate>
+      <link>https://code-and-coffee.simplecast.com/episodes/tests-that-help-Qw34Er</link>
+      <enclosure length="40000000" type="audio/mpeg" url="https://injector.simplecastaudio.com/11111111-2222-3333-4444-555555555555/episodes/4f3e2d1c-0b0a-4999-8888-777766665554/audio/128/default.mp3?aid=rss_feed&amp;feed=AbCdEfGh"/>
+      <itunes:duration>00:41:10</itunes:duration>
+      <itunes:episodeType>full</itunes:episodeType>
+    </item>
+  </channel>
+</rss>

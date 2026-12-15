@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<?xml-stylesheet href="https://feeds.buzzsprout.com/styles.xsl" type="text/xsl"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+  <atom:link href="https://feeds.buzzsprout.com/1234567.rss" rel="self" type="application/rss+xml" />
+  <atom:link href="https://pubsubhubbub.appspot.com/" rel="hub" xmlns="http://www.w3.org/2005/Atom" />
+  <title>Small Business Hour</title>
+  <description><![CDATA[<p>Running a small business.</p>]]></description>
+  <generator>Buzzsprout (https://www.buzzsprout.com)</generator>
+  <lastBuildDate>Thu, 10 Dec 2026 06:12:00 -0500</lastBuildDate>
+  <podcast:locked owner="host@smallbiz.example">no</podcast:locked>
+  <podcast:guid>a1b2c3d4-e5f6-5a7b-8c9d-0e1f2a3b4c5d</podcast:guid>
+  <podcast:funding url="https://www.buzzsprout.com/1234567/support">Support the show</podcast:funding>
+  <language>en-us</language>
+  <itunes:author>Robin Small</itunes:author>
+  <link>https://smallbiz.example</link>
+  <image>
+     <url>https://storage.buzzsprout.com/variants/abc/3000x3000.jpg</url>
+     <title>Small Business Hour</title>
+     <link>https://smallbiz.example</link>
+  </image>
+  <podcast:person img="https://storage.buzzsprout.com/robin.jpg" href="https://smallbiz.example">Robin Small</podcast:person>
+  <itunes:category text="Business">
+    <itunes:category text="Entrepreneurship" />
+  </itunes:category>
+  <itunes:type>episodic</itunes:type>
+  <itunes:explicit>false</itunes:explicit>
+  <itunes:image href="https://storage.buzzsprout.com/variants/abc/3000x3000.jpg" />
+  <itunes:owner>
+    <itunes:name>Robin Small</itunes:name>
+  </itunes:owner>
+  <item>
+    <itunes:title>Pricing Without Fear</itunes:title>
+    <title>12. Pricing Without Fear</title>
+    <description><![CDATA[<p>How to set prices.</p><p><a href='https://www.buzzsprout.com/?referrer_id=1' rel='nofollow'>Buzzsprout</a></p>]]></description>
+    <content:encoded><![CDATA[<p>How to set prices.</p>]]></content:encoded>
+    <itunes:author>Robin Small</itunes:author>
+    <enclosure url="https://www.buzzsprout.com/1234567/episodes/16000012-12-pricing-without-fear.mp3" length="38912345" type="audio/mpeg" />
+    <guid isPermaLink="false">Buzzsprout-16000012</guid>
+    <pubDate>Thu, 10 Dec 2026 06:00:00 -0500</pubDate>
+    <podcast:transcript url="https://www.buzzsprout.com/1234567/16000012/transcript" type="text/html" />
+    <podcast:transcript url="https://www.buzzsprout.com/1234567/16000012/transcript.srt" type="application/x-subrip" rel="captions" />
+    <podcast:chapters url="https://www.buzzsprout.com/1234567/16000012/chapters.json" type="application/json" />
+    <itunes:duration>2431</itunes:duration>
+    <podcast:soundbite startTime="120.5" duration="45.0">The one pricing rule</podcast:soundbite>
+    <itunes:episode>12</itunes:episode>
+    <podcast:episode>12</podcast:episode>
+    <podcast:season>1</podcast:season>
+    <itunes:season>1</itunes:season>
+    <itunes:episodeType>full</itunes:episodeType>
+    <itunes:explicit>false</itunes:explicit>
+  </item>
+  <item>
+    <itunes:title>Your First Hire</itunes:title>
+    <title>11. Your First Hire</title>
+    <description><![CDATA[<p>Hiring.</p>]]></description>
+    <enclosure url="https://www.buzzsprout.com/1234567/episodes/16000011-11-your-first-hire.mp3" length="36000000" type="audio/mpeg" />
+    <guid isPermaLink="false">Buzzsprout-16000011</guid>
+    <pubDate>Thu, 03 Dec 2026 06:00:00 -0500</pubDate>
+    <itunes:duration>2250</itunes:duration>
+    <itunes:episode>11</itunes:episode>
+    <itunes:episodeType>full</itunes:episodeType>
+  </item>
+</channel>
+</rss>

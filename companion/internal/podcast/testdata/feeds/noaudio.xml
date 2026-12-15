@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A blog's feed, subscribed to by mistake: items, but nothing to play. -->
+<rss version="2.0">
+  <channel>
+    <title>A Blog</title>
+    <link>https://blog.example</link>
+    <item><title>Post 3</title><link>https://blog.example/3</link><guid>p3</guid><description>Words.</description></item>
+    <item><title>Post 2</title><link>https://blog.example/2</link><guid>p2</guid>
+      <enclosure url="https://blog.example/2.jpg" length="1000" type="image/jpeg"/></item>
+    <item><title>Post 1</title><link>https://blog.example/1</link><guid>p1</guid><description>More words.</description></item>
+  </channel>
+</rss>

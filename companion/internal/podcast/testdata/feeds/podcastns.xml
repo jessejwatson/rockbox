@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The podcast: namespace (Podcasting 2.0): a liveItem (with its own title, guid and enclosure)
+     before the items, which must neither rename the show nor count as an episode. -->
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+  <channel>
+    <podcast:liveItem status="pending" start="2026-12-20T18:00:00-05:00" end="2026-12-20T20:00:00-05:00">
+      <title>LIVE: The Year in Review</title>
+      <guid>live-2026</guid>
+      <enclosure url="https://live.example/stream.mp3" type="audio/mpeg" length="0"/>
+      <podcast:contentLink href="https://live.example">Listen live</podcast:contentLink>
+    </podcast:liveItem>
+    <title>Value for Value</title>
+    <link>https://v4v.example</link>
+    <description>Podcasting 2.0.</description>
+    <podcast:locked owner="me@v4v.example">yes</podcast:locked>
+    <podcast:guid>e5f6a7b8-c9d0-5e1f-8a2b-3c4d5e6f7a8b</podcast:guid>
+    <podcast:medium>podcast</podcast:medium>
+    <podcast:funding url="https://v4v.example/support">Support us</podcast:funding>
+    <podcast:value type="lightning" method="keysend" suggested="0.00000015000">
+      <podcast:valueRecipient name="Host" type="node" address="02abc" split="90"/>
+      <podcast:valueRecipient name="App" type="node" address="03def" split="10" fee="true"/>
+    </podcast:value>
+    <podcast:person role="host" img="https://v4v.example/host.jpg">Host Person</podcast:person>
+    <podcast:location geo="geo:-33.8,151.2">Sydney</podcast:location>
+    <podcast:trailer pubdate="Mon, 01 Dec 2026 00:00:00 GMT" url="https://v4v.example/trailer.mp3" length="1000" type="audio/mpeg">The trailer</podcast:trailer>
+    <podcast:txt purpose="verify">S6lpp-7ZCn8-dZfGc-OoyaG</podcast:txt>
+    <podcast:updateFrequency rrule="FREQ=WEEKLY">Weekly</podcast:updateFrequency>
+    <podcast:podroll>
+      <podcast:remoteItem feedGuid="917393e3-1b1e-5cef-ace4-edaa54e1f810"/>
+    </podcast:podroll>
+    <item>
+      <title>Episode 2: Boosts</title>
+      <guid>v4v-2</guid>
+      <pubDate>Fri, 11 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="https://v4v.example/2.mp3" length="20000000" type="audio/mpeg"/>
+      <podcast:season name="Origins">1</podcast:season>
+      <podcast:episode display="Two">2</podcast:episode>
+      <podcast:person role="guest" href="https://guest.example">A Guest</podcast:person>
+      <podcast:transcript url="https://v4v.example/2.srt" type="application/srt"/>
+      <podcast:chapters url="https://v4v.example/2.json" type="application/json+chapters"/>
+      <podcast:soundbite startTime="73.0" duration="60.0">Boost it</podcast:soundbite>
+      <podcast:images srcset="https://v4v.example/2-1500.jpg 1500w, https://v4v.example/2-600.jpg 600w"/>
+      <podcast:value type="lightning" method="keysend">
+        <podcast:valueRecipient name="Guest" type="node" address="04aaa" split="50"/>
+      </podcast:value>
+      <podcast:socialInteract uri="https://social.example/@v4v/1" protocol="activitypub"/>
+    </item>
+    <item>
+      <title>Episode 1: Hello</title>
+      <guid>v4v-1</guid>
+      <pubDate>Fri, 04 Dec 2026 12:00:00 GMT</pubDate>
+      <enclosure url="https://v4v.example/1.mp3" length="18000000" type="audio/mpeg"/>
+      <podcast:alternateEnclosure type="audio/aac" length="9000000" default="true">
+        <podcast:source uri="https://v4v.example/1.aac"/>
+      </podcast:alternateEnclosure>
+    </item>
+  </channel>
+</rss>

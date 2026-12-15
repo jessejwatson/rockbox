@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:googleplay="http://www.google.com/schemas/play-podcasts/1.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/" version="2.0">
+  <channel>
+    <atom:link href="https://feeds.libsyn.com/123456/rss" rel="self" type="application/rss+xml"/>
+    <title>Garden Hour</title>
+    <pubDate>Sun, 13 Dec 2026 20:00:00 +0000</pubDate>
+    <lastBuildDate>Sun, 13 Dec 2026 20:05:12 +0000</lastBuildDate>
+    <generator>Libsyn WebEngine 2.0</generator>
+    <link><![CDATA[https://gardenhour.libsyn.com]]></link>
+    <language>en</language>
+    <copyright><![CDATA[Garden Hour 2026]]></copyright>
+    <docs>https://gardenhour.libsyn.com</docs>
+    <managingEditor>host@gardenhour.example (host@gardenhour.example)</managingEditor>
+    <itunes:summary><![CDATA[Weekly gardening.]]></itunes:summary>
+    <image>
+      <url>https://ssl-static.libsyn.com/p/assets/a/b/c/d/abcd/GH_cover.jpg</url>
+      <title>Garden Hour</title>
+      <link><![CDATA[https://gardenhour.libsyn.com]]></link>
+    </image>
+    <itunes:author>Pat Green</itunes:author>
+    <itunes:keywords>gardening,plants</itunes:keywords>
+    <itunes:category text="Leisure">
+      <itunes:category text="Home &amp; Garden"/>
+    </itunes:category>
+    <itunes:image href="https://ssl-static.libsyn.com/p/assets/a/b/c/d/abcd/GH_cover.jpg"/>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:owner>
+      <itunes:name><![CDATA[Pat Green]]></itunes:name>
+      <itunes:email>host@gardenhour.example</itunes:email>
+    </itunes:owner>
+    <description><![CDATA[Weekly gardening.]]></description>
+    <itunes:type>episodic</itunes:type>
+    <item>
+      <title>Ep. 212 - Winter Pruning</title>
+      <itunes:title>Winter Pruning</itunes:title>
+      <pubDate>Sun, 13 Dec 2026 20:00:00 +0000</pubDate>
+      <guid isPermaLink="false"><![CDATA[7c1d2e3f-aaaa-4bbb-8ccc-000000000212]]></guid>
+      <link><![CDATA[https://gardenhour.libsyn.com/ep-212-winter-pruning]]></link>
+      <itunes:image href="https://ssl-static.libsyn.com/p/assets/a/b/c/d/abcd/GH_cover.jpg"/>
+      <description><![CDATA[<p>Pruning in winter.</p> <p>&nbsp;</p>]]></description>
+      <content:encoded><![CDATA[<p>Pruning in winter.</p> <p>&nbsp;</p>]]></content:encoded>
+      <enclosure length="52345678" type="audio/mpeg" url="https://traffic.libsyn.com/secure/gardenhour/GH_212.mp3?dest-id=123456"/>
+      <itunes:duration>01:02:13</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+      <itunes:keywords>pruning</itunes:keywords>
+      <itunes:subtitle><![CDATA[Pruning in winter.]]></itunes:subtitle>
+      <itunes:episode>212</itunes:episode>
+      <itunes:episodeType>full</itunes:episodeType>
+    </item>
+    <item>
+      <title>Ep. 211 - Bulbs &amp; Beds</title>
+      <itunes:title>Bulbs &amp; Beds</itunes:title>
+      <pubDate>Sun, 06 Dec 2026 20:00:00 +0000</pubDate>
+      <guid isPermaLink="false"><![CDATA[7c1d2e3f-aaaa-4bbb-8ccc-000000000211]]></guid>
+      <link><![CDATA[https://gardenhour.libsyn.com/ep-211-bulbs-beds]]></link>
+      <description><![CDATA[<p>Bulbs.</p>]]></description>
+      <content:encoded><![CDATA[<p>Bulbs.</p>]]></content:encoded>
+      <enclosure length="48000000" type="audio/mpeg" url="https://traffic.libsyn.com/secure/gardenhour/GH_211.mp3?dest-id=123456"/>
+      <itunes:duration>58:41</itunes:duration>
+      <itunes:episode>211</itunes:episode>
+      <itunes:episodeType>full</itunes:episodeType>
+    </item>
+    <item>
+      <title>Ep. 210 - Compost</title>
+      <pubDate>Sun, 29 Nov 2026 20:00:00 +0000</pubDate>
+      <guid isPermaLink="false"><![CDATA[7c1d2e3f-aaaa-4bbb-8ccc-000000000210]]></guid>
+      <link><![CDATA[https://gardenhour.libsyn.com/ep-210-compost]]></link>
+      <description><![CDATA[<p>Compost.</p>]]></description>
+      <enclosure length="41000000" type="audio/x-m4a" url="https://traffic.libsyn.com/secure/gardenhour/GH_210.m4a?dest-id=123456"/>
+      <itunes:duration>00:49:59</itunes:duration>
+    </item>
+  </channel>
+</rss>

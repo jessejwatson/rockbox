@@ -1,0 +1,17 @@
+ï»¿<?xml version="1.0" encoding="windows-1252"?>
+<!-- A byte order mark, Windows-1252, Apple's namespace in another case, and media: never declared. -->
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/DTDs/Podcast-1.0.dtd">
+  <channel>
+    <title>Smart Quotes</title>
+    <itunes:author>The Café Crew</itunes:author>
+    <itunes:image href="https://quotes.example/cover.jpg"/>
+    <item>
+      <title>“Quoted” title</title>
+      <itunes:title>Not this one</itunes:title>
+      <guid>q1</guid>
+      <pubDate>Mon, 14 Dec 2026 10:00:00 +0000</pubDate>
+      <media:content url="https://quotes.example/q1.mp3" type="audio/mpeg" fileSize="1000"/>
+      <itunes:duration>10:00</itunes:duration>
+    </item>
+  </channel>
+</rss>
