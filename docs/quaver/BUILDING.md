@@ -43,8 +43,9 @@ make zip            # -> rockbox.zip containing .rockbox/ (theme, fonts, icons, 
 
 `.rockbox/rockbox.erosq` is the file the stock upstream bootloader loads.
 
-Releases are built by GitHub Actions. Every push to a branch other than `master`/`main` publishes a beta, and a
-`vX.Y.Z` tag publishes a stable release. See [RELEASING.md](RELEASING.md). To build the same assets locally (zip,
+Releases are built by GitHub Actions. Every push to `quaver-beta` (where pull requests are merged) publishes a beta,
+and every push to `quaver` (`quaver-beta` merged in) publishes a stable release. Any other branch is only built and
+tested. See [RELEASING.md](RELEASING.md). To build the same assets locally (zip,
 companion tarball and `SHA256SUMS` in `dist/`), run:
 
 ```sh
