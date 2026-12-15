@@ -541,6 +541,28 @@ Each card chooses what it takes in the `podcasts:` block of its
 A `device.yaml` with any other value (`shows: some`, `keep: 0`, a `selected`
 entry that isn't a feed URL) is refused when the sync loads it.
 
+#### Podcasts in the terminal UI
+
+Run `quaver` and open **Podcasts** under *Computer* on Home (or press `o`).
+It lists the shows you subscribe to, with each one's feed address, under the
+*Pre-download episodes on this computer* switch (`podcasts.cache`; space
+turns it on or off).
+
+| Key | Does |
+|-----|------|
+| `/` | **Search**: type a show's name, a topic or a host and press enter. The search runs in the background (a spinner shows meanwhile), and its results list each show's name and author. ↓ moves into the results, and enter subscribes to the selected show; ↑ from the first result goes back to the box. Shows you already subscribe to say *subscribed*. If the search fails, the reason appears under the box: press enter to try again. The terms are sent to Apple, as with `quaver podcast search`. |
+| `a` | **Add by feed URL**: paste the show's RSS address and press enter. The feed is read once, to check it and get the show's name. |
+| `i` | **Import OPML**: the path of an OPML file (`~/` works). Shows you already subscribe to are skipped. |
+| `d` | **Unsubscribe** from the selected show: press `y` to confirm, any other key keeps it. |
+
+Every change is saved to `config.yaml` at once.
+
+Each card's podcast options are in its **Device settings** (`e` on the
+card), in the *Podcasts* group: *Podcasts* on or off, *Shows* (every show,
+or chosen shows: a checklist of your subscriptions), *Episodes to keep per
+show* (←/→, 1 to 20; up to 50 by editing `device.yaml`), and *Remove played
+at sync*. Save with `w` or ctrl+s, as for the other settings.
+
 ### Background sync
 
 `brew services start quaver-beta` (or `quaver`) runs `quaver agent`. It watches for the card and

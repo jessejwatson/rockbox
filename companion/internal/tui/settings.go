@@ -141,7 +141,9 @@ func (s *settings) rows(m *Model) []setting {
 		if len(srvs) == 0 {
 			return
 		}
-		i := slices.IndexFunc(srvs, func(v config.Server) bool { return config.NormURL(v.URL) == config.NormURL(d.Server) && v.Username == d.Username })
+		i := slices.IndexFunc(srvs, func(v config.Server) bool {
+			return config.NormURL(v.URL) == config.NormURL(d.Server) && v.Username == d.Username
+		})
 		if x == 0 {
 			x = 1
 		}
@@ -187,6 +189,7 @@ func (s *settings) rows(m *Model) []setting {
 	add("Sync", "Album art size (px)", func() string { return fmt.Sprint(d.ArtSize) }, func(x int) { d.ArtSize = max(d.ArtSize+x*20, 0) })
 	add("Sync", "Keep free (MB)", func() string { return fmt.Sprint(d.ReserveMB) }, func(x int) { d.ReserveMB = max(d.ReserveMB+x*100, 0) })
 	add("Sync", "Eject when done", func() string { return onOff(d.EjectWhenDone) }, func(int) { d.EjectWhenDone = !d.EjectWhenDone })
+	s.podcastRows(m, add)
 	return rs
 }
 
@@ -260,4 +263,56 @@ func (s *settings) view(m *Model) string {
 		b.WriteString("\n" + sAccent.Render("  Unsaved changes: press ctrl+s or w to save") + "\n")
 	}
 	return b.String()
+}
+
+// podcastMaxKeep is the most episodes per show the TUI steps to (B1-T41);
+// device.yaml allows up to config.MaxPodcastKeep, set by hand.
+const podcastMaxKeep = 20
+
+// podcastRows is the card's Podcasts group (B1-T41): on/off, every show or
+// chosen ones (a checklist of this computer's subscriptions), episodes to
+// keep per show and remove played at sync.
+func (s *settings) podcastRows(m *Model, add func(sec, label string, v func() string, c func(int))) {
+	p := &s.dev.Podcasts
+	add("Podcasts", "Podcasts", func() string { return onOff(p.Enabled) }, func(int) { p.Enabled = !p.Enabled })
+	if !p.Enabled {
+		return
+	}
+	add("Podcasts", "Shows", func() string {
+		if p.Shows == "selected" {
+			return "chosen shows"
+		}
+		return "every show"
+	}, func(x int) {
+		p.Shows = cycle([]string{"all", "selected"}, p.Shows, x)
+	})
+	if p.Shows == "selected" {
+		subs := m.env.Cfg.Podcasts.Subscriptions
+		if len(subs) == 0 {
+			add("Podcasts", "", func() string { return sDim.Render("no shows yet: add them under Podcasts (o on Home)") }, func(int) {})
+		}
+		for _, sub := range subs {
+			sub := sub
+			add("Podcasts", "", func() string {
+				return fmt.Sprintf("%s %s", check(slices.ContainsFunc(p.Selected, func(u string) bool { return config.SameFeed(u, sub.FeedURL) })), sub.Title)
+			}, func(int) { p.Selected = toggleFeed(p.Selected, sub.FeedURL) })
+		}
+	}
+	add("Podcasts", "Episodes to keep per show", func() string { return fmt.Sprint(p.Keep) }, func(x int) {
+		switch {
+		case x < 0:
+			p.Keep = max(p.Keep-1, 1)
+		case x > 0 && p.Keep < podcastMaxKeep:
+			p.Keep++
+		}
+	})
+	add("Podcasts", "Remove played at sync", func() string { return onOff(p.RemovePlayed) }, func(int) { p.RemovePlayed = !p.RemovePlayed })
+}
+
+// toggleFeed adds or removes a feed URL, matching as config.SameFeed does.
+func toggleFeed(xs []string, u string) []string {
+	if i := slices.IndexFunc(xs, func(y string) bool { return config.SameFeed(y, u) }); i >= 0 {
+		return append(xs[:i:i], xs[i+1:]...)
+	}
+	return append(xs, u)
 }
