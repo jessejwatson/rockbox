@@ -18503,20 +18503,3 @@
     erosqnative: "Resuming…"
   </voice>
 </phrase>
-<phrase>
-  id: LANG_QUAVER_RESUME_BROWSE
-  desc: quaver: second line under LANG_QUAVER_RESUMING
-  user: core
-  <source>
-    *: none
-    erosqnative: "BACK to browse meanwhile"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "BACK to browse meanwhile"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "BACK to browse meanwhile"
-  </voice>
-</phrase>

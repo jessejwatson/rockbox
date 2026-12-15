@@ -51,6 +51,9 @@
 #include "splash.h"
 #include "core_alloc.h"
 #include "action.h"
+#ifdef HAVE_TAGCACHE
+#include "tagcache.h"
+#endif
 
 /* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
 static int applied = -1;
@@ -209,6 +212,64 @@ static void short_play_tick(void)
     splash(HZ * 3, ID2P(LANG_QUAVER_SHORT_PLAYS));
 }
 
+/* One steady wait screen (UTL-T28, shared since UTL-T29): nothing for a
+ * wait under a second; then one box with a bar, drawn with
+ * splash_progress(), which, unlike splashf(), doesn't mark the screen
+ * dirty: the status bar's next update would redraw everything and clear
+ * it (a splashf() redrawn every pass flashes). Redrawn only when the bar
+ * moves, and up for at least 1.5 s so it can be read. */
+struct wait_screen {
+    long start, shown_at;
+    bool shown;
+    int drawn;      /* the bar's value drawn, -1: none yet */
+    int text;       /* the lang id shown, fixed once shown */
+};
+
+static void wait_screen_init(struct wait_screen *w)
+{
+    w->start = current_tick;
+    w->shown = false;
+    w->drawn = -1;
+}
+
+/* waiting: the wait goes on (a screen first shows only then) */
+static void wait_screen_update(struct wait_screen *w, bool waiting, int text,
+                               int value, int max)
+{
+    if (!w->shown)
+    {
+        if (!waiting || !TIME_AFTER(current_tick, w->start + HZ))
+            return;
+        w->shown = true;
+        w->shown_at = current_tick;
+        w->text = text; /* the same words throughout: the box keeps its size */
+    }
+    /* never full: a full bar makes splash_progress() redraw the screen */
+    value = MIN(value, max - 1);
+    if (value != w->drawn)
+    {
+        splash_progress_set_delay(0); /* draw now, not rate limited */
+        splash_progress(value, max, "%s", str(w->text));
+        w->drawn = value;
+    }
+}
+
+/* true: whatever replaces the screen may draw now */
+static bool wait_screen_may_end(const struct wait_screen *w)
+{
+    return !w->shown || TIME_AFTER(current_tick, w->shown_at + HZ*3/2);
+}
+
+#ifdef HAVE_TAGCACHE
+/* The commit's bar: the steps done. commit_step is 0 for a moment at both
+ * ends of a commit: keep what's drawn then */
+static int commit_bar(const struct wait_screen *w)
+{
+    int step = tagcache_get_commit_step();
+    return step > 0 ? step - 1 : MAX(w->drawn, 0);
+}
+#endif
+
 /* The resume that ran out of memory (UTL-T22): see quaver.h. It's tried
  * again once this much is allocatable (a commit leaves nothing), every
  * tenth of a second while "Resuming…" shows, every second in the
@@ -222,6 +283,11 @@ static long resume_end, resume_next;
 bool quaver_resume_retrying(void)
 {
     return resume_retrying;
+}
+
+bool quaver_resume_pending(void)
+{
+    return resume_background;
 }
 
 /* One try, if there's memory for it: true once playing. *gone: it ran and
@@ -249,19 +315,33 @@ static bool resume_try(bool *gone)
 
 bool quaver_resume_wait(void)
 {
+    struct wait_screen w;
     bool gone;
 
+    wait_screen_init(&w);
     resume_background = false;
     resume_end = current_tick + RESUME_GIVE_UP;
     while (TIME_BEFORE(current_tick, resume_end))
     {
-        if (resume_try(&gone))
-            return true;
-        if (gone)
-            return false;
-        /* each time: the status bar's own updates draw over it */
-        splashf(0, "%s\n%s", str(LANG_QUAVER_RESUMING),
-                str(LANG_QUAVER_RESUME_BROWSE));
+        bool room = core_allocatable() >= RESUME_MIN_FREE;
+        if (room && wait_screen_may_end(&w))
+        {
+            if (resume_try(&gone))
+                return true;
+            if (gone)
+                return false;
+        }
+        /* (UTL-T29) the wait's reason: stock's "Committing database" with
+         * the commit's steps, as the Library's wait (UTL-T28); "Resuming…"
+         * if something else holds the memory */
+#ifdef HAVE_TAGCACHE
+        if (tagcache_get_commit_step() > 0 ||
+            (w.shown && w.text == LANG_TAGCACHE_INIT))
+            wait_screen_update(&w, !room, LANG_TAGCACHE_INIT, commit_bar(&w),
+                               tagcache_get_max_commit_step());
+        else
+#endif
+            wait_screen_update(&w, !room, LANG_QUAVER_RESUMING, 0, 1);
         int button = get_action(CONTEXT_STD, HZ/10);
         if (button == ACTION_STD_CANCEL || button == ACTION_STD_MENU)
         {
@@ -292,7 +372,7 @@ static void resume_tick(void)
     if (resume_try(&gone) || gone)
     {
         resume_background = false;
-        button_queue_post(BUTTON_REDRAW, 0); /* under playlist_resume()'s splash */
+        button_queue_post(BUTTON_REDRAW, 0); /* the screen shows it plays */
     }
 }
 
@@ -1009,21 +1089,18 @@ bool quaver_hold_back_take(void)
 }
 
 #ifdef HAVE_TAGCACHE
-#include "tagcache.h"
-
 /* see quaver.h (UTL-T26, UTL-T28) */
 bool quaver_db_wait(void)
 {
     struct tagcache_search tcs;
-    const long start = current_tick;
+    struct wait_screen w;
     /* commit_step is 0 for a moment at both ends of a commit, while it
      * sets up its buffers and while it writes the master header, but
      * searches are still refused then; allow that long for the step to
      * start or the search to come back */
     long idle_until = current_tick + HZ;
-    long shown_at = 0;
-    bool shown = false;
-    int drawn = -1;
+
+    wait_screen_init(&w);
 
     while (true)
     {
@@ -1044,30 +1121,11 @@ bool quaver_db_wait(void)
 
         /* A short wait shows nothing; once shown, the screen stays up long
          * enough to read, then the list replaces it */
-        if (done && (!shown || TIME_AFTER(current_tick, shown_at + HZ*3/2)))
+        if (done && wait_screen_may_end(&w))
             return true;
 
-        if (!shown && !done && TIME_AFTER(current_tick, start + HZ))
-        {
-            shown = true;
-            shown_at = current_tick;
-        }
-
-        if (shown)
-        {
-            /* One steady screen: the same words throughout, so the box
-             * keeps its size, and the bar moves only when a step ends.
-             * The bar shows the steps done, never full: a full bar makes
-             * splash_progress() redraw the whole screen */
-            int max = tagcache_get_max_commit_step();
-            int value = step > 0 ? step - 1 : MAX(drawn, 0);
-            if (value != drawn)
-            {
-                splash_progress_set_delay(0); /* draw now, not rate limited */
-                splash_progress(value, max, "%s", str(LANG_TAGCACHE_INIT));
-                drawn = value;
-            }
-        }
+        wait_screen_update(&w, !done, LANG_TAGCACHE_INIT, commit_bar(&w),
+                           tagcache_get_max_commit_step());
 
         if (action_userabort(HZ/10))
             return false;
