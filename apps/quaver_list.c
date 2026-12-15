@@ -138,9 +138,19 @@ void quaver_list_reset(struct gui_synclist *l)
     /* the last step's time stays: a spin goes on across the move */
 }
 
+/* the list drawn last is Home's own (B1-T38). A flag set as it draws, not
+ * the list: menu lists live on the stack */
+static bool shown_home;
+
 void quaver_list_drawing(const struct gui_synclist *l)
 {
     shown_jump = l->quaver_jump;
+    shown_home = quaver_home_list(l);
+}
+
+bool quaver_list_home_shown(void)
+{
+    return shown_home;
 }
 
 int quaver_list_jump(void)
