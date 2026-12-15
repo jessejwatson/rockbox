@@ -63,7 +63,11 @@ enum {
     GO_TO_PLAYLISTS_SCREEN,
     GO_TO_PLAYLIST_VIEWER,
     GO_TO_SYSTEM_SCREEN,
-    GO_TO_SHORTCUTMENU
+    GO_TO_SHORTCUTMENU,
+#ifdef QUAVER
+    GO_TO_QUAVER_PODCASTS, /* quaver (B1-T51): Home → Podcasts; last, so
+                              the stock numbers don't move */
+#endif
 };
 #ifndef PLUGIN
 extern struct menu_item_ex root_menu_;

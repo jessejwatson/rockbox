@@ -241,6 +241,10 @@ static const struct tag_info legal_tags[] =
      * in other lists; offset as %LT */
     TAG(SKIN_TOKEN_QUAVER_LIST_DETAIL,       "Qd" , "|IS", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_QUAVER_LIST_PLAYED,       "Qg" , "|IS", SKIN_REFRESH_DYNAMIC),
+    /* quaver (B1-T51): %Qh, what Line's Home shows: the item selected,
+     * a frame of the slide to Settings, or Settings (QUAVER_HOME_* in
+     * apps/quaver.h); nothing when the list drawn last isn't Home */
+    TAG(SKIN_TOKEN_QUAVER_HOME,              "Qh" , "", SKIN_REFRESH_DYNAMIC),
 
     /* This uses the bar tag params also but the first item can be a string
      * and we don't allow no params. */

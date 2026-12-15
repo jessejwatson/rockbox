@@ -807,7 +807,7 @@ static int dirbrowse(void)
                     }
                 }
 #if defined(HAVE_TAGCACHE) && defined(QUAVER)
-                /* quaver: Library → Playlists / Favourites open in place */
+                /* quaver: Music → Playlists / Favourites open in place */
                 if (id3db && (customaction == QUAVER_CUSTOMACTION_PLAYLISTS
                               || customaction == QUAVER_CUSTOMACTION_PLAYLIST))
                 {
@@ -939,7 +939,7 @@ static int dirbrowse(void)
                 if (tc.browse->flags & BROWSE_NO_CONTEXT_MENU)
                     break;
 #if defined(HAVE_TAGCACHE) && defined(QUAVER)
-                /* quaver: no context menu on Library → Playlists / Favourites */
+                /* quaver: no context menu on Music → Playlists / Favourites */
                 if (id3db && (customaction == QUAVER_CUSTOMACTION_PLAYLISTS
                               || customaction == QUAVER_CUSTOMACTION_PLAYLIST))
                     break;

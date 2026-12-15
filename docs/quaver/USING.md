@@ -7,22 +7,31 @@ companion app.
 
 ### Menus
 
-Home has three items: **Player**, **Library** and **Settings**. In the Line theme, *Player* is a card with the
-song now playing: its cover, title, artist and album, and how far it has got. With nothing playing it says
-*Nothing playing — Pick some music in the Library*. The selected item has a border in your accent colour. Home has
-no *Jump to top* or *Jump to bottom* buttons.
+Home has four items: **Player**, **Music**, **Podcasts** and **Settings**. In the Line theme, *Player* is a card
+with the song now playing: its cover, title, artist and album, and how far it has got. With nothing playing it says
+*Nothing playing — Pick something in Music or Podcasts*. The selected item has a border in your accent colour. Home
+has no *Jump to top* or *Jump to bottom* buttons.
+
+On Line's Home the card, *Music* and *Podcasts* fill the screen, and *Settings* is under them. Turning the wheel
+moves the selection over the card, *Music* and *Podcasts*. At *Podcasts* it stops, as at the end of a list; keep
+turning (three slow clicks after a pause, as for *Jump to top*) and *Music* and *Podcasts* slide up under the card,
+uncovering *Settings*, which is then selected: it has no border, its name turns to your accent colour instead.
+One click back slides them down again, to *Podcasts*. A fast spin stops at *Podcasts*. Orbit's Home has the same
+four items on its ring.
 
 **Player** opens Now Playing. After you turn the player off and on, it carries on where you left off: it starts
 in Now Playing at the same song and position (*Settings → Behaviour → Resume on Power On*, on by default; off
 starts in Home). With nothing to resume (a new card, or a playlist that finished or was cleared),
-**Player** opens the Library instead.
+**Player** opens Music instead.
 
-Just after a sync, at power on or when you unplug, the player may be adding the new songs to the Library. That
+Just after a sync, at power on or when you unplug, the player may be adding the new songs to its database. That
 takes all its memory for a while (a minute or more on a large card), so **Player** waits: after a second it shows
 *Committing database* with a progress bar, and Now Playing opens as soon as the update is done. Press BACK to go
-back to Home meanwhile: the song then resumes by itself when the Library update finishes.
+back to Home meanwhile: the song then resumes by itself when the database update finishes.
 
-**Library** is the database, plus your playlists and favourites:
+**Podcasts** lists your shows: see [Podcasts](#podcasts).
+
+**Music** is the database, plus your playlists and favourites:
 
 | View | Shows |
 |------|-------|
@@ -37,16 +46,16 @@ back to Home meanwhile: the song then resumes by itself when the Library update 
 | Favourites | Your starred songs (`/Playlists/Favourites.m3u8`): pick one to play the list from there |
 
 The database is Rockbox's own. It only scans `/Music` and `/Playlists`, and it adds new songs at
-boot and after USB (Database auto-update is on). A new card has no database yet: opening *Library*
+boot and after USB (Database auto-update is on). A new card has no database yet: opening *Music*
 asks *Database is not ready / Initialize Now* (or use *Settings → Advanced → General Settings →
-Database → Initialize Now*). After Yes, *Library* shows *Building database… N found*, then
-*Committing database [x/y]*, and opens when it's done. BACK leaves it building; opening *Library*
+Database → Initialize Now*). After Yes, *Music* shows *Building database… N found*, then
+*Committing database [x/y]*, and opens when it's done. BACK leaves it building; opening *Music*
 again shows the progress, not the question. Don't switch the player off while it builds or commits:
 that leaves the database broken until *Initialize Now*. Until it's ready, your playlists and
 favourites are in *Settings → Advanced → Files → Playlists*.
 
 After each boot and USB unplug the update commits the database, which takes a few minutes for a
-large library. Songs can't be listed meanwhile, so opening *Library*, or a row inside it, waits
+large library. Songs can't be listed meanwhile, so opening *Music*, or a row inside it, waits
 and opens when it's done. A wait under a second shows nothing; a longer one shows *Committing
 database* with a progress bar, for at least a second and a half. BACK leaves the wait (from Home,
 back to Home); the update carries on.
@@ -103,7 +112,7 @@ The same in every theme, from the designs:
 | MENU | The **[Now Playing menu](#now-playing-menu)** | The Now Playing menu |
 | Hold MENU | **Home** | Home |
 | BACK | Up one level, to the item you opened | Back to the screen you opened it from (see [BACK](#back)) |
-| Hold BACK | **Jumps to Now Playing** (resumes the last song if nothing is playing; with nothing to resume, opens the Library) | |
+| Hold BACK | **Jumps to Now Playing** (resumes the last song if nothing is playing; with nothing to resume, opens Music) | |
 | Prev / Next | | Previous / next song; hold to seek |
 | Volume keys | Volume | Volume |
 | POWER | See [Power button](#power-button) | |
@@ -119,7 +128,7 @@ The jump letter only shows in lists of 30 items or more, on the theme's highligh
 Natural is the default in both themes; pick Standard if you prefer it. It stays as you set it when you change the
 theme. It applies to every list and menu,
 including a setting's value list, except Line's Home: there the highlight moves over a page that stays put, so
-clockwise always moves it down (Player → Library → Settings). Orbit's Home is a turning ring, so it follows the setting. The wheel's volume on Now Playing, Prev / Next and seeking don't
+clockwise always moves it down (Player → Music → Podcasts, then on to Settings). Orbit's Home is a turning ring, so it follows the setting. The wheel's volume on Now Playing, Prev / Next and seeking don't
 change. Clockwise is the direction that turns the volume up on Now Playing.
 
 **List Wraparound** (*Settings → Behaviour → List Wraparound*): **Off** (the default), the wheel stops at the first
@@ -208,7 +217,7 @@ under it fills from the left.
 #### When the screen is off
 
 When the screen has gone off (by itself after *Screen Timeout*, or with POWER on *Turn Off Screen*):
-- **In a list or menu** (Library, Playlists, Settings, the Now Playing menu…), the first press only turns the screen
+- **In a list or menu** (Music, Podcasts, Playlists, Settings, the Now Playing menu…), the first press only turns the screen
   on, so you see where you are before anything happens. That includes holding a button (holding MENU doesn't go
   Home) and the first click of the wheel.
 - **On Now Playing**, a press does its job straight away: OK pauses or plays, MENU opens the Now Playing menu, and
@@ -225,7 +234,7 @@ Now Playing.
 |--------|------|-----------|
 | Home | Nothing: it's the top | Now Playing |
 | Now Playing | The screen you opened it from: Home after turning the player on or after *Player*, the list you played the song from, or *Settings* after hold BACK there | Nothing |
-| Library lists, *Playlists*, *Favourites* | Up one level | Now Playing |
+| *Music* lists, *Playlists*, *Favourites*, *Podcasts* | Up one level; from *Music* or *Podcasts*, Home | Now Playing |
 | *Settings* and its menus | Up one level; from *Settings*, Home | Now Playing |
 | A setting's value list | Closes it without changing the setting (so do MENU, then the Now Playing menu, and hold MENU, then Home) | Closes it without changing the setting, then Now Playing |
 | *About*, *System → Rockbox Info* and similar info screens | Up one level | Now Playing |
@@ -249,9 +258,9 @@ viewer. The next sync stars or unstars them on the server.
 
 ### Podcasts
 
-*Library → Podcasts* lists your shows, from `/Podcasts` on the card (the companion puts them there; each show is a
+**Podcasts**, on Home, lists your shows, from `/Podcasts` on the card (the companion puts them there; each show is a
 folder of episodes named `<YYYY-MM-DD> <Title>`). With no shows it says *No podcasts — subscribe in the Quaver
-app*. Podcasts aren't in the Library's database, so episodes never show up in Songs, Albums or Shuffle All.
+app*. Podcasts aren't in Music's database, so episodes never show up in Songs, Albums or Shuffle All.
 
 - **Shows:** each show with the number of episodes you haven't finished (*3 new*: not played yet, started ones included). OK opens it.
 - **Episodes:** newest first. Each shows its title and, under it, its date and a mark: *New* (not started),
@@ -263,6 +272,8 @@ app*. Podcasts aren't in the Library's database, so episodes never show up in So
 - Only audio files are listed: a show's `cover.jpg`, other files, hidden files (such as the `._` files a Mac leaves)
   and unfinished downloads (`.part`) aren't. An episode the feed gave no date shows none and comes last.
 - BACK, hold BACK, MENU, the wheel and the jump buttons work as in the other lists.
+- BACK from the shows goes Home, on *Podcasts*. *Podcasts* opens on the show you were last in: BACK on Now Playing,
+  after you picked an episode, returns to *Podcasts* on its show.
 
 Every episode keeps its own place: play music, another episode, or turn the player off, and the episode carries on
 from where you stopped it. The place is saved when you stop, pause or skip, when the player turns off, and every
@@ -317,39 +328,39 @@ Run through this after installing a new release on a real player. Restart the pl
 
 | # | Check | How | Pass |
 |---|-------|-----|------|
-| 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see **Line Dark** and the Quaver Home (Player, Library, Settings) with no setup. *Player* opens the Library. | |
+| 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see **Line Dark** and the Quaver Home (the card, Music and Podcasts) with no setup. *Player* opens Music. | |
 | 2 | Appearance switching | *Settings → Appearance → Light / Dark*: Light, then Dark. *Theme*: Line, then Orbit again. Each change applies at once. With *Light / Dark* Scheduled, set *Dark from* to the next half hour (the times go in 30-minute steps) and wait for it: the switch comes within half a minute. | |
-| 3 | Database builds after a sync | On a new card: *Library*, Yes to *Initialize Now*, wait for the progress; *Artists* then lists every artist once. Sync more songs, eject, boot: they appear without *Initialize Now*. | |
-| 4 | Recently Added matches Navidrome | Compare *Library → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
+| 3 | Database builds after a sync | On a new card: *Music*, Yes to *Initialize Now*, wait for the progress; *Artists* then lists every artist once. Sync more songs, eject, boot: they appear without *Initialize Now*. | |
+| 4 | Recently Added matches Navidrome | Compare *Music → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
 | 5 | Album art | Play a synced album. Now Playing shows its cover. An album without art shows the note tile. | |
-| 6 | Playlists play | *Library → Playlists → a synced playlist → Play*; *Library → Favourites → a song* plays your favourites. | |
+| 6 | Playlists play | *Music → Playlists → a synced playlist → Play*; *Music → Favourites → a song* plays your favourites. | |
 | 7 | Favourites reach Navidrome | Add a song to *Favourites* on the player, sync. The song is starred in Navidrome. | |
 | 8 | Scrobbles | Play a few songs to the end, sync. They appear in Navidrome's play history. | |
 | 9 | Update keeps settings | Change a setting (for example Light), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
 | 10 | USB screen | Plug into a computer. The themed *Connected* screen appears and the card mounts. Copy a big file in Finder: *Transferring* with moving dots. Run a sync with the companion: *Syncing* with the song, files and progress moving, then *Sync complete* with a check mark. Pause it (or install firmware while it syncs): *Paused*. Turn the Wi-Fi off and sync: *Sync stopped* with the reason. Unplug and plug in again: *Connected*, not the old result. | |
-| 11 | Hold BACK | Play a song first. From *Library → Artists*, Home, *Settings*, a setting's value list (*Screen Timeout*: unchanged) and the file browser, hold BACK: Now Playing opens. | |
-| 12 | Now Playing menu | Play a song. On Now Playing, press MENU: Shuffle, Repeat, Like, Add to Playlist, Sleep Timer and Playing Next, in the theme's list style. OK on Shuffle and Repeat changes the value in place. OK on Sleep Timer: the round picker at Off; turn to 30min and press OK: the row shows *Sleep Timer: 30min*, and *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. *Like*: *Liked*, and after a sync the song is starred in Navidrome; *Liked* again: unstarred after the next sync. *Add to Playlist → New Playlist…*, type a name: the playlist is in *Library → Playlists* with the song. *Playing Next*, OK on another song: it plays, on Now Playing. From *Library → Artists*, MENU, *Playing Next*, hold BACK: Now Playing. BACK closes the menu. Hold OK on Now Playing opens it too. | |
+| 11 | Hold BACK | Play a song first. From *Music → Artists*, Home, *Settings*, a setting's value list (*Screen Timeout*: unchanged) and the file browser, hold BACK: Now Playing opens. | |
+| 12 | Now Playing menu | Play a song. On Now Playing, press MENU: Shuffle, Repeat, Like, Add to Playlist, Sleep Timer and Playing Next, in the theme's list style. OK on Shuffle and Repeat changes the value in place. OK on Sleep Timer: the round picker at Off; turn to 30min and press OK: the row shows *Sleep Timer: 30min*, and *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. *Like*: *Liked*, and after a sync the song is starred in Navidrome; *Liked* again: unstarred after the next sync. *Add to Playlist → New Playlist…*, type a name: the playlist is in *Music → Playlists* with the song. *Playing Next*, OK on another song: it plays, on Now Playing. From *Music → Artists*, MENU, *Playing Next*, hold BACK: Now Playing. BACK closes the menu. Hold OK on Now Playing opens it too. | |
 | 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |
-| 14 | Jump letter | In *Library → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
-| 15 | Orbit arcs | Restart the player after installing. *Theme*: Orbit, Dark then Light. **Lists:** in *Library → Artists* (and a folder with one or two items), select the first item, the second, one in the middle, the second-last and the last, then (with *List Wraparound* On) scroll past the end so it wraps. The thin arc down the left side is unbroken each time, including where the missing neighbours above the first item and below the last would sit. **Now Playing:** play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/list-arc-dark.png` and `ring-progress-dark.png`. | |
+| 14 | Jump letter | In *Music → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
+| 15 | Orbit arcs | Restart the player after installing. *Theme*: Orbit, Dark then Light. **Lists:** in *Music → Artists* (and a folder with one or two items), select the first item, the second, one in the middle, the second-last and the last, then (with *List Wraparound* On) scroll past the end so it wraps. The thin arc down the left side is unbroken each time, including where the missing neighbours above the first item and below the last would sit. **Now Playing:** play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/list-arc-dark.png` and `ring-progress-dark.png`. | |
 | 16 | Resume after power-on | Play a song for a minute, hold power to turn off, turn on. Now Playing opens at the same song and position. | |
 | 17 | Settings are kept | In *Settings → Behaviour* and *Sound*, change Screen Timeout, Auto Power Off, Volume Limit, EQ Preset (Bass) and Crossfade. Turn off and on: each shows the new value, and *Advanced* shows the same values. | |
-| 18 | BACK | Turn the player on while a song was playing: Now Playing. BACK: Home. *Player*, then BACK: Home. *Library → Artists*, an artist, an album, play a song, then BACK four times: the album, the artist, *Artists* and *Library*, each on the item you opened. *Settings → Advanced → Files*, a folder, BACK twice: *Advanced*, on *Files*. Nothing restarts the player. | |
-| 19 | Scrolling | On a new card (Line). In *Library → Artists*, turn the wheel clockwise: the highlight moves up (the list moves with the wheel). *Theme*: Orbit: the same. On Line's Home, clockwise moves the highlight down (card → Library → Settings), with either setting; on Orbit's Home, clockwise turns the ring as in its lists. *Settings → Behaviour → Scrolling* shows Natural; pick Standard: clockwise moves the highlight down at once. Change the theme to Line and back, then turn off and on: still Standard. On Now Playing, clockwise still turns the volume up. **List Wraparound:** Off, the highlight stops at the first and last artist; On, it goes round. | |
+| 18 | BACK | Turn the player on while a song was playing: Now Playing. BACK: Home. *Player*, then BACK: Home. *Music → Artists*, an artist, an album, play a song, then BACK four times: the album, the artist, *Artists* and *Music*, each on the item you opened. *Settings → Advanced → Files*, a folder, BACK twice: *Advanced*, on *Files*. Nothing restarts the player. | |
+| 19 | Scrolling | On a new card (Line). In *Music → Artists*, turn the wheel clockwise: the highlight moves up (the list moves with the wheel). *Theme*: Orbit: the same. On Line's Home, clockwise moves the highlight down (card → Music → Podcasts, and on to Settings), with either setting; on Orbit's Home, clockwise turns the ring as in its lists. *Settings → Behaviour → Scrolling* shows Natural; pick Standard: clockwise moves the highlight down at once. Change the theme to Line and back, then turn off and on: still Standard. On Now Playing, clockwise still turns the volume up. **List Wraparound:** Off, the highlight stops at the first and last artist; On, it goes round. | |
 | 20 | Power button | *Settings → Behaviour → Power Button* shows *Screen Off and Lock*. Play a song. Press POWER: the screen goes off. Turn the wheel and press OK and BACK: nothing happens, and the screen stays off. Press the volume keys: the volume changes, and the screen stays off. Press POWER: the screen comes on and shows what it did before. Set *Turn Off Screen*: POWER turns the screen off, and any button turns it on. Set *Lock Buttons*: POWER shows *Buttons Locked*, and the wheel does nothing until POWER again. With each setting, hold POWER: the player turns off. Turn it on: the setting is kept. | |
-| 21 | MENU and hold OK | In *Library → Artists*, on the third artist, press MENU: the Now Playing menu; BACK: the same artist. Hold OK: the context menu. In *Settings → Behaviour*, MENU, then BACK: the same item. In *Settings → Appearance → Colours* and *Settings → About*, MENU, then BACK: the same screen. In *Settings → Behaviour → Screen Timeout*, move to another value and press MENU: *Cancelled*, then the Now Playing menu; BACK: *Behaviour*, and *Screen Timeout* still has its old value. Move again and hold MENU: Home, value unchanged. Hold MENU in *Library → Artists*, in *Settings → Behaviour*, in *Colours*, in *About*, on Now Playing, and in the Now Playing menu opened from each of those: Home each time. Hold MENU at Home: Home stays. With nothing playing (a new card, before you play anything), MENU shows only Shuffle, Repeat and Sleep Timer. | |
+| 21 | MENU and hold OK | In *Music → Artists*, on the third artist, press MENU: the Now Playing menu; BACK: the same artist. Hold OK: the context menu. In *Settings → Behaviour*, MENU, then BACK: the same item. In *Settings → Appearance → Colours* and *Settings → About*, MENU, then BACK: the same screen. In *Settings → Behaviour → Screen Timeout*, move to another value and press MENU: *Cancelled*, then the Now Playing menu; BACK: *Behaviour*, and *Screen Timeout* still has its old value. Move again and hold MENU: Home, value unchanged. Hold MENU in *Music → Artists*, in *Settings → Behaviour*, in *Colours*, in *About*, on Now Playing, and in the Now Playing menu opened from each of those: Home each time. Hold MENU at Home: Home stays. With nothing playing (a new card, before you play anything), MENU shows only Shuffle, Repeat and Sleep Timer. | |
 | 22 | USB identity (macOS) | On a Mac with *Allow accessories to connect* on *Ask for new accessories* (System Settings → Privacy & Security). Plug the player in and out 5 times, into the same port and then another one, waiting for the card to mount each time; once holding any button as you plug it in (charging only, no card on the Mac). macOS asks *Allow accessory to connect?* at most once (the first time). On Linux, `lsusb -v -d c502:0023 \| grep iSerial` shows the same 33-character serial each time. A different card gives a different serial, so macOS asks once for it. On Windows, after turning *USB HID* or *USB audio* on or off, the old driver may stay bound to the player (the serial no longer changes with them): remove the device in Device Manager and plug it in again. | |
 | 23 | Safe to unplug | Sync with the companion, *Eject when done* on (the default): *Sync complete*, then *Safe to unplug* once the card disappears from the Mac. Turn *Eject when done* off (**Device settings**) and sync again: *Sync complete* with *Eject on your computer, then unplug*; eject in Finder: *Safe to unplug*. Plug in, don't sync, eject in Finder: *Ejected*, *Safe to unplug*. | |
-| 24 | Database survives reboots | After *Initialize Now*, reboot three times, plug USB in and out, and browse *Library* in the first minutes after each boot, while it adds new songs: *Library* and its rows may show *Committing database* with a progress bar first, then open; *Artists* lists each artist once and nothing says *Database is not ready* | |
-| 25 | Library without the database | Delete `.rockbox/database_*.tcd` with the player off, turn it on and open *Library*: *Database is not ready / Initialize Now*. Yes: *Building database… N found*, then *Committing database*. Press BACK and open *Library* again during it: the progress shows again, never the question. When it's done, *Library → Songs* lists every song once. Meanwhile *Settings → Advanced → Files → Playlists → Favourites.m3u8* plays. A favourite whose file is damaged (it ends as soon as it starts) shows *Can't play these songs* once instead of flicking between songs, with Repeat on. | |
-| 26 | First press when the screen is off | *Power Button*: Turn Off Screen. In *Library*, with the highlight on *Artists*, press POWER, then OK: the screen comes on and *Library* still shows (OK again opens *Artists*). Do the same in *Settings* and in the Now Playing menu (MENU on Now Playing). Let the screen go off by itself in *Library* and hold MENU: the screen comes on, and you stay in *Library*. Play a song; on Now Playing, press POWER, then OK: the song pauses straight away (the screen comes on too); OK again plays it. In *Library* with the screen off, press the volume buttons: the volume changes. | |
+| 24 | Database survives reboots | After *Initialize Now*, reboot three times, plug USB in and out, and browse *Music* in the first minutes after each boot, while it adds new songs: *Music* and its rows may show *Committing database* with a progress bar first, then open; *Artists* lists each artist once and nothing says *Database is not ready* | |
+| 25 | Music without the database | Delete `.rockbox/database_*.tcd` with the player off, turn it on and open *Music*: *Database is not ready / Initialize Now*. Yes: *Building database… N found*, then *Committing database*. Press BACK and open *Music* again during it: the progress shows again, never the question. When it's done, *Music → Songs* lists every song once. Meanwhile *Settings → Advanced → Files → Playlists → Favourites.m3u8* plays. A favourite whose file is damaged (it ends as soon as it starts) shows *Can't play these songs* once instead of flicking between songs, with Repeat on. | |
+| 26 | First press when the screen is off | *Power Button*: Turn Off Screen. In *Music*, with the highlight on *Artists*, press POWER, then OK: the screen comes on and *Music* still shows (OK again opens *Artists*). Do the same in *Settings* and in the Now Playing menu (MENU on Now Playing). Let the screen go off by itself in *Music* and hold MENU: the screen comes on, and you stay in *Music*. Play a song; on Now Playing, press POWER, then OK: the song pauses straight away (the screen comes on too); OK again plays it. In *Music* with the screen off, press the volume buttons: the volume changes. | |
 | 27 | Screen stays on over USB | *Screen Timeout*: 10 seconds. Plug in and sync with the companion: the screen stays on through *Syncing* (a minute or more), and while *Paused* for a firmware install. After *Sync complete* and *Safe to unplug* it goes off about 10 s later. Plug in again without syncing: it goes off after 10 s. Copy a big file in Finder: it stays on while it copies and goes off about 40 s after the copy ends. Plug in holding a button (charging only): it goes off after 10 s. Set *Screen Timeout* back | |
 | 28 | Orbit indicators | *Theme*: Orbit, Dark. Play a song that isn't in Favourites: bottom left a grey heart, bottom right two grey icons (shuffle, repeat). MENU → *Shuffle*: OK, BACK: the shuffle icon turns the accent colour. MENU → *Repeat*: OK (All), BACK: the repeat icon is coloured; again (One): the icon changes to one loop with a 1; again (Off): grey. MENU → *Like*: OK, BACK: the heart fills in the accent colour at once; *Liked* again: grey. Next song and back: still right. Sync a favourite from the server, unplug: its heart shows filled. Do it again in Light and with another colour. MENU still opens the menu; the icons never cover the ring or a long title. | |
 | 29 | Orbit sleep timer | *Theme*: Orbit, Dark. Play a song: nothing next to the heart. MENU → *Sleep Timer*: OK five times (1:15 hr), BACK: next to the heart *1h 15min*. MENU → *Sleep Timer* until *Off*: the text goes. Set 15 min and wait: *15min*, *14min*, … down to *1min*, then seconds, *59s* … (the player then turns off). Do it again in Light and with another colour. The text never covers the ring. | |
 | 30 | Line Now Playing | *Theme*: Line, Dark. Play a song: the time in big digits with "/ length" after it, and 20 segments under it, filling in the accent as the song plays (hold Next to seek: they follow). A song without art shows the orange tile, one with art its cover with rounded corners. A long title scrolls. Bottom: a grey heart, "Next · <song>", grey shuffle and repeat. Turn the wheel: the volume in dB and the segments filled up to it; stop, and the time is back after two seconds with nothing left over. MENU → Shuffle, Repeat (All, then One), Like, Sleep Timer: each icon turns the accent colour at once (One has a 1), and the time left shows by the heart. Turn the player off and on: it resumes into this screen and plays. Do it again in Light and with another colour. | |
-| 31 | Line lists | *Theme*: Line, Dark. Open *Library*: "Library" large with its icon above *Shuffle All*, which is in the middle in the accent colour, larger, with no bar. Turn the wheel down: the list moves and the item you're on stays in the middle; at the third item the name moves into the header as "LIBRARY". Go to *Favourites*, the last item: *Jump to top* with an arrow shows below it. Turn on, three slow steps: *Jump to top* is in the middle in the accent colour, *Favourites* above it; OK: back at *Shuffle All*. Turn up three slow steps: *Jump to bottom* in the middle, "Library" above it; OK: *Favourites*. Open an album: grey track numbers before the titles; a long title scrolls. Open *Settings*: the same look. Do it again in Light and with another colour. | |
-| 32 | Line Home | *Theme*: Line, Dark, then Light. At Home with nothing playing: the note tile, *Nothing playing / Pick some music in the Library*, empty segments. Turn the wheel: the accent border moves between the card, *Library* and *Settings*, and nothing else changes; three more steps past *Settings* or *Player* stay there. OK on each: Now Playing (or the Library with nothing to resume), *Library*, *Settings*. Play a song with a cover, hold MENU: its cover with rounded corners, title, artist, album, and the segments filling as it plays. A song without a cover shows the tile. Back in *Library* or *Settings*, turn three steps past the end: the jump buttons are there. | |
-| 33 | Podcasts | Make `/Podcasts/<Show>/2026-03-01 First.mp3` and `2026-03-02 Second.mp3` by hand (any songs, renamed), boot. *Library → Podcasts*: the show with *2 new*; open it: *Second* above *First*, each *New*. Play *Second* for a minute, then play an album: back in *Podcasts* it says *… min left*; OK resumes it where you stopped. Turn the player off and on, play music, then *Second* again: same place. Let an episode end (or skip to its last 30 s and stop): *Played*, greyed, and it doesn't repeat. Hold OK: *Mark as unplayed* makes it *New*. Check `/.quaver/podcasts.state` on the card: one line per episode, `path⇥position_ms⇥length_ms⇥played`. In Line and Orbit, Light and Dark. | |
+| 31 | Line lists | *Theme*: Line, Dark. Open *Music*: "Music" large with its icon above *Shuffle All*, which is in the middle in the accent colour, larger, with no bar. Turn the wheel down: the list moves and the item you're on stays in the middle; at the third item the name moves into the header as "MUSIC". Go to *Favourites*, the last item: *Jump to top* with an arrow shows below it. Turn on, three slow steps: *Jump to top* is in the middle in the accent colour, *Favourites* above it; OK: back at *Shuffle All*. Turn up three slow steps: *Jump to bottom* in the middle, "Music" above it; OK: *Favourites*. Open an album: grey track numbers before the titles; a long title scrolls. Open *Settings*: the same look. Do it again in Light and with another colour. | |
+| 32 | Line Home | *Theme*: Line, Dark, then Light, with *Scrolling* Natural and then Standard. At Home with nothing playing: the note tile, *Nothing playing / Pick something in / Music or Podcasts*, empty segments, then *Music* and *Podcasts*; no *Settings* and no *Library*. Turn the wheel clockwise: the accent border moves from the card to *Music* and *Podcasts*, and nothing else changes. Spin fast: it stops at *Podcasts*. Pause, then three slow clicks on: *Music* and *Podcasts* slide up under the card (the card stays; they fade out at its lower edge, no hard cut through their borders), uncovering *Settings*, which has no border and its name in the accent colour. More clicks: it stays. One click back: they slide down, *Podcasts* selected. Back at the card, more clicks up stay there. OK on each: Now Playing (or *Music* with nothing to resume), *Music*, *Podcasts*, *Settings*; BACK from *Settings* shows Home slid up, on *Settings*, without a flicker. *Music* has no *Podcasts* row (its last row is *Favourites*). Play a song with a cover, hold MENU: its cover with rounded corners, title, artist, album, and the segments filling as it plays; slide to *Settings* and back while it plays: the song doesn't skip or restart. A song without a cover shows the tile. Do it with two other colours. *Theme*: Orbit: Home is a ring of *Player*, *Music*, *Podcasts* and *Settings*. | |
+| 33 | Podcasts | Make `/Podcasts/<Show>/2026-03-01 First.mp3` and `2026-03-02 Second.mp3` by hand (any songs, renamed), boot. Home → *Podcasts*: the show with *2 new*; open it: *Second* above *First*, each *New*. Play *Second* for a minute, then play an album: back in *Podcasts* it says *… min left*; OK resumes it where you stopped. Turn the player off and on, play music, then *Second* again: same place. Let an episode end (or skip to its last 30 s and stop): *Played*, greyed, and it doesn't repeat. Hold OK: *Mark as unplayed* makes it *New*. Check `/.quaver/podcasts.state` on the card: one line per episode, `path⇥position_ms⇥length_ms⇥played`. In Line and Orbit, Light and Dark. | |
 
 ## Companion
 

@@ -18,6 +18,14 @@
  * it moves (quaver_list_wheel()) and before a caller sees OK
  * (quaver_list_action()). The skin shows the button with %Qj.
  *
+ * Line's Home (B1-T51): the Now Playing card, Music and Podcasts fill the
+ * page, and Settings is under them. The selection stops at Podcasts, like
+ * at a list's last item; the wheel's extra travel there (as for Jump to
+ * top) slides Music and Podcasts up under the card, which uncovers
+ * Settings, and selects it. One step back slides them down again and
+ * selects Podcasts. The skin draws each layout and the slide's frames from
+ * %Qh (quaver_home_layout()).
+ *
  * Track numbers. %Qn / %Qm split a track list's item ("03 Song") into its
  * number and the rest (quaver_list_split()).
  *
@@ -37,6 +45,7 @@
 #include "action.h"
 #include "settings.h"
 #include "gui/list.h"
+#include "appevents.h"
 #include "quaver.h"
 
 /* A wheel step that comes sooner than this after the last one is part of
@@ -67,12 +76,84 @@ static void jump_set(struct gui_synclist *l, int jump)
     shown_jump = jump;
 }
 
+/* --- Line's Home (B1-T51) --------------------------------------------- */
+
+/* Home's items, in QUAVER_ROOT_MENU's order */
+enum { HOME_CARD = 0, HOME_MUSIC, HOME_PODCASTS, HOME_SETTINGS, HOME_ITEMS };
+
+static int home_frame;  /* the slide's frame being drawn, 0 when none */
+
+static bool line_home(const struct gui_synclist *l)
+{
+    return global_settings.quaver_theme == QUAVER_THEME_LINE
+        && l->nb_items == HOME_ITEMS && quaver_home_list(l);
+}
+
+/* Music and Podcasts slide up under the card (up) or back down, one frame
+ * at a time: each is one list draw and the status bar's update, which
+ * pushes it to the screen, as a wheel step does. The skin has the frames
+ * (%Qh); nothing is allocated or computed per frame. */
+static void home_slide(struct gui_synclist *l, bool up)
+{
+    for (int i = 1; i <= QUAVER_HOME_FRAMES; i++)
+    {
+        home_frame = up ? i : QUAVER_HOME_FRAMES + 1 - i;
+        gui_synclist_draw(l);
+        send_event(GUI_EVENT_ACTIONUPDATE, NULL);
+        sleep(QUAVER_HOME_FRAME_TICKS);
+    }
+    home_frame = 0;
+}
+
+/* A wheel step on Line's Home: one item at a time, whatever the wheel's
+ * acceleration, and no wrapping (Settings is hidden until the slide). */
+static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
+{
+    int sel = l->selected_item;
+
+    if (dir < 0)
+    {
+        l->quaver_travel = 0;
+        if (sel == HOME_SETTINGS)
+        {
+            home_slide(l, false);
+            gui_synclist_select_item(l, HOME_PODCASTS);
+        }
+        else if (sel > 0)
+            gui_synclist_select_item(l, sel - 1);
+        return true;
+    }
+
+    if (sel < HOME_PODCASTS)
+    {
+        l->quaver_travel = 0;
+        gui_synclist_select_item(l, sel + 1);
+        return true;
+    }
+    if (sel == HOME_SETTINGS)
+        return true;    /* the end: stays */
+
+    /* past Podcasts: the extra travel, as for Jump to top */
+    if (l->quaver_travel && gap >= JUMP_RESET)
+        l->quaver_travel = 0;
+    if (fast || (l->quaver_travel == 0 && gap < JUMP_SETTLE))
+        return true;    /* the rest of a spin: stop on Podcasts */
+    if (++l->quaver_travel >= QUAVER_JUMP_DETENTS)
+    {
+        home_slide(l, true);
+        gui_synclist_select_item(l, HOME_SETTINGS);
+    }
+    return true;
+}
+
 bool quaver_list_wheel(struct gui_synclist *l, int dir, bool fast)
 {
     long gap = current_tick - l->quaver_step_tick;
     int last = l->nb_items - 1;
 
     l->quaver_step_tick = current_tick;
+    if (line_home(l))
+        return home_wheel(l, dir, fast, gap);
     if (!jump_enabled(l))
     {
         if (l->quaver_jump)
@@ -141,11 +222,25 @@ void quaver_list_reset(struct gui_synclist *l)
 /* the list drawn last is Home's own (B1-T38). A flag set as it draws, not
  * the list: menu lists live on the stack */
 static bool shown_home;
+static int shown_home_layout;   /* %Qh, see quaver.h */
 
 void quaver_list_drawing(const struct gui_synclist *l)
 {
     shown_jump = l->quaver_jump;
     shown_home = quaver_home_list(l);
+    if (!shown_home)
+        return;
+    if (home_frame)
+        shown_home_layout = QUAVER_HOME_SLIDE + home_frame - 1;
+    else if (l->selected_item == HOME_SETTINGS && line_home(l))
+        shown_home_layout = QUAVER_HOME_SETTINGS;
+    else
+        shown_home_layout = QUAVER_HOME_CARD + MIN(l->selected_item, HOME_PODCASTS);
+}
+
+int quaver_home_layout(void)
+{
+    return shown_home ? shown_home_layout : 0;
 }
 
 bool quaver_list_home_shown(void)

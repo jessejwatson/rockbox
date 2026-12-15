@@ -391,13 +391,13 @@ static int wpsscrn(void* param)
             ret_val = gui_wps_show();
         else if (quaver_resume_pending()) /* (UTL-T29) BACK: Home */
             ret_val = GO_TO_ROOT;
-        else /* quaver: the playlist can't be resumed: open the Library */
+        else /* quaver: the playlist can't be resumed: open Music */
             ret_val = GO_TO_DBBROWSER;
 #endif
     }
 #ifdef QUAVER
     /* quaver: Player with nothing to resume (fresh install, empty or
-       finished playlist) opens the Library instead of an empty screen */
+       finished playlist) opens Music instead of an empty screen */
     else
         ret_val = GO_TO_DBBROWSER;
 #else
@@ -435,6 +435,18 @@ static int radio(void* param)
     (void)param;
     radio_screen();
     return GO_TO_ROOT;
+}
+#endif
+
+#ifdef QUAVER
+/* quaver (B1-T51): Home → Podcasts. BACK there, or no shows, goes Home
+ * (not GO_TO_PREVIOUS, which after Now Playing's BACK would be Now
+ * Playing again) */
+static int podcasts_screen(void *param)
+{
+    (void)param;
+    int ret = quaver_podcasts_screen();
+    return ret == GO_TO_PREVIOUS ? GO_TO_ROOT : ret;
 }
 #endif
 
@@ -540,6 +552,9 @@ static const struct root_items items[] = {
     [GO_TO_PLAYLIST_VIEWER] = { playlist_view, NULL, &playlist_options },
     [GO_TO_SYSTEM_SCREEN] = { miscscrn, &info_menu, &system_menu },
     [GO_TO_SHORTCUTMENU] = { do_shortcut_menu, NULL, NULL },
+#ifdef QUAVER
+    [GO_TO_QUAVER_PODCASTS] = { podcasts_screen, NULL, NULL },
+#endif
 
 };
 #define NUM_ITEMS (int)(sizeof(items)/sizeof(*items))
@@ -556,7 +571,7 @@ MENUITEM_RETURNVALUE(file_browser, ID2P(LANG_DIR_BROWSER), GO_TO_FILEBROWSER,
 #ifdef HAVE_TAGCACHE
 MENUITEM_RETURNVALUE(db_browser,
 #ifdef QUAVER
-                        QUAVER_LIBRARY_NAME, /* quaver: Home = Player / Library / Settings */
+                        QUAVER_MUSIC_NAME, /* quaver: Home = Player / Music / Podcasts / Settings */
 #else
                         ID2P(LANG_TAGCACHE),
 #endif
@@ -570,7 +585,7 @@ static char *get_wps_item_name(int selected_item, void * data,
 {
     (void)selected_item; (void)data; (void)buffer; (void)buffer_len;
 #ifdef QUAVER
-    return QUAVER_PLAYER_NAME; /* quaver: Home = Player / Library / Settings */
+    return QUAVER_PLAYER_NAME; /* quaver: Home = Player / Music / Podcasts / Settings */
 #endif
     if (audio_status())
         return ID2P(LANG_NOW_PLAYING);
@@ -588,6 +603,12 @@ MENUITEM_RETURNVALUE(fm, ID2P(LANG_FM_RADIO), GO_TO_FM,
 #endif
 MENUITEM_RETURNVALUE(menu_, ID2P(LANG_SETTINGS), GO_TO_MAINMENU,
                         NULL, Icon_Submenu_Entered);
+#ifdef QUAVER
+/* quaver (B1-T51): Podcasts on Home; Line's and Orbit's icon strips have a
+ * broadcast mast at Icon_Radio_screen */
+MENUITEM_RETURNVALUE(quaver_podcasts, QUAVER_PODCASTS_NAME,
+                     GO_TO_QUAVER_PODCASTS, NULL, Icon_Radio_screen);
+#endif
 MENUITEM_RETURNVALUE(bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
                         GO_TO_RECENTBMARKS,  item_callback,
                         Icon_Bookmark);
@@ -638,6 +659,9 @@ static struct menu_table menu_table[] = {
     { "plugins", &rocks_browser },
     { "system_menu", &system_menu_ },
     { "shortcuts", &shortcut_menu },
+#ifdef QUAVER
+    { "podcasts", &quaver_podcasts }, /* quaver (B1-T51) */
+#endif
 #if defined(CREATIVE_ZVx) && !defined(SIMULATOR)
     { "reboot", &reboot_item },
 #endif
@@ -1199,6 +1223,7 @@ void root_menu(void)
                         case GO_TO_SYSTEM_SCREEN:
                         case GO_TO_RECENTBMARKS:
                         case GO_TO_SHORTCUTMENU:
+                        case GO_TO_QUAVER_PODCASTS: /* quaver (B1-T51) */
                             next_screen = wps_from;
                             break;
                     }

@@ -56,8 +56,8 @@ seconds tick.
 - **Now Playing** (`.wps`, its own header instead of the status bar): the big-time player (B1-T28), see
   [Line Now Playing](#line-now-playing).
 - **USB**: the themed USB screen, see [USB screen](#usb-screen) (UTL-T13).
-- **Home** (the root menu): a now-playing card for *Player*, and rows for *Library* and *Settings*, see
-  [Line Home](#line-home) (B1-T35).
+- **Home** (the root menu): a now-playing card for *Player*, and rows for *Music* and *Podcasts*, with *Settings*
+  uncovered by scrolling past the end, see [Line Home](#line-home) (B1-T35, B1-T51).
 - **Settings and every other list** use the list style, see [Line lists](#line-lists).
 
 ### Line lists
@@ -144,8 +144,8 @@ three `%Qj` states, plus the numbers, the title and the buttons). It's buflib me
 
 ### Line Home
 
-Home is the root menu: three items, *Player*, *Library* and *Settings* (`QUAVER_ROOT_MENU`), in a list titled
-"Quaver". Line draws it in the `.sbs`, from the same generator as the lists (`tools/quaver-line-lists.py`,
+Home is the root menu: four items, *Player*, *Music*, *Podcasts* and *Settings* (`QUAVER_ROOT_MENU`; *Library*
+became *Music* and *Podcasts* moved out of it to Home in B1-T51), in a list titled "Quaver". Line draws it in the `.sbs`, from the same generator as the lists (`tools/quaver-line-lists.py`,
 `home_list()` and `home()`), when the list title is "Quaver" (`QUAVER_NAME`). Every other list viewport has
 `%if(%Lt,!=,Quaver)` in its condition, so it draws nothing on Home.
 
@@ -153,10 +153,11 @@ Home is the root menu: three items, *Player*, *Library* and *Settings* (`QUAVER_
 |---|---|---|
 | Header | as on the lists | "QUAVER" in small capitals, the clock, the battery |
 | **Card** (*Player*) | 16, 30, 288 × 112: the top 3/5 under the header | the art (78 px at 29, 38), and to its right the title (`23-Inter-SemiBold`), artist (`17-Inter`) and album (`15-Inter`), each scrolling when long. Under them, 19 of Now Playing's segments (262 px at 29, 124), filled in the accent as the song plays |
-| **Library** row | 16, 148, 288 × 42 | the note icon (`Icon_Audio`) and "Library" (`23-Inter-SemiBold`) |
-| **Settings** row | 16, 196, 288 × 42 | the gear icon (`Icon_System_menu`) and "Settings" |
+| **Music** row | 16, 148, 288 × 42 | the note icon (`Icon_Audio`) and "Music" (`23-Inter-SemiBold`) |
+| **Podcasts** row | 16, 196, 288 × 42 | the broadcast mast (`Icon_Radio_screen`) and "Podcasts" |
+| **Settings** (slid up) | 16, 196, 288 × 42, no border | the gear icon (`Icon_System_menu`) and "Settings" in the accent; *Podcasts* is then at 148 and *Music* under the card |
 
-- **Selection:** the selected one of the three has a 3 px border in the accent. The others have a 1.5 px border
+- **Selection:** the selected one of the card, *Music* and *Podcasts* has a 3 px border in the accent. The others have a 1.5 px border
   in the divider colour, and nothing else changes. Both are 9-segment images (`%x9`, 36 × 36, radius 12,
   `framesel.bmp` and `frame.bmp`), stretched to the card's or row's viewport.
 - **Icons:** frames of `titles.bmp`, the list titles' 24 px strip (Line's icons in the text colour).
@@ -164,26 +165,62 @@ Home is the root menu: three items, *Player*, *Library* and *Settings* (`QUAVER_
   art in one 78 × 78 image, magenta inside (`tools/quaver-art-corners.py`). Without art, Now Playing's tile
   (`noart.bmp`).
 - **Nothing playing** (playback stopped: a new card, a cleared or finished playlist, or a restart with *Resume on
-  Power On* off): the tile, "Nothing playing", "Pick some music in / the Library", and the segments empty.
-  *Player* still does what it did: it resumes the last playlist if there is one, else opens the Library
+  Power On* off): the tile, "Nothing playing", "Pick something in / Music or Podcasts", and the segments empty.
+  *Player* still does what it did: it resumes the last playlist if there is one, else opens Music
   (`root_menu.c`). The skin can't tell those two apart without a new tag.
 - **Paused:** the song, as when playing.
-- **OK** is unchanged: *Player* opens Now Playing (or resumes, or opens the Library), *Library* and *Settings*
-  open them.
+- **OK** is unchanged: *Player* opens Now Playing (or resumes, or opens Music), *Music*, *Podcasts* and
+  *Settings* open them. *Podcasts* is `GO_TO_QUAVER_PODCASTS`, a root screen of its own (`root_menu.c`, appended
+  to the `GO_TO_*` list so the stock numbers don't move): BACK there, or no shows, goes Home on *Podcasts*, and
+  BACK on Now Playing after an episode returns to it (`wps_from`), on the show last opened.
+
+**The slide to Settings (B1-T51, the user's design).** The page doesn't scroll at first: the selection moves over
+the card, *Music* and *Podcasts*. At *Podcasts* it stops, with the extra wheel travel of the lists' *Jump to top*
+(B1-T33: a fast spin stops there; after a pause, `QUAVER_JUMP_DETENTS` slow steps). Then *Music* and *Podcasts*
+slide up one row (48 px) under the card, which stays, uncovering *Settings*, which the firmware then selects;
+one step back slides them down and selects *Podcasts*. `apps/quaver_list.c` (`home_wheel()`) does it for Line's
+Home only (`line_home()`: Line, Home's own list, four items): one item per step whatever the acceleration, no
+wrapping, and the slide as three frames of 12 px, each a list draw plus the status bar's update that pushes it
+(`send_event(GUI_EVENT_ACTIONUPDATE)`, as a wheel step), `QUAVER_HOME_FRAME_TICKS` (HZ / 30) apart: about 0.1 s.
+The skin draws every layout and frame from `%Qh` (`quaver_home_layout()`, set as the list draws): 1-3 the card,
+*Music* or *Podcasts* selected, 4-6 the frames, 7 slid up. Nothing is allocated and no pixel is computed while it
+moves; the frames are viewports of the `.sbs` that exist all the time:
+
+- **The rows** are the list's own viewports now, not the status bar's (B1-T35 had their icons and names in the
+  status bar): in a frame they must be drawn over and under each other in one list draw. Drawn in order:
+  *Settings* (its gear and accent name), then *Podcasts* over it, then *Music*, then the fade.
+- **Cut off at the card's lower edge (y 142):** *Music* in a frame is `row.bmp` (a row's border at full size,
+  filled with the page colour so it hides *Settings* behind it) in a viewport that starts at y 142, drawn at a
+  negative y (`%xl(row1,row.bmp,0,-6)`): the viewport clips it. Its icon the same, from `titles.bmp`. A name
+  can't be drawn partly, so *Music*'s shows only while it is whole (the first frame). The skin engine loads a
+  file once however many `%xl` labels use it (`load_skin_bitmaps()`), so the eight labels cost one copy each of
+  `row.bmp` and `titles.bmp`. Labels of one or two letters would be read as `%xd(Aa)`, image A's subimage a.
+- **The fade:** `fade.bmp` (288 × 18), the page colour from opaque to clear, drawn over the rows just under the
+  card's edge: they thin out as they pass under it instead of being cut in a hard line through their borders. A
+  32-bit BMP with alpha, which the skin engine blends (`lcd_alpha_bitmap_part_mix()`). Pre-rendered per mode
+  (`tools/quaver-theme-bitmaps.sh`); the accent doesn't change it, so the variants load the base's.
+- **The page colour in bitmaps:** `row.bmp` and `fade.bmp` use the page colour as the screen shows it (080C10,
+  F7F7F7), not the theme's (0F0F10, F4F4F1): `%Vb()` colours are truncated to RGB565 and bitmaps rounded, so
+  0F0F10 in a bitmap is a step lighter than the page, and the row's inside showed as a grey box behind the
+  name.
+- **Settings** has no border: its name is in the accent (a `%Vf(FF6A2B)` that `tools/quaver-accents.py` swaps
+  per variant); its gear stays in the text colour.
+- **Scrolling:** the B1-T38 rule is unchanged: clockwise moves the selection down on Line's Home, with either
+  setting. Orbit's Home is its ring list, now with four items, and no slide.
 
 **How it's drawn.** Home's parts come from three places, because of when each is redrawn:
 
 - **The list redraws only on a button** (and after a full status bar update), and clears the list area first.
-  The borders and the art are images that change only then (the selection, a new song). So they are list
-  viewports, first in the list (`home_list()`). `%Cd` draws only on a full refresh, which a list draw is. A new
+  The borders and the art are images that change only then (the selection, a new song), and the rows' icons
+  and names (B1-T51) never change by themselves. So they are list viewports, first in the list (`home_list()`). `%Cd` draws only on a full refresh, which a list draw is. A new
   song brings a full status bar update, and the list draws again after it.
-- **The card's text, the icons and the progress** follow playback, so they are status bar viewports (group
+- **The card's text and progress** follow playback, so they are status bar viewports (group
   `h`, shown by a 1 × 1 control viewport when the title is "Quaver"). After a list redraw has cleared them, the
   status bar's next update is a partial one, which repaints images and dynamic tags but not text. So each of
   Home's text lines ends in `%ss(0,0,%Lt)`, an empty dynamic tag that makes the update redraw the line. A
   scrolling title carries on.
 - **A full status bar refresh** (a new song, a screen closing over Home) ends with `GUI_EVENT_NEED_UI_UPDATE`,
-  and the list draws again, clearing the status bar's text, icons and progress with its area. The status bar
+  and the list draws again, clearing the status bar's text and progress with its area. The status bar
   then draws its dynamic parts again at once (`skin_render()`, B1-T37), before the screen is pushed. Without
   that they waited for the status bar's next update, at the next tick of the button loop, and Home's loop waits a
   second for a button.
@@ -193,7 +230,7 @@ Home is the root menu: three items, *Player*, *Library* and *Settings* (`QUAVER_
   list hid that list's title icon, which cut a 24 px corner out of the art; leaving Home, Home's hidden images
   clipped the next list's icon.
 
-**Opening Home draws it once** (B1-T37), at boot and from *Library*, *Settings* or Now Playing: one list draw,
+**Opening Home draws it once** (B1-T37), at boot and from *Music*, *Podcasts*, *Settings* or Now Playing: one list draw,
 and the status bar's parts in the same screen update. B1-T35 had fixed the art's corner with a second draw
 instead. `root_menu.c` asked for a full status bar refresh on the button loop's first tick, and the list drew
 again after it, clearing the text. The status bar drew it back only on the next tick, a second later. On the
@@ -226,12 +263,19 @@ slot (`%Cl`). The first try, with whole-size border bitmaps and the four corner 
 
 **Screens** (simulator):
 
-| | Nothing playing: *Player* | *Library* | *Settings* | A song without art | A song with art: *Player* | *Library* | *Settings* |
-|---|---|---|---|---|---|---|---|
-| Dark | ![](screenshots/line/home/dark-empty-player.png) | ![](screenshots/line/home/dark-empty-library.png) | ![](screenshots/line/home/dark-empty-settings.png) | ![](screenshots/line/home/dark-noart.png) | ![](screenshots/line/home/dark-art-player.png) | ![](screenshots/line/home/dark-art-library.png) | ![](screenshots/line/home/dark-art-settings.png) |
-| Light | ![](screenshots/line/home/light-empty-player.png) | ![](screenshots/line/home/light-empty-library.png) | ![](screenshots/line/home/light-empty-settings.png) | ![](screenshots/line/home/light-noart.png) | ![](screenshots/line/home/light-art-player.png) | ![](screenshots/line/home/light-art-library.png) | ![](screenshots/line/home/light-art-settings.png) |
-| Dark, green | ![](screenshots/line/home/dark-green-empty-player.png) | ![](screenshots/line/home/dark-green-empty-library.png) | ![](screenshots/line/home/dark-green-empty-settings.png) | ![](screenshots/line/home/dark-green-noart.png) | ![](screenshots/line/home/dark-green-art-player.png) | ![](screenshots/line/home/dark-green-art-library.png) | ![](screenshots/line/home/dark-green-art-settings.png) |
-| Light, pink | ![](screenshots/line/home/light-pink-empty-player.png) | ![](screenshots/line/home/light-pink-empty-library.png) | ![](screenshots/line/home/light-pink-empty-settings.png) | ![](screenshots/line/home/light-pink-noart.png) | ![](screenshots/line/home/light-pink-art-player.png) | ![](screenshots/line/home/light-pink-art-library.png) | ![](screenshots/line/home/light-pink-art-settings.png) |
+| | Nothing playing | A song: the card | *Music* | *Podcasts* | *Settings* (slid up) |
+|---|---|---|---|---|---|
+| Dark | ![](screenshots/line/home/dark-empty-card.png) | ![](screenshots/line/home/dark-art-card.png) | ![](screenshots/line/home/dark-art-music.png) | ![](screenshots/line/home/dark-art-podcasts.png) | ![](screenshots/line/home/dark-art-settings.png) |
+| Light | ![](screenshots/line/home/light-empty-card.png) | ![](screenshots/line/home/light-art-card.png) | ![](screenshots/line/home/light-art-music.png) | ![](screenshots/line/home/light-art-podcasts.png) | ![](screenshots/line/home/light-art-settings.png) |
+| Dark, green | ![](screenshots/line/home/dark-green-empty-card.png) | ![](screenshots/line/home/dark-green-art-card.png) | ![](screenshots/line/home/dark-green-art-music.png) | ![](screenshots/line/home/dark-green-art-podcasts.png) | ![](screenshots/line/home/dark-green-art-settings.png) |
+| Light, pink | ![](screenshots/line/home/light-pink-empty-card.png) | ![](screenshots/line/home/light-pink-art-card.png) | ![](screenshots/line/home/light-pink-art-music.png) | ![](screenshots/line/home/light-pink-art-podcasts.png) | ![](screenshots/line/home/light-pink-art-settings.png) |
+
+The slide's three frames (the simulator with `QUAVER_HOME_FRAME_TICKS` at 2 s, to catch them):
+
+| | 12 px | 24 px | 36 px |
+|---|---|---|---|
+| Dark | ![](screenshots/line/home/dark-slide-1.png) | ![](screenshots/line/home/dark-slide-2.png) | ![](screenshots/line/home/dark-slide-3.png) |
+| Light | ![](screenshots/line/home/light-slide-1.png) | ![](screenshots/line/home/light-slide-2.png) | ![](screenshots/line/home/light-slide-3.png) |
 
 ### Line Now Playing
 
@@ -389,7 +433,7 @@ Off / On) is Off, so the wheel stops at a list's first and last item.
 
 **Line's Home scrolls standard** (B1-T38). On Line's Home (B1-T35) the selection moves over a card and two buttons
 that stay put, so the content doesn't move and Natural would read backwards: clockwise moves the selection down there
-(Player → Library → Settings) with either setting. Every list, including the menus opened from Home, keeps Natural,
+(Player → Library → Settings; since B1-T51 Player → Music → Podcasts, then the slide to Settings) with either setting. Every list, including the menus opened from Home, keeps Natural,
 and Orbit's Home (a ring that turns) is unchanged. `apps/action.c` turns the wheel round when `quaver_wheel_natural()`
 (`apps/quaver.c`) says so: Natural, unless the theme is Line, Home is open and the list drawn last is Home's own
 (`quaver_list_home_shown()`, a flag `gui_synclist_draw()` sets through `quaver_list_drawing()` with #82's
@@ -554,10 +598,11 @@ Firmware for Line's list skin (B1-T34). Code in `apps/quaver_list.c`, hooks in `
   don't change; the skin draws the button from `%Qj`. OK goes to the other end, hold OK (context menu) does nothing,
   BACK and MENU work as usual. The fast-spin jump letter doesn't show on a button.
 - **Lists of 1 or 2 items** have no buttons: the other end is a step away, and a step past the end stops as stock.
-- **Home** has no buttons either (B1-T35): its skin, a card and two rows, has nowhere to draw them. `root_menu.c`
+- **Home** has no buttons either (B1-T35): its skin, a card and two rows, has nowhere to draw them (B1-T51 gives
+  Line's Home its own end stop at *Podcasts*, then the slide to *Settings*: see [Line Home](#line-home)). `root_menu.c`
   calls `quaver_home_open(true)` as Home opens and `(false)` as it closes, and `jump_enabled()` asks
   `quaver_home_list()`, true for a list titled "Quaver" while Home is open. So a list opened over Home (the Now
-  Playing menu) keeps its buttons, and Library, Settings and every other list have them again once Home closes.
+  Playing menu) keeps its buttons, and Music, Settings and every other list have them again once Home closes.
   Lists that select several lines at once (`selected_size` > 1) keep stock behaviour.
 - With `list wraparound` on, there are no buttons and the wheel wraps as stock.
 
@@ -582,8 +627,11 @@ Firmware for Line's list skin (B1-T34). Code in `apps/quaver_list.c`, hooks in `
 
 ## Podcasts (B1-T43)
 
-Library → Podcasts, the firmware half of podcasts (the companion fills `/Podcasts`, B1-T40). Code in
-`apps/quaver_podcasts.c`; the Library row is a third Quaver tagnavi kind, `%podcasts` (`apps/tagtree.c`).
+Podcasts, the firmware half of podcasts (the companion fills `/Podcasts`, B1-T40). Code in
+`apps/quaver_podcasts.c`. It was a Library row, a third Quaver tagnavi kind (`%podcasts`, `apps/tagtree.c`), until
+B1-T51 made it a Home item of its own (`GO_TO_QUAVER_PODCASTS` in `apps/root_menu.c`; see
+[Line Home](#line-home)) and removed the row and the kind. It opens on the show it was last left on (kept by
+name, as a sync can add or remove shows).
 
 **Card contract** (shared with B1-T40, not to change): `/Podcasts/<Show>/<YYYY-MM-DD> <Title>.<ext>`,
 `/Podcasts/<Show>/cover.jpg`, and `/.quaver/podcasts.state`, written only by the firmware: UTF-8, one line per
@@ -608,7 +656,7 @@ a path longer than `MAX_PATH` (it would be cut to another path). Hold OK (`ACTIO
 *Mark as played* or *Mark as unplayed*. No database: `/Podcasts` isn't in the scan paths (`/Music:/Playlists`).
 
 **Playing:** OK makes a one-track playlist (`playlist_create()`, `playlist_insert_track()`, `playlist_start()` at
-the saved position; codecs resume by time). The music's playlist is replaced, as any play from the Library: stock's
+the saved position; codecs resume by time). The music's playlist is replaced, as any play from Music: stock's
 *Erase dynamic playlist?* warning applies, and *Player* then resumes the episode. Kept alone:
 
 - Stock's *Keep current track when replacing playlist* (on by default) would keep a playing episode and put new

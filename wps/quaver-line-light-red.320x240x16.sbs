@@ -23,6 +23,16 @@
 %Cl(0,0,78,78,c,c)
 %xl(S,segon.bmp,0,0)
 %xl(O,/.rockbox/wps/quaver-line-light/segoff.bmp,0,0)
+# Home's slide to Settings (B1-T51): a row and its icon cut off at the
+# card's edge in each frame, and the fade under the card
+%xl(row,/.rockbox/wps/quaver-line-light/row.bmp,0,0)
+%xl(row1,/.rockbox/wps/quaver-line-light/row.bmp,0,-6)
+%xl(icon1,/.rockbox/wps/quaver-line-light/titles.bmp,0,3,32)
+%xl(row2,/.rockbox/wps/quaver-line-light/row.bmp,0,-18)
+%xl(icon2,/.rockbox/wps/quaver-line-light/titles.bmp,0,-9,32)
+%xl(row3,/.rockbox/wps/quaver-line-light/row.bmp,0,-30)
+%xl(icon3,/.rockbox/wps/quaver-line-light/titles.bmp,0,-21,32)
+%xl(fade,/.rockbox/wps/quaver-line-light/fade.bmp,0,0)
 #
 # Lists: one item fills the list area, so the selection stays in the middle
 # and %LT(offset) draws its neighbours (tools/quaver-line-lists.py says why
@@ -45,17 +55,92 @@
 %V(319,0,1,1,-)%Vb(F4F4F1)
 %?if(%Lt,=,Quaver)<%Vd(h)>
 #
-# Home (B1-T35): the borders of the card and the rows, in the
-# accent on the selected one; then the card's cover or the no-art
-# tile, with Now Playing's rounded corners
+# Home (B1-T35, B1-T51): the borders of the card and the rows, in
+# the accent on the selected one; then the card's cover or the
+# no-art tile, with Now Playing's rounded corners
 %Vl(i,16,0,288,112,-)%Vb(F4F4F1)
-%?if(%Lt,=,Quaver)<%?if(%LT(-1,nowrap),<,1)<%x9(G)|%x9(F)>>
+%?if(%Lt,=,Quaver)<%?if(%Qh,=,1)<%x9(G)|%x9(F)>>
 %Vl(i,16,118,288,42,-)%Vb(F4F4F1)
-%?if(%Lt,=,Quaver)<%?and(%LT(-1,nowrap),%LT(1,nowrap))<%x9(G)|%x9(F)>>
+%?and(%if(%Lt,=,Quaver),%or(%if(%Qh,<,4),%if(%Qh,=,7)))<%?if(%Qh,=,2)<%x9(G)|%x9(F)>>
 %Vl(i,16,166,288,42,-)%Vb(F4F4F1)
-%?if(%Lt,=,Quaver)<%?if(%LT(1,nowrap),<,1)<%x9(G)|%x9(F)>>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<%?if(%Qh,=,3)<%x9(G)|%x9(F)>>
 %Vl(i,29,8,78,78,-)%Vb(F4F4F1)
 %?if(%Lt,=,Quaver)<%?C<%Cd%xd(M)|%xd(N)>>
+#
+# The rows: Music and Podcasts, or (slid up) Podcasts and Settings,
+# its name in the accent. Line's icons in the text colour.
+%Vl(i,30,127,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<%xd(T,1)>
+%Vl(i,30,175,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<%xd(T,29)>
+%Vl(i,30,127,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<%xd(T,29)>
+%Vl(i,30,175,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<%xd(T,25)>
+%Vl(i,66,128,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<Music>
+%Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<Podcasts>
+%Vl(i,66,128,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<Podcasts>
+%Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(C8102E)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<Settings>
+#
+# The slide's frames (%Qh 4-6): Settings, then the rows over it,
+# moved up by d, Music cut off at the card's edge; the fade on top
+# 12 px
+%Vl(i,30,175,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(T,25)>
+%Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(C8102E)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<Settings>
+%Vl(i,16,154,288,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(row)>
+%Vl(i,30,163,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(T,29)>
+%Vl(i,66,164,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<Podcasts>
+%Vl(i,16,112,288,36,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(row1)>
+%Vl(i,30,112,24,27,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(icon1,1)>
+%Vl(i,66,116,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<Music>
+%Vl(i,16,112,288,18,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(fade)>
+# 24 px
+%Vl(i,30,175,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(T,25)>
+%Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(C8102E)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<Settings>
+%Vl(i,16,142,288,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(row)>
+%Vl(i,30,151,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(T,29)>
+%Vl(i,66,152,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<Podcasts>
+%Vl(i,16,112,288,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(row2)>
+%Vl(i,30,112,24,15,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(icon2,1)>
+%Vl(i,16,112,288,18,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(fade)>
+# 36 px
+%Vl(i,30,175,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(T,25)>
+%Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(C8102E)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<Settings>
+%Vl(i,16,130,288,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(row)>
+%Vl(i,30,139,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(T,29)>
+%Vl(i,66,140,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<Podcasts>
+%Vl(i,16,112,288,12,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(row3)>
+%Vl(i,30,112,24,3,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(icon3,1)>
+%Vl(i,16,112,288,18,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(fade)>
 #
 # Images: the title icon and the jump arrows
 %Vl(i,16,24,24,24,-)%Vb(F4F4F1)
@@ -161,28 +246,17 @@
 #
 # Home (B1-T35): the card's text, by whether a song is loaded (%it, else the
 # file name; %?mp stopped), and its progress: Now Playing's segments cut to
-# 19 (262 px), so the card has 13 px margins; all empty when stopped. The
-# rows' icons and names. Shown by the control viewport above. The borders
-# and the art are list viewports (above).
+# 19 (262 px), so the card has 13 px margins; all empty when stopped. Shown
+# by the control viewport above. The borders, the art and the rows are list
+# viewports (above).
 %Vl(h,117,38,175,27,3)%Vb(F4F4F1)%Vf(121212)
 %s%?mp<Nothing playing|%?it<%it|%fn>>%ss(0,0,%Lt)
 %Vl(h,117,68,175,20,4)%Vb(F4F4F1)%Vf(66665F)
-%s%?mp<Pick some music in|%?ia<%ia|%?iA<%iA|>>>%ss(0,0,%Lt)
+%s%?mp<Pick something in|%?ia<%ia|%?iA<%iA|>>>%ss(0,0,%Lt)
 %Vl(h,117,90,175,18,5)%Vb(F4F4F1)%Vf(66665F)
-%s%?mp<the Library|%?id<%id|>>%ss(0,0,%Lt)
+%s%?mp<Music or Podcasts|%?id<%id|>>%ss(0,0,%Lt)
 %Vl(h,29,124,262,10,-)%Vb(F4F4F1)
 %?mp<%pb(0,0,262,10,nobar,backdrop,O)|%pb(0,0,262,10,image,S,backdrop,O)>
-#
-# Library and Settings: a row each, with an icon (Line's, in the text
-# colour: the note, Icon_Audio, and the gear, Icon_System_menu) and the name
-%Vl(h,30,157,24,24,-)%Vb(F4F4F1)
-%xd(T,1)
-%Vl(h,30,205,24,24,-)%Vb(F4F4F1)
-%xd(T,25)
-%Vl(h,66,158,220,23,3)%Vb(F4F4F1)%Vf(121212)
-Library%ss(0,0,%Lt)
-%Vl(h,66,206,220,23,3)%Vb(F4F4F1)%Vf(121212)
-Settings%ss(0,0,%Lt)
 #
 # The selected item's podcast detail line (B1-T43)
 %Vl(i,48,102,256,13,2)%Vb(F4F4F1)%Vf(66665F)
