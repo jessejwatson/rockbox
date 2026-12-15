@@ -143,7 +143,7 @@
 %bl(2,2,18,7,-,noborder)
 #
 # Like, the sleep timer's time left (%Qs, empty when off), shuffle and
-# repeat. After the ring's viewport, whose box the shuffle one overlaps
+# repeat, and the speed. After the ring's viewport, whose box the shuffle one overlaps
 # (not its tiles): a full redraw clears the ring's box first.
 %V(12,208,24,24,-)%Vb(080C10)
 %xd(L,%Qf)
@@ -153,6 +153,9 @@
 %xd(S,%ps)
 %V(288,208,24,24,-)%Vb(080C10)
 %xd(R,%mm)
+# The playback speed (%Qx, empty at 1x)
+%V(256,190,56,14,2)%Vb(080C10)%Vf(39E3C6)
+%ar%Qx
 #
 # Centre: art, track and play state, or the volume while it changes.
 # The art viewport's %Vb is the surface colour: bands around non-square

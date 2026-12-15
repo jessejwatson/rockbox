@@ -290,7 +290,7 @@ generated (see [Files](#files)).
 | 34 | 78 px art, radius 7, or the accent tile `noart.bmp` | title (`23-Inter-SemiBold`, text), artist (`17-Inter`), album (`15-Inter`) at x 106, each scrolling |
 | 116 | elapsed time, `64-Inter-SemiBold-Digits` (text) | "/ length", `25-Inter-SemiBold` (secondary), after M:SS, MM:SS or H:MM:SS (three layouts) |
 | 192 | 20 progress segments, x 22 to 298 | |
-| 216 | heart, then the sleep timer's time left (`%Qs`, `15-Inter`, secondary) | "Next · <title>" centred (x 98 to 254), shuffle (266), repeat (288) |
+| 216 | heart, then the sleep timer's time left (`%Qs`, `15-Inter`, secondary) | "Next · <title>" centred (x 98 to 254, or 98 to 214 when the speed shows), the speed (`%Qx`, right-aligned to x 260, accent), shuffle (266), repeat (288) |
 
 - **Segments** (`segon.bmp`, `segoff.bmp`, 276 × 10, `tools/quaver-theme-bitmaps.sh`): 20 segments, each 10 × 10 px
   with radius 2.5 and a 4 px gap (14 px pitch), centred at x 22. Filled ones are the accent, empty ones the divider
@@ -305,6 +305,10 @@ generated (see [Files](#files)).
   `repeat.bmp` (`%mm`: off, then All, One (a 1 in the loop), Repeat Shuffle (the shuffle arrows) and A-B (two bars
   and an arrow) in the accent). They always show, as in Orbit (the old player showed shuffle and repeat only when on).
   The sleep timer's time left (`%Qs`, see Orbit) is text, empty when the timer is off.
+- **Speed** (`%Qx`, B1-T50) is text in the accent, `15-Inter`, right-aligned in a 44 px box ending at x 260, just
+  left of shuffle; nothing at 1x. "Next · <title>" narrows to x 98–214 to make room. Which of the two layouts shows
+  is chosen in its own 1×1 viewport (`%?Qx<%Vd(x)|%Vd(m)>` at 318, 239), as the time's layouts are, so the choice
+  never repaints a line with text in it.
 - **Memory** (Line Dark, simulator): buflib handles 25 → 31. The WPS's own go 8 → 12 (the two segment bitmaps and
   the three strips, instead of `modes.bmp`), and its two extra fonts (the big digits and the length) are the other
   two. Parse tree 16,968 → 28,592 bytes.
@@ -490,6 +494,11 @@ icon in the ink, like the ring menu's nodes. They only show state; MENU still op
   its parse tree 516,272 → 519,464 bytes.
 - The shuffle viewport overlaps the ring viewport's box, not its tiles. It comes after it in the skin, so a full
   redraw clears the ring's box first.
+
+**Speed** (B1-T50). A speed other than 1x shows above Shuffle and Repeat, in the accent and the status font (JetBrains
+Mono 14), right-aligned in a 56 × 14 box at (256, 190), which ends with the repeat disc at x 312: *2.25x*, the
+longest, is 40 px. Beside the discs the ring's tiles leave about 28 px, too little; at y 190 the nearest tile ends at
+x 253, and the generator's overlap check includes the box. Nothing shows at 1x. Text only: no bitmap or buflib handle.
 
 **Sleep timer** (B1-T27, a user request). While the sleep timer runs, the time left shows to the right of the heart:
 
@@ -845,7 +854,7 @@ change a swatch, edit `SWATCHES` in `tools/quaver-accents.py` and run it.
 ## Now Playing menu
 
 The design's quick settings, and the song actions from the context menu, as one menu (USA-T10,
-`apps/quaver_nowplaying.c`): Shuffle, Repeat, Like / Liked, Add to Playlist, Sleep Timer and Playing Next. Like, Add
+`apps/quaver_nowplaying.c`): Shuffle, Repeat, Speed, Like / Liked, Add to Playlist, Sleep Timer and Playing Next. Like, Add
 to Playlist and Playing Next only show while a song plays or is paused.
 
 - **A simplelist, not the Quickscreen.** Rockbox's quick screen draws itself and isn't skinnable. A simplelist is
@@ -884,6 +893,50 @@ to Playlist and Playing Next only show while a song plays or is paused.
   (`companion/internal/playlist` `Merge`).
 - **Add to Playlist** lists `/Playlists/*.m3u8` and `*.m3u` except Favourites, A–Z, after *New Playlist…*
   (`kbd_input()`, saved as `<name>.m3u8`), and appends the song the same way, unless it's there already.
+
+### Speed (B1-T50)
+
+*Speed: 1x* below Repeat steps through 0.5x, 0.75x … 2.5x (stock time-stretch's 35–250 %, in 0.25 steps) and wraps
+to 0.5x. Stock Rockbox throughout; the DSP and playback code are unchanged.
+
+- **The pitch stays.** `dsp_set_timestretch()` (`lib/rbcodec/dsp/tdspeed.c`) changes the tempo only; the pitch is
+  stock's separate `sound_set_pitch()`, left alone (100 % unless the pitch screen changed it).
+- **Its buffers are taken once, at boot.** Time-stretch needs 56 KB from the core allocator (two 12 KB overlap and two
+  16 KB output buffers). Quaver's default for *Timestretch* (`timestretch enabled`) is on (`settings_list.c`), so
+  `settings_apply()` takes them in `main()` before `audio_init()` sizes the audio buffer, and changing the speed
+  never allocates. Taking them while a song plays would shrink the audio buffer, which stops and restarts playback
+  (B1-T31), so the menu never does: if *Timestretch* was turned off, Speed turns it back on, enabling it at once with
+  nothing playing, else *Please reboot to enable* (the setting is saved on). The cost is 56 KB less audio buffer.
+- **At 1x it does nothing.** `tdspeed_update()` deactivates the stage at 100 %, so 1x costs no CPU.
+- **A change mid-song** is a `TIMESTRETCH_SET_FACTOR` message: the stage rebuilds its steps at the DSP's next format
+  update and starts its overlap again. No rebuffering, no silence; the splice is one discontinuity in the waveform.
+- **One speed, kept.** The speed is stock's `global_status.resume_speed` (`speed:` in `.rockbox/.resume.cfg`), which
+  `dsp_set_timestretch()` sets; the menu's `settings_save()` and shutdown write it. Stock applies it only when Now
+  Playing opens with nothing playing (`root_menu.c`), so `quaver_speed_init()` (from `quaver_init()`, after
+  `settings_apply()`) applies it at boot for every way playback starts. Bookmarks and the pitch screen can set it too;
+  a speed between steps (*1.37x*) shows as is, and OK goes to the step above it.
+- **`%Qx`** (`SKIN_TOKEN_QUAVER_SPEED`): the speed as text (*1.5x*, *0.75x*, `quaver_speed_format()`), empty at 1x.
+  Dynamic, refreshed with the time. Line and Orbit draw it in the accent (above).
+- **Elapsed time and positions** follow the song, not the clock: at 1.5x the time and a podcast's saved position
+  advance 1.5 s a second (the codec reports them; `pcmbuf.c` stamps each chunk).
+
+Simulator, SDL `disk` audio driver (the output written to a file), a test file of tones that step 300 → 1200 Hz every
+second of the song: each tone keeps its frequency at every speed, and lasts 1 / speed seconds.
+
+| Speed | Each 1 s tone lasts | Frequencies |
+|---|---|---|
+| 0.5x | 2.00 s | 300–1200 Hz, unchanged |
+| 1x | 1.00 s | unchanged |
+| 1.5x | 0.65–0.70 s | unchanged |
+| 2.5x | 0.35–0.45 s | unchanged |
+
+Nine presses mid-song (1x → 2.5x → 0.5x → 1x, 1.2 s apart): no silent 2 ms window in 18 s of output, each tone's
+length changing at each press, no "No Data" from the audio callback.
+
+| | Line Light | Line Dark | Orbit Light | Orbit Dark |
+|---|---|---|---|---|
+| Menu | ![](screenshots/speed/line-light-menu.png) | ![](screenshots/speed/line-dark-menu.png) | ![](screenshots/speed/orbit-light-menu.png) | ![](screenshots/speed/orbit-dark-menu.png) |
+| 1.75x | ![](screenshots/speed/line-light-wps.png) | ![](screenshots/speed/line-dark-wps.png) | ![](screenshots/speed/orbit-light-wps.png) | ![](screenshots/speed/orbit-dark-wps.png) |
 
 | | Line Light | Line Dark | Orbit Light | Orbit Dark |
 |---|---|---|---|---|

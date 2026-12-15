@@ -245,6 +245,8 @@ static const struct tag_info legal_tags[] =
      * a frame of the slide to Settings, or Settings (QUAVER_HOME_* in
      * apps/quaver.h); nothing when the list drawn last isn't Home */
     TAG(SKIN_TOKEN_QUAVER_HOME,              "Qh" , "", SKIN_REFRESH_DYNAMIC),
+    /* quaver (B1-T50): %Qx, the playback speed ("1.5x"), empty at 1x */
+    TAG(SKIN_TOKEN_QUAVER_SPEED,             "Qx" , "", SKIN_REFRESH_DYNAMIC),
 
     /* This uses the bar tag params also but the first item can be a string
      * and we don't allow no params. */

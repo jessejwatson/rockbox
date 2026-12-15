@@ -105,13 +105,22 @@ dB
 %pv(0,0,276,10,image,S,backdrop,O)
 #
 # Bottom: like and the sleep timer's time left (%Qs, empty when off) on the
-# left, the next song in the middle, shuffle and repeat on the right.
+# left, the next song in the middle, shuffle and repeat on the right. The
+# playback speed (%Qx, B1-T50: "1.5x", empty at 1x) in the accent left of
+# shuffle; the next song makes room for it. Which of the two is chosen in a
+# 1x1 viewport of its own, as the middle's above.
 %V(16,217,16,16,-)%Vb(0F0F10)
 %xd(L,%Qf)
 %V(38,216,54,18,5)%Vb(0F0F10)%Vf(9A9A94)
 %Qs
-%V(98,216,156,18,5)%Vb(0F0F10)%Vf(9A9A94)
+%V(318,239,1,1,-)%Vb(0F0F10)
+%?Qx<%Vd(x)|%Vd(m)>
+%Vl(m,98,216,156,18,5)%Vb(0F0F10)%Vf(9A9A94)
 %s%ac%?It<Next · %It|>
+%Vl(x,98,216,116,18,5)%Vb(0F0F10)%Vf(9A9A94)
+%s%ac%?It<Next · %It|>
+%Vl(x,216,216,44,18,5)%Vb(0F0F10)%Vf(FFB224)
+%ar%Qx
 %V(266,217,16,16,-)%Vb(0F0F10)
 %xd(H,%ps)
 %V(288,217,16,16,-)%Vb(0F0F10)

@@ -23,6 +23,8 @@
 #define _QUAVER_H_
 
 #include "config.h"
+#include <stdint.h>
+#include <stddef.h>
 
 /* QV(upstream, quaver): pick the Quaver default when QUAVER is defined in
  * the target config (firmware/export/config/erosqnative.h). */
@@ -314,6 +316,15 @@ int quaver_playlist_remove(const char *playlist, const char *track);
  * it. */
 bool quaver_liked(const char *track);
 void quaver_liked_forget(void);
+
+/* Speed (B1-T50, apps/quaver_nowplaying.c): stock time-stretch, the pitch
+ * kept. quaver_speed() is the speed now, in PITCH_SPEED_100 units (1x when
+ * Timestretch is off); quaver_speed_format() writes it as "1.25x", the
+ * Now Playing menu's row and the skins' %Qx. quaver_speed_init() sets the
+ * saved speed at boot, after settings_apply(). */
+int32_t quaver_speed(void);
+void quaver_speed_format(char *buf, size_t size, int32_t speed);
+void quaver_speed_init(void);
 
 /* Hold MENU goes Home. In the Now Playing menu (and screens opened from it)
  * the menu closes and the screen it returns to goes Home: apps/gui/wps.c,

@@ -270,8 +270,13 @@ BOX_REP = (288, 208, IND, IND)
 # status font: "1h 15min" is 48 px, the room left of the ring's tiles
 # (x 90 in these rows). Its 14 px line is centred on the heart.
 BOX_SLEEP = (41, 214, 49, 14)
+# The playback speed (B1-T50, %Qx: "1.5x", empty at 1x) in the accent, in
+# the status font, right-aligned above shuffle and repeat: beside them the
+# ring's tiles leave no room for "2.25x" (40 px). Clear of the ring's tiles
+# (to x 253 at this height; main() checks).
+BOX_SPEED = (256, 190, 56, 14)
 BOXES = (BOX_ART, BOX_HUB, BOX_TITLE, BOX_ARTIST, BOX_TIME, BOX_VOL, BOX_VOLLBL,
-         BOX_LIKE, BOX_SHUF, BOX_REP, BOX_SLEEP)
+         BOX_LIKE, BOX_SHUF, BOX_REP, BOX_SLEEP, BOX_SPEED)
 
 
 def polar(x, y):
@@ -591,7 +596,7 @@ def wps(mode, c, tiles):
     s += """\
 #
 # Like, the sleep timer's time left (%Qs, empty when off), shuffle and
-# repeat. After the ring's viewport, whose box the shuffle one overlaps
+# repeat, and the speed. After the ring's viewport, whose box the shuffle one overlaps
 # (not its tiles): a full redraw clears the ring's box first.
 %V({like},-)%Vb({bg})
 %xd(L,%Qf)
@@ -601,8 +606,11 @@ def wps(mode, c, tiles):
 %xd(S,%ps)
 %V({rep},-)%Vb({bg})
 %xd(R,%mm)
+# The playback speed (%Qx, empty at 1x)
+%V({speed},2)%Vb({bg})%Vf({acc})
+%ar%Qx
 """.format(like=box(BOX_LIKE), shuf=box(BOX_SHUF), rep=box(BOX_REP),
-           sleep=box(BOX_SLEEP), **c)
+           sleep=box(BOX_SLEEP), speed=box(BOX_SPEED), **c)
     s += """\
 #
 # Centre: art, track and play state, or the volume while it changes.

@@ -43,12 +43,16 @@
 #include "playlist_viewer.h"
 #include "string-extra.h"
 #include "quaver.h"
+#ifdef HAVE_PITCHCONTROL
+#include "tdspeed.h"
+#endif
 
 /* The rows, in order. Like, Add to playlist and Playing Next only show
  * while something is playing (or paused). */
 enum np_item {
     NP_SHUFFLE = 0,
     NP_REPEAT,
+    NP_SPEED,
     NP_LIKE,
     NP_ADD,
     NP_SLEEP,
@@ -278,6 +282,10 @@ static void np_build(struct np_menu *m)
     {
         if (!playing && (i == NP_LIKE || i == NP_ADD || i == NP_NEXT))
             continue;
+#ifndef HAVE_PITCHCONTROL
+        if (i == NP_SPEED)
+            continue;
+#endif
         m->items[m->count++] = i;
     }
     m->liked = false;
@@ -312,6 +320,13 @@ static const char *np_get_name(int i, void *data, char *buf, size_t len)
         case NP_REPEAT:
             return np_setting_row(LANG_REPEAT, &global_settings.repeat_mode,
                                   global_settings.repeat_mode, buf, len);
+        case NP_SPEED:  /* "Speed: 1.25x" */
+        {
+            char val[16];
+            quaver_speed_format(val, sizeof(val), quaver_speed());
+            snprintf(buf, len, "%s: %s", str(LANG_SPEED), val);
+            return buf;
+        }
         case NP_LIKE:
             return str(m->liked ? LANG_QUAVER_LIKED : LANG_QUAVER_LIKE);
         case NP_ADD:
@@ -339,6 +354,7 @@ static enum themable_icons np_get_icon(int i, void *data)
     {
         case NP_SHUFFLE:
         case NP_REPEAT:
+        case NP_SPEED:
         case NP_SLEEP:
             return Icon_Menu_setting;
         case NP_LIKE:
@@ -369,6 +385,86 @@ static void np_repeat(void)
     if (s && s->choice_setting->option_callback)
         s->choice_setting->option_callback(v);
 }
+
+/* --- Speed (B1-T50) --------------------------------------------------------
+ * Stock time-stretch: the speed changes and the pitch stays. Its buffers
+ * (56 KB from the core allocator) are taken once, at boot, before the audio
+ * buffer: Quaver's default for Sound > Timestretch is on (settings_list.c),
+ * and settings_apply() enables it. Taking them while a song plays would
+ * shrink the audio buffer, which stops and restarts playback (B1-T31), so
+ * that's never done here. The speed itself is stock's global_status
+ * .resume_speed, which dsp_set_timestretch() keeps and settings_save()
+ * writes: one speed for everything, kept across power off. */
+
+#define SPEED_STEP  (25L * PITCH_SPEED_PRECISION)   /* 0.25x */
+#define SPEED_MIN   (50L * PITCH_SPEED_PRECISION)   /* 0.5x */
+#define SPEED_MAX   (250L * PITCH_SPEED_PRECISION)  /* 2.5x */
+
+int32_t quaver_speed(void)
+{
+#ifdef HAVE_PITCHCONTROL
+    if (dsp_timestretch_available())
+        return dsp_get_timestretch();
+#endif
+    return PITCH_SPEED_100;
+}
+
+/* "1x", "0.75x", "2.5x"; a speed off the ladder (a bookmark's) as "1.37x" */
+void quaver_speed_format(char *buf, size_t size, int32_t speed)
+{
+    long hundredths = (speed + PITCH_SPEED_PRECISION / 2) / PITCH_SPEED_PRECISION;
+    long whole = hundredths / 100, frac = hundredths % 100;
+
+    if (frac == 0)
+        snprintf(buf, size, "%ldx", whole);
+    else if (frac % 10 == 0)
+        snprintf(buf, size, "%ld.%ldx", whole, frac / 10);
+    else
+        snprintf(buf, size, "%ld.%02ldx", whole, frac);
+}
+
+/* The speed at boot: dsp_timestretch_init() starts at 1x, and stock sets the
+ * saved speed only when Now Playing opens with nothing playing (root_menu.c),
+ * not when playback starts from a list. Called after settings_apply(). */
+void quaver_speed_init(void)
+{
+#ifdef HAVE_PITCHCONTROL
+    dsp_set_timestretch(global_status.resume_speed);
+#endif
+}
+
+#ifdef HAVE_PITCHCONTROL
+/* 0.5x, 0.75x … 2.5x, then 0.5x. dsp_set_timestretch() takes effect at the
+ * DSP's next format update, mid-song: the overlap buffer starts again, with
+ * no rebuffering. */
+static void np_speed(void)
+{
+    if (!dsp_timestretch_available())
+    {
+        /* Sound > Timestretch turned off: on again for the next boot. With
+         * nothing playing its buffers can be taken now; while a song plays
+         * that would stop and restart it, so it asks for a restart instead */
+        global_settings.timestretch_enabled = true;
+        if (!audio_status())
+            dsp_timestretch_enable(true);
+        if (!dsp_timestretch_available())
+        {
+            splash(HZ*2, ID2P(LANG_PLEASE_REBOOT));
+            return;
+        }
+    }
+
+    int32_t speed = dsp_get_timestretch();
+    /* the next step up; a speed off the ladder (a bookmark's, the pitch
+     * screen's) goes to the step above it */
+    if (speed < SPEED_MIN || speed >= SPEED_MAX)
+        speed = SPEED_MIN;
+    else
+        speed = (speed - SPEED_MIN) / SPEED_STEP * SPEED_STEP
+              + SPEED_MIN + SPEED_STEP;
+    dsp_set_timestretch(speed);
+}
+#endif
 
 static void np_like(struct np_menu *m)
 {
@@ -610,6 +706,12 @@ int quaver_now_playing_menu(void)
                 np_repeat();
                 changed = true;
                 break;
+#ifdef HAVE_PITCHCONTROL
+            case NP_SPEED:  /* global_status.resume_speed, saved below */
+                np_speed();
+                changed = true;
+                break;
+#endif
             case NP_SLEEP:  /* the picker (B1-T26) saves it */
                 if (quaver_sleep_picker())
                     goto usb;
