@@ -37,6 +37,11 @@ rockboxlogo.480x149x16.bmp
 rockboxlogo.640x198x16.bmp
 #endif
 
+/* quaver: the boot screen's logo (B1-T25, tools/quaver-boot-logo.py) */
+#if defined(QUAVER) && !defined(BOOTLOADER)
+quaverlogo.204x50x16.bmp
+#endif
+
 /* The Sony NWZ linux bootloader needs icons to display a menu */
 #if defined(BOOTLOADER)
 #if defined(SONY_NWZ_LINUX)

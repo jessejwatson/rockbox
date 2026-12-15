@@ -192,6 +192,14 @@ void quaver_appearance_changed(int value);
  * applies (and saves), BACK leaves the accent as it was */
 int quaver_colours_screen(void);
 
+/* The boot screen (B1-T25), apps/quaver_boot.c: the Quaver logo in the
+ * theme's colours. show_logo_boot() (main.c) calls quaver_boot_show(); it
+ * draws in Line Dark, the default look, until main.c calls
+ * quaver_boot_settings_loaded() after settings_load(), which redraws in the
+ * user's theme and accent. Both INIT_ATTR: only while main() runs. */
+void quaver_boot_show(void) INIT_ATTR;
+void quaver_boot_settings_loaded(void) INIT_ATTR;
+
 /* Register the Auto appearance check; called once from main.c */
 void quaver_init(void);
 

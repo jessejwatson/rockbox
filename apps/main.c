@@ -252,6 +252,10 @@ int main(void)
 int show_logo_boot( void ) INIT_ATTR;
 int show_logo_boot( void )
 {
+#ifdef QUAVER
+    /* quaver: the Quaver boot screen instead (B1-T25, apps/quaver_boot.c) */
+    quaver_boot_show();
+#else
     unsigned char version[32];
     int font_h, ver_w;
     snprintf(version, sizeof(version), "Ver. %s", rbversion);
@@ -286,6 +290,7 @@ int show_logo_boot( void )
     lcd_remote_setfont(FONT_UI);
     lcd_remote_update();
 #endif
+#endif /* QUAVER */
 #ifdef SIMULATOR
     sleep(HZ); /* sim is too fast to see logo */
 #endif
@@ -457,6 +462,9 @@ static void init(void)
     dsp_init();
     settings_reset();
     settings_load();
+#ifdef QUAVER
+    quaver_boot_settings_loaded(); /* quaver: boot screen in the user's theme */
+#endif
     settings_apply(true);
     init_battery_tables();
 #ifdef HAVE_DIRCACHE
@@ -729,6 +737,9 @@ static void init(void)
     CHART(">settings_load");
     settings_load();
     CHART("<settings_load");
+#ifdef QUAVER
+    quaver_boot_settings_loaded(); /* quaver: boot screen in the user's theme */
+#endif
 
 #if defined(BUTTON_REC) || \
     (CONFIG_KEYPAD == GIGABEAT_PAD) || \

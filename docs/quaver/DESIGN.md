@@ -376,6 +376,7 @@ the rest are from the simulator.
 | accent variants: `wps/quaver-<style>-<mode>-<accent>.320x240x16.{wps,sbs}`, `wps/quaver-<style>-<mode>-<accent>/`, the `WPSLIST` block between the `quaver accents` markers, the accent enum in `apps/quaver.h` | `tools/quaver-accents.sh` (all of the generators above, then `tools/quaver-accents.py`) |
 | `fonts/*Inter*.fnt` | `tools/quaver-fonts.sh` |
 | `icons/quaver_line_*`, `icons/quaver_tiles_*` | `tools/quaver-icons.sh` |
+| `apps/bitmaps/native/quaverlogo.*.bmp` (the boot screen's logo mask) | `tools/quaver-boot-logo.py` (needs `fonts-inter` and `python3-fonttools`) |
 | `docs/quaver/screenshots/<style>/<mode>/*.png` | `tools/quaver-screenshots.sh build-sim` |
 | `docs/quaver/screenshots/{line,tiles}/compare/*.png` | design render next to the simulator screenshot |
 
@@ -736,6 +737,57 @@ With other accents:
 | Paused | ![](screenshots/usb-screen/orbit-dark-red-4-paused.png) | ![](screenshots/usb-screen/line-light-violet-4-paused.png) | ![](screenshots/usb-screen/tiles-dark-green-4-paused.png) |
 | Done | ![](screenshots/usb-screen/orbit-dark-red-5-done.png) | ![](screenshots/usb-screen/line-light-violet-5-done.png) | ![](screenshots/usb-screen/tiles-dark-green-5-done.png) |
 | Error | ![](screenshots/usb-screen/orbit-dark-red-6-error.png) | ![](screenshots/usb-screen/line-light-violet-6-error.png) | ![](screenshots/usb-screen/tiles-dark-green-6-error.png) |
+
+## Boot screen
+
+B1-T25. While Rockbox starts, the H2 shows the Quaver logo instead of the Rockbox one (`apps/quaver_boot.c`, called
+from `show_logo_boot()` in `apps/main.c`):
+
+- **Logo:** the quaver mark in the accent, and *Quaver* in Inter Display SemiBold in the theme's text colour, 204 × 50,
+  centred, its top at y 82.
+- **Version:** *Quaver 0.2.0-beta.N* in small grey text 16 px under it. It comes from `/.rockbox/quaver.version`
+  (without the `+hash`), or reads *Rockbox &lt;build&gt;* when that file is missing.
+- **Credit:** *Built with Rockbox* in small grey text, 12 px above the bottom.
+- **Small text:** SYSFIXED, because the theme's fonts load later, in `settings_apply()`. The grey is half the text
+  colour, half the page.
+
+**Two draws.** The first comes right after the LCD starts, before the settings load. It uses Line Dark, the
+compiled-in default look (`QUAVER_DARK_*`), and has no version line, because the disk isn't mounted yet. Right after
+`settings_load()`, before the dircache and database start, `quaver_boot_settings_loaded()` redraws it:
+
+- the page and text colours are the user's (`background color`, `foreground color`);
+- the accent comes from the theme's name `quaver-<style>-<mode>[-<accent>]`, as the USB screen reads it (the
+  `quaver_usb_accent` table);
+- the version line is added.
+
+A default or Line Dark user sees no change between the two draws, apart from the version appearing. A light theme
+switches from dark to light once, as soon as the settings are read: stock init isn't reordered to read them sooner.
+
+**Later redraws.** Stock also calls `show_logo_boot()` after the boot-time database commit's progress screen. That
+redraw is in the user's look too.
+
+**Mask.** The logo is one 16-bit bitmap, `apps/bitmaps/native/quaverlogo.204x50x16.bmp`, made by
+`tools/quaver-boot-logo.py`:
+
+- red is the mark's coverage and green is the wordmark's;
+- `quaver_boot.c` turns each channel into the 4-bit alpha that `lcd_alpha_bitmap_part()` takes, 8 rows at a time, and
+  blends it in its colour;
+- one bitmap serves every theme, mode and accent.
+
+**Memory.** The bitmap is drawn only at boot. `bmp2rb` puts it in INITDATA, like `rockboxlogo`, and the code is
+INIT_ATTR, so both are freed after boot. Nothing references the stock `rockboxlogo` on erosqnative now, so the linker
+drops it (62,744 bytes).
+
+**Bootloader.** It shows nothing before this screen on a normal boot. The x1000 bootloader (`bootloader/x1000/`, not
+installed by the companion) only lights the LCD for its recovery menu and for errors (no SD card, Rockbox not found).
+
+| Default (before the settings load) | Line Dark | Line Light, green | Orbit Dark, amber |
+|---|---|---|---|
+| ![](screenshots/boot/default.png) | ![](screenshots/boot/line-dark.png) | ![](screenshots/boot/line-light-green.png) | ![](screenshots/boot/orbit-dark-amber.png) |
+
+| Orbit Light | Tiles Light, pink | Tiles Dark, violet |
+|---|---|---|
+| ![](screenshots/boot/orbit-light.png) | ![](screenshots/boot/tiles-light-pink.png) | ![](screenshots/boot/tiles-dark-violet.png) |
 
 ## Screenshots
 

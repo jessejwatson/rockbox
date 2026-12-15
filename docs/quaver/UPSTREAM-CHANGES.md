@@ -19,6 +19,8 @@ self-contained.
 | `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic, the sleep timer setting, fast-spin jump letter, `quaver_setting_screen()` (a stock setting under a plainer name), EQ presets (`quaver_eq_apply_preset()`) |
 | `apps/quaver_nowplaying.c` | The Now Playing menu (USA-T10): `quaver_now_playing_menu()`, the playlist writers (`quaver_playlist_has()`, `_add()`, `_remove()`) and the hold-MENU request (`quaver_home_request()`, `_take()`). UTL-T30: `quaver_liked()`, the cached liked state behind the skins' `%Qf` |
 | `apps/quaver_usb.c` | The themed USB screen and the sync status block (UTL-T13, UTL-T17). UTL-T27: while a sync is planning, syncing or paused (until its block goes stale, 30 s without a new seq), or the host has written in the last 30 s (a firmware install, a Finder copy), each 500 ms tick calls stock's `backlight_on()`, so the screen stays on. Not after the host ejects the card, or once the sync is done or failed; no backlight setting changes |
+| `apps/quaver_boot.c` | The boot screen (B1-T25): the Quaver logo in the theme's colours and accent, the version, *Built with Rockbox*. INIT_ATTR |
+| `tools/quaver-boot-logo.py`, `apps/bitmaps/native/quaverlogo.204x50x16.bmp` | The boot logo's mask (B1-T25): red is the mark, green the wordmark (Inter Display SemiBold) |
 | `apps/quaver-tagnavi.config` | Quaver database views, installed as `/.rockbox/tagnavi.config` |
 | `tools/quaver-version.txt` | Version written into `.rockbox/quaver.version` |
 | `tools/quaver-*.sh`, `tools/quaver-testmedia.py` | Font, icon, skin, bitmap, screenshot, test-media and release scripts |
@@ -143,6 +145,10 @@ self-contained.
 | `apps/root_menu.c` | UTL-T29 | `wpsscrn()`: BACK in the resume's wait returns to Home (`GO_TO_ROOT`); the resume finishes in the background |
 | `apps/playlist.c` | UTL-T29 | `playlist_resume()`'s "Loading…" splash (`LANG_WAIT`) is skipped when it will run out of memory (under 1 KB allocatable, as while a commit holds it all) and for Quaver's retries: it marked the screen dirty, a blank frame before the wait, and a blip over Home after BACK |
 | `apps/lang/english.lang` | UTL-T29 | Removed `LANG_QUAVER_RESUME_BROWSE` (UTL-T22), no longer shown |
+| `apps/main.c` | B1-T25 | `show_logo_boot()`: under `#ifdef QUAVER` it calls `quaver_boot_show()`, and upstream's body (the Rockbox logo and "Ver. x") is kept under `#else`, unchanged; the simulator's 1 s pause stays for both. `quaver_boot_settings_loaded()` right after `settings_load()` in both `init()` paths (native and hosted), which redraws the boot screen in the user's theme. Nothing reordered |
+| `apps/SOURCES` | B1-T25 | Build `quaver_boot.c` when `QUAVER` |
+| `apps/bitmaps/native/SOURCES` | B1-T25 | `quaverlogo.204x50x16.bmp` when `QUAVER` (not the bootloader). `rockboxlogo` stays listed (`apps/recorder/icons.h` includes its header); nothing references it on erosqnative, so the linker drops it |
+| `tools/bmp2rb.c` | B1-T25 | The id `quaverlogo` gets `INITDATA_ATTR`, as `rockboxlogo` does. Not behind `QUAVER` (a host tool), but no other target has a bitmap of that name, so their output is unchanged |
 
 ## Known issues
 

@@ -512,7 +512,9 @@ void generate_c_source(char *id, char* header_dir, int width, int height,
         id = "bitmap";
 
     bool initdata = create_bm && ((strcmp(id,"rockboxlogo") == 0)
-                     || (strcmp(id,"remote_rockboxlogo") == 0));
+                     || (strcmp(id,"remote_rockboxlogo") == 0)
+                     /* quaver: the boot logo (B1-T25), only drawn at boot */
+                     || (strcmp(id,"quaverlogo") == 0));
 
     f = stdout;
 
