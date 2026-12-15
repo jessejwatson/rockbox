@@ -244,6 +244,12 @@ struct mp3entry;
 int quaver_playlist_add(const char *playlist, const struct mp3entry *id3);
 /* removes the song's lines; returns how many, <0 on error */
 int quaver_playlist_remove(const char *playlist, const char *track);
+/* The skins' %Qf (UTL-T30): whether track (an absolute path) is in
+ * Favourites. Read once per song and kept; the Now Playing menu updates it
+ * when it likes or unlikes, and USB (a sync can change the file) forgets
+ * it. */
+bool quaver_liked(const char *track);
+void quaver_liked_forget(void);
 
 /* Hold MENU goes Home. In the Now Playing menu (and screens opened from it)
  * the menu closes and the screen it returns to goes Home: apps/gui/wps.c,

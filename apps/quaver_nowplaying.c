@@ -235,6 +235,34 @@ int quaver_playlist_remove(const char *playlist, const char *track)
     return removed;
 }
 
+/* --- Liked, for the skins' %Qf (UTL-T30) ---------------------------------
+ * Read from Favourites once per song, not on every redraw of Now Playing.
+ * The menu's Like and Liked set it, and opening the menu reads the file
+ * again, so a change shows as soon as the menu closes. */
+
+static char liked_path[MAX_PATH]; /* the song liked_value is for; "" none */
+static bool liked_value;
+
+static void liked_set(const char *track, bool liked)
+{
+    strlcpy(liked_path, track, sizeof(liked_path));
+    liked_value = liked;
+}
+
+bool quaver_liked(const char *track)
+{
+    if (!track || !*track)
+        return false;
+    if (strcmp(liked_path, track))
+        liked_set(track, quaver_playlist_has(QUAVER_FAVOURITES, track));
+    return liked_value;
+}
+
+void quaver_liked_forget(void)
+{
+    liked_path[0] = '\0';
+}
+
 /* --- The menu ------------------------------------------------------------ */
 
 static bool np_playing(void)
@@ -252,8 +280,13 @@ static void np_build(struct np_menu *m)
             continue;
         m->items[m->count++] = i;
     }
-    m->liked = playing
-        && quaver_playlist_has(QUAVER_FAVOURITES, audio_current_track()->path);
+    m->liked = false;
+    if (playing)
+    {
+        const char *track = audio_current_track()->path;
+        m->liked = quaver_playlist_has(QUAVER_FAVOURITES, track);
+        liked_set(track, m->liked);
+    }
 }
 
 static int np_sleep_value(void)
@@ -375,14 +408,20 @@ static void np_like(struct np_menu *m)
     {
         r = quaver_playlist_remove(QUAVER_FAVOURITES, id3->path);
         if (r >= 0)
+        {
             m->liked = false;
+            liked_set(id3->path, false);
+        }
         splash(HZ, r >= 0 ? ID2P(LANG_QUAVER_UNLIKED) : ID2P(LANG_FAILED));
     }
     else
     {
         r = quaver_playlist_add(QUAVER_FAVOURITES, id3);
         if (r >= 0)
+        {
             m->liked = true;
+            liked_set(id3->path, true);
+        }
         splash(HZ, r >= 0 ? ID2P(LANG_QUAVER_LIKED) : ID2P(LANG_FAILED));
     }
 }

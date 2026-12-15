@@ -9,6 +9,11 @@
 %Fl(4,15-Inter.fnt)
 %Fl(5,58-InterDisplay-Medium.fnt)
 %xl(H,hub.bmp,0,0,5)
+# Indicators, one strip each: like (%Qf: liked, not), shuffle (%ps: on,
+# off), repeat (%mm: off, all, one, shuffle, A-B)
+%xl(L,like.bmp,0,0,2)
+%xl(S,shuffle.bmp,0,0,2)
+%xl(R,repeat.bmp,0,0,5)
 # Album art, rounded by four corner images (tools/quaver-art-corners.py,
 # docs/quaver/DESIGN.md "Rounded album art"), or the placeholder
 %xl(W,/.rockbox/wps/quaver-orbit-dark/artc-tl.bmp,0,0)
@@ -136,6 +141,16 @@
 %dr(22,3,2,5,8C929C)
 %?bp<%Vf(AD96FF)|>
 %bl(2,2,18,7,-,noborder)
+#
+# Like, shuffle and repeat. After the ring's viewport, whose box the
+# shuffle one overlaps (not its tiles): a full redraw clears the ring's
+# box first.
+%V(12,208,24,24,-)%Vb(080C10)
+%xd(L,%Qf)
+%V(260,208,24,24,-)%Vb(080C10)
+%xd(S,%ps)
+%V(288,208,24,24,-)%Vb(080C10)
+%xd(R,%mm)
 #
 # Centre: art, track and play state, or the volume while it changes.
 # The art viewport's %Vb is the surface colour: bands around non-square

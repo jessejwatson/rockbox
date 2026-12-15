@@ -273,6 +273,44 @@ volume. The centre has, from the top: the album art, title, artist, `elapsed / l
 16 px accent disc: dot = playing, bars = paused, square = stopped). The top line shows the playlist position and the
 battery.
 
+**Indicators** (UTL-T30, a user request; the design has none). Like at the bottom left and Shuffle and Repeat at the
+bottom right, lined up under the playlist position and the battery: 24 px discs at (12, 208), (260, 208) and
+(288, 208), outside the ring. Off is the node colour with the icon in the secondary colour, on is the accent with the
+icon in the ink, like the ring menu's nodes. They only show state; MENU still opens the
+[Now Playing menu](#now-playing-menu), which changes them.
+
+- **One strip per indicator**, all states as frames (`%xl` with a frame count), so they cost 3 bitmaps and 3 buflib
+  handles: `like.bmp` (`%Qf`: liked, not), `shuffle.bmp` (`%ps`: on, off), `repeat.bmp` (`%mm`: off, All, One,
+  Repeat Shuffle, A-B).
+- **Icons** are drawn by the generator as strokes on a 24-unit grid, 16 px, from the Line set's shuffle and repeat
+  (`modes.bmp`) and a heart (an outline when not liked, filled when liked). Repeat One is a single loop with a "1" (a
+  "1" between the rails of the repeat icon doesn't read at 16 px), Repeat Shuffle shows the shuffle arrows and A-B two
+  bars and an arrow. Only Off, All and One come from the menu; the other two from *Settings → Advanced*.
+- **`%Qf`** is a Quaver skin tag (`lib/skin_parser/tag_table.c`, `apps/gui/skin_engine/skin_tokens.c`): the playing
+  song is in `/Playlists/Favourites.m3u8`. `quaver_liked()` (`apps/quaver_nowplaying.c`) reads the file once per song
+  and keeps the answer, so a redraw never reads it. The menu's Like / Liked updates it (the heart changes as soon as
+  the menu closes), opening the menu reads the file again, and USB unplug forgets it (a sync may have changed the
+  file).
+- **Memory** (Orbit Dark, simulator): buflib handles 133 → 136, the WPS's images 391,216 → 401,584 bytes (+10 KB) and
+  its parse tree 516,272 → 519,464 bytes.
+- The shuffle viewport overlaps the ring viewport's box, not its tiles. It comes after it in the skin, so a full
+  redraw clears the ring's box first.
+
+Simulator, a long title playing: all off and not liked; shuffle on with Repeat All; Repeat One; liked (straight after
+*Like* in the menu). [MENU still opens the menu](screenshots/orbit/indicators/dark-menu.png).
+
+| | Off | Shuffle, Repeat All | Repeat One | Liked |
+|---|---|---|---|---|
+| Dark | ![](screenshots/orbit/indicators/dark-off.png) | ![](screenshots/orbit/indicators/dark-shuffle-repeat-all.png) | ![](screenshots/orbit/indicators/dark-shuffle-repeat-one.png) | ![](screenshots/orbit/indicators/dark-liked.png) |
+| Light | ![](screenshots/orbit/indicators/light-off.png) | ![](screenshots/orbit/indicators/light-shuffle-repeat-all.png) | ![](screenshots/orbit/indicators/light-shuffle-repeat-one.png) | ![](screenshots/orbit/indicators/light-liked.png) |
+| Dark, amber | ![](screenshots/orbit/indicators/dark-amber-off.png) | ![](screenshots/orbit/indicators/dark-amber-shuffle-repeat-all.png) | ![](screenshots/orbit/indicators/dark-amber-shuffle-repeat-one.png) | ![](screenshots/orbit/indicators/dark-amber-liked.png) |
+| Light, pink | ![](screenshots/orbit/indicators/light-pink-off.png) | ![](screenshots/orbit/indicators/light-pink-shuffle-repeat-all.png) | ![](screenshots/orbit/indicators/light-pink-shuffle-repeat-one.png) | ![](screenshots/orbit/indicators/light-pink-liked.png) |
+
+Every frame (liked, not; shuffle on, off; repeat off, All, One, Shuffle, A-B), 3×:
+
+![](screenshots/orbit/indicators/strips-dark.png)
+![](screenshots/orbit/indicators/strips-light.png)
+
 **Album art.** The design has no slot for art, so it sits at the top of the ring's centre:
 - **Size and corners:** a 64 px square at (128, 52) with radius-12 corners, made as in
   [Rounded album art](#rounded-album-art). The art viewport's surface is `#E0E3E9` (light) or `#1B1D24` (dark), so
@@ -479,7 +517,7 @@ each shared bitmap once:
 |---|---|
 | Line | `select.bmp`, `noart.bmp` |
 | Tiles | the tile strips, the segments, the dot, `artnone.bmp`, and `icons.bmp` when the ink differs from white (dark mode) |
-| Orbit | `nodesel.bmp`, `hub.bmp`, `artnone.bmp` and 92 of the 104 ring tiles (every one the arc crosses) |
+| Orbit | `nodesel.bmp`, `hub.bmp`, `artnone.bmp`, `like.bmp`, `shuffle.bmp`, `repeat.bmp` and 92 of the 104 ring tiles (every one the arc crosses) |
 
 The release zip grew from 10.8 MB to 12.1 MB with the 30 variants. Unpacked, the themes on the card grew from 5.4 MB
 to 24.0 MB, mostly Orbit's ring tiles.
