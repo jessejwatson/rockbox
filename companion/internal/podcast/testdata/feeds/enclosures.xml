@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Relative and protocol-less enclosure addresses, video mixed with audio, several enclosures
+     to an item, media:content without an enclosure, and items with nothing to play. -->
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Mixed Media</title>
+    <link>https://www.mixed.example/show/</link>
+    <atom:link href="https://feeds.mixed.example/podcast/feed.xml" rel="self"/>
+    <item><title>Root-relative</title><guid>e1</guid><pubDate>Mon, 14 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="/audio/e1.mp3" length="100" type="audio/mpeg"/></item>
+    <item><title>Protocol-less</title><guid>e2</guid><pubDate>Sun, 13 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="//cdn.mixed.example/e2.mp3" length="100" type="audio/mpeg"/></item>
+    <item><title>Relative</title><guid>e3</guid><pubDate>Sat, 12 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="media/e3.m4a" length="100" type="audio/mp4"/></item>
+    <item><title>Video first, then audio</title><guid>e4</guid><pubDate>Fri, 11 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="https://cdn.mixed.example/e4.mp4" length="900000000" type="video/mp4"/>
+      <enclosure url="https://cdn.mixed.example/e4.mp3" length="40000000" type="audio/mpeg"/></item>
+    <item><title>Audio, then video</title><guid>e5</guid><pubDate>Thu, 10 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="https://cdn.mixed.example/e5.m4a" length="40000000" type="audio/x-m4a"/>
+      <enclosure url="https://cdn.mixed.example/e5.mp4" length="900000000" type="video/mp4"/></item>
+    <item><title>Video only</title><guid>e6</guid><pubDate>Wed, 09 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="https://cdn.mixed.example/e6.m4v" length="900000000" type="video/x-m4v"/></item>
+    <item><title>Two audio files</title><guid>e7</guid><pubDate>Tue, 08 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="https://cdn.mixed.example/e7-part1.mp3" length="20000000" type="audio/mpeg"/>
+      <enclosure url="https://cdn.mixed.example/e7-part2.mp3" length="20000000" type="audio/mpeg"/></item>
+    <item><title>Cover art first</title><guid>e8</guid><pubDate>Mon, 07 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="https://cdn.mixed.example/e8.jpg" length="200000" type="image/jpeg"/>
+      <enclosure url="https://cdn.mixed.example/e8.mp3" length="20000000" type="audio/mpeg"/></item>
+    <item><title>No type</title><guid>e9</guid><pubDate>Sun, 06 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url=" https://cdn.mixed.example/e9.ogg
+      " length="20000000"/></item>
+    <item><title>media:content only</title><guid>e10</guid><pubDate>Sat, 05 Dec 2026 10:00:00 +0000</pubDate>
+      <media:group>
+        <media:content url="https://cdn.mixed.example/e10.mp4" type="video/mp4" fileSize="900000000"/>
+        <media:content url="https://cdn.mixed.example/e10.mp3" type="audio/mpeg" fileSize="20000000"/>
+      </media:group></item>
+    <item><title>Only a picture</title><guid>e11</guid><pubDate>Fri, 04 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="https://cdn.mixed.example/e11.png" length="200000" type="image/png"/></item>
+    <item><title>Blog post</title><guid>e12</guid><pubDate>Thu, 03 Dec 2026 10:00:00 +0000</pubDate>
+      <description>No audio.</description></item>
+    <item><title>Unusable address</title><guid>e13</guid><pubDate>Wed, 02 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="ftp://files.mixed.example/e13.mp3" length="100" type="audio/mpeg"/></item>
+    <item><title>Unclosed enclosure</title><guid>e14</guid><pubDate>Tue, 01 Dec 2026 10:00:00 +0000</pubDate>
+      <enclosure url="https://cdn.mixed.example/e14.mp3" length="100" type="audio/mpeg">
+    </item>
+  </channel>
+</rss>

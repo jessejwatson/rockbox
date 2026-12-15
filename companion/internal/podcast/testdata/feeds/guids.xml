@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Missing, empty and repeated guids, and pubDates as feeds really write them. -->
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>Odd Dates</title>
+    <item><title>Numeric zone, one-digit hour</title><guid>d1</guid><pubDate>Mon, 7 Dec 2026 9:05:00 +1100</pubDate><enclosure url="https://d.example/1.mp3" type="audio/mpeg"/></item>
+    <item><title>Two-digit year</title><guid>d2</guid><pubDate>Tue, 08 Dec 26 10:00:00 GMT</pubDate><enclosure url="https://d.example/2.mp3" type="audio/mpeg"/></item>
+    <item><title>No weekday, no seconds, EST</title><guid>d3</guid><pubDate>08 Dec 2026 10:00 EST</pubDate><enclosure url="https://d.example/3.mp3" type="audio/mpeg"/></item>
+    <item><title>Long names, PST</title><guid>d4</guid><pubDate>Wednesday, 09 December 2026 10:00:00 PST</pubDate><enclosure url="https://d.example/4.mp3" type="audio/mpeg"/></item>
+    <item><title>Zone with a colon</title><guid>d5</guid><pubDate>Thu, 10 Dec 2026 10:00:00 +10:00</pubDate><enclosure url="https://d.example/5.mp3" type="audio/mpeg"/></item>
+    <item><title>ISO 8601</title><guid>d6</guid><pubDate>2026-12-11T10:00:00.000+02:00</pubDate><enclosure url="https://d.example/6.mp3" type="audio/mpeg"/></item>
+    <item><title>No zone</title><guid>d7</guid><pubDate>Sat, 12 Dec 2026 10:00:00</pubDate><enclosure url="https://d.example/7.mp3" type="audio/mpeg"/></item>
+    <item><title>Wrong weekday</title><guid>d8</guid><pubDate>Fri, 15 Dec 2026 10:00:00 +0000</pubDate><enclosure url="https://d.example/8.mp3" type="audio/mpeg"/></item>
+    <item><title>Lower case, extra spaces</title><guid>d9</guid><pubdate>  wed,  16   dec 2026 10:00:00   -0500 </pubdate><enclosure url="https://d.example/9.mp3" type="audio/mpeg"/></item>
+    <item><title>dc:date only</title><guid>d10</guid><dc:date>2026-12-17T10:00:00Z</dc:date><enclosure url="https://d.example/10.mp3" type="audio/mpeg"/></item>
+    <item><title>Nonsense date</title><guid>d11</guid><pubDate>last Tuesday</pubDate><enclosure url="https://d.example/11.mp3" type="audio/mpeg"/></item>
+    <item><title>No date, no guid</title><enclosure url="https://d.example/12.mp3" type="audio/mpeg"/></item>
+    <item><title>Empty guid</title><guid></guid><pubDate>Fri, 18 Dec 2026 10:00:00 +0000</pubDate><enclosure url="https://d.example/13.mp3" type="audio/mpeg"/></item>
+    <item><title>Repost of d1</title><guid>d1</guid><pubDate>Sat, 19 Dec 2026 10:00:00 +0000</pubDate><enclosure url="https://d.example/1-repost.mp3" type="audio/mpeg"/></item>
+    <item><title>Repost of 12, no guid</title><enclosure url="https://d.example/12.mp3" type="audio/mpeg"/></item>
+  </channel>
+</rss>

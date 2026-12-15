@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:googleplay="http://www.google.com/schemas/play-podcasts/1.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0" version="2.0">
+  <channel>
+    <title>Deep Dive Science</title>
+    <link>https://www.deepdive.example</link>
+    <description>Science, deeply.</description>
+    <language>en</language>
+    <copyright>© 2026 Example Media</copyright>
+    <atom:link href="https://rss.art19.com/deep-dive-science" rel="self" type="application/rss+xml"/>
+    <itunes:new-feed-url>https://rss.art19.com/deep-dive-science</itunes:new-feed-url>
+    <podcast:guid>d4e5f6a7-b8c9-5d0e-9f1a-2b3c4d5e6f7a</podcast:guid>
+    <itunes:owner>
+      <itunes:name>Example Media</itunes:name>
+      <itunes:email>podcasts@examplemedia.example</itunes:email>
+    </itunes:owner>
+    <itunes:author>Example Media</itunes:author>
+    <itunes:summary>Science, deeply.</itunes:summary>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:image href="https://content.production.cdn.art19.com/images/aa/bb/cc/dd/aabbccdd/cover.jpeg"/>
+    <image>
+      <url>https://content.production.cdn.art19.com/images/aa/bb/cc/dd/aabbccdd/cover.jpeg</url>
+      <link>https://www.deepdive.example</link>
+      <title>Deep Dive Science</title>
+    </image>
+    <itunes:type>episodic</itunes:type>
+    <itunes:category text="Science"/>
+    <item>
+      <guid isPermaLink="false">gid://art19-episode-locator/V0/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abc</guid>
+      <title>Black Holes Are Weird</title>
+      <description><![CDATA[<p>Black holes.</p><p>See <a href="https://art19.com/privacy">art19.com/privacy</a>.</p>]]></description>
+      <itunes:title>Black Holes Are Weird</itunes:title>
+      <itunes:episodeType>full</itunes:episodeType>
+      <itunes:summary>Black holes.</itunes:summary>
+      <content:encoded><![CDATA[<p>Black holes.</p>]]></content:encoded>
+      <pubDate>Thu, 10 Dec 2026 08:00:00 -0000</pubDate>
+      <itunes:explicit>false</itunes:explicit>
+      <itunes:duration>01:13:22</itunes:duration>
+      <itunes:image href="https://content.production.cdn.art19.com/images/ee/ff/ep.jpeg"/>
+      <enclosure url="https://rss.art19.com/episodes/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b.mp3?rss_browser=BAhJIglnbyEGOgZFVA%3D%3D--6c4e1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f" type="audio/mpeg" length="70436310"/>
+    </item>
+    <item>
+      <guid isPermaLink="false">gid://art19-episode-locator/V0/ZyXwVuTsRqPoNmLkJiHgFeDcBa9876543210-_zyx</guid>
+      <title>Why the Sky Is Blue</title>
+      <description><![CDATA[<p>Rayleigh.</p>]]></description>
+      <pubDate>Thu, 03 Dec 2026 08:00:00 -0000</pubDate>
+      <itunes:duration>00:55:01</itunes:duration>
+      <enclosure url="https://rss.art19.com/episodes/9a8b7c6d-5e4f-3a2b-1c0d-e9f8a7b6c5d4.mp3?rss_browser=BAhJIglnbyEGOgZFVA%3D%3D--1a2b" type="audio/mpeg" length="52800000"/>
+    </item>
+  </channel>
+</rss>

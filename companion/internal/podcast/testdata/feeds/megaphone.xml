@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:googleplay="http://www.google.com/schemas/play-podcasts/1.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:media="http://search.yahoo.com/mrss/" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <atom:link href="https://feeds.megaphone.fm/QUAV1234567890" rel="self" type="application/rss+xml"/>
+    <title>The Daily Signal</title>
+    <link>https://www.example-network.com/daily-signal</link>
+    <language>en</language>
+    <copyright>© 2026 Example Network</copyright>
+    <description>Every weekday, the news that matters.</description>
+    <image>
+      <url>https://megaphone.imgix.net/podcasts/abc/image/cover.jpg?ixlib=rails-4.3.1&amp;max-w=3000&amp;max-h=3000&amp;fit=crop&amp;auto=format,compress</url>
+      <title>The Daily Signal</title>
+      <link>https://www.example-network.com/daily-signal</link>
+    </image>
+    <itunes:explicit>no</itunes:explicit>
+    <itunes:type>episodic</itunes:type>
+    <itunes:subtitle></itunes:subtitle>
+    <itunes:author>Example Network</itunes:author>
+    <itunes:summary>Every weekday, the news that matters.</itunes:summary>
+    <content:encoded>
+      <![CDATA[<p>Every weekday, the news that matters.</p>]]>
+    </content:encoded>
+    <itunes:owner>
+      <itunes:name>Example Network</itunes:name>
+      <itunes:email>podcasts@example-network.com</itunes:email>
+    </itunes:owner>
+    <itunes:image href="https://megaphone.imgix.net/podcasts/abc/image/cover.jpg?ixlib=rails-4.3.1&amp;max-w=3000"/>
+    <itunes:category text="News">
+      <itunes:category text="Daily News"/>
+    </itunes:category>
+    <podcast:guid>2f8a7c5e-0000-5000-8000-000000000001</podcast:guid>
+    <item>
+      <title>Tuesday, Dec. 15: The Vote</title>
+      <description>Lawmakers vote. &lt;a href="https://example.com"&gt;Read more&lt;/a&gt;</description>
+      <pubDate>Tue, 15 Dec 2026 10:00:00 -0000</pubDate>
+      <itunes:title>The Vote</itunes:title>
+      <itunes:episodeType>full</itunes:episodeType>
+      <itunes:author>Example Network</itunes:author>
+      <itunes:image href="https://megaphone.imgix.net/podcasts/abc/image/ep.jpg"/>
+      <itunes:subtitle></itunes:subtitle>
+      <itunes:summary>Lawmakers vote.</itunes:summary>
+      <content:encoded>
+        <![CDATA[<p>Lawmakers vote. <a href="https://example.com">Read more</a></p><p>Learn more about your ad choices. Visit <a href="https://megaphone.fm/adchoices">megaphone.fm/adchoices</a></p>]]>
+      </content:encoded>
+      <itunes:duration>1625</itunes:duration>
+      <itunes:explicit>no</itunes:explicit>
+      <guid isPermaLink="false"><![CDATA[1a2b3c4d-0000-11ee-8000-000000000003]]></guid>
+      <enclosure url="https://www.podtrac.com/pts/redirect.mp3/pdst.fm/e/chrt.fm/track/ABC/traffic.megaphone.fm/QUAV1234567893.mp3?updated=1765792800" length="0" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Monday, Dec. 14: The Deal</title>
+      <description>A deal is struck.</description>
+      <pubDate>Mon, 14 Dec 2026 10:00:00 -0000</pubDate>
+      <itunes:title>The Deal</itunes:title>
+      <itunes:episodeType>full</itunes:episodeType>
+      <content:encoded><![CDATA[<p>A deal is struck.</p>]]></content:encoded>
+      <itunes:duration>1712</itunes:duration>
+      <guid isPermaLink="false"><![CDATA[1a2b3c4d-0000-11ee-8000-000000000002]]></guid>
+      <enclosure url="https://www.podtrac.com/pts/redirect.mp3/traffic.megaphone.fm/QUAV1234567892.mp3?updated=1765706400" length="0" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Trailer: Welcome</title>
+      <description>What this show is.</description>
+      <pubDate>Fri, 11 Dec 2026 09:00:00 -0000</pubDate>
+      <itunes:episodeType>trailer</itunes:episodeType>
+      <itunes:duration>95</itunes:duration>
+      <guid isPermaLink="false"><![CDATA[1a2b3c4d-0000-11ee-8000-000000000001]]></guid>
+      <enclosure url="https://traffic.megaphone.fm/QUAV1234567891.mp3?updated=1765443600" length="1520000" type="audio/mpeg"/>
+    </item>
+  </channel>
+</rss>

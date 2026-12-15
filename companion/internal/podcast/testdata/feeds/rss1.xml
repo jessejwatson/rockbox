@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RSS 1.0 (RDF): the items come after the channel, not in it. -->
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel rdf:about="https://rdf.example/">
+    <title>RDF Hour</title>
+    <link>https://rdf.example/</link>
+    <items><rdf:Seq><rdf:li rdf:resource="https://rdf.example/2"/><rdf:li rdf:resource="https://rdf.example/1"/></rdf:Seq></items>
+  </channel>
+  <item rdf:about="https://rdf.example/2">
+    <title>Second</title>
+    <link>https://rdf.example/2</link>
+    <dc:date>2026-12-08T10:00:00Z</dc:date>
+    <enclosure url="https://rdf.example/2.mp3" type="audio/mpeg" length="100"/>
+  </item>
+  <item rdf:about="https://rdf.example/1">
+    <title>First</title>
+    <link>https://rdf.example/1</link>
+    <dc:date>2026-12-01T10:00:00Z</dc:date>
+    <enclosure url="https://rdf.example/1.mp3" type="audio/mpeg" length="100"/>
+  </item>
+</rdf:RDF>

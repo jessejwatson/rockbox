@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A host that gives every item the show's page as its guid. -->
+<rss version="2.0">
+  <channel>
+    <title>One Guid</title>
+    <item><title>C</title><guid isPermaLink="true">https://oneguid.example/</guid><pubDate>Wed, 09 Dec 2026 10:00:00 +0000</pubDate><enclosure url="https://oneguid.example/c.mp3" type="audio/mpeg"/></item>
+    <item><title>B</title><guid isPermaLink="true">https://oneguid.example/</guid><pubDate>Wed, 02 Dec 2026 10:00:00 +0000</pubDate><enclosure url="https://oneguid.example/b.mp3" type="audio/mpeg"/></item>
+    <item><title>A</title><guid isPermaLink="true">https://oneguid.example/</guid><pubDate>Wed, 25 Nov 2026 10:00:00 +0000</pubDate><enclosure url="https://oneguid.example/a.mp3" type="audio/mpeg"/></item>
+  </channel>
+</rss>

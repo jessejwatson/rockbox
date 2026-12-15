@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Raw (unescaped, not CDATA) HTML in the channel's and the items' description and
+     content:encoded: <p>, <br>, <a>, <img>, <link>, HTML entities, a bare &, and stray end tags. -->
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Hand Made Radio</title>
+    <link>https://handmade.example</link>
+    <description><p>A show <b>made by hand</b>.<br>Since 2019.</span></p></div></description>
+    <itunes:author>Hand Made</itunes:author>
+    <item>
+      <title>Episode 3 &ndash; Rain &amp; Wind</title>
+      <description><p>Rain.<br>Wind.</p></p><p>More: <a href="https://handmade.example/3?a=1&b=2">notes</a></description>
+      <content:encoded><p>Rain.</p><img src="https://handmade.example/3.jpg"><link rel="stylesheet" href="x.css"></div></content:encoded>
+      <guid>hm-3</guid>
+      <pubDate>Sat, 12 Dec 2026 18:00:00 +0100</pubDate>
+      <enclosure url="https://handmade.example/audio/3.mp3" length="10000000" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Episode 2</title>
+      <description><![CDATA[<p>CDATA this time, with a ]] inside.</p><p>Unclosed]]></description>
+      <guid>hm-2</guid>
+      <pubDate>Sat, 05 Dec 2026 18:00:00 +0100</pubDate>
+      <enclosure url="https://handmade.example/audio/2.mp3" length="9000000" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Episode 1</title>
+      <description>Plain &lt;p&gt;escaped&lt;/p&gt; HTML, &nbsp;and an entity.</description>
+      <content:encoded>
+        <p>A <a href="https://example.com">link</a></p></a></a>
+        <ul><li>one<li>two</ul>
+      </content:encoded>
+      <guid>hm-1</guid>
+      <pubDate>Sat, 28 Nov 2026 18:00:00 +0100</pubDate>
+      <enclosure url="https://handmade.example/audio/1.mp3" length="8000000" type="audio/mpeg"/>
+    </item>
+  </channel>
+</rss>

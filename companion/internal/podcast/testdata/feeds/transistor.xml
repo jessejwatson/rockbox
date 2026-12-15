@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet href="/stylesheet.xsl" type="text/xsl"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:googleplay="http://www.google.com/schemas/play-podcasts/1.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+  <channel>
+    <atom:link rel="self" type="application/atom+xml" href="https://feeds.transistor.fm/the-indie-founder" title="MP3 Audio"/>
+    <atom:link rel="hub" href="https://pubsubhubbub.appspot.com/"/>
+    <podcast:podping usesPodping="true"/>
+    <title>The Indie Founder</title>
+    <generator>Transistor (https://transistor.fm)</generator>
+    <itunes:new-feed-url>https://feeds.transistor.fm/the-indie-founder</itunes:new-feed-url>
+    <description>Building software alone.</description>
+    <copyright>© 2026 Jordan Lee</copyright>
+    <podcast:guid>b2c3d4e5-f6a7-5b8c-9d0e-1f2a3b4c5d6e</podcast:guid>
+    <podcast:podroll>
+      <podcast:remoteItem feedGuid="c3d4e5f6-a7b8-5c9d-8e0f-1a2b3c4d5e6f"/>
+    </podcast:podroll>
+    <podcast:locked owner="jordan@indie.example">yes</podcast:locked>
+    <language>en</language>
+    <pubDate>Mon, 14 Dec 2026 05:00:47 -0500</pubDate>
+    <lastBuildDate>Mon, 14 Dec 2026 05:01:09 -0500</lastBuildDate>
+    <image>
+      <url>https://img.transistor.fm/abc123.jpg</url>
+      <title>The Indie Founder</title>
+    </image>
+    <itunes:category text="Business"/>
+    <itunes:type>episodic</itunes:type>
+    <itunes:author>Jordan Lee</itunes:author>
+    <itunes:image href="https://img.transistor.fm/abc123.jpg"/>
+    <itunes:summary>Building software alone.</itunes:summary>
+    <itunes:subtitle>Building software alone.</itunes:subtitle>
+    <itunes:keywords></itunes:keywords>
+    <itunes:owner>
+      <itunes:name>Jordan Lee</itunes:name>
+    </itunes:owner>
+    <itunes:complete>No</itunes:complete>
+    <itunes:explicit>No</itunes:explicit>
+    <item>
+      <title>Ep 30: Pricing Pages</title>
+      <itunes:episode>30</itunes:episode>
+      <podcast:episode>30</podcast:episode>
+      <itunes:title>Pricing Pages</itunes:title>
+      <itunes:episodeType>full</itunes:episodeType>
+      <guid isPermaLink="false">c0ffee00-1111-4222-8333-444455556666</guid>
+      <link>https://share.transistor.fm/s/ab12cd34</link>
+      <description>
+        <![CDATA[<p>Pricing pages that work.</p>]]>
+      </description>
+      <content:encoded>
+        <![CDATA[<p>Pricing pages that work.</p>]]>
+      </content:encoded>
+      <pubDate>Mon, 14 Dec 2026 05:00:00 -0500</pubDate>
+      <author>Jordan Lee</author>
+      <enclosure url="https://media.transistor.fm/ab12cd34/ef56gh78.mp3" length="29470000" type="audio/mpeg"/>
+      <itunes:author>Jordan Lee</itunes:author>
+      <itunes:duration>1834</itunes:duration>
+      <itunes:summary>Pricing pages that work.</itunes:summary>
+      <itunes:keywords></itunes:keywords>
+      <itunes:explicit>No</itunes:explicit>
+      <podcast:alternateEnclosure type="audio/opus" length="9000000" bitrate="32000" title="Opus">
+        <podcast:source uri="https://media.transistor.fm/ab12cd34/ef56gh78.opus"/>
+        <podcast:integrity type="sri" value="sha384-EXAMPLE"/>
+      </podcast:alternateEnclosure>
+      <podcast:transcript url="https://share.transistor.fm/s/ab12cd34/transcript.txt" type="text/plain"/>
+      <podcast:transcript url="https://share.transistor.fm/s/ab12cd34/transcript.vtt" type="text/vtt"/>
+      <podcast:chapters url="https://share.transistor.fm/s/ab12cd34/chapters.json" type="application/json+chapters"/>
+    </item>
+    <item>
+      <title>Ep 29: Saying No</title>
+      <itunes:episode>29</itunes:episode>
+      <itunes:title>Saying No</itunes:title>
+      <guid isPermaLink="false">c0ffee00-1111-4222-8333-444455556665</guid>
+      <link>https://share.transistor.fm/s/ff99ee88</link>
+      <description><![CDATA[<p>No.</p>]]></description>
+      <pubDate>Mon, 07 Dec 2026 05:00:00 -0500</pubDate>
+      <enclosure url="https://media.transistor.fm/ff99ee88/aa11bb22.mp3" length="27000000" type="audio/mpeg"/>
+      <itunes:duration>1702</itunes:duration>
+    </item>
+  </channel>
+</rss>

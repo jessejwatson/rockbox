@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A channel <link>, atom:links (one left unclosed, HTML style), itunes:new-feed-url, an unclosed
+     itunes:image, and an item <link> before and after its enclosure: the shape of B1-T45. -->
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <link>https://www.moved.example</link>
+    <atom:link href="https://old-host.example/feed.rss" rel="self" type="application/rss+xml">
+    <atom:link href="https://pubsubhubbub.appspot.com/" rel="hub"></atom:link>
+    <title>Moved Show</title>
+    <itunes:new-feed-url>
+      https://new-host.example/feed.rss
+    </itunes:new-feed-url>
+    <itunes:image href="https://new-host.example/cover.png">
+    <description>We moved.</description>
+    <item>
+      <link>https://www.moved.example/3</link>
+      <title>Three</title>
+      <guid>moved-3</guid>
+      <pubDate>Mon, 14 Dec 2026 09:00:00 +0000</pubDate>
+      <enclosure url="https://new-host.example/3.mp3" length="3000000" type="audio/mpeg"/>
+      <link>https://www.moved.example/3#again</link>
+    </item>
+    <item>
+      <title>Two</title>
+      <link>https://www.moved.example/2</link>
+      <guid>moved-2</guid>
+      <pubDate>Mon, 07 Dec 2026 09:00:00 +0000</pubDate>
+      <enclosure url="https://new-host.example/2.mp3" length="2000000" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>One</title>
+      <link>https://www.moved.example/1</link>
+      <guid>moved-1</guid>
+      <pubDate>Mon, 30 Nov 2026 09:00:00 +0000</pubDate>
+      <enclosure url="https://new-host.example/1.mp3" length="1000000" type="audio/mpeg"/>
+    </item>
+  </channel>
+</rss>

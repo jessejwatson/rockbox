@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+    xmlns:content="http://purl.org/rss/1.0/modules/content/"
+    xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:atom="http://www.w3.org/2005/Atom"
+    xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+    xmlns:googleplay="http://www.google.com/schemas/play-podcasts/1.0"
+    xmlns:spotify="http://www.spotify.com/ns/rss"
+    xmlns:podcast="https://podcastindex.org/namespace/1.0"
+    xmlns:media="http://search.yahoo.com/mrss/">
+<channel>
+    <title>Faith and Field</title>
+    <atom:link href="https://feed.podbean.com/faithandfield/feed.xml" rel="self" type="application/rss+xml"/>
+    <link>https://faithandfield.podbean.com</link>
+    <description>Farming life.</description>
+    <pubDate>Sun, 13 Dec 2026 12:00:00 -0800</pubDate>
+    <generator>https://podbean.com/?v=5.5</generator>
+    <language>en</language>
+    <spotify:countryOfOrigin>us</spotify:countryOfOrigin>
+    <copyright>Copyright 2026 All rights reserved.</copyright>
+    <category>Religion &amp; Spirituality</category>
+    <ttl>1440</ttl>
+    <itunes:type>episodic</itunes:type>
+    <itunes:summary>Farming life.</itunes:summary>
+    <itunes:author>Faith and Field</itunes:author>
+    <itunes:category text="Religion &amp; Spirituality" />
+    <itunes:owner>
+        <itunes:name>Faith and Field</itunes:name>
+    </itunes:owner>
+    <itunes:block>No</itunes:block>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:image href="https://pbcdn1.podbean.com/imglogo/image-logo/1234567/cover.jpg" />
+    <image>
+        <url>https://pbcdn1.podbean.com/imglogo/image-logo/1234567/cover.jpg</url>
+        <title>Faith and Field</title>
+        <link>https://faithandfield.podbean.com</link>
+        <width>144</width>
+        <height>144</height>
+    </image>
+    <item>
+        <title>Harvest Thanks</title>
+        <itunes:title>Harvest Thanks</itunes:title>
+        <link>https://faithandfield.podbean.com/e/harvest-thanks/</link>
+        <comments>https://faithandfield.podbean.com/e/harvest-thanks/#comments</comments>
+        <pubDate>Sun, 13 Dec 2026 12:00:00 -0800</pubDate>
+        <guid isPermaLink="false">faithandfield.podbean.com/harvest-thanks-1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d</guid>
+        <description><![CDATA[<p>Giving thanks.</p>]]></description>
+        <content:encoded><![CDATA[<p>Giving thanks.</p>]]></content:encoded>
+        <enclosure url="https://mcdn.podbean.com/mf/web/abc123/Harvest_Thanks6xyz.mp3" length="33554432" type="audio/mpeg"/>
+        <itunes:summary><![CDATA[<p>Giving thanks.</p>]]></itunes:summary>
+        <itunes:author>Faith and Field</itunes:author>
+        <itunes:explicit>false</itunes:explicit>
+        <itunes:block>No</itunes:block>
+        <itunes:duration>2797</itunes:duration>
+        <itunes:episode>40</itunes:episode>
+        <itunes:episodeType>full</itunes:episodeType>
+    </item>
+    <item>
+        <title>Winter Feed</title>
+        <itunes:title>Winter Feed</itunes:title>
+        <link>https://faithandfield.podbean.com/e/winter-feed/</link>
+        <pubDate>Sun, 06 Dec 2026 12:00:00 -0800</pubDate>
+        <guid isPermaLink="false">faithandfield.podbean.com/winter-feed-0f9e8d7c6b5a49382716051f2e3d4c5b</guid>
+        <description><![CDATA[<p>Feed for winter.</p>]]></description>
+        <enclosure url="https://mcdn.podbean.com/mf/web/def456/Winter_Feed7abc.m4a" length="30000000" type="audio/x-m4a"/>
+        <itunes:duration>2500</itunes:duration>
+        <itunes:episodeType>full</itunes:episodeType>
+    </item>
+</channel>
+</rss>
