@@ -150,15 +150,44 @@ type Index struct {
 	byTags map[string]string
 	byFile map[string]string
 	byPath map[string]string
+	// podcast episodes on the card (B1-T40), by title and file name: their
+	// plays are never scrobbled nor searched for on the server
+	podTitle map[string]bool
+	podFile  map[string]bool
+}
+
+// PodcastDir is the card's podcast folder: nothing played from it is
+// scrobbled (B1-T40).
+const PodcastDir = "Podcasts"
+
+// IsPodcast reports whether an entry is a podcast episode: played from
+// /Podcasts (the play log), or (the Audioscrobbler log, which has no path)
+// with the title or file name of an episode Quaver put there.
+func (ix *Index) IsPodcast(e Entry) bool {
+	if e.Path != "" {
+		p := strings.ToLower(strings.TrimPrefix(e.Path, "/"))
+		return strings.HasPrefix(p, strings.ToLower(PodcastDir)+"/")
+	}
+	if e.Artist == Untagged {
+		return ix.podFile[norm(e.Title)]
+	}
+	return ix.podTitle[norm(e.Title)]
 }
 
 // NewIndex builds an index from state.
 func NewIndex(st *device.State) *Index {
-	ix := &Index{byTags: map[string]string{}, byFile: map[string]string{}, byPath: map[string]string{}}
+	ix := &Index{byTags: map[string]string{}, byFile: map[string]string{}, byPath: map[string]string{},
+		podTitle: map[string]bool{}, podFile: map[string]bool{}}
 	for id, s := range st.Songs {
 		ix.byTags[norm(s.Artist)+"\x00"+norm(s.Album)+"\x00"+norm(s.Title)] = id
 		ix.byFile[norm(path.Base(s.Path))] = id
 		ix.byPath[norm(s.Path)] = id
+	}
+	for _, e := range st.Podcasts {
+		if e.Title != "" {
+			ix.podTitle[norm(e.Title)] = true
+		}
+		ix.podFile[norm(path.Base(e.Path))] = true
 	}
 	return ix
 }
@@ -169,8 +198,12 @@ type API interface {
 	Search(ctx context.Context, q string, n int) ([]subsonic.Song, error)
 }
 
-// Match finds a song id for an entry.
+// Match finds a song id for an entry. A podcast episode never matches,
+// and is never searched for on the server.
 func (ix *Index) Match(ctx context.Context, api API, e Entry) string {
+	if ix.IsPodcast(e) {
+		return ""
+	}
 	if e.Path != "" {
 		return ix.byPath[norm(e.Path)]
 	}
@@ -192,8 +225,9 @@ func (ix *Index) Match(ctx context.Context, api API, e Entry) string {
 	return ""
 }
 
-// Result summarises a submission.
-type Result struct{ Submitted, Skipped, Unmatched, Bad int }
+// Result summarises a submission. Podcasts are the plays of podcast
+// episodes, left out (B1-T40).
+type Result struct{ Submitted, Skipped, Unmatched, Bad, Podcasts int }
 
 type source struct {
 	rel     string // card-relative file
@@ -257,6 +291,10 @@ func ProcessResume(ctx context.Context, mount string, st *device.State, api API,
 			key := fmt.Sprintf("%s\x00%d\x00%d", src.rel, i, e.Timestamp)
 			if sent[key] {
 				continue // submitted before an interruption (counted then)
+			}
+			if ix.IsPodcast(e) { // never scrobbled, never searched for (B1-T40)
+				res.Podcasts++
+				continue
 			}
 			if e.Rating != "L" {
 				res.Skipped++

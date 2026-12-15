@@ -287,6 +287,31 @@ type State struct {
 	// before B1-T13 has none: the first sync takes the server's list as the
 	// base (nothing missing from the card's file is taken as removed).
 	PlaylistBases map[string]PlaylistBase `json:"playlist_bases,omitempty"`
+	// Podcasts are the episodes Quaver put in /Podcasts, by episode key
+	// (podcast.Key): the only files there it ever changes (B1-T40).
+	Podcasts map[string]EpisodeState `json:"podcasts,omitempty"`
+	// PodcastArt is each show folder's cover.jpg, by folder.
+	PodcastArt map[string]ShowArt `json:"podcast_art,omitempty"`
+	// PodcastsPlayed are episodes removed because they were played (by
+	// key, when): not downloaded again while the feed still lists them.
+	PodcastsPlayed map[string]time.Time `json:"podcasts_played,omitempty"`
+}
+
+// EpisodeState is one podcast episode on the card.
+type EpisodeState struct {
+	Path      string    `json:"path"`
+	Size      int64     `json:"size"`
+	Show      string    `json:"show"`
+	FeedURL   string    `json:"feed_url"`
+	GUID      string    `json:"guid"`
+	Title     string    `json:"title"`
+	Published time.Time `json:"published"`
+}
+
+// ShowArt is a show folder's cover.jpg and the artwork it was made from.
+type ShowArt struct {
+	Path  string `json:"path"`
+	Image string `json:"image"`
 }
 
 // PlaylistBase is a server playlist as last synced.
@@ -325,6 +350,15 @@ func LoadState(mount string) (*State, error) {
 	}
 	if s.PlaylistBases == nil {
 		s.PlaylistBases = map[string]PlaylistBase{}
+	}
+	if s.Podcasts == nil {
+		s.Podcasts = map[string]EpisodeState{}
+	}
+	if s.PodcastArt == nil {
+		s.PodcastArt = map[string]ShowArt{}
+	}
+	if s.PodcastsPlayed == nil {
+		s.PodcastsPlayed = map[string]time.Time{}
 	}
 	return s, nil
 }

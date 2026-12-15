@@ -250,7 +250,8 @@ viewer. The next sync stars or unstars them on the server.
 ### Play history and scrobbles
 
 *Settings → Advanced → Playback Settings → Logging* (`play log`) is on by default. The player writes each song you play to
-`/.rockbox/playback.log`, and the companion sends these to the server as scrobbles at the next sync.
+`/.rockbox/playback.log`, and the companion sends these to the server as scrobbles at the next sync. Podcast episodes
+(anything under `/Podcasts`) are never scrobbled.
 
 ### USB
 
@@ -540,6 +541,41 @@ Each card chooses what it takes in the `podcasts:` block of its
 
 A `device.yaml` with any other value (`shows: some`, `keep: 0`, a `selected`
 entry that isn't a feed URL) is refused when the sync loads it.
+
+**What a sync does.** After the music, each sync reads the feeds of the
+shows the card takes and brings their newest `keep` episodes to the card:
+
+```
+Podcasts/<Show>/<YYYY-MM-DD> <Title>.<ext>    the date is the episode's
+Podcasts/<Show>/cover.jpg                     the show's artwork, like album covers
+```
+
+- A new episode replaces the oldest one on the card, so each show has its
+  newest `keep`.
+- **Played episodes.** The player records how far you got in
+  `/.quaver/podcasts.state`. With `remove_played` on, an episode you
+  finished is removed at the next sync and isn't downloaded again. With it
+  off, it stays until it's no longer among the newest `keep`. The companion
+  only reads that file; the player writes it.
+- **Unsubscribed or deselected shows,** and every episode when `enabled` is
+  off, are removed from the card.
+- **Only Quaver's files are touched.** Quaver changes only the files it put
+  in `Podcasts` (they're listed in `.quaver/state.json`). Your own files
+  there are never changed or removed, and a show's folder is removed only
+  once it's empty.
+- **Plan and space.** The plan says how many episodes are added and
+  removed (`Podcasts: 4 episodes   Add: 2   Remove: 1`), and
+  `quaver sync --dry-run` lists them. Episodes count in the space check
+  before fill albums, so fill takes what room is left.
+- **Problems.** A feed that can't be read is a warning: that show is
+  skipped this time, its episodes on the card stay, and the rest of the
+  sync carries on. An episode its host won't send fails like a song does,
+  as a *Podcast host problem* (the feed or episode host, not Quaver), and
+  the next sync tries again. Plays of anything under `/Podcasts` are never
+  scrobbled to Navidrome.
+- **Speed tip.** A sync that downloaded episodes ends with a tip:
+  ``quaver config set podcasts.cache true`` downloads new episodes in the
+  background so syncs are faster.
 
 #### Podcasts in the terminal UI
 

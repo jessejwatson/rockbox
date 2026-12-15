@@ -197,7 +197,7 @@ func (st *Status) outcome() string {
 func (st *Status) ProgressLine() string {
 	e := st.Event
 	switch e.Phase {
-	case "", "upload", "plan", PhaseFirmware:
+	case "", "upload", "plan", "podcasts", PhaseFirmware:
 		ph := e.Phase
 		if ph == "" {
 			ph = "starting"

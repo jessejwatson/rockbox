@@ -31,6 +31,7 @@ const (
 	CauseLogin   Cause = "login"   // the server refused the login
 	CauseCard    Cause = "card"    // the player's card: full, read-only, permissions, removed
 	CauseMac     Cause = "mac"     // this computer: its disk or permissions
+	CauseFeed    Cause = "feed"    // a podcast feed or episode host (B1-T40)
 	CauseBug     Cause = "bug"     // anything unexpected: a Quaver bug
 )
 
@@ -47,6 +48,8 @@ func (c Cause) Label() string {
 		return "Player card problem"
 	case CauseMac:
 		return "Problem on this computer"
+	case CauseFeed:
+		return "Podcast host problem"
 	}
 	return "Quaver bug"
 }
@@ -83,9 +86,13 @@ func (p *Problem) Summary() string {
 		b.WriteString(" (" + p.Detail + ")")
 	}
 	if p.Count > 0 {
-		n := "1 song"
+		unit := "song"
+		if p.Cause == CauseFeed {
+			unit = "episode"
+		}
+		n := "1 " + unit
 		if p.Count > 1 {
-			n = fmt.Sprintf("%d songs", p.Count)
+			n = fmt.Sprintf("%d %ss", p.Count, unit)
 		}
 		fmt.Fprintf(&b, ". %s failed", n)
 		if p.Example != "" {
@@ -172,6 +179,11 @@ func classify(err error, w Where, name string) *Problem {
 	at := name
 	if w.Server != "" {
 		at = name + " at " + w.Server
+	}
+	// a podcast episode's host (B1-T40): not the music server
+	var ee *EpisodeError
+	if errors.As(err, &ee) {
+		return podcastProblem(ee.Err, ee.Show)
 	}
 	// the server's own answer comes first: its message may look like a
 	// file error ("open /music/...: permission denied"), but it's the

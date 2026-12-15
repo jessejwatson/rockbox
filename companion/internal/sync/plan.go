@@ -24,6 +24,8 @@ type Item struct {
 	Profile string
 	EstSize int64
 	Reason  string // why it's in Add or Replace (see diff)
+	// Episode is set for a podcast episode (B1-T40): Song.ID is "pod:<key>"
+	Episode *EpisodeRef
 }
 
 // Plan is the result of planning.
@@ -41,6 +43,13 @@ type Plan struct {
 	Free        uint64
 	Reserve     uint64
 	Reasons     map[string]int // Add/Replace counts by Item.Reason
+	// Podcasts (B1-T40): the wanted episodes by key, the ones kept though
+	// not wanted (their feed failed this time), each show folder's artwork
+	// URL, and how many episodes Add and Remove hold
+	Episodes                    map[string]*Item
+	EpisodesKept                map[string]bool
+	ShowArt                     map[string]string
+	EpisodesAdd, EpisodesRemove int
 }
 
 // ErrNoSpace is returned when the plan doesn't fit.
@@ -210,6 +219,7 @@ func (s *Session) diff(p *Plan) {
 		}
 	}
 	sort.Strings(p.Remove)
+	s.diffPodcasts(p) // after the music (B1-T40)
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -320,6 +330,9 @@ func (p *Plan) Summary() string {
 	fmt.Fprintf(&b, "Add: %d   Replace: %d   Remove: %d\n", len(p.Add), len(p.Replace), len(p.Remove))
 	fmt.Fprintf(&b, "Download: %s   Free after: %s (reserve %s)\n", HumanBytes(p.AddBytes), HumanBytes(int64(p.Free)-p.Need()), HumanBytes(int64(p.Reserve)))
 	fmt.Fprintf(&b, "Playlists: %d   Favourites: %d\n", len(p.Playlists), len(p.Favourites))
+	if len(p.Episodes) > 0 || p.EpisodesRemove > 0 {
+		fmt.Fprintf(&b, "Podcasts: %d episodes   Add: %d   Remove: %d\n", len(p.Episodes), p.EpisodesAdd, p.EpisodesRemove)
+	}
 	if p.FillDropped > 0 {
 		fmt.Fprintf(&b, "Dropped %d fill songs to make room\n", p.FillDropped)
 	}
@@ -380,22 +393,27 @@ const PlanItems = 10
 // where the wanted songs come from, and the first PlanItems paths of each
 // section (so a published Status stays small, however big the plan).
 type PlanInfo struct {
-	Wanted       int            `json:"wanted"`
-	Add          int            `json:"add"`
-	Replace      int            `json:"replace"`
-	Remove       int            `json:"remove"`
-	AddBytes     int64          `json:"add_bytes"`
-	RemoveBytes  int64          `json:"remove_bytes"`
-	Free         uint64         `json:"free"`
-	Reserve      uint64         `json:"reserve"`
-	Playlists    int            `json:"playlists"`
-	Favourites   int            `json:"favourites"`
-	FillDropped  int            `json:"fill_dropped,omitempty"`
-	Reasons      map[string]int `json:"reasons,omitempty"`
-	Sources      map[string]int `json:"sources,omitempty"` // wanted songs by Item.Source
-	AddPaths     []string       `json:"add_paths,omitempty"`
-	ReplacePaths []string       `json:"replace_paths,omitempty"`
-	RemovePaths  []string       `json:"remove_paths,omitempty"`
+	Wanted      int    `json:"wanted"`
+	Add         int    `json:"add"`
+	Replace     int    `json:"replace"`
+	Remove      int    `json:"remove"`
+	AddBytes    int64  `json:"add_bytes"`
+	RemoveBytes int64  `json:"remove_bytes"`
+	Free        uint64 `json:"free"`
+	Reserve     uint64 `json:"reserve"`
+	Playlists   int    `json:"playlists"`
+	Favourites  int    `json:"favourites"`
+	FillDropped int    `json:"fill_dropped,omitempty"`
+	// podcast episodes wanted, to add and to remove (B1-T40); Add and
+	// Remove count them too
+	Episodes       int            `json:"episodes,omitempty"`
+	EpisodesAdd    int            `json:"episodes_add,omitempty"`
+	EpisodesRemove int            `json:"episodes_remove,omitempty"`
+	Reasons        map[string]int `json:"reasons,omitempty"`
+	Sources        map[string]int `json:"sources,omitempty"` // wanted songs by Item.Source
+	AddPaths       []string       `json:"add_paths,omitempty"`
+	ReplacePaths   []string       `json:"replace_paths,omitempty"`
+	RemovePaths    []string       `json:"remove_paths,omitempty"`
 	// From the upload step before planning
 	Scrobbles int `json:"scrobbles"`
 	Starred   int `json:"starred"`
@@ -410,7 +428,11 @@ func (p *Plan) Info(removed func(id string) string, r *Result) PlanInfo {
 	in := PlanInfo{Wanted: len(p.Wanted), Add: len(p.Add), Replace: len(p.Replace), Remove: len(p.Remove),
 		AddBytes: p.AddBytes, RemoveBytes: p.RemoveBytes, Free: p.Free, Reserve: p.Reserve,
 		Playlists: len(p.Playlists), Favourites: len(p.Favourites), FillDropped: p.FillDropped,
-		Reasons: map[string]int{}, Sources: map[string]int{}}
+		Reasons: map[string]int{}, Sources: map[string]int{},
+		Episodes: len(p.Episodes), EpisodesAdd: p.EpisodesAdd, EpisodesRemove: p.EpisodesRemove}
+	if len(p.Episodes) > 0 {
+		in.Sources["podcast"] = len(p.Episodes)
+	}
 	for k, v := range p.Reasons {
 		in.Reasons[k] = v
 	}
@@ -452,6 +474,9 @@ func (in *PlanInfo) Summary() string {
 	fmt.Fprintf(&b, "Add: %d   Replace: %d   Remove: %d\n", in.Add, in.Replace, in.Remove)
 	fmt.Fprintf(&b, "Download: %s   Free after: %s (reserve %s)\n", HumanBytes(in.AddBytes), HumanBytes(int64(in.Free)-in.Need()), HumanBytes(int64(in.Reserve)))
 	fmt.Fprintf(&b, "Playlists: %d   Favourites: %d\n", in.Playlists, in.Favourites)
+	if in.Episodes > 0 || in.EpisodesRemove > 0 {
+		fmt.Fprintf(&b, "Podcasts: %d episodes   Add: %d   Remove: %d\n", in.Episodes, in.EpisodesAdd, in.EpisodesRemove)
+	}
 	if in.FillDropped > 0 {
 		fmt.Fprintf(&b, "Dropped %d fill songs to make room\n", in.FillDropped)
 	}

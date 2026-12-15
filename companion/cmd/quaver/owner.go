@@ -36,7 +36,8 @@ func ownerConfig(cfg *config.Config, log *slog.Logger) control.Config {
 			if err != nil {
 				return nil, err
 			}
-			return qsync.Open(ctx, mount, c, qsync.Deps{Log: log, UpdateFirmware: firmware.Hook(log)}, false)
+			return qsync.Open(ctx, mount, c, qsync.Deps{Log: log, UpdateFirmware: firmware.Hook(log),
+				Podcasts: qsync.PodcastsFromDisk()}, false) // B1-T40: the subscriptions as they are now
 		},
 		Notify: cfg.Agent.Notify,
 		Log:    log,

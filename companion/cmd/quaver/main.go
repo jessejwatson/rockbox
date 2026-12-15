@@ -115,7 +115,8 @@ func run(args []string) error {
 			return err
 		}
 		checkAgent(os.Stdout)
-		return tui.Run(&tui.Env{Cfg: cfg, Version: Version, SelfCheck: selfCheck()})
+		return tui.Run(&tui.Env{Cfg: cfg, Version: Version, SelfCheck: selfCheck(),
+			Deps: qsync.Deps{Podcasts: qsync.PodcastsFromConfig(cfg)}}) // B1-T40
 	case "version", "--version", "-v":
 		ch := config.BuildChannel()
 		if cfg, err := config.Load(); err == nil {
@@ -252,7 +253,8 @@ func syncCmd(args []string) error {
 	defer stop()
 	var res *qsync.Result
 	if *dry { // a dry run changes nothing and locks nothing: no owner needed
-		res, err = syncOnce(ctx, cfg, mount, qsync.Deps{Log: log, Progress: cliProgress(os.Stdout)}, true, *yes, false, true)
+		res, err = syncOnce(ctx, cfg, mount, qsync.Deps{Log: log, Progress: cliProgress(os.Stdout),
+			Podcasts: qsync.PodcastsFromConfig(cfg)}, true, *yes, false, true)
 	} else {
 		// the agent runs it if it's running; else this process, serving the
 		// control socket meanwhile (B1-T10)
@@ -292,6 +294,9 @@ func printDone(w io.Writer, res *qsync.Result) {
 	}
 	for _, x := range res.Warnings {
 		fmt.Fprintln(w, "Warning: "+x.Summary())
+	}
+	if res.Tip != "" { // B1-T40: once, never a notification
+		fmt.Fprintln(w, res.Tip)
 	}
 }
 
@@ -468,7 +473,7 @@ func syncOnce(ctx context.Context, cfg *config.Config, mount string, deps qsync.
 			fmt.Println("  ~ " + it.Path + "  (" + it.Reason + ")")
 		}
 		for _, id := range s.Plan.Remove {
-			fmt.Println("  - " + s.State.Songs[id].Path)
+			fmt.Println("  - " + s.RemovePath(id))
 		}
 		return nil, nil
 	}
