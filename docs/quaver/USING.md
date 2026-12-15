@@ -7,7 +7,10 @@ companion app.
 
 ### Menus
 
-Home has three items: **Player**, **Library** and **Settings**.
+Home has three items: **Player**, **Library** and **Settings**. In the Line theme, *Player* is a card with the
+song now playing: its cover, title, artist and album, and how far it has got. With nothing playing it says
+*Nothing playing — Pick some music in the Library*. The selected item has a border in your accent colour. Home has
+no *Jump to top* or *Jump to bottom* buttons.
 
 **Player** opens Now Playing. After you turn the player off and on, it carries on where you left off: it starts
 in Now Playing at the same song and position (*Settings → Behaviour → Resume on Power On*, on by default; off
@@ -315,6 +318,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 29 | Orbit sleep timer | *Theme*: Orbit, Dark. Play a song: nothing next to the heart. MENU → *Sleep Timer*: OK five times (1:15 hr), BACK: next to the heart *1h 15min*. MENU → *Sleep Timer* until *Off*: the text goes. Set 15 min and wait: *15min*, *14min*, … down to *1min*, then seconds, *59s* … (the player then turns off). Do it again in Light and with another colour. The text never covers the ring. | |
 | 30 | Line Now Playing | *Theme*: Line, Dark. Play a song: the time in big digits with "/ length" after it, and 20 segments under it, filling in the accent as the song plays (hold Next to seek: they follow). A song without art shows the orange tile, one with art its cover with rounded corners. A long title scrolls. Bottom: a grey heart, "Next · <song>", grey shuffle and repeat. Turn the wheel: the volume in dB and the segments filled up to it; stop, and the time is back after two seconds with nothing left over. MENU → Shuffle, Repeat (All, then One), Like, Sleep Timer: each icon turns the accent colour at once (One has a 1), and the time left shows by the heart. Turn the player off and on: it resumes into this screen and plays. Do it again in Light and with another colour. | |
 | 31 | Line lists | *Theme*: Line, Dark. Open *Library*: "Library" large with its icon above *Shuffle All*, which is in the middle in the accent colour, larger, with no bar. Turn the wheel down: the list moves and the item you're on stays in the middle; at the third item the name moves into the header as "LIBRARY". Go to *Favourites*, the last item: *Jump to top* with an arrow shows below it. Turn on, three slow steps: *Jump to top* is in the middle in the accent colour, *Favourites* above it; OK: back at *Shuffle All*. Turn up three slow steps: *Jump to bottom* in the middle, "Library" above it; OK: *Favourites*. Open an album: grey track numbers before the titles; a long title scrolls. Open *Settings*: the same look. Do it again in Light and with another colour. | |
+| 32 | Line Home | *Theme*: Line, Dark, then Light. At Home with nothing playing: the note tile, *Nothing playing / Pick some music in the Library*, empty segments. Turn the wheel: the accent border moves between the card, *Library* and *Settings*, and nothing else changes; three more steps past *Settings* or *Player* stay there. OK on each: Now Playing (or the Library with nothing to resume), *Library*, *Settings*. Play a song with a cover, hold MENU: its cover with rounded corners, title, artist, album, and the segments filling as it plays. A song without a cover shows the tile. Back in *Library* or *Settings*, turn three steps past the end: the jump buttons are there. | |
 
 ## Companion
 

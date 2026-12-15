@@ -245,6 +245,22 @@ int quaver_sleep_screen(void);             /* the menu item's function */
  * and get_sleep_timer() (seconds left). */
 const char *quaver_sleep_left(char *buf, size_t size);
 
+/* Line's Home (B1-T35): the root menu's skin draws a now-playing card and
+ * two rows, partly as list viewports (borders, art) and partly as the
+ * status bar's own (text, progress). The first list draw after Home opens
+ * or closes hides images of the other screen, and hiding an image clears its
+ * rectangle over what that draw already put there. root_menu.c calls this
+ * as Home opens and as it closes; on the next button-loop tick (the new
+ * screen's list has drawn once) a full status bar update follows, and after
+ * it the list draws again (GUI_EVENT_NEED_UI_UPDATE), clean. Only in Line:
+ * Orbit's Home is untouched. */
+void quaver_home_redraw(bool open);
+/* True for Home's own list while it is open (between the two calls above),
+ * not for a list opened over it, such as the Now Playing menu: Line's Home
+ * has no jump buttons (apps/quaver_list.c). */
+struct gui_synclist;
+bool quaver_home_list(const struct gui_synclist *l);
+
 /* Now Playing menu (USA-T10), apps/quaver_nowplaying.c: Shuffle, Repeat,
  * Like, Add to playlist, Sleep Timer and Playing Next, as a themed list.
  * It replaces the Quickscreen: quickscreen_show() opens it, so MENU (any

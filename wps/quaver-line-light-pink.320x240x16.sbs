@@ -12,6 +12,17 @@
 %xl(J,jump.bmp,0,0,3)
 # The list title's icon (%Li), one 24 px frame per Rockbox icon
 %xl(T,/.rockbox/wps/quaver-line-light/titles.bmp,0,0,32)
+# Home (B1-T35): the border of the card and the rows (9-segment images,
+# stretched to the viewport: divider; accent, selected), the art's rounded
+# corners in one image (magenta inside), and Now Playing's no-art tile and
+# segments
+%xl(F,/.rockbox/wps/quaver-line-light/frame.bmp,0,0)
+%xl(G,framesel.bmp,0,0)
+%xl(M,/.rockbox/wps/quaver-line-light/artmask.bmp,0,0)
+%xl(N,noart.bmp,0,0)
+%Cl(0,0,78,78,c,c)
+%xl(S,segon.bmp,0,0)
+%xl(O,/.rockbox/wps/quaver-line-light/segoff.bmp,0,0)
 #
 # Lists: one item fills the list area, so the selection stays in the middle
 # and %LT(offset) draws its neighbours (tools/quaver-line-lists.py says why
@@ -20,9 +31,9 @@
 %Lb(i,320,210)
 #
 # Header, as on Now Playing: the list title in small capitals once the big
-# title has scrolled away, the clock, the battery
+# title has scrolled away (always on Home), the clock, the battery
 %V(16,8,200,17,2)%Vb(F4F4F1)%Vf(66665F)
-%?or(%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1))),%and(%if(%Qj,=,1),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1)))<|%s%Lt>
+%?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1)))<|%s%Lt>
 %V(216,8,56,17,2)%Vb(F4F4F1)%Vf(66665F)
 %ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
 %V(278,10,26,13,-)%Vb(F4F4F1)
@@ -30,83 +41,124 @@
 %V(281,13,16,7,-)%Vb(F4F4F1)%Vf(66665F)
 %bl(0,0,16,7,-,noborder)
 #
+# Home (B1-T35): its viewports
+%V(319,0,1,1,-)%Vb(F4F4F1)
+%?if(%Lt,=,Quaver)<%Vd(h)>
+#
+# Home (B1-T35): the borders of the card and the rows, in the
+# accent on the selected one; then the card's cover or the no-art
+# tile, with Now Playing's rounded corners
+%Vl(i,16,0,288,112,-)%Vb(F4F4F1)
+%?if(%Lt,=,Quaver)<%?if(%LT(-1,nowrap),<,1)<%x9(G)|%x9(F)>>
+%Vl(i,16,118,288,42,-)%Vb(F4F4F1)
+%?if(%Lt,=,Quaver)<%?and(%LT(-1,nowrap),%LT(1,nowrap))<%x9(G)|%x9(F)>>
+%Vl(i,16,166,288,42,-)%Vb(F4F4F1)
+%?if(%Lt,=,Quaver)<%?if(%LT(1,nowrap),<,1)<%x9(G)|%x9(F)>>
+%Vl(i,29,8,78,78,-)%Vb(F4F4F1)
+%?if(%Lt,=,Quaver)<%?C<%Cd%xd(M)|%xd(N)>>
+#
 # Images: the title icon and the jump arrows
 %Vl(i,16,24,24,24,-)%Vb(F4F4F1)
-%?or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1)))<%xd(T,%Li)>
+%?and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1))))<%xd(T,%Li)>
 %Vl(i,16,8,24,24,-)%Vb(F4F4F1)
-%?and(%if(%Qj,=,1),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1))<%xd(T,%Li)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1))<%xd(T,%Li)>
 %Vl(i,98,82,16,16,-)%Vb(F4F4F1)
-%?and(%if(%Qj,=,2))<%xd(J,2)>
+%?and(%if(%Qj,=,2),%if(%Lt,!=,Quaver))<%xd(J,2)>
 %Vl(i,82,82,16,16,-)%Vb(F4F4F1)
-%?and(%if(%Qj,=,3))<%xd(J,3)>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver))<%xd(J,3)>
 %Vl(i,113,148,16,16,-)%Vb(F4F4F1)
-%?and(%if(%Qj,=,1),%LT(-2,nowrap),%if(%LT(1),<,1))<%xd(J,1)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-2,nowrap),%if(%LT(1),<,1))<%xd(J,1)>
 %Vl(i,113,184,16,16,-)%Vb(F4F4F1)
-%?and(%if(%Qj,=,1),%LT(-1,nowrap),%LT(1,nowrap),%if(%LT(2),<,1))<%xd(J,1)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%LT(1,nowrap),%if(%LT(2),<,1))<%xd(J,1)>
 #
 # Neighbours when an item is selected
 %Vl(i,16,13,26,15,5)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%Qn(-2,nowrap))<%ar%Qn(-2,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(-2,nowrap))<%ar%Qn(-2,nowrap)>
 %Vl(i,48,12,256,17,4)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%LT(-2,nowrap))<%?Qn(-2,nowrap)<%Qm(-2,nowrap)|%LT(-2,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-2,nowrap))<%?Qn(-2,nowrap)<%Qm(-2,nowrap)|%LT(-2,nowrap)>>
 %Vl(i,16,47,26,15,5)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%Qn(-1,nowrap))<%ar%Qn(-1,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(-1,nowrap))<%ar%Qn(-1,nowrap)>
 %Vl(i,48,46,256,17,4)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Qj,=,1),%LT(-1,nowrap))<%?Qn(-1,nowrap)<%Qm(-1,nowrap)|%LT(-1,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap))<%?Qn(-1,nowrap)<%Qm(-1,nowrap)|%LT(-1,nowrap)>>
 %Vl(i,16,119,26,15,5)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%Qn(1,nowrap))<%ar%Qn(1,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(1,nowrap))<%ar%Qn(1,nowrap)>
 %Vl(i,48,118,256,17,4)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Qj,=,1),%LT(1,nowrap))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(1,nowrap))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
 %Vl(i,16,153,26,15,5)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%Qn(2,nowrap))<%ar%Qn(2,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(2,nowrap))<%ar%Qn(2,nowrap)>
 %Vl(i,48,152,256,17,4)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%LT(2,nowrap))<%?Qn(2,nowrap)<%Qm(2,nowrap)|%LT(2,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(2,nowrap))<%?Qn(2,nowrap)<%Qm(2,nowrap)|%LT(2,nowrap)>>
 %Vl(i,16,187,26,15,5)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%Qn(3,nowrap))<%ar%Qn(3,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(3,nowrap))<%ar%Qn(3,nowrap)>
 %Vl(i,48,186,256,17,4)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%LT(3,nowrap))<%?Qn(3,nowrap)<%Qm(3,nowrap)|%LT(3,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(3,nowrap))<%?Qn(3,nowrap)<%Qm(3,nowrap)|%LT(3,nowrap)>>
 #
 # Neighbours when "Jump to top" is selected
 %Vl(i,16,13,26,15,5)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,2),%Qn(-1,nowrap))<%ar%Qn(-1,nowrap)>
+%?and(%if(%Qj,=,2),%if(%Lt,!=,Quaver),%Qn(-1,nowrap))<%ar%Qn(-1,nowrap)>
 %Vl(i,48,12,256,17,4)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,2),%LT(-1,nowrap))<%?Qn(-1,nowrap)<%Qm(-1,nowrap)|%LT(-1,nowrap)>>
+%?and(%if(%Qj,=,2),%if(%Lt,!=,Quaver),%LT(-1,nowrap))<%?Qn(-1,nowrap)<%Qm(-1,nowrap)|%LT(-1,nowrap)>>
 %Vl(i,16,47,26,15,5)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,2),%Qn)<%ar%Qn>
+%?and(%if(%Qj,=,2),%if(%Lt,!=,Quaver),%Qn)<%ar%Qn>
 %Vl(i,48,46,256,17,4)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Qj,=,2),%LT)<%?Qn<%Qm|%LT>>
+%?and(%if(%Qj,=,2),%if(%Lt,!=,Quaver),%LT)<%?Qn<%Qm|%LT>>
 #
 # Neighbours when "Jump to bottom" is selected
 %Vl(i,16,119,26,15,5)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,3),%Qn)<%ar%Qn>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qn)<%ar%Qn>
 %Vl(i,48,118,256,17,4)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Qj,=,3),%LT)<%?Qn<%Qm|%LT>>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT)<%?Qn<%Qm|%LT>>
 %Vl(i,16,153,26,15,5)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,3),%Qn(1,nowrap))<%ar%Qn(1,nowrap)>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qn(1,nowrap))<%ar%Qn(1,nowrap)>
 %Vl(i,48,152,256,17,4)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,3),%LT(1,nowrap))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT(1,nowrap))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
 %Vl(i,16,187,26,15,5)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,3),%Qn(2,nowrap))<%ar%Qn(2,nowrap)>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qn(2,nowrap))<%ar%Qn(2,nowrap)>
 %Vl(i,48,186,256,17,4)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,3),%LT(2,nowrap))<%?Qn(2,nowrap)<%Qm(2,nowrap)|%LT(2,nowrap)>>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT(2,nowrap))<%?Qn(2,nowrap)<%Qm(2,nowrap)|%LT(2,nowrap)>>
 #
 # The jump buttons: selected in the middle, or "Jump to top"
 # under the last item
 %Vl(i,122,78,104,23,3)%Vb(F4F4F1)%Vf(C0267A)
-%?and(%if(%Qj,=,2))<Jump to top>
+%?and(%if(%Qj,=,2),%if(%Lt,!=,Quaver))<Jump to top>
 %Vl(i,106,78,137,23,3)%Vb(F4F4F1)%Vf(C0267A)
-%?and(%if(%Qj,=,3))<Jump to bottom>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver))<Jump to bottom>
 %Vl(i,137,147,75,17,4)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%LT(-2,nowrap),%if(%LT(1),<,1))<Jump to top>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-2,nowrap),%if(%LT(1),<,1))<Jump to top>
 %Vl(i,137,183,75,17,4)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%LT(-1,nowrap),%LT(1,nowrap),%if(%LT(2),<,1))<Jump to top>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%LT(1,nowrap),%if(%LT(2),<,1))<Jump to top>
 #
 # The list title, large, above the first item; one item down
 # it has moved up a row. It doesn't scroll: see the selected item.
 %Vl(i,48,20,256,29,6)%Vb(F4F4F1)%Vf(121212)
-%?or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1)))<%Lt>
+%?and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1))))<%Lt>
 %Vl(i,48,4,256,29,6)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Qj,=,1),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1))<%Lt>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1))<%Lt>
+#
+# Home (B1-T35): the card's text, by whether a song is loaded (%it, else the
+# file name; %?mp stopped), and its progress: Now Playing's segments cut to
+# 19 (262 px), so the card has 13 px margins; all empty when stopped. The
+# rows' icons and names. Shown by the control viewport above. The borders
+# and the art are list viewports (above).
+%Vl(h,117,38,175,27,3)%Vb(F4F4F1)%Vf(121212)
+%s%?mp<Nothing playing|%?it<%it|%fn>>%ss(0,0,%Lt)
+%Vl(h,117,68,175,20,4)%Vb(F4F4F1)%Vf(66665F)
+%s%?mp<Pick some music in|%?ia<%ia|%?iA<%iA|>>>%ss(0,0,%Lt)
+%Vl(h,117,90,175,18,5)%Vb(F4F4F1)%Vf(66665F)
+%s%?mp<the Library|%?id<%id|>>%ss(0,0,%Lt)
+%Vl(h,29,124,262,10,-)%Vb(F4F4F1)
+%?mp<%pb(0,0,262,10,nobar,backdrop,O)|%pb(0,0,262,10,image,S,backdrop,O)>
+#
+# Library and Settings: a row each, with an icon (Line's, in the text
+# colour: the note, Icon_Audio, and the gear, Icon_System_menu) and the name
+%Vl(h,30,157,24,24,-)%Vb(F4F4F1)
+%xd(T,1)
+%Vl(h,30,205,24,24,-)%Vb(F4F4F1)
+%xd(T,25)
+%Vl(h,66,158,220,23,3)%Vb(F4F4F1)%Vf(121212)
+Library%ss(0,0,%Lt)
+%Vl(h,66,206,220,23,3)%Vb(F4F4F1)%Vf(121212)
+Settings%ss(0,0,%Lt)
 #
 # The selected item: bigger, in the accent, no bar. Last, because
 # only the last viewport can scroll: the list draws every viewport
@@ -114,6 +166,6 @@
 # apps/gui/bitmap/list-skinned.c), and a scrolling line keeps a
 # pointer to it, so it holds the last one.
 %Vl(i,16,83,26,17,4)%Vb(F4F4F1)%Vf(66665F)
-%?and(%if(%Qj,=,1),%Qn)<%ar%Qn>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn)<%ar%Qn>
 %Vl(i,48,78,256,23,3)%Vb(F4F4F1)%Vf(C0267A)
-%?and(%if(%Qj,=,1),%LT)<%s%?Qn<%Qm|%LT>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT)<%s%?Qn<%Qm|%LT>>

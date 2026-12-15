@@ -30,6 +30,11 @@
 #                            top (accent, selected), to bottom (accent, selected)
 #   titles.bmp   24x768  x32 the list title's icon (%Li): the Tango 24 px strip
 #                            as line art in the text colour
+# Home (B1-T35):
+#   frame.bmp    36x36   the card's and the rows' border, a 9-segment image
+#                        (%x9, stretched to its viewport; radius 12): 1.5 px
+#                        in the divider colour
+#   framesel.bmp 36x36   the same, 3 px in the accent: the selected one
 #
 # Needs ImageMagick (magick or convert) and rsvg-convert (librsvg2-bin,
 # macOS: brew install librsvg).
@@ -80,6 +85,12 @@ line() { # dir mute divider text [accent ink]
     icons "$1/shuffle.bmp" "$a|none|$I_SHUF" "$2|none|$I_SHUF"
     icons "$1/repeat.bmp" "$2|none|$I_REP" "$a|none|$I_REP" "$a|none|$I_REP1" "$a|none|$I_SHUF" "$a|none|$I_AB"
     icons "$1/jump.bmp" "$2|none|$I_TOP" "$a|none|$I_TOP" "$a|none|$I_BOTTOM"
+    # Home (B1-T35): the border of the card and the rows, drawn by %x9 as a
+    # 9-segment image stretched to its viewport: corners radius 12, a 12 px
+    # edge and an empty middle. 1.5 px in the divider colour; 3 px in the
+    # accent (selected)
+    svg "$1/frame.bmp" 36 36 "<rect x='0.75' y='0.75' width='34.5' height='34.5' rx='12' fill='none' stroke='$3' stroke-width='1.5'/>"
+    svg "$1/framesel.bmp" 36 36 "<rect x='1.5' y='1.5' width='33' height='33' rx='12' fill='none' stroke='$a' stroke-width='3'/>"
     # The list title's icon: the Tango 24 px strip as monochrome line art in
     # the text colour, as tools/quaver-icons.sh does at 16 px
     "$IM" "$ROOT/icons/tango_icons.24x24.bmp" -alpha on \
