@@ -682,7 +682,8 @@ jobs:
               exit 0
             fi
             msg="Merge $STABLE_BRANCH into $BETA_BRANCH after the release [skip ci]"
-            if ! git merge -q --no-ff -m "$msg" "$stable"; then
+            # a fast-forward when quaver-beta has nothing of its own, else a merge commit
+            if ! git merge -q -m "$msg" "$stable"; then
               conflicts=$(git diff --name-only --diff-filter=U)
               if [ "$conflicts" = QUAVER_VERSION ]; then
                 git checkout --ours QUAVER_VERSION
