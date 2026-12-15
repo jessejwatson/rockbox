@@ -68,7 +68,7 @@ static void theme_name(char *buf, size_t size, int dark)
 {
     int style = global_settings.quaver_theme;
     if (style < 0 || style >= QUAVER_THEME_COUNT)
-        style = QUAVER_THEME_ORBIT;
+        style = QUAVER_THEME_LINE;
     snprintf(buf, size, "quaver-%s-%s", styles[style], dark ? "dark" : "light");
     accent_suffix(buf, size);
 }
@@ -146,7 +146,8 @@ void quaver_appearance_tick(void)
 
     /* B1-T30: the Tiles theme is gone. A card still showing it (its files
      * stay on the card after an update) loads the theme its settings name:
-     * "appearance theme: tiles" isn't a value any more, so the default */
+     * "appearance theme: tiles" isn't a value any more, so the default,
+     * Line (B1-T32) */
     if (!strncmp(global_settings.wps_file, "quaver-tiles-", 13))
     {
         quaver_appearance_apply(true);
@@ -1068,7 +1069,7 @@ bool quaver_natural_scrolling(void)
         case QUAVER_SCROLL_STANDARD:
             return false;
     }
-    return global_settings.quaver_theme != QUAVER_THEME_LINE;
+    return true; /* "theme": Natural in every theme (B1-T32) */
 }
 
 static const char *scrolling_get_name(int i, void *data, char *buf, size_t len)

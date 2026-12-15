@@ -55,7 +55,7 @@ back to Home); the update carries on.
 | Menu | Has |
 |------|-----|
 | **Appearance** | *Light / Dark* (with *Light from* and *Dark from* when it's Scheduled), *Colours*, *Theme* (see below) |
-| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Date & Time*, *Scrolling*, *Jump Letter*, *Power Button* (see [Controls](#controls)) |
+| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Date & Time*, *Scrolling*, *List Wraparound*, *Jump Letter*, *Power Button* (see [Controls](#controls)) |
 | **Sound** | *Volume Limit*, *EQ Preset*, *Balance*, *ReplayGain* (Track, Album, Track Gain if Shuffling (the default) or Off), *Crossfade* |
 | **About** | Quaver and Rockbox versions, the model, storage used and free, battery |
 | **Advanced** | The complete Rockbox Settings menu, unchanged (Sound, Playback, General and Theme Settings, Time & Date, Main Menu, Manage Settings), then the *Files* browser, *Plugins*, *Recent Bookmarks*, **Shortcuts** and *System* |
@@ -80,9 +80,9 @@ add your own.
   19:00), using its clock. Set the clock in *Settings → Behaviour → Date & Time*. The switch happens within half a
   minute of the boundary, while you use the player. (In `config.cfg` Scheduled is still `appearance: auto`.)
 - **Colours:** the accent colour, **Original** (the default), **Red**, **Amber**, **Green**, **Violet** or **Pink**.
-- **Theme:** the style, **Orbit** (the default) or **Line**.
+- **Theme:** the style, **Line** (the default) or **Orbit**.
 
-A new card starts in **Orbit Dark**. Changing Light / Dark, Colours or Theme applies the new look at once.
+A new card starts in **Line Dark**. Changing Light / Dark, Colours or Theme applies the new look at once.
 
 Each combination is an ordinary Rockbox theme (`/.rockbox/themes/quaver-<style>-<mode>.cfg`, for example
 `quaver-orbit-dark.cfg`, or `quaver-orbit-dark-amber.cfg` with a colour other than Original), so *Advanced → Theme
@@ -113,10 +113,14 @@ The jump letter only shows in lists of 30 items or more, on the theme's highligh
   the wheel). Turning clockwise moves the list down, so the highlight goes to the item above.
 - **Standard:** the highlight moves with your finger. Turning clockwise moves the highlight down, to the next item.
 
-Natural is the default in Orbit, and Standard in Line. Until you pick one, *Scrolling* follows the theme;
-once you've picked one, it stays as you set it when you change the theme. It applies to every list and menu,
+Natural is the default in both themes; pick Standard if you prefer it. It stays as you set it when you change the
+theme. It applies to every list and menu,
 including a setting's value list. The wheel's volume on Now Playing, Prev / Next and seeking don't
 change. Clockwise is the direction that turns the volume up on Now Playing.
+
+**List Wraparound** (*Settings → Behaviour → List Wraparound*): **Off** (the default), the wheel stops at the first
+and last item of a list. **On**, turning past the last item goes to the first, and past the first to the last. It
+applies to every list and menu, in both themes.
 
 The playlist (upstream's *View Playlist*) is *Playing Next* in the Now Playing menu.
 
@@ -273,7 +277,7 @@ Run through this after installing a new release on a real player. Restart the pl
 
 | # | Check | How | Pass |
 |---|-------|-----|------|
-| 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see **Orbit Dark** and the Quaver Home (Player, Library, Settings) with no setup. *Player* opens the Library. | |
+| 1 | Clean install boots into the theme | Card with no `.rockbox/`: extract the release zip, boot. You should see **Line Dark** and the Quaver Home (Player, Library, Settings) with no setup. *Player* opens the Library. | |
 | 2 | Appearance switching | *Settings → Appearance → Light / Dark*: Light, then Dark. *Theme*: Line, then Orbit again. Each change applies at once. With *Light / Dark* Scheduled, set *Dark from* to the next half hour (the times go in 30-minute steps) and wait for it: the switch comes within half a minute. | |
 | 3 | Database builds after a sync | On a new card: *Library*, Yes to *Initialize Now*, wait for the progress; *Artists* then lists every artist once. Sync more songs, eject, boot: they appear without *Initialize Now*. | |
 | 4 | Recently Added matches Navidrome | Compare *Library → Recently Added* with Navidrome's *Recently Added* albums. The order should match. | |
@@ -287,11 +291,11 @@ Run through this after installing a new release on a real player. Restart the pl
 | 12 | Now Playing menu | Play a song. On Now Playing, press MENU: Shuffle, Repeat, Like, Add to Playlist, Sleep Timer and Playing Next, in the theme's list style. OK on Shuffle and Repeat changes the value in place. OK on Sleep Timer: the round picker at Off; turn to 30min and press OK: the row shows *Sleep Timer: 30min*, and *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. *Like*: *Liked*, and after a sync the song is starred in Navidrome; *Liked* again: unstarred after the next sync. *Add to Playlist → New Playlist…*, type a name: the playlist is in *Library → Playlists* with the song. *Playing Next*, OK on another song: it plays, on Now Playing. From *Library → Artists*, MENU, *Playing Next*, hold BACK: Now Playing. BACK closes the menu. Hold OK on Now Playing opens it too. | |
 | 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |
 | 14 | Jump letter | In *Library → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
-| 15 | Orbit arcs | Restart the player after installing. *Theme*: Orbit, Dark then Light. **Lists:** in *Library → Artists* (and a folder with one or two items), select the first item, the second, one in the middle, the second-last and the last, then scroll past the end so it wraps. The thin arc down the left side is unbroken each time, including where the missing neighbours above the first item and below the last would sit. **Now Playing:** play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/list-arc-dark.png` and `ring-progress-dark.png`. | |
+| 15 | Orbit arcs | Restart the player after installing. *Theme*: Orbit, Dark then Light. **Lists:** in *Library → Artists* (and a folder with one or two items), select the first item, the second, one in the middle, the second-last and the last, then (with *List Wraparound* On) scroll past the end so it wraps. The thin arc down the left side is unbroken each time, including where the missing neighbours above the first item and below the last would sit. **Now Playing:** play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/list-arc-dark.png` and `ring-progress-dark.png`. | |
 | 16 | Resume after power-on | Play a song for a minute, hold power to turn off, turn on. Now Playing opens at the same song and position. | |
 | 17 | Settings are kept | In *Settings → Behaviour* and *Sound*, change Screen Timeout, Auto Power Off, Volume Limit, EQ Preset (Bass) and Crossfade. Turn off and on: each shows the new value, and *Advanced* shows the same values. | |
 | 18 | BACK | Turn the player on while a song was playing: Now Playing. BACK: Home. *Player*, then BACK: Home. *Library → Artists*, an artist, an album, play a song, then BACK four times: the album, the artist, *Artists* and *Library*, each on the item you opened. *Settings → Advanced → Files*, a folder, BACK twice: *Advanced*, on *Files*. Nothing restarts the player. | |
-| 19 | Scrolling | *Theme*: Line. In *Library → Artists*, turn the wheel clockwise: the highlight moves down. *Theme*: Orbit: clockwise now moves the highlight up (the list moves with the wheel). *Settings → Behaviour → Scrolling* shows Natural; pick Standard: clockwise moves the highlight down at once. Change the theme to Line and back, then turn off and on: still Standard. On Now Playing, clockwise still turns the volume up. | |
+| 19 | Scrolling | On a new card (Line). In *Library → Artists*, turn the wheel clockwise: the highlight moves up (the list moves with the wheel). *Theme*: Orbit: the same. *Settings → Behaviour → Scrolling* shows Natural; pick Standard: clockwise moves the highlight down at once. Change the theme to Line and back, then turn off and on: still Standard. On Now Playing, clockwise still turns the volume up. **List Wraparound:** Off, the highlight stops at the first and last artist; On, it goes round. | |
 | 20 | Power button | *Settings → Behaviour → Power Button* shows *Screen Off and Lock*. Play a song. Press POWER: the screen goes off. Turn the wheel and press OK and BACK: nothing happens, and the screen stays off. Press the volume keys: the volume changes, and the screen stays off. Press POWER: the screen comes on and shows what it did before. Set *Turn Off Screen*: POWER turns the screen off, and any button turns it on. Set *Lock Buttons*: POWER shows *Buttons Locked*, and the wheel does nothing until POWER again. With each setting, hold POWER: the player turns off. Turn it on: the setting is kept. | |
 | 21 | MENU and hold OK | In *Library → Artists*, on the third artist, press MENU: the Now Playing menu; BACK: the same artist. Hold OK: the context menu. In *Settings → Behaviour*, MENU, then BACK: the same item. In *Settings → Appearance → Colours* and *Settings → About*, MENU, then BACK: the same screen. In *Settings → Behaviour → Screen Timeout*, move to another value and press MENU: *Cancelled*, then the Now Playing menu; BACK: *Behaviour*, and *Screen Timeout* still has its old value. Move again and hold MENU: Home, value unchanged. Hold MENU in *Library → Artists*, in *Settings → Behaviour*, in *Colours*, in *About*, on Now Playing, and in the Now Playing menu opened from each of those: Home each time. Hold MENU at Home: Home stays. With nothing playing (a new card, before you play anything), MENU shows only Shuffle, Repeat and Sleep Timer. | |
 | 22 | USB identity (macOS) | On a Mac with *Allow accessories to connect* on *Ask for new accessories* (System Settings → Privacy & Security). Plug the player in and out 5 times, into the same port and then another one, waiting for the card to mount each time; once holding any button as you plug it in (charging only, no card on the Mac). macOS asks *Allow accessory to connect?* at most once (the first time). On Linux, `lsusb -v -d c502:0023 \| grep iSerial` shows the same 33-character serial each time. A different card gives a different serial, so macOS asks once for it. On Windows, after turning *USB HID* or *USB audio* on or off, the old driver may stay bound to the player (the serial no longer changes with them): remove the device in Device Manager and plug it in again. | |
@@ -703,7 +707,7 @@ and words as the player's own *Settings*:
 - **Appearance:** Light / Dark (Light, Dark or Scheduled; *Light from* and *Dark from* show when it's Scheduled), Colours (Original, Red, Amber, Green, Violet
   or Pink), Theme.
 - **Behaviour:** Resume on Power On, Screen Brightness, Screen Timeout, Auto Power Off, Scrolling (Natural or
-  Standard; *Theme default* until you pick one, see [Controls](#controls)), Jump Letter, Power Button (Lock Buttons,
+  Standard; *Natural (default)* until you pick one, see [Controls](#controls)), List Wraparound (Off or On), Jump Letter, Power Button (Lock Buttons,
   Turn Off Screen or Screen Off and Lock).
 - **Sound:** Volume Limit, EQ Preset (Flat, Bass, Treble or Vocal; *Custom* is only set on the player, by tuning the
   equalizer, and shows here as Custom), Balance, ReplayGain, Crossfade.
@@ -737,7 +741,7 @@ quaver settings restore-profile          queue that copy back (after re-formatti
 
 Plain names:
 - Appearance: `light-dark`, `light-from`, `dark-from`, `colours`, `theme`.
-- Behaviour: `resume`, `brightness`, `screen-timeout`, `auto-power-off`, `scrolling`, `jump-letter`, `power-button`.
+- Behaviour: `resume`, `brightness`, `screen-timeout`, `auto-power-off`, `scrolling`, `wraparound`, `jump-letter`, `power-button`.
 - Sound: `volume-limit`, `eq-preset`, `balance`, `replaygain`, `crossfade`.
 
 Anything else uses the Rockbox name from `config.cfg`, in quotes when it has spaces. Values are checked before

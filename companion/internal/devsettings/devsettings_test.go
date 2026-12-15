@@ -205,8 +205,8 @@ func TestResolve(t *testing.T) {
 }
 
 // USA-T08: Scrolling offers Natural / Standard; "theme", the firmware's
-// default, follows the theme until one is picked: valid and shown, never
-// stepped to.
+// default (Natural in every theme since B1-T32) until one is picked: valid
+// and shown, never stepped to.
 func TestScrolling(t *testing.T) {
 	sc, ok := LookupItem("scrolling")
 	if !ok || sc.Name != "scrolling" || sc.Section != "Behaviour" || sc.Default != "theme" {
@@ -220,16 +220,16 @@ func TestScrolling(t *testing.T) {
 	if _, err := Validate("scrolling", "reverse"); err == nil {
 		t.Error("reverse accepted")
 	}
-	if sc.Show("theme") != "Theme default" || sc.Show("natural") != "Natural" {
+	if sc.Show("theme") != "Natural (default)" || sc.Show("natural") != "Natural" {
 		t.Errorf("show %q %q", sc.Show("theme"), sc.Show("natural"))
 	}
 	if sc.Next("theme", 1) != "natural" || sc.Next("theme", -1) != "standard" ||
 		sc.Next("natural", 1) != "standard" || sc.Next("standard", 1) != "natural" {
 		t.Error("next")
 	}
-	// the player's Behaviour order: Scrolling just before Jump Letter
+	// the player's Behaviour order: Scrolling, List Wraparound, Jump Letter
 	i := slices.IndexFunc(Items, func(it Item) bool { return it.Key == "scrolling" })
-	if i < 0 || Items[i+1].Key != "jump-letter" {
+	if i < 0 || Items[i+1].Key != "wraparound" || Items[i+2].Key != "jump-letter" {
 		t.Error("order")
 	}
 }
@@ -422,6 +422,26 @@ func TestReadApplied(t *testing.T) {
 // USA-T09: Behaviour > Power Button. The Mac shows it with the player's
 // labels, defaults to screen off and lock like the firmware, and queues the
 // firmware's own value for the player to apply.
+// B1-T32: stock's list wraparound, in Behaviour, Off by default on Quaver
+func TestWraparound(t *testing.T) {
+	name, err := Resolve("wraparound")
+	if err != nil || name != "list wraparound" {
+		t.Fatalf("%q %v", name, err)
+	}
+	it, ok := LookupItem("wraparound")
+	if !ok || it.Section != "Behaviour" || it.Label != "List Wraparound" || it.Quaver || it.Default != "off" {
+		t.Fatalf("%+v", it)
+	}
+	for in, want := range map[string]string{"on": "on", "On": "on", "OFF": "off"} {
+		if got, err := Validate("list wraparound", in); err != nil || got != want {
+			t.Errorf("%q: %q %v", in, got, err)
+		}
+	}
+	if it.Show("off") != "Off" || it.Show("on") != "On" {
+		t.Error("labels")
+	}
+}
+
 func TestPowerButton(t *testing.T) {
 	name, err := Resolve("power-button")
 	if err != nil || name != "power button" {
