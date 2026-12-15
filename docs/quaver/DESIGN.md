@@ -896,8 +896,17 @@ to Playlist and Playing Next only show while a song plays or is paused.
 
 ### Speed (B1-T50)
 
-*Speed: 1x* below Repeat steps through 0.5x, 0.75x … 2.5x (stock time-stretch's 35–250 %, in 0.25 steps) and wraps
-to 0.5x. Stock Rockbox throughout; the DSP and playback code are unchanged.
+*Speed: 1x* below Repeat opens the speed picker: 0.5x, 0.75x … 2.5x (inside stock time-stretch's 35–250 %, in 0.25
+steps). Stock Rockbox throughout; the DSP and playback code are unchanged.
+
+- **The picker is the Sleep Timer's** (`quaver_picker()` in `apps/quaver_sleep.c`, made shared for this): full
+  screen, the value large in the middle in the theme's big digits (`.` is in their range, so *1.25* is one run and
+  the *x* is in the unit font, as *min* is), *SPEED* (`LANG_SPEED`) under it, over Orbit's 60-tick ring or above
+  Line's 20 segments. The ticks and segments light (step + 1) / 9 of the way, so 0.5x lights a few and 2.5x all; the
+  Sleep Timer keeps none at Off (`zero_off`). Same keys: the wheel and PREV/NEXT step it, clockwise faster, clamped
+  at both ends; OK sets, hold OK sets 1x, BACK and MENU cancel, hold MENU goes Home, the volume buttons work. It
+  loads no font and allocates nothing (B1-T31), so opening it while music plays doesn't stutter. It opens at the
+  nearest step to the speed now.
 
 - **The pitch stays.** `dsp_set_timestretch()` (`lib/rbcodec/dsp/tdspeed.c`) changes the tempo only; the pitch is
   stock's separate `sound_set_pitch()`, left alone (100 % unless the pitch screen changed it).
@@ -914,7 +923,7 @@ to 0.5x. Stock Rockbox throughout; the DSP and playback code are unchanged.
   `dsp_set_timestretch()` sets; the menu's `settings_save()` and shutdown write it. Stock applies it only when Now
   Playing opens with nothing playing (`root_menu.c`), so `quaver_speed_init()` (from `quaver_init()`, after
   `settings_apply()`) applies it at boot for every way playback starts. Bookmarks and the pitch screen can set it too;
-  a speed between steps (*1.37x*) shows as is, and OK goes to the step above it.
+  a speed between steps (*1.37x*) shows as is on the row, and the picker opens at the nearest step.
 - **`%Qx`** (`SKIN_TOKEN_QUAVER_SPEED`): the speed as text (*1.5x*, *0.75x*, `quaver_speed_format()`), empty at 1x.
   Dynamic, refreshed with the time. Line and Orbit draw it in the accent (above).
 - **Elapsed time and positions** follow the song, not the clock: at 1.5x the time and a podcast's saved position
@@ -930,11 +939,15 @@ second of the song: each tone keeps its frequency at every speed, and lasts 1 / 
 | 1.5x | 0.65–0.70 s | unchanged |
 | 2.5x | 0.35–0.45 s | unchanged |
 
-Nine presses mid-song (1x → 2.5x → 0.5x → 1x, 1.2 s apart): no silent 2 ms window in 18 s of output, each tone's
-length changing at each press, no "No Data" from the audio callback.
+Mid-song, through the picker (open, 1x → 1.5x, OK; open, → 2.5x, OK; open, hold OK → 1x), recorded the same way:
+26 s of output with no silent 2 ms window and no "No Data" from the audio callback; the tones last 1.00, then
+0.65–0.70, then 0.40, then 1.00 s. (Stepping in place, before the picker, was tested the same way: nine changes
+1.2 s apart, no gap.)
 
 | | Line Light | Line Dark | Orbit Light | Orbit Dark |
 |---|---|---|---|---|
+| Picker, 1.25x | ![](screenshots/speed/line-light-picker.png) | ![](screenshots/speed/line-dark-picker.png) | ![](screenshots/speed/orbit-light-picker.png) | ![](screenshots/speed/orbit-dark-picker.png) |
+| Picker, 2.5x | ![](screenshots/speed/line-light-picker-max.png) | ![](screenshots/speed/line-dark-picker-max.png) | ![](screenshots/speed/orbit-light-picker-max.png) | ![](screenshots/speed/orbit-dark-picker-max.png) |
 | Menu | ![](screenshots/speed/line-light-menu.png) | ![](screenshots/speed/line-dark-menu.png) | ![](screenshots/speed/orbit-light-menu.png) | ![](screenshots/speed/orbit-dark-menu.png) |
 | 1.75x | ![](screenshots/speed/line-light-wps.png) | ![](screenshots/speed/line-dark-wps.png) | ![](screenshots/speed/orbit-light-wps.png) | ![](screenshots/speed/orbit-dark-wps.png) |
 

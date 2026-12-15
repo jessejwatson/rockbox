@@ -318,6 +318,7 @@ static void get_look(struct look *l)
 #define FONT_CAPS         FONT_DIR "/13-Inter-MediumCaps.fnt"      /* Line .sbs */
 
 static struct {
+    const struct quaver_picker *p;  /* what it picks */
     int big, unit, caption;     /* font ids, FONT_UI if not loaded */
     int top;                    /* the screen under the status bar */
     struct look l;
@@ -341,13 +342,14 @@ static int text_w(const char *s, int font)
     return w;
 }
 
+/* the big fonts have space to '9' (or ':'): the speed's "1.25" is one run */
 static bool is_digits(char c)
 {
-    return (c >= '0' && c <= '9') || c == ' ';
+    return (c >= '0' && c <= '9') || c == ' ' || c == '.';
 }
 
-/* The time's runs: digits (and spaces) in the big font, the words (h,
- * min, s, Off) in the unit font, 2 px after a number. Draws them from x
+/* The value's runs: digits (and spaces, points) in the big font, the words
+ * (h, min, s, Off, x) in the unit font, 2 px after a number. Draws them from x
  * on baseline if draw; returns the width. */
 static int time_runs(const char *s, int x, int baseline, bool draw)
 {
@@ -392,16 +394,22 @@ static void put_time(const char *s, int cx, int baseline, int maxw)
     }
 }
 
-static int ladder_fill(int idx, int n) /* of n, at least 1 unless Off */
+/* How many of n ticks or segments are lit at step idx: with zero_off, none
+ * at the first step (Off) and the rest spread over n, at least 1; else
+ * step idx of count lights (idx + 1) / count of them, all at the last. */
+static int pk_fill(int idx, int n)
 {
-    return idx ? MAX((idx * n + (LADDER_COUNT - 1) / 2) / (LADDER_COUNT - 1), 1)
-               : 0;
+    const struct quaver_picker *p = pk.p;
+    if (p->zero_off)
+        return idx ? MAX((idx * n + (p->count - 1) / 2) / (p->count - 1), 1)
+                   : 0;
+    return ((idx + 1) * n + p->count / 2) / p->count;
 }
 
-/* "SLEEP TIMER", centred, its top at y */
+/* The caption ("SLEEP TIMER", "SPEED"), centred, its top at y */
 static void put_caption(int y)
 {
-    const char *caption = str(LANG_SLEEP_TIMER);
+    const char *caption = str(pk.p->lang);
     char upper[32];
     size_t n;
     for (n = 0; caption[n] && n < sizeof(upper) - 1; n++)
@@ -420,17 +428,16 @@ static void put_value(int idx, int baseline, int maxw)
     char buf[32];
     lcd_set_foreground(pk.l.fg);
     lcd_set_drawmode(DRMODE_FG);
-    put_time(quaver_sleep_format(buf, sizeof(buf), ladder_value(idx), NULL),
-             CX, baseline, maxw);
+    put_time(pk.p->format(idx, buf, sizeof(buf)), CX, baseline, maxw);
     lcd_set_drawmode(DRMODE_SOLID);
 }
 
-/* Orbit: the ring of ticks and the time in it */
+/* Orbit: the ring of ticks and the value in it */
 static void draw_ring(int idx)
 {
     const struct look *l = &pk.l;
     int C = CX * SUB + SUB / 2, M = CY * SUB + SUB / 2;
-    int filled = ladder_fill(idx, TICKS);
+    int filled = pk_fill(idx, TICKS);
 
     lcd_set_foreground(l->bg);
     lcd_fillrect(0, pk.top, LCD_WIDTH, LCD_HEIGHT - pk.top);
@@ -459,11 +466,11 @@ static void draw_ring(int idx)
     put_caption(baseline + 14);
 }
 
-/* Line: the time, SLEEP TIMER and the segmented bar, full screen */
+/* Line: the value, its caption and the segmented bar, full screen */
 static void draw_bar(int idx)
 {
     const struct look *l = &pk.l;
-    int filled = ladder_fill(idx, SEGS);
+    int filled = pk_fill(idx, SEGS);
     unsigned empty = QUAVER_LINE_DIVIDER(l->dark);
 
     lcd_set_foreground(l->bg);
@@ -491,15 +498,19 @@ static void pk_draw(int idx)
     lcd_update_rect(0, pk.top, LCD_WIDTH, LCD_HEIGHT - pk.top);
 }
 
-bool quaver_sleep_picker(void)
+/* The picker (B1-T26, B1-T29; B1-T50 made it shared): full screen, the
+ * value large in the middle over Orbit's ring of ticks or above Line's
+ * segments. The wheel and PREV/NEXT step it, clockwise up, stopping at
+ * the ends; the volume buttons still work. OK picks, hold OK resets, BACK
+ * and MENU cancel, hold MENU cancels and goes Home. */
+int quaver_picker(struct quaver_picker *p)
 {
     struct viewport *last;
-    /* at the time left, rounded up to the next step; Off if none runs */
-    int idx = get_sleep_timer_active() ?
-              ladder_ceil(MAX(get_sleep_timer(), 1)) : 0;
+    int idx = MAX(0, MIN(p->idx, p->count - 1));
     int shown = -1;
-    bool usb = false, done = false;
+    int result = -1;
 
+    pk.p = p;
     get_look(&pk.l);
     {
         /* the screen under the status bar, before it goes off */
@@ -528,7 +539,7 @@ bool quaver_sleep_picker(void)
     pk.vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     last = lcd_set_viewport(&pk.vp);
 
-    while (!done)
+    while (result < 0)
     {
         if (idx != shown)
         {
@@ -537,7 +548,7 @@ bool quaver_sleep_picker(void)
             shown = idx;
         }
         /* the settings context: the wheel isn't turned round by Natural
-         * scrolling, so clockwise is always longer, like the volume */
+         * scrolling, so clockwise is always more, like the volume */
         int action = get_action(CONTEXT_SETTINGS, HZ);
         switch (action)
         {
@@ -545,7 +556,7 @@ bool quaver_sleep_picker(void)
             case ACTION_SETTINGS_INCREPEAT:
             case ACTION_STD_NEXT:
             case ACTION_STD_NEXTREPEAT:
-                if (idx < LADDER_COUNT - 1)  /* 12h is the end: no wrap */
+                if (idx < p->count - 1)     /* the end: no wrap */
                     idx++;
                 break;
             case ACTION_SETTINGS_DEC:
@@ -561,35 +572,62 @@ bool quaver_sleep_picker(void)
             case ACTION_SETTINGS_DECBIGSTEP:
                 adjust_volume(-1);
                 break;
-            case ACTION_STD_OK:                 /* set it (Off cancels) */
-                sleep_set(ladder_value(idx));
-                done = true;
+            case ACTION_STD_OK:
+                result = QUAVER_PICK_SET;
                 break;
-            case ACTION_STD_CONTEXT:            /* hold OK / Play: Off */
-                sleep_set(0);
-                done = true;
+            case ACTION_STD_CONTEXT:            /* hold OK / Play */
+                result = QUAVER_PICK_RESET;
                 break;
             case ACTION_STD_CANCEL:             /* BACK: no change */
             case ACTION_STD_QUICKSCREEN:        /* MENU: the same */
-                done = true;
+                result = QUAVER_PICK_CANCEL;
                 break;
             case ACTION_STD_MENU:               /* hold MENU: Home */
                 quaver_home_request();
-                done = true;
+                result = QUAVER_PICK_CANCEL;
                 break;
             default:
                 if (default_event_handler(action) == SYS_USB_CONNECTED)
-                {
-                    usb = true;
-                    done = true;
-                }
+                    result = QUAVER_PICK_USB;
                 break;
         }
     }
 
     lcd_set_viewport(last);
     viewportmanager_theme_undo(SCREEN_MAIN, true);
-    return usb;
+    p->idx = idx;
+    return result;
+}
+
+static const char *sleep_pick_format(int idx, char *buf, size_t size)
+{
+    return quaver_sleep_format(buf, size, ladder_value(idx), NULL);
+}
+
+bool quaver_sleep_picker(void)
+{
+    struct quaver_picker p = {
+        .lang = LANG_SLEEP_TIMER,
+        .count = LADDER_COUNT,
+        .zero_off = true,
+        .format = sleep_pick_format,
+        /* at the time left, rounded up to the next step; Off if none runs */
+        .idx = get_sleep_timer_active() ? ladder_ceil(MAX(get_sleep_timer(), 1))
+                                        : 0,
+    };
+
+    switch (quaver_picker(&p))
+    {
+        case QUAVER_PICK_SET:       /* set it (Off cancels) */
+            sleep_set(ladder_value(p.idx));
+            break;
+        case QUAVER_PICK_RESET:     /* hold OK: Off */
+            sleep_set(0);
+            break;
+        case QUAVER_PICK_USB:
+            return true;
+    }
+    return false;
 }
 
 /* Settings > Behaviour > Sleep Timer. USB has been handled (the USB

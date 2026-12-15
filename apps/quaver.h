@@ -267,6 +267,21 @@ int quaver_sleep_value(void);
 const char *quaver_sleep_format(char *buf, size_t size, int seconds,
                                 const char *unit);  /* "1h 15min" */
 bool quaver_sleep_picker(void);            /* true if USB was plugged in */
+/* The full-screen picker the Sleep Timer and Speed (B1-T50) share
+ * (apps/quaver_sleep.c): format(idx) is step idx as text ("1h 15min",
+ * "1.25x"), drawn large with its caption (lang) over Orbit's ring of ticks
+ * or above Line's segments, which fill as idx rises (with zero_off, none
+ * at step 0). It opens at idx; the result says how it closed, and idx is
+ * the step it was on. Hold MENU also asks for Home (quaver_home_request).*/
+enum { QUAVER_PICK_CANCEL, QUAVER_PICK_SET, QUAVER_PICK_RESET, QUAVER_PICK_USB };
+struct quaver_picker {
+    int lang;
+    int count;
+    int idx;
+    bool zero_off;
+    const char *(*format)(int idx, char *buf, size_t size);
+};
+int quaver_picker(struct quaver_picker *p);
 int quaver_sleep_screen(void);             /* the menu item's function */
 /* The sleep timer's time left for the skins' %Qs (B1-T27): "1h 15min",
  * "1h", "5min" (minutes rounded up), "45s" under a minute; hours only from

@@ -392,7 +392,8 @@ static void np_repeat(void)
  * buffer: Quaver's default for Sound > Timestretch is on (settings_list.c),
  * and settings_apply() enables it. Taking them while a song plays would
  * shrink the audio buffer, which stops and restarts playback (B1-T31), so
- * that's never done here. The speed itself is stock's global_status
+ * that's never done here. OK on the row opens a picker like the Sleep
+ * Timer's (B1-T50). The speed itself is stock's global_status
  * .resume_speed, which dsp_set_timestretch() keeps and settings_save()
  * writes: one speed for everything, kept across power off. */
 
@@ -434,10 +435,19 @@ void quaver_speed_init(void)
 }
 
 #ifdef HAVE_PITCHCONTROL
-/* 0.5x, 0.75x … 2.5x, then 0.5x. dsp_set_timestretch() takes effect at the
- * DSP's next format update, mid-song: the overlap buffer starts again, with
- * no rebuffering. */
-static void np_speed(void)
+#define SPEED_STEPS ((SPEED_MAX - SPEED_MIN) / SPEED_STEP + 1)    /* 9 */
+
+static const char *speed_pick_format(int idx, char *buf, size_t size)
+{
+    quaver_speed_format(buf, size, SPEED_MIN + idx * SPEED_STEP);
+    return buf;
+}
+
+/* OK on Speed: the picker (apps/quaver_sleep.c, the Sleep Timer's), 0.5x
+ * to 2.5x. dsp_set_timestretch() takes effect at the DSP's next format
+ * update, mid-song: the overlap buffer starts again, with no rebuffering.
+ * Returns true if USB was plugged in. */
+static bool np_speed(void)
 {
     if (!dsp_timestretch_available())
     {
@@ -450,19 +460,32 @@ static void np_speed(void)
         if (!dsp_timestretch_available())
         {
             splash(HZ*2, ID2P(LANG_PLEASE_REBOOT));
-            return;
+            return false;
         }
     }
 
-    int32_t speed = dsp_get_timestretch();
-    /* the next step up; a speed off the ladder (a bookmark's, the pitch
-     * screen's) goes to the step above it */
-    if (speed < SPEED_MIN || speed >= SPEED_MAX)
-        speed = SPEED_MIN;
-    else
-        speed = (speed - SPEED_MIN) / SPEED_STEP * SPEED_STEP
-              + SPEED_MIN + SPEED_STEP;
-    dsp_set_timestretch(speed);
+    /* it opens at the nearest step (a bookmark or the pitch screen can set
+     * a speed between them) */
+    int32_t speed = MAX(SPEED_MIN, MIN(dsp_get_timestretch(), SPEED_MAX));
+    struct quaver_picker p = {
+        .lang = LANG_SPEED,
+        .count = SPEED_STEPS,
+        .idx = (speed - SPEED_MIN + SPEED_STEP / 2) / SPEED_STEP,
+        .format = speed_pick_format,
+    };
+
+    switch (quaver_picker(&p))
+    {
+        case QUAVER_PICK_SET:
+            dsp_set_timestretch(SPEED_MIN + p.idx * SPEED_STEP);
+            break;
+        case QUAVER_PICK_RESET:     /* hold OK: 1x */
+            dsp_set_timestretch(PITCH_SPEED_100);
+            break;
+        case QUAVER_PICK_USB:
+            return true;
+    }
+    return false;
 }
 #endif
 
@@ -708,8 +731,9 @@ int quaver_now_playing_menu(void)
                 break;
 #ifdef HAVE_PITCHCONTROL
             case NP_SPEED:  /* global_status.resume_speed, saved below */
-                np_speed();
                 changed = true;
+                if (np_speed())
+                    goto usb;
                 break;
 #endif
             case NP_SLEEP:  /* the picker (B1-T26) saves it */
