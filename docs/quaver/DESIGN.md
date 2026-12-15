@@ -468,7 +468,7 @@ and each rejection.
   - `appearance light from` / `appearance dark from`: 0–1410, in steps of 30.
   - `jump letter`: on or off.
   - `quaver eq preset`: flat, bass, treble or vocal from the Mac; `custom` is shown but not sent.
-  - `quaver sleep timer`: 0–120.
+  - `quaver sleep timer`: 0–43200 (seconds, B1-T26; it was minutes, 0–120).
 - **Stock Rockbox settings by name**, with their values where the source lists them: choices, ranges and colours.
   The list is `companion/internal/devsettings/stock_gen.go`. `tools/quaver-settings-list.py [build dir]` generates
   it from `apps/settings_list.c`, run through the erosqnative build's preprocessor so its `#if`s match the H2.
@@ -565,9 +565,10 @@ to Playlist and Playing Next only show while a song plays or is paused.
 - **The value is part of the row's text** ("Shuffle: On"). Each skin draws a row with one `%LT`, so a row can't hold
   a second, right-aligned value without a change to every skin.
 - **Shorter words in Tiles.** A Tiles tile's text is 148 px wide in 29 px Inter Bold, and a longer name scrolls. "Add
-  to Playlist" (156 px), "New Playlist…" (153) and "Sleep Timer: 30 min" (209) don't fit, so in Tiles they're "Add to
-  List", "New Playlist" and "Sleep: 30 min" (the longest, "Sleep: 1:45 hr", is 139 px). Every other row fits as it is.
-  Line and Orbit keep the full words.
+  to Playlist" (156 px), "New Playlist…" (153) and "Sleep Timer: 30min" (203) don't fit, so in Tiles they're "Add to
+  List", "New Playlist" and "Sleep: 30min". Tiles also writes hours and minutes as "1h15m": the longest, "Sleep:
+  11h45m", is 146 px ("Sleep: 11h 45min" would be 170). Every other row fits as it is. Line and Orbit keep the full
+  words and "1h 15min".
 - **One way in.** Under `QUAVER`, `quickscreen_show()` opens this menu, so every screen that opened the Quickscreen
   (lists, the file browser, menus, the playlist viewer, Now Playing) opens the menu and nothing on erosq reaches the
   old Quickscreen. The keymap does the rest: MENU (`MENU|REL`) is `ACTION_STD_QUICKSCREEN` and
@@ -614,11 +615,59 @@ Library list and *Settings → Behaviour* (a setting row with the same icon as S
 | Light | ![](screenshots/now-playing-menu/orbit-light-menu.png) | ![](screenshots/now-playing-menu/orbit-light-like.png) | ![](screenshots/now-playing-menu/orbit-light-liked.png) | ![](screenshots/now-playing-menu/orbit-light-library.png) | ![](screenshots/now-playing-menu/orbit-light-behaviour.png) |
 | Dark | ![](screenshots/now-playing-menu/orbit-dark-menu.png) | ![](screenshots/now-playing-menu/orbit-dark-like.png) | ![](screenshots/now-playing-menu/orbit-dark-liked.png) | ![](screenshots/now-playing-menu/orbit-dark-library.png) | ![](screenshots/now-playing-menu/orbit-dark-behaviour.png) |
 
-Every row in Tiles (Light, then Dark), with Repeat on One and the longest Sleep Timer value:
+Every row in Tiles (Light, then Dark), with Repeat on One and the longest Sleep Timer value before B1-T26
+(*Sleep: 1:45 hr*; now it's *Sleep: 11h45m*, below):
 
 | Tiles Light | Tiles Dark |
 |---|---|
 | ![](screenshots/now-playing-menu/tiles-light-rows.png) | ![](screenshots/now-playing-menu/tiles-dark-rows.png) |
+
+### Sleep timer picker (B1-T26)
+
+OK on the menu's Sleep Timer row, or on *Settings → Behaviour → Sleep Timer*, opens a round window modelled on Orbit's
+volume display (`apps/quaver_sleep.c`). It's drawn in C in every theme, so it looks the same in Line, Tiles and Orbit.
+
+- **Shape:** Orbit's volume ring: 60 ticks, 14 px long (radius 86 to 100), round (160, 131). They sit on a disc of the
+  page colour, radius 106, with a 1.5 px edge in the ring-track colour. Ticks fill clockwise from 12 o'clock in the
+  accent, the rest are the track colour. The fill is the value's place on the ladder (step × 60 / 61), not its length
+  in time, so 5 minutes doesn't round to an empty ring.
+- **Text:** the time in the middle: digits in `58-InterDisplay-Medium` (the volume's font, digits only) and the units
+  (`s`, `min`, `h`, *Off*) in `29-Inter-Bold`, on one baseline. If that were too wide inside the ring it would all go
+  in `29-Inter-Bold` (nothing on the ladder is). *SLEEP TIMER* is under it in `13-Inter-MediumCaps`, secondary
+  colour, like *VOLUME dB*. The fonts are loaded when the window opens and unloaded when it closes, so they cost
+  nothing the rest of the time (Orbit's skin already has the 58 px font loaded).
+- **Colours:** the theme's text and page colours (`fg_color`, `bg_color`) and its accent, worked out from the theme
+  name as the USB screen does (`quaver_usb_accent` in `apps/bitmaps/quaver_usb_art.h`). Secondary is 58 % text on
+  the page and the track 18 %, as on the USB screen.
+- **Drawing:** anti-aliased shapes (4 × 4 samples a pixel, `lcd_alpha_bitmap_part()`), the same code as the USB
+  screen's. The edge is drawn once. Each step redraws only the inside: a solid disc, the 60 ticks (each in its own
+  small box) and the text.
+- **Status bar:** off while the window shows (`viewportmanager_theme_enable(false)`). Orbit's and Tiles' lists are
+  drawn by the status-bar skin, and its next update drew the list over the window. When the window closes, the theme
+  comes back with a full redraw.
+- **Ladder:** Off, 30s, 1, 2, 3, 4, 5min, every 5 min to 1h, then every 15 min to 12h: 62 steps. It doesn't wrap. It
+  opens at the time left, rounded up to the next step (Off if no timer is running).
+- **Buttons:** it reads `CONTEXT_SETTINGS`, so Natural scrolling doesn't turn the wheel round: clockwise is always
+  longer, like the volume. PREV / NEXT step too, and the volume buttons change the volume. OK sets the time, BACK and
+  MENU close, hold MENU goes Home. Hold OK (`ACTION_STD_CONTEXT`) sets Off. On the H2, OK is the Play button.
+- **The setting:** `quaver_sleep` is now in seconds, 0–43200, step 30. It was minutes, 0–120 in steps of 15. It
+  still resets at boot, so an old value in `config.cfg` never shows. 30s needs seconds: `quaver_set_sleep_timer_seconds()`
+  (a `QUAVER` wrapper round stock's static `set_sleep_timer()`), and whole minutes go through
+  `set_sleeptimer_duration()`.
+- **Quickscreen:** `qs top` is still `quaver_sleep`, but on erosq nothing opens Rockbox's Quickscreen (it's the Now
+  Playing menu). On a target that did, the top item would step the setting by 30 s and start the timer.
+
+| | Off | 30s | 45min | 1h 15min | 12h |
+|---|---|---|---|---|---|
+| Orbit Dark | ![](screenshots/sleep-timer/orbit-dark-off.png) | ![](screenshots/sleep-timer/orbit-dark-30s.png) | ![](screenshots/sleep-timer/orbit-dark-45min.png) | ![](screenshots/sleep-timer/orbit-dark-1h15min.png) | ![](screenshots/sleep-timer/orbit-dark-12h.png) |
+| Line Light | ![](screenshots/sleep-timer/line-light-off.png) | ![](screenshots/sleep-timer/line-light-30s.png) | ![](screenshots/sleep-timer/line-light-45min.png) | ![](screenshots/sleep-timer/line-light-1h15min.png) | ![](screenshots/sleep-timer/line-light-12h.png) |
+| Tiles Dark | ![](screenshots/sleep-timer/tiles-dark-off.png) | ![](screenshots/sleep-timer/tiles-dark-30s.png) | ![](screenshots/sleep-timer/tiles-dark-45min.png) | ![](screenshots/sleep-timer/tiles-dark-1h15min.png) | ![](screenshots/sleep-timer/tiles-dark-12h.png) |
+
+From *Settings → Behaviour* (Orbit Dark), and in Tiles at 11h 45min, then the row, then hold OK (Off):
+
+| Behaviour | Tiles: 11h 45min, the row, hold OK |
+|---|---|
+| ![](screenshots/sleep-timer/orbit-dark-behaviour.png) | ![](screenshots/sleep-timer/tiles-dark-row.png) |
 
 ## USB screen
 

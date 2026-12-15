@@ -222,9 +222,20 @@ enum quaver_power_button {
  * reboot: apps/misc.c) */
 void quaver_power_wake(void);
 
-/* Sleep timer setting callback (the Now Playing menu's Sleep Timer):
- * starts (minutes) or stops (0) the sleep timer */
-void quaver_sleep_changed(int minutes);
+/* Sleep Timer (B1-T26), apps/quaver_sleep.c. quaver_sleep is in seconds
+ * and shows the timer as it is: quaver_sleep_value() is 0 (Off) when no
+ * timer runs, so it reads Off after the timer has gone off. The picker (a
+ * round window like Orbit's volume display; the Now Playing menu's Sleep
+ * Timer and Settings > Behaviour > Sleep Timer) steps through Off, 30s,
+ * 1-5min, every 5 min to 1h, then every 15 min to 12h. OK starts the timer
+ * from now (Off stops it), BACK leaves it, hold OK sets Off. */
+void quaver_sleep_changed(int seconds);    /* the setting's callback */
+int quaver_sleep_value(void);
+const char *quaver_sleep_format(char *buf, size_t size, int seconds,
+                                const char *unit);  /* "1h 15min" */
+const char *quaver_sleep_format_short(char *buf, size_t size, int seconds);
+bool quaver_sleep_picker(void);            /* true if USB was plugged in */
+int quaver_sleep_screen(void);             /* the menu item's function */
 /* The sleep timer's time left for the skins' %Qs (B1-T27): "1h 15min",
  * "1h", "5min" (minutes rounded up), "45s" under a minute; hours only from
  * 10 h. NULL when the timer is off. Reads stock get_sleep_timer_active()

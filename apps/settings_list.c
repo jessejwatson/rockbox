@@ -2646,10 +2646,11 @@ const struct settings_list settings[] = {
                    ID2P(LANG_QUAVER_THEME), ID2P(LANG_QUAVER_SCROLL_NATURAL),
                    ID2P(LANG_QUAVER_SCROLL_STANDARD)),
     /* quaver: called on every OK, so picking the time shown starts the
-     * timer too (UTL-T15) */
-    INT_SETTING(F_TIME_SETTING|F_CB_ON_SELECT_ONLY, quaver_sleep,
-                LANG_SLEEP_TIMER, 0, "quaver sleep timer", UNIT_MIN, 0, 120, 15,
-                formatter_time_unit_0_is_off, getlang_time_unit_0_is_off,
+     * timer too (UTL-T15). Seconds, 30s to 12h (B1-T26): the picker
+     * (apps/quaver_sleep.c) steps through its own ladder in that range */
+    INT_SETTING(F_CB_ON_SELECT_ONLY, quaver_sleep,
+                LANG_SLEEP_TIMER, 0, "quaver sleep timer", UNIT_SEC, 0, 12*60*60, 30,
+                quaver_sleep_format, getlang_time_unit_0_is_off,
                 quaver_sleep_changed),
     /* quaver: Sound > EQ Preset, the last preset picked (USA-T02) */
     CHOICE_SETTING(0, quaver_eq_preset, LANG_QUAVER_EQ_PRESET, QUAVER_EQ_FLAT,

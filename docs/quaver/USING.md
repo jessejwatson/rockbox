@@ -132,12 +132,12 @@ style:
 | **Repeat: Off / All / One** | The next value. *Repeat Shuffle* and *A-B* (set in *Advanced*) go to Off |
 | **Like** / **Liked** | Adds the song to your favourites (*Liked*), or takes it out (*Removed from Favourites*). The next sync stars or unstars it on the server |
 | **Add to Playlist** | A list of your playlists in `/Playlists` (not Favourites) and **New Playlist…**, which asks for a name. Adds the song at the end unless it's there already (*Added to …*, *Already in …*) |
-| **Sleep Timer: Off / 15 min … 2:00 hr** | The next step: 15 min, 30 min and so on up to 2 hours, then Off. The timer starts again from now with the new time, or stops |
+| **Sleep Timer: Off / 30s … 12h** | Opens the sleep timer picker (below) |
 | **Playing Next** | The queue. BACK returns to the menu; OK on a song plays it and closes the menu, back to Now Playing; hold BACK goes to Now Playing too |
 
 - The values change in place and the menu stays open, so you can press OK again for the next value.
-- In Tiles, three rows use shorter words so they fit on a tile: *Add to List*, *New Playlist* and *Sleep* (*Sleep: 30
-  min*).
+- In Tiles, three rows use shorter words so they fit on a tile: *Add to List*, *New Playlist* and *Sleep* (*Sleep:
+  30min*, *Sleep: 1h15m*).
 - BACK or MENU closes it, back on the screen and item you were on. Hold MENU goes Home, hold BACK goes to Now Playing.
   In *Playing Next* and the playlist list opened from it, MENU does nothing.
 - In a setting's value list (*Screen Timeout*'s choices, for example), MENU and hold MENU first close the list without
@@ -151,12 +151,24 @@ style:
   (*45s*) in the last minute.
 - With nothing playing, it has only Shuffle, Repeat and Sleep Timer.
 - Shuffle and Repeat are kept when you turn the player off. Sleep Timer shows Off again after a restart.
-- *Settings → Behaviour → Sleep Timer* is the same timer. It shows Off once the timer has gone off or been cancelled
-  (also from *Advanced*), and picking a time there starts the timer from now, even the time it already shows.
+- *Settings → Behaviour → Sleep Timer* opens the same picker for the same timer.
 - The player writes playlists the way the companion does (`#EXTINF` and a path relative to `/Playlists`, such as
   `../Music/Artist/Album/01 Song.flac`). The next sync sends your changes to the server: songs you add to a synced
   playlist are added in Navidrome, songs you take out are removed, and a playlist you make on the player (*New
   Playlist…*) is created in Navidrome and synced from then on. See [Playlists on the player](#playlists-on-the-player).
+
+**The sleep timer picker** is a round window like Orbit's volume display, in your theme's colours: the time in the
+middle and a ring of ticks that fills clockwise as the time gets longer.
+
+- Turn the wheel (or press PREV / NEXT) to change the time: Off, 30s, 1min, 2, 3, 4, 5min, then every 5 minutes to
+  1h, then every 15 minutes to 12h. Clockwise is longer. It stops at Off and at 12h, and doesn't wrap round.
+- It opens at the timer as it is: Off if no timer is running, otherwise the time left, rounded up to the next step
+  (a 1h timer with 22 minutes gone opens at 40min).
+- **OK** sets the time and closes. The timer starts again from now with that time; Off stops it.
+- **BACK** (or MENU) closes without changing anything. Hold MENU goes Home.
+- **Hold OK** turns the timer off and closes. (OK is the Play button on the H2, so holding Play does the same.)
+- The volume buttons still change the volume while it's open.
+- When the timer runs out, the player turns off (or pauses if it's charging or on USB). The row then shows Off.
 
 #### Power button
 
@@ -269,7 +281,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 9 | Update keeps settings | Change a setting (for example Light), update the firmware with `quaver install` or by extracting a newer zip. The setting, database and bookmarks are still there, and `.rockbox/quaver.version` shows the new version. | |
 | 10 | USB screen | Plug into a computer. The themed *Connected* screen appears and the card mounts. Copy a big file in Finder: *Transferring* with moving dots. Run a sync with the companion: *Syncing* with the song, files and progress moving, then *Sync complete* with a check mark. Pause it (or install firmware while it syncs): *Paused*. Turn the Wi-Fi off and sync: *Sync stopped* with the reason. Unplug and plug in again: *Connected*, not the old result. | |
 | 11 | Hold BACK | Play a song first. From *Library → Artists*, Home, *Settings*, a setting's value list (*Screen Timeout*: unchanged) and the file browser, hold BACK: Now Playing opens. | |
-| 12 | Now Playing menu | Play a song. On Now Playing, press MENU: Shuffle, Repeat, Like, Add to Playlist, Sleep Timer and Playing Next, in the theme's list style. OK on Shuffle and Repeat changes the value in place. OK on Sleep Timer twice: 30 min, and *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. *Like*: *Liked*, and after a sync the song is starred in Navidrome; *Liked* again: unstarred after the next sync. *Add to Playlist → New Playlist…*, type a name: the playlist is in *Library → Playlists* with the song. *Playing Next*, OK on another song: it plays, on Now Playing. From *Library → Artists*, MENU, *Playing Next*, hold BACK: Now Playing. BACK closes the menu. Hold OK on Now Playing opens it too. | |
+| 12 | Now Playing menu | Play a song. On Now Playing, press MENU: Shuffle, Repeat, Like, Add to Playlist, Sleep Timer and Playing Next, in the theme's list style. OK on Shuffle and Repeat changes the value in place. OK on Sleep Timer: the round picker at Off; turn to 30min and press OK: the row shows *Sleep Timer: 30min*, and *Settings → Advanced → General Settings → Startup/Shutdown* shows *Cancel Sleep Timer* counting down. *Like*: *Liked*, and after a sync the song is starred in Navidrome; *Liked* again: unstarred after the next sync. *Add to Playlist → New Playlist…*, type a name: the playlist is in *Library → Playlists* with the song. *Playing Next*, OK on another song: it plays, on Now Playing. From *Library → Artists*, MENU, *Playing Next*, hold BACK: Now Playing. BACK closes the menu. Hold OK on Now Playing opens it too. | |
 | 13 | Wheel volume | On Now Playing, turn the wheel: the volume changes and the song keeps playing. | |
 | 14 | Jump letter | In *Library → Artists* (30+ artists), spin the wheel fast: a large letter shows and goes after about half a second. | |
 | 15 | Orbit arcs | Restart the player after installing. *Theme*: Orbit, Dark then Light. **Lists:** in *Library → Artists* (and a folder with one or two items), select the first item, the second, one in the middle, the second-last and the last, then scroll past the end so it wraps. The thin arc down the left side is unbroken each time, including where the missing neighbours above the first item and below the last would sit. **Now Playing:** play a song and watch the ring for a minute, then pause and look again. Do the same on a track over 72 minutes (a mix or audiobook) past its 72nd minute (hold Next to seek there). The ring has no gaps or cut edges: the progress arc runs unbroken from 12 o'clock to the round white knob, and the rest of the ring is an even dim grey. Compare with `docs/quaver/screenshots/orbit/list-arc-dark.png` and `ring-progress-dark.png`. | |

@@ -583,29 +583,11 @@ static const struct quaver_named_setting quaver_poweroff =
 MENUITEM_FUNCTION_W_PARAM(quaver_poweroff_item, 0, ID2P(LANG_QUAVER_AUTO_POWER_OFF),
                           quaver_setting_screen, (void*)&quaver_poweroff,
                           NULL, Icon_NOICON);
-/* the Sleep Timer shows the timer as it is (UTL-T15): Off once it has gone
- * off or been cancelled (Advanced > Sleep Timer); started from there, the
- * time left, rounded up to the list's 15-minute steps */
-static int quaver_sleep_callback(int action,
-                                 const struct menu_item_ex *this_item,
-                                 struct gui_synclist *this_list)
-{
-    (void)this_item; (void)this_list;
-    if (action == ACTION_REQUEST_MENUITEM || action == ACTION_ENTER_MENUITEM)
-    {
-        if (!get_sleep_timer_active())
-            global_settings.quaver_sleep = 0;
-        else if (global_settings.quaver_sleep == 0)
-        {
-            int m = (get_sleep_timer() + 59) / 60;
-            m = (m + 14) / 15 * 15;
-            global_settings.quaver_sleep = MIN(MAX(m, 15), 120);
-        }
-    }
-    return action;
-}
-MENUITEM_SETTING(quaver_sleep_item, &global_settings.quaver_sleep,
-                 quaver_sleep_callback);
+/* the Sleep Timer picker (B1-T26, apps/quaver_sleep.c), at the timer as
+ * it is: Off once it has gone off or been cancelled (Advanced > Sleep
+ * Timer); started from there, the time left, rounded up to the next step */
+MENUITEM_FUNCTION(quaver_sleep_item, 0, ID2P(LANG_SLEEP_TIMER),
+                  quaver_sleep_screen, NULL, Icon_NOICON);
 /* fast-spin jump letter on/off (UTL-T05) */
 MENUITEM_SETTING(quaver_jump_letter_item, &global_settings.quaver_jump_letter, NULL);
 /* Natural / Standard wheel direction (USA-T08) */

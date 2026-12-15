@@ -110,7 +110,8 @@ func TestValidate(t *testing.T) {
 		{"channels", "SWAP", "swap"},
 		{"foreground color", "3BE3C4", "3be3c4"},
 		{"start in screen", "WPS", "wps"},
-		{"quaver sleep timer", "30", "30"},
+		{"quaver sleep timer", "30", "30"}, // B1-T26: seconds, 30s to 12h
+		{"quaver sleep timer", "43200", "43200"},
 		{"power button", "Lock Buttons", "lock"}, // USA-T09: the player's labels
 		{"power button", "turn off screen", "screen off"},
 		{"power button", "Screen Off and Lock", "screen off and lock"},
@@ -136,7 +137,7 @@ func TestValidate(t *testing.T) {
 		{"replaygain type", "loud"},
 		{"appearance", "scheduled-ish"},
 		{"balance", "loud"},
-		{"quaver sleep timer", "500"},
+		{"quaver sleep timer", "43230"},
 		{"power button", "off"},
 		{"power button", "screen"},
 		{"foreground color", "red"},

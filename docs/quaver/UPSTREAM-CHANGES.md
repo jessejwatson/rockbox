@@ -16,9 +16,10 @@ self-contained.
 | File | What |
 |------|------|
 | `tools/quaver-orbit-rings.py` (USA-T10) | Orbit's hint under the selected item: *OK to change* / *OK to like* / *OK to unlike* in the Now Playing menu, *OK to open* elsewhere (`HINT`); `wps/quaver-orbit-*.sbs` regenerated |
-| `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic, the sleep timer setting, fast-spin jump letter, `quaver_setting_screen()` (a stock setting under a plainer name), EQ presets (`quaver_eq_apply_preset()`) |
-| `apps/quaver_nowplaying.c` | The Now Playing menu (USA-T10): `quaver_now_playing_menu()`, the playlist writers (`quaver_playlist_has()`, `_add()`, `_remove()`) and the hold-MENU request (`quaver_home_request()`, `_take()`). UTL-T30: `quaver_liked()`, the cached liked state behind the skins' `%Qf` |
+| `apps/quaver.h`, `apps/quaver.c` | `QV(upstream, quaver)` default macro, palette, root menu order, scan paths, default shortcuts, Appearance logic, the sleep timer at boot (the rest is in `quaver_sleep.c`, B1-T26), fast-spin jump letter, `quaver_setting_screen()` (a stock setting under a plainer name), EQ presets (`quaver_eq_apply_preset()`) |
+| `apps/quaver_nowplaying.c` | The Now Playing menu (USA-T10): `quaver_now_playing_menu()`, the playlist writers (`quaver_playlist_has()`, `_add()`, `_remove()`) and the hold-MENU request (`quaver_home_request()`, `_take()`). UTL-T30: `quaver_liked()`, the cached liked state behind the skins' `%Qf`. B1-T26: Sleep Timer opens the picker (it stepped +15 min per OK) |
 | `apps/quaver_usb.c` | The themed USB screen and the sync status block (UTL-T13, UTL-T17). UTL-T27: while a sync is planning, syncing or paused (until its block goes stale, 30 s without a new seq), or the host has written in the last 30 s (a firmware install, a Finder copy), each 500 ms tick calls stock's `backlight_on()`, so the screen stays on. Not after the host ejects the card, or once the sync is done or failed; no backlight setting changes |
+| `apps/quaver_sleep.c` | The Sleep Timer (B1-T26): the picker, a round window like Orbit's volume display drawn in the theme's colours (`quaver_sleep_picker()`), its ladder (Off, 30s … 12h), the setting's formatter and callback (`quaver_sleep_format()`, `quaver_sleep_changed()`, moved from `quaver.c`) and `quaver_sleep_value()` |
 | `apps/quaver_boot.c` | The boot screen (B1-T25): the Quaver logo in the theme's colours and accent, the version, *Built with Rockbox*. INIT_ATTR |
 | `tools/quaver-boot-logo.py`, `apps/bitmaps/native/quaverlogo.204x50x16.bmp` | The boot logo's mask (B1-T25): red is the mark, green the wordmark (Inter Display SemiBold) |
 | `apps/quaver-tagnavi.config` | Quaver database views, installed as `/.rockbox/tagnavi.config` |
@@ -151,6 +152,10 @@ self-contained.
 | `apps/SOURCES` | B1-T25 | Build `quaver_boot.c` when `QUAVER` |
 | `apps/bitmaps/native/SOURCES` | B1-T25 | `quaverlogo.204x50x16.bmp` when `QUAVER` (not the bootloader). `rockboxlogo` stays listed (`apps/recorder/icons.h` includes its header); nothing references it on erosqnative, so the linker drops it |
 | `tools/bmp2rb.c` | B1-T25 | The id `quaverlogo` gets `INITDATA_ATTR`, as `rockboxlogo` does. Not behind `QUAVER` (a host tool), but no other target has a bitmap of that name, so their output is unchanged |
+| `apps/settings_list.c`, `apps/settings.h` | B1-T26 | `quaver sleep timer` (`quaver_sleep`) is in seconds, 0–43200 in steps of 30 (was minutes, 0–120 in steps of 15), with Quaver's formatter ("1h 15min") and no `F_TIME_SETTING` |
+| `apps/menus/main_menu.c` | B1-T26 | *Behaviour → Sleep Timer* opens the picker (`quaver_sleep_screen()`), a function item instead of the setting's value list; UTL-T15's sync callback is gone (the picker opens at the timer as it is) |
+| `apps/SOURCES` | B1-T26 | Build `quaver_sleep.c` when `QUAVER` |
+| `firmware/powermgmt.c`, `firmware/export/powermgmt.h` | B1-T26 | `quaver_set_sleep_timer_seconds()`, under `#ifdef QUAVER`: an exported wrapper that calls stock's `static set_sleep_timer()`, for the picker's 30s step. Purely additive: no existing line changes |
 
 ## Known issues
 

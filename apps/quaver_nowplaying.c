@@ -289,13 +289,8 @@ static void np_build(struct np_menu *m)
     }
 }
 
-static int np_sleep_value(void)
-{
-    return get_sleep_timer_active() ? global_settings.quaver_sleep : 0;
-}
-
 /* Tiles shows each row on a tile 148 px wide in 29 px Inter Bold, which
- * doesn't fit "Add to Playlist", "New Playlist…" or "Sleep Timer: 30 min":
+ * doesn't fit "Add to Playlist", "New Playlist…" or "Sleep Timer: 30min":
  * it gets shorter words (docs/quaver/DESIGN.md, "Now Playing menu") */
 static int np_label(int lang)
 {
@@ -337,9 +332,17 @@ static const char *np_get_name(int i, void *data, char *buf, size_t len)
             return str(m->liked ? LANG_QUAVER_LIKED : LANG_QUAVER_LIKE);
         case NP_ADD:
             return str(np_label(LANG_QUAVER_ADD_TO_PLAYLIST));
-        case NP_SLEEP:
-            return np_setting_row(LANG_SLEEP_TIMER, &global_settings.quaver_sleep,
-                                  np_sleep_value(), buf, len);
+        case NP_SLEEP:  /* "Sleep Timer: 1h 15min", Tiles "Sleep: 1h15m" */
+        {
+            char val[16];
+            int v = quaver_sleep_value();
+            if (global_settings.quaver_theme == QUAVER_THEME_TILES)
+                quaver_sleep_format_short(val, sizeof(val), v);
+            else
+                quaver_sleep_format(val, sizeof(val), v, NULL);
+            snprintf(buf, len, "%s: %s", str(np_label(LANG_SLEEP_TIMER)), val);
+            return buf;
+        }
         case NP_NEXT:
             return str(LANG_QUAVER_PLAYING_NEXT);
     }
@@ -385,16 +388,6 @@ static void np_repeat(void)
     global_settings.repeat_mode = v;
     if (s && s->choice_setting->option_callback)
         s->choice_setting->option_callback(v);
-}
-
-/* Each OK adds 15 minutes up to 2 hours, then Off */
-static void np_sleep(void)
-{
-    int v = np_sleep_value() + 15;
-    if (v > 120)
-        v = 0;
-    global_settings.quaver_sleep = v;
-    quaver_sleep_changed(v);
 }
 
 static void np_like(struct np_menu *m)
@@ -637,9 +630,9 @@ int quaver_now_playing_menu(void)
                 np_repeat();
                 changed = true;
                 break;
-            case NP_SLEEP:
-                np_sleep();
-                changed = true;
+            case NP_SLEEP:  /* the picker (B1-T26) saves it */
+                if (quaver_sleep_picker())
+                    goto usb;
                 break;
             case NP_LIKE:
                 np_like(&m);
