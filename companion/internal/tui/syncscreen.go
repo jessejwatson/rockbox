@@ -427,6 +427,12 @@ func (s *syncScreen) render(b *strings.Builder, width int) {
 		if phase == "" {
 			phase = "connecting"
 		}
+		if phase == qsync.PhaseFirmware && st.Event.File != "" { // B1-T53: the automatic update installs
+			line(sAccent, "Preparing: updating the player's firmware…")
+			firmwareProgress(b, &s.bar, width, st.Event.Percent, st.Event.File)
+			line(sDim, "Then the sync: uploading play history, favourites and playlist edits, and planning.")
+			return
+		}
 		if phase == "podcasts" && st.Event.File != "" { // B1-T44: the show whose feed is being read
 			line(sAccent, fmt.Sprintf("Preparing: reading podcast feeds: %s (%d of %d)…",
 				st.Event.File, st.Event.Done+1, max(st.Event.Total, st.Event.Done+1)))

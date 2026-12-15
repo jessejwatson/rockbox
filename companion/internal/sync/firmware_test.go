@@ -27,7 +27,7 @@ import (
 // fwRun is a sync (Prepare, Execute, Finish) with update as
 // Deps.UpdateFirmware (nil: the option is off). It returns the phases in
 // order and the notification.
-func (e *env) fwRun(update func(context.Context, string) (*firmware.Update, error)) (r *Result, err error, phases []string, note string) {
+func (e *env) fwRun(update firmware.UpdateFunc) (r *Result, err error, phases []string, note string) {
 	e.t.Helper()
 	d := e.deps()
 	d.UpdateFirmware = update
@@ -86,7 +86,7 @@ func TestFirmwareAutoNewer(t *testing.T) {
 	f := fakefeed.New(t, "v0.3.0")
 	a := e.auto(f)
 	var musicAtUpdate int
-	r, err, phases, note := e.fwRun(func(ctx context.Context, mount string) (*firmware.Update, error) {
+	r, err, phases, note := e.fwRun(func(ctx context.Context, mount string, _ func(firmware.Progress)) (*firmware.Update, error) {
 		musicAtUpdate = len(e.musicFiles())
 		return a.Run(ctx, mount)
 	})
@@ -108,7 +108,7 @@ func TestFirmwareAutoNewer(t *testing.T) {
 		t.Fatalf("notification %q", note)
 	}
 	// the next sync: same firmware, nothing installed
-	r, err, _, note = e.fwRun(a.Run)
+	r, err, _, note = e.fwRun(a.Update)
 	if err != nil || r.Firmware != "" || strings.Contains(note, "irmware") {
 		t.Fatalf("second: %+v, %v, %q", r, err, note)
 	}
@@ -122,7 +122,7 @@ func TestFirmwareAutoSameOrOlder(t *testing.T) {
 		e := newEnv(t)
 		e.fwCard(v)
 		f := fakefeed.New(t, "v0.3.0")
-		r, err, phases, _ := e.fwRun(e.auto(f).Run)
+		r, err, phases, _ := e.fwRun(e.auto(f).Update)
 		if err != nil || r.Firmware != "" || len(r.Warnings) != 0 || r.Added == 0 || phases[0] != PhaseFirmware {
 			t.Fatalf("card %s: %+v, %v, %v", v, r, err, phases)
 		}
@@ -137,15 +137,15 @@ func TestFirmwareAutoFailure(t *testing.T) {
 	cases := []struct {
 		name  string
 		setup func(f *fakefeed.Feed)
-		hook  func(a *firmware.Auto) func(context.Context, string) (*firmware.Update, error)
+		hook  func(a *firmware.Auto) firmware.UpdateFunc
 		cause Cause
 		want  string
 	}{
 		{name: "feed refuses", setup: func(f *fakefeed.Feed) { f.Status = 403 }, cause: CauseServer, want: "couldn't check for new firmware"},
 		{name: "offline", setup: func(f *fakefeed.Feed) { f.Close() }, cause: CauseConnect, want: "couldn't check for new firmware"},
 		{name: "checksum", setup: func(f *fakefeed.Feed) { f.Corrupt = true }, cause: CauseServer, want: "didn't match its checksum"},
-		{name: "card full", hook: func(a *firmware.Auto) func(context.Context, string) (*firmware.Update, error) {
-			return func(ctx context.Context, mount string) (*firmware.Update, error) {
+		{name: "card full", hook: func(a *firmware.Auto) firmware.UpdateFunc {
+			return func(ctx context.Context, mount string, _ func(firmware.Progress)) (*firmware.Update, error) {
 				return &firmware.Update{From: "0.2.0"}, &firmware.AutoError{Stage: firmware.StageInstall, Version: "0.3.0",
 					Err: &os.PathError{Op: "write", Path: filepath.Join(mount, ".rockbox", "rockbox.erosq"), Err: syscall.ENOSPC}}
 			}
@@ -160,7 +160,7 @@ func TestFirmwareAutoFailure(t *testing.T) {
 				c.setup(f)
 			}
 			a := e.auto(f)
-			hook := a.Run
+			hook := firmware.UpdateFunc(a.Update)
 			if c.hook != nil {
 				hook = c.hook(a)
 			}
@@ -198,14 +198,14 @@ func TestFirmwareAutoOfflineBackOff(t *testing.T) {
 	a := e.auto(f)
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.Local)
 	a.Now = func() time.Time { return now }
-	r, err, _, note := e.fwRun(a.Run)
+	r, err, _, note := e.fwRun(a.Update)
 	if err != nil || len(r.Warnings) != 1 || r.Warnings[0].Cause != CauseConnect ||
 		!strings.Contains(r.Warnings[0].Next, "after 5 minutes") || !strings.HasPrefix(note, "Quaver sync done, with a warning") {
 		t.Fatalf("first: %+v, %v, %q", r, err, note)
 	}
 	for i := 0; i < 3; i++ {
 		now = now.Add(time.Minute)
-		r, err, _, note = e.fwRun(a.Run)
+		r, err, _, note = e.fwRun(a.Update)
 		want := "Firmware not updated: the check for new firmware at 10:00 failed ("
 		if err != nil || len(r.Warnings) != 0 || !strings.Contains(note, want) ||
 			!strings.Contains(note, "asks again at a sync from 10:05.") {
@@ -224,7 +224,7 @@ func TestFirmwareAutoUnknownVersion(t *testing.T) {
 	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
 	e := newEnv(t)
 	f := fakefeed.New(t, "v0.3.0")
-	r, err, _, note := e.fwRun(e.auto(f).Run)
+	r, err, _, note := e.fwRun(e.auto(f).Update)
 	want := "Firmware not updated: the card's firmware version is unknown"
 	if err != nil || r.Firmware != "" || !strings.HasPrefix(note, "Quaver sync done | ") || !strings.Contains(note, want) ||
 		!strings.Contains(note, "quaver install "+e.card) {
@@ -245,7 +245,10 @@ func TestFirmwareAutoDryRun(t *testing.T) {
 	e.fwCard("0.2.0")
 	called := false
 	d := e.deps()
-	d.UpdateFirmware = func(context.Context, string) (*firmware.Update, error) { called = true; return nil, nil }
+	d.UpdateFirmware = func(context.Context, string, func(firmware.Progress)) (*firmware.Update, error) {
+		called = true
+		return nil, nil
+	}
 	s, err := Open(context.Background(), e.card, e.srv.Client(), d, true)
 	if err != nil {
 		t.Fatal(err)
@@ -260,18 +263,36 @@ func TestFirmwareAutoDryRun(t *testing.T) {
 // block tells to reboot; the status file keeps the update.
 func TestFirmwareAutoUSBStatus(t *testing.T) {
 	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	oldEvery := StatusEvery
+	StatusEvery = 0 // every event a block
+	t.Cleanup(func() { StatusEvery = oldEvery })
 	e := newEnv(t)
 	e.fwCard("0.2.0")
 	l := usbCard(t, e, 0)
 	f := fakefeed.New(t, "v0.3.0")
-	if _, err, _, _ := e.fwRun(e.auto(f).Run); err != nil {
+	if _, err, _, _ := e.fwRun(e.auto(f).Update); err != nil {
 		t.Fatal(err)
 	}
 	bs, _ := l.all()
 	if !slices.ContainsFunc(bs, func(b usbstatus.Block) bool {
-		return b.State == usbstatus.Planning && b.Message == "Updating firmware"
+		return b.State == usbstatus.Planning && b.Message == "Checking for new firmware"
 	}) {
 		t.Fatalf("blocks %+v", bs)
+	}
+	// B1-T53: then the install's bar, with its steps, up to 100%
+	var fw []usbstatus.Block
+	for _, b := range bs {
+		if b.Kind == usbstatus.KindFirmware {
+			fw = append(fw, b)
+		}
+	}
+	if len(fw) < 3 || fw[len(fw)-1].Percent != 10000 || !strings.HasPrefix(fw[len(fw)-1].Title, "Installed 0.3.0") {
+		t.Fatalf("firmware blocks %+v", fw)
+	}
+	for i, b := range fw {
+		if b.State != usbstatus.Planning || b.Message != "Updating firmware" || b.Title == "" || i > 0 && b.Percent < fw[i-1].Percent {
+			t.Fatalf("firmware block %d: %+v", i, fw)
+		}
 	}
 	end, _ := e.onCard()
 	if end.State != usbstatus.Done || !strings.Contains(end.Message, "Firmware 0.3.0") {

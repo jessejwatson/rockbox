@@ -40,6 +40,14 @@ static int sample(const char *path)
     CHECK(s.bytes_done == 1234567890ULL && s.bytes_total == 3086419725ULL);
     CHECK(!strcmp(s.title, "Sigur R\xc3\xb3s \xe2\x80\x93 Hopp\xc3\xadpolla"));
     CHECK(!strcmp(s.message, "Syncing 48 of 120"));
+    CHECK(s.kind == QVUS_SYNC);
+
+    /* B1-T53: the kind at 276: a firmware install; an unknown one is a
+     * sync's */
+    memcpy(c, b, sizeof(c)); c[276] = 1;
+    CHECK(qvus_parse(c, &s) && s.kind == QVUS_FIRMWARE && s.state == QVUS_SYNCING);
+    memcpy(c, b, sizeof(c)); c[276] = 9;
+    CHECK(qvus_parse(c, &s) && s.kind == QVUS_SYNC);
 
     /* not a block: magic, version, state */
     memcpy(c, b, sizeof(c)); c[0] = 'X';

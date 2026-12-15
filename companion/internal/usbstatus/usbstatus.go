@@ -23,7 +23,9 @@
 //	28  u64       bytes total
 //	36  [120]byte title: the current song, "Artist – Title", UTF-8, NUL-padded
 //	156 [120]byte message, UTF-8, NUL-padded
-//	276 ...       zero
+//	276 u8        kind (Kind): 0 a sync, 1 a firmware update (B1-T53; firmware
+//	              before it reads it as zero, and shows the block as a sync's)
+//	277 ...       zero
 package usbstatus
 
 import (
@@ -69,6 +71,7 @@ const (
 	offBytesTotal = 28
 	offTitle      = 36
 	offMessage    = 156
+	offKind       = 276
 	textField     = 120
 )
 
@@ -106,9 +109,18 @@ func (s State) String() string {
 	return fmt.Sprintf("unknown (%d)", uint8(s))
 }
 
+// Kind is what the block's progress is of (B1-T53).
+type Kind uint8
+
+const (
+	KindSync     Kind = 0
+	KindFirmware Kind = 1 // a firmware update: Title is its step
+)
+
 // Block is what the screen shows.
 type Block struct {
 	State      State
+	Kind       Kind
 	Percent    uint16 // ×100: 0..10000
 	FilesDone  uint32
 	FilesTotal uint32
@@ -134,6 +146,7 @@ func (b Block) Encode(seq uint32) []byte {
 	le.PutUint64(out[offBytesTotal:], b.BytesTotal)
 	copy(out[offTitle:offTitle+textField], Text(b.Title))
 	copy(out[offMessage:offMessage+textField], Text(b.Message))
+	out[offKind] = byte(b.Kind)
 	return out
 }
 
@@ -147,7 +160,7 @@ func Decode(p []byte) (b Block, seq uint32, err error) {
 	}
 	le := binary.LittleEndian
 	text := func(off int) string { return string(bytes.TrimRight(p[off:off+textField], "\x00")) }
-	return Block{State: State(p[offState]), Percent: le.Uint16(p[offPercent:]),
+	return Block{State: State(p[offState]), Kind: Kind(p[offKind]), Percent: le.Uint16(p[offPercent:]),
 		FilesDone: le.Uint32(p[offFilesDone:]), FilesTotal: le.Uint32(p[offFilesTotal:]),
 		BytesDone: le.Uint64(p[offBytesDone:]), BytesTotal: le.Uint64(p[offBytesTotal:]),
 		Title: text(offTitle), Message: text(offMessage)}, le.Uint32(p[offSeq:]), nil
@@ -392,6 +405,20 @@ func (w *Writer) heartbeat(gen uint64) {
 		return // written since, or a trailing write is due sooner
 	}
 	w.writeLocked(w.last)
+}
+
+// Yield stops writing until the next Update or Finish, which writes at
+// once: no trailing write and no heartbeat meanwhile (B1-T53: a sync
+// paused for a firmware install leaves the block to the installer).
+func (w *Writer) Yield() {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.pending = nil
+	w.gen++ // the heartbeat due is for an older gen
+	w.wrote = false
 }
 
 // Finish writes b at once (the end of a sync) and closes the file.

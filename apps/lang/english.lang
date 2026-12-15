@@ -18435,3 +18435,54 @@
     erosqnative: "Resuming…"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_USB_FIRMWARE
+  desc: quaver: USB screen: heading while the companion installs firmware (B1-T53)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Updating firmware"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Updating firmware"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Updating firmware"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_FIRMWARE_DONE
+  desc: quaver: USB screen: heading once the companion has installed firmware (B1-T53)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Firmware installed"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Firmware installed"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Firmware installed"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_FIRMWARE_ERROR
+  desc: quaver: USB screen: heading when a firmware install failed (B1-T53)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Update failed"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Update failed"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Update failed"
+  </voice>
+</phrase>

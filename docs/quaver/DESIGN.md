@@ -1061,6 +1061,9 @@ the computer owns the card.
 | done | check mark | Sync complete | *Eject on your computer, then unplug*; the companion's message (a summary) |
 | done, host ejected | check mark | Sync complete | *Safe to unplug*; the companion's message |
 | error | ! | Sync stopped | The companion's message (its short cause), up to three lines |
+| planning, syncing; kind firmware | plug | Updating firmware | The step (*Copying 412 of 980 files*), else *Getting ready…*; the progress from 0 % |
+| done; kind firmware | check mark | Firmware installed | As a sync's: *Eject on your computer, then unplug* or *Safe to unplug*; the companion's message (*Reboot when asked (firmware 0.3.0)*) |
+| error; kind firmware | ! | Update failed | The companion's message (*Firmware not installed: …*) |
 
 - **Ejected** (UTL-T17). `quaver_usb_msc_ejected()` in `firmware/usbstack/usb_storage.c` (a `QUAVER` block) is true
   once the host has ejected the card (SCSI START STOP UNIT with eject). The companion ejects it after a sync by default
@@ -1068,6 +1071,14 @@ the computer owns the card.
   `/.quaver/usb-sim-ejected`.
 - **Stale.** Planning and syncing show as *Connected* again when `seq` hasn't changed for 30 s (the companion
   stopped without saying so). Done and error stay until unplug or a new sync.
+- **Firmware installs** (B1-T53). `quaver install`, the TUI's Updates and the automatic update before a sync write
+  the block's byte 276, *kind*, as 1: the progress is a firmware install's, and the title is its step (*Downloading
+  7 of 18 MB*, *Checking the download*, *Extracting*, *Copying 412 of 980 files*, *Verifying 412 of 980 files*). It
+  draws as a sync does in each theme, with its own headings. The install runs on the firmware the player has, so a
+  player from before B1-T53 reads the kind as zero and shows the same block as *Syncing*, with the step and the
+  bar. The block's file counts stay 0 for an install: the step says them. A sync paused for an install stops
+  writing the block until it carries on, so the installer's progress isn't overwritten. The headings' glyphs are
+  cached when the screen starts, as the others are: the fonts can't be read while the computer has the card.
 - **Transferring.** `firmware/usbstack/usb_storage.c` counts the host's SCSI writes (`quaver_usb_msc_writes`, in a
   `QUAVER` block). *Connected* says *Transferring* for 2 s after the last one. The companion's own block writes count
   too, but they're only seen while a sync shows.
@@ -1279,6 +1290,7 @@ new theme).
 | now-playing | ![](screenshots/line/light/now-playing.png) | ![](screenshots/line/dark/now-playing.png) | ![](screenshots/orbit/light/now-playing.png) | ![](screenshots/orbit/dark/now-playing.png) |
 | settings | ![](screenshots/line/light/settings.png) | ![](screenshots/line/dark/settings.png) | ![](screenshots/orbit/light/settings.png) | ![](screenshots/orbit/dark/settings.png) |
 | usb | ![](screenshots/line/light/usb.png) | ![](screenshots/line/dark/usb.png) | ![](screenshots/orbit/light/usb.png) | ![](screenshots/orbit/dark/usb.png) |
+| usb-firmware | ![](screenshots/line/light/usb-firmware.png) | ![](screenshots/line/dark/usb-firmware.png) | ![](screenshots/orbit/light/usb-firmware.png) | ![](screenshots/orbit/dark/usb-firmware.png) |
 
 ## Settings from the companion: the firmware side
 

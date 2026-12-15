@@ -45,6 +45,9 @@ type Event struct {
 	TotalBytes int64
 	Err        string `json:",omitempty"` // a download that failed (File)
 	Song       string `json:",omitempty"` // a download's song, "Artist – Title" (B1-T16)
+	// Percent is a firmware install's progress ×100 (0..10000), with its
+	// step in File (B1-T53: PhaseFirmware; File "" while checking).
+	Percent int `json:",omitempty"`
 }
 
 // Deps are injectable dependencies.
@@ -57,7 +60,7 @@ type Deps struct {
 	Eject     func(mount string) error
 	// UpdateFirmware updates the card's firmware before the plan (B1-T21:
 	// firmware.Auto.Run); nil when auto_update_firmware is off.
-	UpdateFirmware func(ctx context.Context, mount string) (*firmware.Update, error)
+	UpdateFirmware firmware.UpdateFunc
 	// Podcasts are the subscriptions and where episodes come from (B1-T40:
 	// PodcastsFromConfig, PodcastsFromDisk); nil leaves the card's
 	// episodes as they are.
