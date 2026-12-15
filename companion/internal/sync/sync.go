@@ -212,6 +212,7 @@ type Session struct {
 	podMarks        *podcast.State
 	removedEpisodes []string
 	podDownloaded   int
+	podCache        *podcast.Cache // podcasts.cache on (B1-T42), as at the plan
 }
 
 // where is what Classify needs to know about this session.
@@ -534,7 +535,8 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 		return r, err
 	}
 	s.removeTmp()
-	if s.podDownloaded > 0 {
+	s.recordPodcastCache()
+	if s.podDownloaded > 0 && s.podCache == nil { // B1-T42: no tip with the cache on
 		r.Tip = CacheTip
 	}
 	r.Took = s.Now().Sub(s.started)

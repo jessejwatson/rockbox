@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	gosync "sync"
@@ -49,10 +50,19 @@ type Agent struct {
 	// Busy reports syncs this process runs that the agent didn't start
 	// (the control socket's, for a terminal UI or quaver sync).
 	Busy func() bool
+	// Podcasts, if set, is the podcast cache check (B1-T42:
+	// sync.PodcastCacheCheck.Run), given the Quaver cards plugged in. It
+	// runs at the start and every PodcastEvery (default
+	// DefaultPodcastEvery), one at a time, alongside any sync.
+	Podcasts     func(ctx context.Context, mounts []string)
+	PodcastEvery time.Duration
 
 	mu    gosync.Mutex
 	cards map[string]*card
 }
+
+// DefaultPodcastEvery is how often the agent checks the podcast cache.
+const DefaultPodcastEvery = time.Hour
 
 // DefaultBackoff is the agent's wait after a sync that failed on the
 // server's side or couldn't reach it: 5, 15, then every 60 minutes.
@@ -164,6 +174,12 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.UpgradeEvery == 0 {
 		a.UpgradeEvery = DefaultUpgradeEvery
 	}
+	if a.PodcastEvery == 0 {
+		a.PodcastEvery = DefaultPodcastEvery
+	}
+	nextPodcasts := a.Now() // at the start, then every PodcastEvery
+	podcastsDone := make(chan struct{}, 1)
+	podcastsRunning := false
 	upgradeTo := "" // the installed version, once it isn't this one
 	nextCheck := a.Now().Add(a.UpgradeEvery)
 	checkUpgrade := func() {
@@ -222,6 +238,23 @@ func (a *Agent) Run(ctx context.Context) error {
 				delete(present, m)
 				a.removed(m)
 			}
+		}
+		select {
+		case <-podcastsDone:
+			podcastsRunning = false
+		default:
+		}
+		if a.Podcasts != nil && !podcastsRunning && upgradeTo == "" && !a.Now().Before(nextPodcasts) {
+			podcastsRunning, nextPodcasts = true, a.Now().Add(a.PodcastEvery)
+			mounts := make([]string, 0, len(seen))
+			for m := range seen {
+				mounts = append(mounts, m)
+			}
+			sort.Strings(mounts)
+			go func() {
+				a.Podcasts(ctx, mounts)
+				podcastsDone <- struct{}{}
+			}()
 		}
 		// never in the middle of a sync: they finish first
 		if upgradeTo != "" && !a.syncing() && (a.Busy == nil || !a.Busy()) {

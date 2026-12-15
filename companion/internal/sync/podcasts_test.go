@@ -24,6 +24,7 @@ type podEnv struct {
 	pods   *fakepod.Server
 	subs   []config.Subscription
 	source EpisodeSource
+	cache  *podcast.Cache    // podcasts.cache on (B1-T42)
 	marks  map[string]string // the player's podcasts.state lines by path
 }
 
@@ -39,7 +40,8 @@ func newPodEnv(t *testing.T) *podEnv {
 
 // deps reads e.subs at each plan, as PodcastsFromConfig does.
 func (e *podEnv) deps() *PodcastDeps {
-	return &PodcastDeps{Subscriptions: func() ([]config.Subscription, error) { return e.subs, nil }, Source: e.source}
+	return &PodcastDeps{Subscriptions: func() ([]config.Subscription, error) { return e.subs, nil }, Source: e.source,
+		Cache: func() *podcast.Cache { return e.cache }}
 }
 
 func (e *podEnv) sync(ctx context.Context) (*Session, *Result, error) {
