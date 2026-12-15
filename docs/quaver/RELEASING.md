@@ -3,8 +3,15 @@
 Releases are built and published by GitHub Actions (`.github/workflows/release.yaml`). Nobody needs to build anything
 locally.
 
-Branches: **`quaver`** is Quaver's main line, and feature branches are merged into it by pull request. `master` stays
-plain upstream Rockbox, and `new-rockbox` is the old base that `quaver` was created from.
+There are two release branches (BRA-T11):
+- **`quaver-beta`** is where work lands. Every team pull request targets it, and it's the repo's default branch.
+  Every push to it, including each merge, publishes a **beta**.
+- **`quaver`** is the stable branch. You promote by merging `quaver-beta` into it, and every push to it publishes a
+  **stable** release.
+- **Every other branch** (feature and PR branches) is only built and tested. It never publishes anything, so the
+  newest beta is always built from `quaver-beta` and holds everything merged so far.
+
+`master` stays plain upstream Rockbox, and `new-rockbox` is the old base that `quaver` was created from.
 
 ## What triggers a build
 
@@ -12,26 +19,28 @@ Actions runs on this fork on the condition that it doesn't build pointlessly.
 
 | You do | What runs |
 |--------|-----------|
-| Push to any branch except `quaver`, `master`, `main` and `new-rockbox` | A full build and a **beta** prerelease `v<QUAVER_VERSION>-beta.<run number>`, for example `v0.2.0-beta.17` |
-| …a push that only changes `docs/**` or `*.md` files (screenshots included) | Nothing |
-| A new push to a branch whose run is still going | The older run is cancelled; only the newest push builds. Not on `quaver`: there the running warm-up finishes first (it seeds the compiler cache), then the newest merge runs |
-| Push a tag `vX.Y.Z` that matches `QUAVER_VERSION` | A **stable** release `vX.Y.Z` (tags always build, whatever changed) |
-| Merge or push to `quaver`, the weekly schedule, or *Run workflow* by hand | No release, no tap update. If `quaver` already has the toolchain cache and the compiler cache for this firmware tree, the run ends in seconds. Otherwise it builds and saves what's missing (the firmware is compiled to seed the compiler cache, see [Compiler cache and skipped checks](#compiler-cache-and-skipped-checks)) and lists the betas pruning would delete (dry run). |
-| *Run workflow* by hand with **beta** ticked, on a branch | A **beta** from that branch, exactly as if you had pushed it: `v<QUAVER_VERSION>-beta.<run number>`, the release, the tap update and pruning. A tag ref with beta fails |
+| Push to a feature or PR branch | **Build and test only:** the companion checks (if the branch changes `companion/`), the firmware and the release zip, checked and then thrown away. Nothing is published, and the tap isn't touched |
+| Merge or push to `quaver-beta` | A **beta** prerelease `v<QUAVER_VERSION>-beta.<run number>` (for example `v0.2.1-beta.250`), the `quaver-beta` formula and the beta firmware feed |
+| Merge `quaver-beta` into `quaver` (or push to `quaver`), once stable releases are [turned on](#turning-stable-releases-on) | A **stable** release `v<QUAVER_VERSION>` (for example `v0.2.1`), the `quaver` formula and the stable feed (`/releases/latest`). Then `QUAVER_VERSION` on `quaver` goes to the next patch, and `quaver` is merged back into `quaver-beta` (see [Versions](#versions)) |
+| A push that only changes `docs/**` or `*.md` files (screenshots included) | Nothing, on any branch. A docs-only merge to `quaver-beta` publishes no beta, and a docs-only promotion publishes no stable. The next release carries the docs, or publish one by hand (next row) |
+| *Run workflow* by hand with **publish** ticked | On `quaver-beta` a beta, on `quaver` a stable, exactly as if you had pushed. Any other branch is refused |
+| The weekly schedule, or *Run workflow* without **publish** | A cache warm-up: no release, no tap update. If the toolchain cache and the compiler cache for this firmware tree are there, it ends in seconds; otherwise it builds and saves what's missing |
+| Push to `quaver` while stable releases are off (the repo variable `QUAVER_STABLE_RELEASES` isn't `true`) | **Build and test only**, like a feature branch |
+| Push a commit whose message has `[skip release]` to `quaver-beta` or `quaver` | **Build and test only**: no beta, no stable. Only the head commit of the push counts |
+| Push a tag by hand | Nothing. The workflow makes the tags |
+| Several pushes to one branch close together (merging a few PRs at once) | Each newer push cancels the build still going, so only the newest commit builds and publishes, and it holds them all. A release that is already publishing always finishes (see [Cancelling](#cancelling)) |
 
-**Publishing a beta from `quaver`** (after merges, for example):
+**Publishing a beta by hand** (after a docs-only merge, for example):
 
 ```sh
-gh workflow run release.yaml --ref quaver -f beta=true
+gh workflow run release.yaml --ref quaver-beta -f publish=true
 gh run watch "$(gh run list --workflow release.yaml --event workflow_dispatch --limit 1 --json databaseId -q '.[0].databaseId')"
 ```
 
-Pushing a `beta/*` branch at the same commit as `quaver` doesn't do this: the push changes no files, so the
-`paths-ignore` filter skips it and no run starts. The manual beta run has its own concurrency group, so a merge to
-`quaver` while it builds doesn't cancel it. Without `-f beta=true`, a manual run is still only a cache warm-up.
+With `--ref quaver` the same command publishes a stable of `QUAVER_VERSION`.
 
-Team rule: push a branch when it's ready for review or needs CI, not for every work-in-progress commit. Squash or
-batch commits locally first.
+Team rule: open pull requests against `quaver-beta`. Push a branch when it's ready for review or needs CI, not for
+every work-in-progress commit; squash or batch commits locally first.
 
 Every release has three assets:
 
@@ -43,10 +52,19 @@ The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
 
 ## What a run does
 
-1. Works out the version from `QUAVER_VERSION` (base `X.Y.Z`). A beta is `X.Y.Z-beta.<github.run_number>`. The run
-   number grows with every run of the workflow on any branch, so beta numbers are unique and increasing. A tag must
-   equal `vX.Y.Z` with the same `X.Y.Z` as `QUAVER_VERSION`, or the run fails.
-2. Restores the mipsel-elf toolchain from the Actions cache and checks that `mipsel-elf-gcc` runs.
+A run has four jobs: **build**, then **publish**, then **tap** and (stable only) **bump**.
+
+1. **build** works out the version from `QUAVER_VERSION` (base `X.Y.Z`):
+   - On `quaver-beta` a beta is `X.Y.Z-beta.<github.run_number>`. The run number grows with every run of the
+     workflow, so beta numbers are unique and increasing.
+   - On `quaver` a stable is `X.Y.Z`. If `vX.Y.Z` was already released from another commit (two promotions so close
+     together that the second didn't have the first one's patch bump yet), it takes the next free patch, which is
+     what `QUAVER_VERSION` on `quaver` says by then. A re-run of the same commit keeps its version.
+   - A push to `quaver` only builds and tests unless stable releases are on (see
+     [Turning stable releases on](#turning-stable-releases-on)), and `quaver-beta` exists. `[skip release]` in the
+     head commit's message makes a push to either release branch build and test only.
+   - On any other branch the build is labelled `X.Y.Z-ci.<run number>` and never leaves the run.
+2. **build** restores the mipsel-elf toolchain from the Actions cache and checks that `mipsel-elf-gcc` runs.
    - **Logged result:** the run log and the run summary say which happened: "Toolchain: restored from the cache …" or
      "cache miss … building it from the pinned sources".
    - **On a miss, or a broken cache:** the run fetches the source tarballs (see
@@ -55,45 +73,78 @@ The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
    - **Saving:** the toolchain is saved straight away, and only a working compiler is ever cached.
    - **Key:** `rbdev-mipsel-v2-…` plus the hash of `tools/rockboxdev.sh` and `tools/toolchain-patches/`. Change `v2` in
      the workflow to throw every cached toolchain away.
-3. Runs `go vet ./...` and `go test ./...` in `companion/`, unless the branch changes no file under `companion/`
-   (see [Compiler cache and skipped checks](#compiler-cache-and-skipped-checks)).
-4. Restores the compiler cache, then runs `tools/quaver-release.sh <version>`, which builds `erosqnative` through
-   ccache, checks the zip contents and writes `dist/`, then checks `SHA256SUMS`. The run summary shows the cache's
-   hits and misses. The compiler cache is then saved for this firmware tree.
-5. Publishes the GitHub release. A beta is a **prerelease** targeting the pushed commit, and its notes give the
-   branch, the short SHA and the commit subject. A stable release is a normal release on the tag, with generated notes.
-   If anything in steps 1–4 fails, nothing is published.
-6. Updates the Homebrew tap with `tools/quaver-tap-update.sh <beta|stable> <version> <tarball sha256> <url_base>`.
-   The script renders `packaging/homebrew/quaver-beta.rb` (betas) or `quaver.rb` (stables) and pushes it as
-   `Formula/quaver-beta.rb` or `Formula/quaver.rb` to the tap (`jessejwatson/homebrew-tap` by default, override with
-   `TAP_REPO`). The tap never goes backwards: the script reads the version in the tap's formula and only pushes if
-   the new version is strictly newer by semver (`0.2.0-beta.10` > `0.2.0-beta.9`, `0.2.0` > `0.2.0-beta.N`).
-   Otherwise it logs `skipped: … is not newer` (a notice on the run) and succeeds. If its push loses a race with
-   another run, it fetches the tap again and re-checks, up to 5 times. If the `HOMEBREW_TAP_TOKEN` secret isn't set,
-   the step runs the script with `--dry-run` (prints the formula and whether it would push or skip, without touching
-   the tap), shows a warning, and the release is still published.
-   The tap update runs in its own job, `tap`, in a concurrency group per channel (`quaver-homebrew-tap-beta`,
-   `quaver-homebrew-tap-stable`) shared by all branches and never cancelled while running. So tap pushes from
-   overlapping runs on different branches take turns. If several wait, GitHub keeps only the newest waiting one.
-7. Prunes betas: it keeps the **10 highest-versioned** beta prereleases (by version, not by date, so a late run of an
-   older beta can't push the newest out of the firmware feed) and deletes the rest together with their tags. Stable
-   releases, drafts and other prereleases are never touched.
-8. Stable releases only: bumps `QUAVER_VERSION` on `quaver` to the next patch (see [Versions](#versions)).
+3. **build** runs `go vet ./...` and `go test ./...` in `companion/`: always on `quaver-beta`, `quaver` and manual
+   runs, and on a feature branch that changes a file under `companion/` (see
+   [Compiler cache and skipped checks](#compiler-cache-and-skipped-checks)).
+4. **build** restores the compiler cache, then runs `tools/quaver-release.sh <version>`, which builds `erosqnative`
+   through ccache, checks the zip contents and writes `dist/`, then checks `SHA256SUMS`. The run summary shows the
+   cache's hits and misses. The compiler cache is then saved for this firmware tree. On `quaver-beta` and `quaver`,
+   `dist/` is kept as a run artifact for the next job. If anything in steps 1–4 fails, or the build is cancelled,
+   nothing is published.
+5. **publish** creates the GitHub release:
+   - **A beta** is a prerelease targeting the pushed commit. Its notes give the branch, the short SHA and the commit
+     subject.
+   - **A stable** is a normal release on a new tag at the pushed commit. Its notes are generated from the previous
+     stable. It's marked *latest* (the stable feed) unless a higher stable exists.
+   - **A re-run of the same commit** replaces the assets.
+   - **A clash:** if another run published the same version from a different commit meanwhile, the job fails before
+     touching anything. Re-run the workflow and it takes the next free version.
+   - **Pruning:** it then prunes betas, keeping the **10 highest-versioned** beta prereleases (by version, not by
+     date, so a late run of an older beta can't push the newest out of the firmware feed) and deleting the rest
+     together with their tags. Stable releases, drafts and other prereleases are never touched.
+6. **tap** updates the Homebrew tap with `tools/quaver-tap-update.sh <beta|stable> <version> <tarball sha256> <url_base>`.
+   - **The formula:** the script renders `packaging/homebrew/quaver-beta.rb` (betas) or `quaver.rb` (stables) and
+     pushes it as `Formula/quaver-beta.rb` or `Formula/quaver.rb` to the tap (`jessejwatson/homebrew-tap` by default,
+     override with `TAP_REPO`).
+   - **Never backwards:** the script reads the version in the tap's formula and only pushes if the new version is
+     strictly newer by semver (`0.2.0-beta.10` > `0.2.0-beta.9`, `0.2.0` > `0.2.0-beta.N`). Otherwise it logs
+     `skipped: … is not newer` (a notice on the run) and succeeds.
+   - **A lost race:** if its push loses a race with another run, it fetches the tap again and re-checks, up to 5
+     times.
+   - **No token:** if the `HOMEBREW_TAP_TOKEN` secret isn't set, the step runs the script with `--dry-run` (it prints
+     the formula and whether it would push or skip, without touching the tap) and shows a warning. The release is
+     still published.
+7. **bump** (stable only) moves `QUAVER_VERSION` on `quaver` to the next patch and merges `quaver` back into
+   `quaver-beta` (see [Versions](#versions)).
 
-Runs on the same branch or tag cancel each other (`concurrency`), so only the newest push on a branch is built. Runs
-on different branches build in parallel; only their tap updates are serialised (step 6).
+### Cancelling
 
-`quaver` is the exception (BRA-T10): its warm-up runs seed the compiler cache that every branch restores, and a merge
-that cancelled a compiling seed run left the next branches with a cold cache. So on `quaver` a running run always
-finishes, and a newer merge waits for it (about a minute with a warm cache, ~4 with a cold one). GitHub keeps only one
-waiting run per group: if a third merge lands, it replaces the waiting one, never the running one, so at most two
-run back to back and the newest tree is seeded. A branch pushed while `quaver`'s seed is still running restores the
-previous entry (one merge behind, still mostly hits). The workflow writes `refs/heads/quaver` out in
-`cancel-in-progress` (workflow-level `concurrency` can't read `env`); keep it equal to `MAIN_BRANCH`.
+Each job has its own `concurrency` group:
+
+| Job | Group | A newer run… |
+|-----|-------|--------------|
+| build | one per branch (`build-<ref>`), cache warm-ups separately | cancels it (`cancel-in-progress`) |
+| publish | one per channel (`quaver-publish-beta`, `quaver-publish-stable`) | waits; never cancels a running one |
+| tap | one per channel (`quaver-homebrew-tap-beta`, `-stable`) | waits; never cancels a running one |
+| bump | `quaver-version-bump` | waits; never cancels a running one |
+
+So when several PRs are merged within a few minutes, each merge cancels the previous merge's build. Only the newest
+commit is built and published, and it holds all of them. Once a build has finished, its publish, tap and bump always
+run to the end: there's never a half-made release or tap. If several publishes wait in a group, GitHub keeps only the
+newest waiting one, and it holds everything the others did. The tap script and the pruning go by version, so the tap
+and the feed never go backwards, whatever order runs finish in (BRA-T06).
+
+A cancelled build costs nothing but the minutes it ran. The newest run saves the compiler cache for its tree.
 
 To test the tap script: `tools/quaver-tap-update.sh --self-test` (version order, older/equal/newer, a lost push race,
 against a local git repo; no network or token).
-Tags that the workflow creates for betas don't start new runs (GitHub doesn't trigger workflows from its own token).
+Tags and branch pushes made by the workflow itself (the release tags, the bump, the merge-back) don't start new runs:
+GitHub never triggers workflows from the workflow's own token.
+
+### Testing the workflow
+
+The workflow names its branches in `env` (`BETA_BRANCH`, `STABLE_BRANCH`) and has a `DRY_RUN` switch. To try a
+change without releasing anything:
+1. On a throwaway commit, set the two branches to throwaway names (for example `ci-test/beta` and `ci-test/stable`)
+   and `DRY_RUN: "1"`, then push it to those branches.
+2. With `DRY_RUN` on:
+   - Releases are **drafts** tagged `dryrun-v<version>`: not in any feed, invisible to the companion, and never
+     pruned.
+   - The tap runs `--dry-run`, and pruning only lists what it would delete.
+   - The bump and the merge-back really push, but only to the throwaway branches.
+3. Afterwards, delete the drafts, the branches and their caches (`gh cache list --ref refs/heads/ci-test/beta`).
+
+BRA-T11's own test runs are listed in its pull request.
 
 ## Secret
 
@@ -119,57 +170,93 @@ old betas.
 
 ## Versions
 
-Quaver uses semantic versions `MAJOR.MINOR.PATCH`, starting at **0.2.0**. `QUAVER_VERSION` on `quaver` always holds
-the **next** stable version. Betas are built as `<QUAVER_VERSION>-beta.<n>`.
+Quaver uses semantic versions `MAJOR.MINOR.PATCH`, starting at **0.2.0**. `QUAVER_VERSION` always holds the **next**
+stable version. `quaver-beta` and `quaver` normally say the same, and betas are built as `<QUAVER_VERSION>-beta.<n>`.
 
 | Bump | When | How |
 |------|------|-----|
-| **PATCH** (0.2.0 → 0.2.1) | The normal case: every stable release | **Automatic.** After `vX.Y.Z` is published, the workflow commits `QUAVER_VERSION` = `X.Y.(Z+1)` to `quaver`. |
-| **MINOR** (0.2.3 → 0.3.0) | Big or breaking changes only, for example a card layout (`.quaver/`, `.rockbox/`) or `config.yaml` change that needs the card or the companion set up again | By hand: a pull request into `quaver` that sets `QUAVER_VERSION` to `X.(Y+1).0`. |
+| **PATCH** (0.2.0 → 0.2.1) | The normal case: every stable release | **Automatic.** After `vX.Y.Z` is published, the workflow commits `QUAVER_VERSION` = `X.Y.(Z+1)` to `quaver` and merges `quaver` into `quaver-beta`. |
+| **MINOR** (0.2.3 → 0.3.0) | Big or breaking changes only, for example a card layout (`.quaver/`, `.rockbox/`) or `config.yaml` change that needs the card or the companion set up again | By hand: a pull request into `quaver-beta` that sets `QUAVER_VERSION` to `X.(Y+1).0`. |
 | **MAJOR** (0.x → 1.0.0) | When Quaver becomes a public product | By hand, the same way: `QUAVER_VERSION` = `1.0.0`. |
 
 Nobody edits the version for a normal release. You only edit `QUAVER_VERSION` for a minor or major bump, and only in a
 pull request:
 
 ```sh
-git checkout -b version-0.3.0 origin/quaver
+git checkout -b version-0.3.0 origin/quaver-beta
 echo 0.3.0 > QUAVER_VERSION
 git commit -am "quaver: QUAVER_VERSION 0.3.0 (new card layout)"
-git push -u origin version-0.3.0      # this push also builds a 0.3.0-beta.N
-gh pr create --base quaver --fill
+git push -u origin version-0.3.0      # builds and tests; publishes nothing
+gh pr create --base quaver-beta --fill
 ```
 
-After it's merged, betas are `0.3.0-beta.N` and the next stable tag is `v0.3.0`.
+After it's merged, betas are `0.3.0-beta.N`, and the next promotion to `quaver` releases `v0.3.0`.
 
-The automatic patch bump is careful:
+The automatic patch bump (the **bump** job) is careful:
 - It only changes `QUAVER_VERSION` if `quaver` still says the version that was just released. A minor or major bump
-  merged in the meantime is never overwritten.
-- It only runs if the tag's commit is on `quaver`. Otherwise it warns, and you bump by hand.
-- The commit (`quaver: QUAVER_VERSION X.Y.(Z+1) after vX.Y.Z [skip ci]`, by `github-actions[bot]`) doesn't start a
-  run: pushes to `quaver` are ignored, pushes made with the workflow's own token never trigger workflows, and it
-  carries `[skip ci]`.
-- If the push loses a race with another commit, it retries up to 3 times. If it still fails, the run fails with an
+  that reached `quaver` in the meantime is never overwritten.
+- It only runs if the released commit is on `quaver`. Otherwise it warns, and you bump by hand.
+- It doesn't release again. The commit (`quaver: QUAVER_VERSION X.Y.(Z+1) after vX.Y.Z [skip ci]`, by
+  `github-actions[bot]`) is pushed with the workflow's own token, which never triggers workflows, and it carries
+  `[skip ci]`.
+- If the push loses a race with another commit, it retries up to 3 times. If it still fails, the job fails with an
   error telling you to set the version by hand. The release itself is already published by then.
 
-## Cutting a stable release
+Then it merges `quaver` into `quaver-beta` (`Merge quaver into quaver-beta after the release [skip ci]`), so the
+branches don't diverge and the next betas are `X.Y.(Z+1)-beta.N`:
+- That push doesn't start a run either, so it publishes no beta of its own. The next merge's beta has the new version.
+- If both branches changed `QUAVER_VERSION` (a minor bump already merged into `quaver-beta`), `quaver-beta` keeps its
+  own.
+- Any other conflict, from something committed to `quaver` alone, stops the job with an error and pushes nothing.
+  Then merge `quaver` into `quaver-beta` by hand.
 
-1. Make sure `quaver` has what you want to release, and check `QUAVER_VERSION` on `quaver`. It's already the right
-   version (for example `0.2.0`), unless you're making a minor or major bump (see [Versions](#versions)).
-2. Tag the tip of `quaver` and push the tag:
+## Turning stable releases on
+
+Stable releases are **off** until the user turns them on. While they're off, a push to `quaver` builds and tests like
+any branch and publishes nothing. That made it safe to merge the BRA-T11 workflow into `quaver`, and to bring
+`quaver` up to `quaver-beta`'s state, without cutting a release nobody asked for.
+
+To turn them on (repo admin), set the repository variable:
+
+```sh
+gh variable set QUAVER_STABLE_RELEASES --body true      # or Settings → Secrets and variables → Actions → Variables
+```
+
+It's read when a run starts, so it applies from the next push to `quaver`. Setting it doesn't publish anything by
+itself: either promote (below), or publish what's already on `quaver` with
+`gh workflow run release.yaml --ref quaver -f publish=true`. To turn them off again, run
+`gh variable delete QUAVER_STABLE_RELEASES`.
+
+**The first stable** will be `v0.2.0` (the `QUAVER_VERSION` in the repo now) with everything on `quaver-beta`
+when you promote. It's marked *latest*, so stable companions (`brew install quaver`, `channel: stable`) offer it.
+The `quaver` formula moves to it, and `QUAVER_VERSION` then becomes `0.2.1` on both branches. Beta users see it too:
+`0.2.0` is newer than every `0.2.0-beta.N`, until the next beta, `0.2.1-beta.N`.
+
+To push to `quaver` once without releasing, put `[skip release]` in the message of the last commit you push (for
+example the merge commit).
+
+## Promoting to stable
+
+1. Make sure `quaver-beta` has what you want to release, and a beta of it has been tried. `QUAVER_VERSION` on
+   `quaver-beta` is already the right version (for example `0.2.1`), unless you're making a minor or major bump (see
+   [Versions](#versions)).
+2. Merge `quaver-beta` into `quaver`, with a pull request (`gh pr create --base quaver --head quaver-beta`) or
+   directly:
 
    ```sh
-   git checkout quaver && git pull
-   cat QUAVER_VERSION            # 0.2.0
-   git tag -a v0.2.0 -m "Quaver 0.2.0"
-   git push origin v0.2.0
+   git fetch origin
+   git checkout quaver && git merge --ff-only origin/quaver
+   git merge origin/quaver-beta
+   git push origin quaver
    ```
 
-3. Watch the run under *Actions → release*. It publishes `v0.2.0` with the three assets, updates the `quaver`
-   formula, and bumps `QUAVER_VERSION` on `quaver` to `0.2.1`. Run `git pull` afterwards.
+3. Watch the run under *Actions → release*. It publishes `v0.2.1` with the three assets, updates the `quaver`
+   formula, bumps `QUAVER_VERSION` on `quaver` to `0.2.2` and merges that back into `quaver-beta`. Run `git pull`
+   on both branches afterwards.
 
-A tag that doesn't match `QUAVER_VERSION` fails the run before anything is built. To redo a failed stable release, fix
-the problem and re-run the workflow for the tag. An existing release gets its assets replaced. The patch bump only
-happens once, because a re-run sees that `QUAVER_VERSION` has already moved on.
+To redo a failed stable release, fix the problem and re-run the workflow for that commit. An existing release gets
+its assets replaced. The patch bump only happens once, because a re-run sees that `QUAVER_VERSION` has already moved
+on.
 
 ## Compiler cache and skipped checks
 
@@ -181,14 +268,15 @@ about 25 MB) is kept in an Actions cache.
 - **Key:** `ccache-erosq-v1-<toolchain hash>-<firmware tree>`. The firmware tree is a hash of every top-level entry
   of the commit except `companion/` and `docs/`, so a companion-only change keeps the key. Change `v1` in the
   workflow to throw every compiler cache away.
-- **Restore:** the exact key, or else the newest entry with the same prefix: this branch's own first, then
-  `quaver`'s (restore-keys).
+- **Restore:** the exact key, or else the newest entry with the same prefix: this branch's own first, then the
+  default branch's, `quaver-beta` (restore-keys).
 - **Save:** under the run's key, unless exactly that key was restored. A branch's entry speeds up its own later
-  pushes. `quaver`'s entry speeds up every new branch.
-- **Seeded on `quaver`:** a merge to `quaver` runs in warm-up mode. If `quaver` has no compiler cache for its new
-  firmware tree, it compiles the firmware (`tools/quaver-release.sh --firmware-only`: no zip, nothing published)
-  and saves it. If the tree's entry is already there (a docs or companion merge), and so is the toolchain, it ends in
-  seconds. The weekly schedule restores it, like the toolchain, so it isn't evicted.
+  pushes. `quaver-beta`'s entry speeds up every other branch.
+- **Seeded on `quaver-beta`:** every beta saves the compiler cache for its firmware tree on the default branch. Before
+  BRA-T11, merges to `quaver` ran in a warm-up mode that only did this, and were never cancelled (BRA-T10). Now the
+  newest of several quick merges completes and saves its tree. A cancelled one saved nothing, and the next branches
+  restore the newest entry, which is still mostly hits. The weekly schedule restores it, like the toolchain, so it
+  isn't evicted.
 - **Cold cache:** no entry at all (a new toolchain, eviction, `v1` bumped) only means a full compile, as before. It
   is saved at the end of the run.
 - **Correct, not stale:** ccache compares each compile's preprocessed input, compiler and flags, so a changed source
@@ -196,15 +284,17 @@ about 25 MB) is kept in an Actions cache.
   `.rockbox/quaver.version` (`<version>+<git short hash>`) fresh on every run, and the companion asset is a
   `git archive` of the commit. So a cached build can't carry an old version.
 
-**Skipped companion checks.** The run compares the pushed commit with `quaver` from where the branch forked (the
-GitHub compare API, `quaver...<sha>`):
+**Skipped companion checks.** On a feature branch, the run compares the pushed commit with `quaver-beta` from where
+the branch forked (the GitHub compare API, `quaver-beta...<sha>`):
 - **Skip:** if no changed or renamed file is under `companion/`, `go vet` and `go test` (and the Go setup) are
   skipped.
-- **Run:** tags, manual runs, a compare that fails, or one listing 300 files (its limit) run them.
+- **Run:** `quaver-beta`, `quaver`, manual runs, a compare that fails, or one listing 300 files (its limit) run
+  them.
 - **Logged:** the summary says which, and why.
 
-**The firmware is never skipped.** Every published beta must hold a firmware zip and a companion built from that
-exact commit, labelled with its version. So a companion-only branch still builds the firmware. With its tree
+**The firmware is never skipped.** Every published release must hold a firmware zip and a companion built from that
+exact commit, labelled with its version, and every feature branch must show that it builds. So a companion-only
+branch still builds the firmware. With its tree
 unchanged, that's all cache hits and a relink.
 
 **Timings** (GitHub's runners, push to done; the BRA-T09 measurement runs):
@@ -217,26 +307,27 @@ unchanged, that's all cache hits and a relink.
 | Companion-only change (firmware tree unchanged) | 1670 of 1676 hits | run, 29 s | 46 s | 56 s | 136 s |
 
 The 46 s left in a fully cached build is what ccache can't skip: generating headers, converting bitmaps and
-language files, linking the firmware and the plugins, and the zip. A merge to `quaver` that changes the firmware
-costs about the same in warm-up mode, without the zip. A merge that changes only docs or the companion costs
-nothing beyond the lookups.
+language files, linking the firmware and the plugins, and the zip. A merge to `quaver` that changed the firmware
+cost about the same in the old warm-up mode, without the zip. A merge that changes only docs or the companion costs
+nothing beyond the lookups. (These were measured before BRA-T11; a beta from `quaver-beta` now costs what a branch
+build costs.)
 
 ## Toolchain cache and sources
 
 **Where the cache lives.** GitHub caches are per branch. A run can restore its own branch's caches and the **default
-branch's** (`quaver`), but no others.
-- **Saved on `quaver`:** the toolchain cache must exist on `quaver`, or every new branch builds the toolchain again,
-  in about 20 minutes. Merges and pushes to `quaver` run the workflow in warm-up mode: it restores the toolchain, or
-  builds and saves it on a miss. It publishes nothing and doesn't touch the tap.
+branch's** (`quaver-beta`), but no others.
+- **Saved on `quaver-beta`:** the toolchain cache must exist on the default branch, or every new branch builds the
+  toolchain again, in about 20 minutes. Every beta restores it, or builds and saves it on a miss. `quaver` restores
+  it from `quaver-beta` too.
 - **Kept fresh:** GitHub evicts a cache that hasn't been used for 7 days. Every branch run that restores it counts as
-  a use, and the weekly schedule restores it too. *Actions → release → Run workflow* on `quaver` rebuilds it if it
-  has gone.
+  a use, and the weekly schedule restores it too. *Actions → release → Run workflow* on `quaver-beta` (without
+  **publish**) rebuilds it if it has gone.
 - **Cheap when warm:** warm-up runs first check for the cache without downloading it (`lookup-only`), and stop there
   when it exists.
-- **Restored everywhere:** every other branch then restores the same key from `quaver`.
+- **Restored everywhere:** every other branch then restores the same key from `quaver-beta`.
 - **Schedules in a fork:** this repository is a fork, and GitHub keeps scheduled workflows off in forks until
-  someone enables them in the *Actions* tab. Without that, only pushes to `quaver` and manual runs warm the cache.
-- **Check:** `gh cache list` should show an `rbdev-mipsel-v2-…` entry for `refs/heads/quaver`.
+  someone enables them in the *Actions* tab. Without that, only betas and manual runs warm the cache.
+- **Check:** `gh cache list` should show an `rbdev-mipsel-v2-…` entry for `refs/heads/quaver-beta`.
 
 **Sources without one mirror.** `tools/rockboxdev.sh` downloads binutils, gcc, gmp, mpfr, mpc and isl from
 `mirrors.kernel.org` and `gcc.gnu.org`, and the build dies when they're down. So on a cache miss, CI first runs
@@ -260,8 +351,8 @@ lost):
 2. Run `tools/quaver-toolchain-sources.sh check`.
 3. Run `tools/quaver-toolchain-sources.sh publish`. It needs `gh`, logged in with push rights. It downloads every
    file from upstream, checks the SHA256s, and creates the release or replaces its assets.
-4. Commit the manifest. The cache key changes with `rockboxdev.sh`, so the next push to `quaver` builds and caches
-   the new toolchain.
+4. Commit the manifest. The cache key changes with `rockboxdev.sh`, so the next beta (or the PR's own build) builds
+   and caches the new toolchain.
 
 ## Building locally
 
