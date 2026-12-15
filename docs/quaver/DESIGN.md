@@ -685,6 +685,72 @@ the state cache 33 KB (2048 episodes, by path checksum, plus 64 lookup slots). P
 companion's 50 episodes) it stays right but gets slower: a path not cached is looked up in the file, and the paths
 read from the file keep their slots, so lookups can't push each other out into reading the file at every row.
 
+## Resume state (B1-T57)
+
+The last music and the last podcast episode, kept apart for the resume cards (B1-T58). Code in
+`apps/quaver_resume.c`; the API, `quaver_resume_{music,podcast}_{get,play}()` and `quaver_resume_generation()`, in
+`apps/quaver.h`. Stock resume keeps one playlist, the current one, and an episode (it plays alone) replaces the
+music's; Home → Player stays stock's and resumes whichever played last.
+
+**Files** (firmware only; each written to a `.tmp` and renamed over the old one):
+
+- `/.quaver/last-music.control`: a copy of stock's playlist control file (`/.rockbox/.playlist_control`), taken
+  while music plays. It's the whole playlist as stock keeps it (where it came from, the songs inserted with their
+  paths, the shuffles with their seeds, the deletions), so stock's `playlist_resume()` gives the same order back,
+  shuffle included. (A `last-music.m3u8` of the paths in play order was the other way; it loses the shuffle
+  state, and stock's control file already has the playlist.) Copied when the playlist changes (its
+  `created_tick` or the control file's size), once it's been still for 2 s, or at once before an episode starts.
+  A copy must read every byte, hold no NUL and end with a line; if it doesn't, the last good copy stays.
+- `/.quaver/last-music.state`: `key: value` lines, `#` comments:
+  - `index`, `crc`: the track's playlist index and file-name checksum (stock's `resume_index`, `resume_crc32`);
+  - `display`, `count`: track N of M;
+  - `elapsed`, `offset`, `length`: ms, bytes, ms;
+  - `label`: the card's caption;
+  - `track`: the track's path;
+  - up to 8 `next: <index>\t<crc>\t<path>`: the tracks after it in play order.
+
+  Written when the track changes, as it pauses, every 30 s while music plays, and when a song stops:
+  `PLAYBACK_EVENT_TRACK_FINISH` (stop, power off, USB, an episode starting) in the audio thread, under a mutex. The
+  UI thread doesn't hold the mutex while it asks the playlist (it takes the playlist's lock).
+- `/.quaver/last-episode`: the episode's path. Written when an episode starts (from Podcasts, stock's resume or
+  Files). Its position is `podcasts.state`'s.
+
+**Label.** A new playlist (a copy that isn't the saved one, nor the saved one grown) takes a new caption; the same
+playlist resumed (by stock at boot, or by the card) keeps its own. The caption comes from:
+
+- a playlist file's name, as *Playlist: Road Trip* (no extension; Favourites stays *Favourites*), or a folder's (a
+  pick in Files);
+- else the database list the user was in: its title (an album's, an artist's, *Songs*), or the menu row's name for
+  a row that plays from the menu itself (*Shuffle All*, `quaver_tagtree_menu_row()` in `apps/tagtree.c`);
+- else *Music*.
+
+The database's list is noted at every action while the user browses: by the time a new playlist is seen, the
+browser has returned to Now Playing and `rockbox_browse()` has taken its context with it. A caption that holds the
+track's album name (*Artist - Album* in Albums, *Album (year)* under an artist) becomes *Album · Artist*.
+
+**Restore** (`quaver_resume_music_play()`): music that's already current carries on. Otherwise stock's *Erase
+dynamic playlist?* applies, playback stops, the current playlist is closed (`playlist_close()` removes its control
+file), the copy goes in its place, and stock's `playlist_resume()` + `playlist_resume_track()` run on it, as Home →
+Player does (with the UTL-T22 wait when a database commit holds the memory). The playlist and playback code are
+unchanged. The podcast card plays the episode as OK in Podcasts does, from its saved position.
+
+**Missing files** fail safe. At boot and after USB, a saved track that's gone moves on to the next `next:` track
+that's still there, from its start. None left, or no copy: the music card has nothing (`has` false). A song
+playing that isn't there (stock's resume skipping through deleted files) is never saved. An episode that's gone:
+the podcast card has nothing. A fresh card has neither.
+
+**Memory:** static (the state and its snapshot about 2.5 KB each, two infos about 1 KB each, a 2 × 2 KB copy buffer, one `mp3entry`
+for the card's tags, read once per track); nothing is allocated while audio plays (B1-T31).
+
+**Testing in the simulator:** a hook, in simulator builds only, reads `/.quaver/resume-test.cmd` at the next
+action and appends both infos, what plays and the playlist's order to `/.quaver/resume-test.out`. The commands:
+
+- `dump`;
+- `music`, `podcast`: the play calls;
+- `folder <dir>\t<index>\t<ms>\t<seed>`: a folder from a track, shuffled if `seed` isn't 0;
+- `playlist <dir>\t<file>`: a playlist file;
+- `episode <path>`.
+
 ## Files
 
 | File | Made by |
