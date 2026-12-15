@@ -49,6 +49,27 @@ static int sample(const char *path)
     memcpy(c, b, sizeof(c)); c[276] = 9;
     CHECK(qvus_parse(c, &s) && s.kind == QVUS_SYNC);
 
+    /* B1-T56: under "Updating firmware", the step without the title's
+     * "Updating firmware: " (which firmware from before B1-T53 shows
+     * under "Syncing") */
+    {
+        struct qvus f;
+        memset(&f, 0, sizeof(f));
+        strcpy(f.message, "Updating firmware");
+        strcpy(f.title, "Updating firmware: Copying 3 of 9 files");
+        CHECK(!strcmp(qvus_firmware_step(&f), "Copying 3 of 9 files"));
+        strcpy(f.title, "Copying 3 of 9 files"); /* the companion of B1-T53 */
+        CHECK(!strcmp(qvus_firmware_step(&f), "Copying 3 of 9 files"));
+        strcpy(f.title, "Updating firmware");    /* no step yet */
+        CHECK(!strcmp(qvus_firmware_step(&f), ""));
+        strcpy(f.title, "Updating firmware: ");
+        CHECK(!strcmp(qvus_firmware_step(&f), ""));
+        strcpy(f.title, "Updating firmwares: x"); /* not the message */
+        CHECK(!strcmp(qvus_firmware_step(&f), "Updating firmwares: x"));
+        f.message[0] = '\0';
+        CHECK(!strcmp(qvus_firmware_step(&f), "Updating firmwares: x"));
+    }
+
     /* not a block: magic, version, state */
     memcpy(c, b, sizeof(c)); c[0] = 'X';
     CHECK(!qvus_parse(c, &s));

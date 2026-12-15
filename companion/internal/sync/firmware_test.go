@@ -286,12 +286,34 @@ func TestFirmwareAutoUSBStatus(t *testing.T) {
 			fw = append(fw, b)
 		}
 	}
-	if len(fw) < 3 || fw[len(fw)-1].Percent != 10000 || !strings.HasPrefix(fw[len(fw)-1].Title, "Installed 0.3.0") {
+	if len(fw) < 3 || fw[len(fw)-1].Percent != 10000 || !strings.HasPrefix(fw[len(fw)-1].Title, "Updating firmware: Installed 0.3.0") {
 		t.Fatalf("firmware blocks %+v", fw)
 	}
 	for i, b := range fw {
-		if b.State != usbstatus.Planning || b.Message != "Updating firmware" || b.Title == "" || i > 0 && b.Percent < fw[i-1].Percent {
+		// B1-T56: the title says it too, for firmware that heads every
+		// block "Syncing" (from before B1-T53, the one running now)
+		if b.State != usbstatus.Planning || b.Message != "Updating firmware" || !strings.HasPrefix(b.Title, "Updating firmware: ") ||
+			len(b.Title) <= len("Updating firmware: ") || i > 0 && b.Percent < fw[i-1].Percent {
 			t.Fatalf("firmware block %d: %+v", i, fw)
+		}
+	}
+	// B1-T56: the check before is a sync's block ("Syncing" on the
+	// player), and so is everything after the install: the sync proper
+	first, last := -1, -1
+	for i, b := range bs {
+		if b.Kind == usbstatus.KindFirmware {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first < 1 || last >= len(bs)-1 {
+		t.Fatalf("no sync block before or after the install (firmware %d..%d of %d): %+v", first, last, len(bs), bs)
+	}
+	for i, b := range bs {
+		if (i < first || i > last) && b.Kind != usbstatus.KindSync {
+			t.Fatalf("block %d of %d (firmware %d..%d) isn't a sync's: %+v", i, len(bs), first, last, b)
 		}
 	}
 	end, _ := e.onCard()

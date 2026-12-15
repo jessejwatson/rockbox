@@ -83,14 +83,31 @@ func usbBlock(st *Status, dl Event) usbstatus.Block {
 // percent. The files aren't in the block's counts: the step says them,
 // and firmware that shows a firmware block as a sync's would say them
 // twice.
+//
+// B1-T56: the title is "Updating firmware: <step>". Firmware from before
+// B1-T53, the one running while an update installs its successor, doesn't
+// know the block's kind: its heading says "Syncing", and the title under it
+// is the only place to say that the firmware is updating. Firmware that
+// knows the kind has "Updating firmware" as the heading, and drops the
+// title's "<message>: " (apps/quaver_usb.c).
 func firmwareBlock(e Event) usbstatus.Block {
 	return usbstatus.Block{State: usbstatus.Planning, Kind: usbstatus.KindFirmware, Message: FirmwareUpdating,
-		Title: e.File, Percent: uint16(min(max(e.Percent, 0), 10000)),
+		Title: FirmwareTitle(e.File), Percent: uint16(min(max(e.Percent, 0), 10000)),
 		BytesDone: uint64(max(e.Bytes, 0)), BytesTotal: uint64(max(e.TotalBytes, 0))}
 }
 
-// FirmwareUpdating is the USB screen's message while firmware installs.
+// FirmwareUpdating is what every surface says while firmware installs
+// (B1-T56): the USB screen's heading, the sync screen's title, quaver sync
+// and quaver install's line.
 const FirmwareUpdating = "Updating firmware"
+
+// FirmwareTitle is a firmware block's title: "Updating firmware: <step>".
+func FirmwareTitle(step string) string {
+	if step == "" {
+		return FirmwareUpdating
+	}
+	return FirmwareUpdating + ": " + step
+}
 
 // InstallUSB shows a firmware install that isn't a sync's (quaver install,
 // the TUI's Updates) on the player's USB screen (B1-T53), as the automatic

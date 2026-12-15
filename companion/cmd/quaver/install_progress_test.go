@@ -61,11 +61,38 @@ func TestProgressLine(t *testing.T) {
 }
 
 // B1-T53: quaver sync shows the automatic update's bar, then the sync's.
+// B1-T56: headed "Updating firmware" while it installs, "Syncing" before
+// (the check) and after.
 func TestSyncLineShowsFirmwareProgress(t *testing.T) {
 	var b strings.Builder
-	printEvent(&b, qsync.Event{Phase: qsync.PhaseFirmware})
-	printEvent(&b, qsync.FirmwareEvent(firmware.Progress{Step: firmware.StepCopy, Text: "Copying 3 of 9 files", Fraction: 0.5}))
-	if want := "\r\033[Kchecking for new firmware…\r\033[Kfirmware [████████████░░░░░░░░░░░░]  50%  Copying 3 of 9 files"; b.String() != want {
-		t.Fatalf("%q", b.String())
+	for _, c := range []struct {
+		e    qsync.Event
+		want string
+	}{
+		{qsync.Event{Phase: qsync.PhaseFirmware}, "Syncing: checking for new firmware…"},
+		{qsync.FirmwareEvent(firmware.Progress{Step: firmware.StepCopy, Text: "Copying 3 of 9 files", Fraction: 0.5}),
+			"Updating firmware [████████████░░░░░░░░░░░░]  50%  Copying 3 of 9 files"},
+		{qsync.Event{Phase: "upload"}, "Syncing: upload…"},
+		{qsync.Event{Phase: "download", Done: 1, Total: 3, Bytes: 2048, File: "a.flac"}, "Syncing: download 1/3  2.0 KB  a.flac"},
+		{qsync.Event{Phase: qsync.PhasePaused, File: "firmware update"}, "Paused for firmware update"},
+	} {
+		b.Reset()
+		printEvent(&b, c.e)
+		if got := strings.TrimPrefix(b.String(), "\r\033[K"); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.e, got, c.want)
+		}
+	}
+}
+
+// B1-T56: quaver status and the background line say it too.
+func TestStatusLineUpdatingFirmware(t *testing.T) {
+	st := &qsync.Status{Stage: qsync.StagePreparing,
+		Event: qsync.FirmwareEvent(firmware.Progress{Step: firmware.StepCopy, Text: "Copying 3 of 9 files", Fraction: 0.5})}
+	if got := st.ProgressLine(); got != "updating firmware: Copying 3 of 9 files (50%)" {
+		t.Fatal(got)
+	}
+	st.Event = qsync.Event{Phase: qsync.PhaseFirmware}
+	if got := st.ProgressLine(); got != "preparing (firmware)" {
+		t.Fatal(got)
 	}
 }

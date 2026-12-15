@@ -131,6 +131,25 @@ static bool qvus_parse(const unsigned char *b, struct qvus *s)
     return true;
 }
 
+/* A firmware install's step, for under its "Updating firmware" heading
+ * (B1-T56): the title without its "<message>: ". The companion starts the
+ * title with the message so that firmware from before B1-T53, which heads
+ * a firmware block "Syncing", still says the firmware is updating. ""
+ * when there's no step. */
+static const char *qvus_firmware_step(const struct qvus *s)
+{
+    size_t n = strlen(s->message);
+
+    if (n && !strncmp(s->title, s->message, n))
+    {
+        if (!s->title[n])
+            return ""; /* the message alone */
+        if (s->title[n] == ':' && s->title[n + 1] == ' ')
+            return s->title + n + 2;
+    }
+    return s->title;
+}
+
 /* The header the firmware writes before USB: state 0 and the given seq,
  * everything else zero */
 static void qvus_header(unsigned char *b, uint32_t seq)
@@ -932,7 +951,9 @@ static void get_view(struct view *v)
                 break;
             default:
                 v->head = S(LANG_QUAVER_USB_FIRMWARE);
-                v->sub = s->title[0] ? s->title : S(LANG_QUAVER_USB_PLANNING);
+                v->sub = qvus_firmware_step(s);
+                if (!v->sub[0])
+                    v->sub = S(LANG_QUAVER_USB_PLANNING);
                 v->bar = s->percent;
                 break;
         }

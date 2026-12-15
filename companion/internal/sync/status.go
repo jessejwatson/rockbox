@@ -196,6 +196,9 @@ func (st *Status) outcome() string {
 // ProgressLine is a one-line summary of the event, as the CLI prints it.
 func (st *Status) ProgressLine() string {
 	e := st.Event
+	if st.UpdatingFirmware() { // B1-T56
+		return fmt.Sprintf("updating firmware: %s (%d%%)", e.File, min(max(e.Percent, 0), 10000)/100)
+	}
 	switch e.Phase {
 	case "", "upload", "plan", "podcasts", PhaseFirmware:
 		ph := e.Phase
@@ -207,6 +210,15 @@ func (st *Status) ProgressLine() string {
 		return fmt.Sprintf("download %d/%d  %s  %s", e.Done, e.Total, HumanBytes(e.Bytes), e.File)
 	}
 	return fmt.Sprintf("%s %d/%d %s", e.Phase, e.Done, e.Total, e.File)
+}
+
+// UpdatingFirmware reports whether the sync is updating the player's
+// firmware before it starts (the automatic update, B1-T21): the
+// firmware's install is under way, not only the check for one. Every
+// surface says "Updating firmware" then, and "Syncing" again after
+// (B1-T56).
+func (st *Status) UpdatingFirmware() bool {
+	return (st.Stage == "" || st.Stage == StagePreparing) && st.Event.Phase == PhaseFirmware && st.Event.File != ""
 }
 
 func pidAlive(pid int) bool {

@@ -109,9 +109,10 @@ tour() { # dir (style/mode)
     k u                   # simulated USB plug
     sleep 2
     shot "$1/usb"
-    # B1-T53: a firmware install, as the companion writes it
+    # B1-T53: a firmware install, as the companion writes it (B1-T56: the
+    # title starts "Updating firmware: " for firmware that heads it "Syncing")
     python3 "$ROOT/tools/quaver-usb-block.py" "$DISK/.quaver/usb-status.bin" 1 4213 1 \
-        "Copying 412 of 980 files" "Updating firmware"
+        "Updating firmware: Copying 412 of 980 files" "Updating firmware"
     sleep 2
     shot "$1/usb-firmware"
     k u
