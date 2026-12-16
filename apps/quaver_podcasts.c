@@ -987,7 +987,7 @@ void quaver_podcasts_cover_draw(struct screen *display, struct viewport *vp)
      * corners, as the resume card's (not by corner images: they can't
      * blend with the cover, so their edge was a hard step) */
     if (cover_r > 0)
-        quaver_round_corners(display, vp->bg_pattern, w, h, cover_r * 8);
+        quaver_round_corners(display, vp->bg_pattern, 0, 0, w, h, cover_r * 8);
 }
 
 const char *quaver_podcasts_desc_line(int line, int lines, int width,

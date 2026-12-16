@@ -405,7 +405,7 @@ static bool in_rrect(int x, int y, int w, int h, int r)
  * Only the corners and, for a ring, the edges, need it. */
 enum { FILL_OUTSIDE, FILL_RING };
 static void fill_corners(struct screen *display, unsigned colour, int mode,
-                         int w, int h, int r_x8, int ring)
+                         int ox, int oy, int w, int h, int r_x8, int ring)
 {
     static unsigned char alpha[(16 * 16 + 1) / 2];
     int bw = w, bh = h;
@@ -442,26 +442,55 @@ static void fill_corners(struct screen *display, unsigned colour, int mode,
                 else
                     alpha[idx >> 1] = (alpha[idx >> 1] & 0xf0) | a;
             }
-        lcd_alpha_bitmap_part(alpha, 0, 0, span, bx, by, span, span);
+        lcd_alpha_bitmap_part(alpha, 0, 0, span, ox + bx, oy + by, span, span);
     }
     if (mode == FILL_RING)              /* the straight edges */
     {
         lcd_set_drawmode(DRMODE_SOLID);
-        lcd_fillrect(span, 0, bw - 2 * span, ring);
-        lcd_fillrect(span, bh - ring, bw - 2 * span, ring);
-        lcd_fillrect(0, span, ring, bh - 2 * span);
-        lcd_fillrect(bw - ring, span, ring, bh - 2 * span);
+        lcd_fillrect(ox + span, oy, bw - 2 * span, ring);
+        lcd_fillrect(ox + span, oy + bh - ring, bw - 2 * span, ring);
+        lcd_fillrect(ox, oy + span, ring, bh - 2 * span);
+        lcd_fillrect(ox + bw - ring, oy + span, ring, bh - 2 * span);
     }
     lcd_set_drawmode(DRMODE_SOLID);
 }
 
 void quaver_round_corners(struct screen *display, unsigned colour,
-                          int w, int h, int r_x8)
+                          int x, int y, int w, int h, int r_x8)
 {
     unsigned fg = display->get_foreground();
-    fill_corners(display, colour, FILL_OUTSIDE, w, h,
+    r_x8 = MIN(r_x8, MIN(w, h) * 4);     /* at most half the short side */
+    fill_corners(display, colour, FILL_OUTSIDE, x, y, w, h,
                  MIN(r_x8, QUAVER_CORNER_R_MAX * 8), 0);
     display->set_foreground(fg);
+}
+
+/* B1-T66: %Qu, the viewport whose album art to round, and the radius */
+static const struct viewport *round_vp;
+static int round_r;
+
+void quaver_art_round_mark(const struct viewport *vp, int radius)
+{
+    round_vp = vp;
+    round_r = radius;
+}
+
+void quaver_art_round_draw(struct screen *display, struct viewport *vp,
+                           int x, int y, int w, int h)
+{
+    if (!vp || vp != round_vp || round_r <= 0 || w <= 0 || h <= 0)
+        return;
+    /* on a surface card (%Vb isn't the page colour, %Vf): round the card,
+     * the whole box; on the page: round the art itself */
+    if (vp->bg_pattern != vp->fg_pattern)
+        x = 0, y = 0, w = vp->width, h = vp->height;
+    quaver_round_corners(display, vp->fg_pattern, x, y, w, h, round_r * 8);
+}
+
+void quaver_art_round_done(const struct viewport *vp)
+{
+    if (vp == round_vp)
+        round_vp = NULL;
 }
 
 void quaver_card_draw(int what, const struct gui_synclist *l,
@@ -495,12 +524,12 @@ void quaver_card_draw(int what, const struct gui_synclist *l,
                                          (s - c->art_w) / 2, (s - c->art_h) / 2,
                                          c->art_w, c->art_h);
             }
-            fill_corners(display, bg, FILL_OUTSIDE, s, s, ART_R_X8, 0);
+            fill_corners(display, bg, FILL_OUTSIDE, 0, 0, s, s, ART_R_X8, 0);
             display->set_foreground(fg);
             break;
         }
         case QUAVER_CARD_DRAW_BORDER:
-            fill_corners(display, fg, FILL_RING, w, h, CARD_BORDER_R_X8,
+            fill_corners(display, fg, FILL_RING, 0, 0, w, h, CARD_BORDER_R_X8,
                          CARD_BORDER_W);
             display->set_foreground(fg);
             break;

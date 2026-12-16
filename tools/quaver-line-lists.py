@@ -283,8 +283,10 @@ def home_list(c):
     out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n%%?and(%s,%s)<%%?%s<%%x9(G)|%%x9(F)>>\n'
                % (ROW2 - LIST_Y, c['bg'], HOME, qh('<', QH_SLIDE[0]),
                   qh('=', QH_PODCASTS)[1:]))
-    out.append('%%Vl(i,29,%d,78,78,-)%%Vb(%s)\n%%?%s<%%?C<%%Cd%%xd(M)|%%xd(N)>>\n'
-               % (38 - LIST_Y, c['bg'], a))
+    # the art, rounded by %Qu (B1-T66): the page colour (%Vf) blended
+    # over its corners each time it's drawn
+    out.append('%%Vl(i,29,%d,78,78,-)%%Vb(%s)%%Vf(%s)\n%%?%s<%%?C<%%Cd%%Qu(%d)|%%xd(N)>>\n'
+               % (38 - LIST_Y, c['bg'], c['bg'], a, ART_R))
 
     def icon(y, frame, cond, label='T', h=24, x=30):
         return ('%%Vl(i,%d,%d,24,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(%s,%d)>\n'
@@ -387,6 +389,7 @@ HEADER = '%if(%Qi,>,0)'
 # cut off); %Vf is the art surface for a cover that isn't square (centred
 # on it, like %Cl(...,c,c)).
 COVER_R = 8
+ART_R = 7    # Home's 78 px art, as Now Playing's (%Qu, B1-T66)
 
 
 def show_cover(c):
@@ -426,12 +429,10 @@ def sbs(mode):
 # The list title's icon (%Li), one 24 px frame per Rockbox icon
 %xl(T,titles.bmp,0,0,32)
 # Home (B1-T35): the border of the card and the rows (9-segment images,
-# stretched to the viewport: divider; accent, selected), the art's rounded
-# corners in one image (magenta inside), and Now Playing's no-art tile and
-# segments
+# stretched to the viewport: divider; accent, selected), and Now Playing's
+# no-art tile and segments
 %xl(F,frame.bmp,0,0)
 %xl(G,framesel.bmp,0,0)
-%xl(M,artmask.bmp,0,0)
 %xl(N,noart.bmp,0,0)
 %Cl(0,0,78,78,c,c)
 %xl(S,segon.bmp,0,0)

@@ -13,12 +13,10 @@
 # The list title's icon (%Li), one 24 px frame per Rockbox icon
 %xl(T,/.rockbox/wps/quaver-line-light/titles.bmp,0,0,32)
 # Home (B1-T35): the border of the card and the rows (9-segment images,
-# stretched to the viewport: divider; accent, selected), the art's rounded
-# corners in one image (magenta inside), and Now Playing's no-art tile and
-# segments
+# stretched to the viewport: divider; accent, selected), and Now Playing's
+# no-art tile and segments
 %xl(F,/.rockbox/wps/quaver-line-light/frame.bmp,0,0)
 %xl(G,framesel.bmp,0,0)
-%xl(M,/.rockbox/wps/quaver-line-light/artmask.bmp,0,0)
 %xl(N,noart.bmp,0,0)
 %Cl(0,0,78,78,c,c)
 %xl(S,segon.bmp,0,0)
@@ -64,8 +62,8 @@
 %?and(%if(%Lt,=,Quaver),%or(%if(%Qh,<,4),%if(%Qh,=,7)))<%?if(%Qh,=,2)<%x9(G)|%x9(F)>>
 %Vl(i,16,166,288,42,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<%?if(%Qh,=,3)<%x9(G)|%x9(F)>>
-%Vl(i,29,8,78,78,-)%Vb(F4F4F1)
-%?if(%Lt,=,Quaver)<%?C<%Cd%xd(M)|%xd(N)>>
+%Vl(i,29,8,78,78,-)%Vb(F4F4F1)%Vf(F4F4F1)
+%?if(%Lt,=,Quaver)<%?C<%Cd%Qu(7)|%xd(N)>>
 #
 # The rows: Music and Podcasts, or (slid up) Podcasts and Settings,
 # its name in the accent. Line's icons in the text colour.

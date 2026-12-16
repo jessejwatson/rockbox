@@ -12,6 +12,5 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 "$ROOT/tools/quaver-skins.sh"
 python3 "$ROOT/tools/quaver-line-lists.py"
 "$ROOT/tools/quaver-theme-bitmaps.sh"
-python3 "$ROOT/tools/quaver-art-corners.py"
 python3 "$ROOT/tools/quaver-orbit-rings.py"
 python3 "$ROOT/tools/quaver-accents.py"

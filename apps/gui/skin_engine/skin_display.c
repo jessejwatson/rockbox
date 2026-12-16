@@ -59,8 +59,12 @@
 #include "backdrop.h"
 #include "viewport.h"
 #ifdef QUAVER
-#include "quaver.h" /* quaver (B1-T64): a podcast show's cover */
+#include "quaver.h" /* quaver (B1-T64, B1-T66): a podcast show's cover,
+                       rounded album art */
+/* quaver (B1-T66): where draw_album_art() last drew the art, for %Qu */
+static int quaver_art_x, quaver_art_y, quaver_art_w, quaver_art_h;
 #endif
+
 #if CONFIG_TUNER
 #include "radio.h"
 #include "tuner.h"
@@ -518,9 +522,20 @@ void wps_display_images(struct gui_wps *gwps, struct viewport* vp)
     struct skin_albumart *aa = SKINOFFSETTOPTR(get_skin_buffer(data), data->albumart);
     if (aa && aa->draw_handle >= 0)
     {
+#ifdef QUAVER
+        quaver_art_w = 0;
+#endif
         draw_album_art(gwps, aa->draw_handle, false);
         aa->draw_handle = -1;
+#ifdef QUAVER
+        /* quaver (B1-T66): %Qu, over the art draw_album_art() drew */
+        quaver_art_round_draw(display, vp, quaver_art_x, quaver_art_y,
+                              quaver_art_w, quaver_art_h);
+#endif
     }
+#endif
+#ifdef QUAVER
+    quaver_art_round_done(vp);
 #endif
     struct skin_token_list *list = SKINOFFSETTOPTR(get_skin_buffer(data), data->images);
     while (list)
@@ -829,6 +844,10 @@ void draw_album_art(struct gui_wps *gwps, int handle_id, bool clear)
                                     STRIDE(gwps->display->screen_type,
                                         bmp->width, bmp->height),
                                    x, y, width, height);
+#ifdef QUAVER
+        quaver_art_x = x, quaver_art_y = y;     /* for %Qu (B1-T66) */
+        quaver_art_w = width, quaver_art_h = height;
+#endif
 #ifdef HAVE_LCD_INVERT
         if (global_settings.invert) {
             gwps->display->set_drawmode(DRMODE_COMPLEMENT);
