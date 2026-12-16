@@ -21,21 +21,8 @@ import (
 	"quaver/internal/usbstatus"
 )
 
-// Prepare makes a briefing's episode files (spoken audio, chapters,
-// notes) in dir, a folder the scheduler owns, with no card needed. It
-// writes PreparedFile last: a dir is ready only once it's there (DB-T03
-// sets it). nil: dir has the facts and the script only.
-var Prepare func(ctx context.Context, f Facts, s Script, cfg *Config, dir string, log *slog.Logger) error
-
-// Deliver puts a prepared briefing (dir, from Prepare) on the card at
-// mount: its files and state.json. It takes the card's lock itself
-// (device.ErrLocked: a sync has it), and does nothing if the card has it
-// already (DB-T03 sets it). nil: no voice in this version, so a scheduled
-// briefing is made but never delivered.
-var Deliver func(ctx context.Context, mount, dir string, cfg *Config, log *slog.Logger) error
-
-// PreparedFile is what Prepare writes last in a ready briefing's folder.
-const PreparedFile = "prepared.json"
+// The scheduler uses DB-T03's hooks (hooks.go): Prepare makes the episode
+// into a folder of its own, ahead of time, and Deliver puts it on a card.
 
 // Ready is a scheduled briefing made and kept to deliver: to the cards
 // plugged in at the time, and to others as they're plugged in, while it's
@@ -368,8 +355,8 @@ func (s *Scheduler) make(ctx context.Context, cfg *Config, at, now time.Time) (*
 	}
 	if Prepare != nil {
 		err := Prepare(ctx, f, sc, cfg, dir, s.Log)
-		if _, serr := os.Stat(filepath.Join(dir, PreparedFile)); err == nil && serr != nil {
-			err = errors.New(PreparedFile + " wasn't written")
+		if _, rerr := ReadPrepared(dir); err == nil && rerr != nil {
+			err = fmt.Errorf("not ready: %w", rerr)
 		}
 		if err != nil {
 			os.RemoveAll(dir)
