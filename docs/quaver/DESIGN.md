@@ -1469,6 +1469,7 @@ the computer owns the card.
 | paused | pause | Paused | The message (e.g. *Paused for firmware install*); files; the progress, greyed |
 | done | check mark | Sync complete | *Eject on your computer, then unplug*; the companion's message (a summary) |
 | done, host ejected | check mark | Sync complete | *Safe to unplug*; the companion's message |
+| held | check mark | Synced | *Safe to unplug. Briefing at 05:30*; *Battery care: holding at 80%* while it holds (DB-T09) |
 | error | ! | Sync stopped | The companion's message (its short cause), up to three lines |
 | planning, syncing; kind firmware | plug | Updating firmware | The step: the title without its *Updating firmware:* (*Copying 412 of 980 files*), else *Getting ready…*; the progress from 0 % |
 | done; kind firmware | check mark | Firmware installed | As a sync's: *Eject on your computer, then unplug* or *Safe to unplug*; the companion's message (*Reboot when asked (firmware 0.3.0)*) |
@@ -1548,7 +1549,7 @@ another script can show missing glyphs.
 |---|---|---|
 | 0 | char[4] | magic `QVUS` |
 | 4 | u8 | version, 1 |
-| 5 | u8 | state: 0 none, 1 planning, 2 syncing, 3 paused, 4 done, 5 error |
+| 5 | u8 | state: 0 none, 1 planning, 2 syncing, 3 paused, 4 done, 5 error, 6 held (DB-T07) |
 | 6 | u16 | percent × 100 (0..10000; more reads as 10000) |
 | 8 | u32 | seq, a new value every write (the companion continues from the block's old seq + 1) |
 | 12 | u32 | files done |
@@ -1560,7 +1561,7 @@ another script can show missing glyphs.
 | 276 | u8 | kind: 0 a sync, 1 a firmware install (B1-T53) |
 | 280 | u32 | seconds from this write to the next scheduled briefing (DB-T09): 0 doesn't say (the player keeps what it knew), 0xFFFFFFFF none, or over 30 days: none. See [Battery care](#battery-care-db-t09) |
 
-A block with another magic, another version or a state over 5 counts as no block (*Connected*).
+A block with another magic, another version or a state over 6 counts as no block (*Connected*).
 `tools/quaver-usb-test/usb-status-sample.bin` is the sample both sides test against: syncing, 40.00%, seq 7, 48 of
 120 files, 1234567890 of 3086419725 bytes, title *Sigur Rós – Hoppípolla*, message *Syncing 48 of 120*.
 
@@ -1602,7 +1603,12 @@ host:
 (`simdisk/.quaver/usb-status.bin`, in place). While `simdisk/.quaver/usb-sim-transfer` exists it counts a host write
 every 500 ms (*Transferring*). Press `u` for USB.
 
-**Battery care** (DB-T09). While it holds the charge, *Battery care: holding at 80%* is the small line: under
+**Held** (DB-T07). A sync with a scheduled briefing due leaves the card unmounted but not ejected, so the computer can
+take it again at the time. It's safe to unplug, so the screen says so without waiting for the eject. The time is read
+from the block's message (*… Briefing at 05:30*), as the computer wrote it, so the player's clock doesn't matter. Like
+*done* it doesn't go stale, and it doesn't keep the screen on. Firmware from before this shows *Connected*.
+
+**Battery care** (DB-T09). While it holds the charge, *Battery care: holding at 80%* (Orbit: *holding at 80%*) is the small line: under
 *Connected*, and under *Sync complete* once the companion's own message has had a minute. Never during a sync, and not
 in place of an error.
 

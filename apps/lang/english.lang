@@ -18588,3 +18588,37 @@
     erosqnative: "Status"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_USB_HELD
+  desc: quaver: USB screen: heading, synced, and a briefing comes later (DB-T07)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Synced"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Synced"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Synced"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_BRIEFING
+  desc: quaver: USB screen: under Synced, %s is a time such as 05:30 (DB-T07)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Safe to unplug. Briefing at %s"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Safe to unplug. Briefing at %s"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: ""
+  </voice>
+</phrase>

@@ -201,7 +201,7 @@ self-contained.
 | `apps/SOURCES` | DB-T09 | Build `quaver_battery.c` when `QUAVER` |
 | `apps/settings_list.c`, `apps/settings.h` | DB-T09 | `battery care` setting (`quaver_battery_care`: off, 60, 70, 80, 90; default off) |
 | `apps/menus/main_menu.c` | DB-T09 | *Settings → Behaviour → Battery Care* (*Charge Limit*, *Status*), after *Power Button* |
-| `apps/lang/english.lang` | DB-T09 | `LANG_QUAVER_BATTERY_CARE`, `_BATTERY_HOLDING`, `_CHARGE_LIMIT`, `_BATTERY_STATUS` (appended, `*: none` for other targets) |
+| `apps/lang/english.lang` | DB-T09 | `LANG_QUAVER_BATTERY_CARE`, `_BATTERY_HOLDING`, `_CHARGE_LIMIT`, `_BATTERY_STATUS`, `_USB_HELD`, `_USB_BRIEFING` (appended, `*: none` for other targets) |
 
 ## Known issues
 

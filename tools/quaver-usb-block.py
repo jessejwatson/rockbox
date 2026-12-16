@@ -2,7 +2,7 @@
 # Quaver: write a USB status block (companion/internal/usbstatus) into a
 # usb-status.bin, as the companion does, for the simulator's USB screen.
 # Usage: quaver-usb-block.py FILE STATE PERCENTx100 KIND TITLE MESSAGE [NEXT]
-#   STATE 1 planning, 2 syncing, 3 paused, 4 done, 5 error; KIND 0 sync,
+#   STATE 1 planning, 2 syncing, 3 paused, 4 done, 5 error, 6 held; KIND 0 sync,
 #   1 firmware install (B1-T53). NEXT: seconds to the
 #   next briefing (DB-T09), -1 none. The seq is one more than the block's.
 # SPDX-License-Identifier: GPL-2.0-or-later
