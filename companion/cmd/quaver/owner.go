@@ -28,11 +28,13 @@ var socketPath = control.SocketPath
 func ownerConfig(cfg *config.Config, log *slog.Logger) control.Config {
 	return control.Config{
 		Open: func(ctx context.Context, mount string) (*qsync.Session, error) {
+			// the card's settings first (DB-T08): this sync uses them
+			mergeSettings(mount, log)
 			dev, err := config.LoadDevice(mount)
 			if err != nil {
 				return nil, err
 			}
-			c, err := qsync.ClientFor(cfg, keychain.Default, dev)
+			c, err := qsync.ClientFor(cfg.Current(), keychain.Default, dev)
 			if err != nil {
 				return nil, err
 			}

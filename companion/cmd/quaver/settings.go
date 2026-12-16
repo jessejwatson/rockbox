@@ -32,6 +32,15 @@ next sync (or when it's next plugged in while quaver runs).
   save-profile            keep a copy of this player's settings on this computer
   restore-profile         queue that copy back onto the player
 
+The companion's own settings (podcasts, the briefing, servers without their
+passwords, options) travel on the card too: at every sync, each one's newer
+change wins.
+  status                  what's on the card and here, and the last merge
+  pull                    take the card's settings here, even if older
+  push [--no-about]       put this computer's on the card, even if older;
+                          --no-about keeps the briefing's About me off it from
+                          now on (quaver config set sync_about_to_card on)
+
 %s
 `
 
@@ -127,6 +136,13 @@ func settingsRun(w io.Writer, args []string) error {
 	mount, card, err := pickCard(cfg, devPath, cardName)
 	if err != nil {
 		return err
+	}
+	switch sub {
+	case "status", "pull", "push":
+		if mount == "" {
+			return fmt.Errorf("%s isn't plugged in: its shared settings are on the card", card.Name)
+		}
+		return sharedSettings(w, cfg, mount, sub, args)
 	}
 	t := &settingsTarget{}
 	switch {

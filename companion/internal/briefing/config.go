@@ -259,7 +259,11 @@ func (c *Config) Save() error {
 	if err != nil {
 		return err
 	}
-	return config.WriteAtomic(Path(), b, 0o644)
+	if err := config.WriteAtomic(Path(), b, 0o644); err != nil {
+		return err
+	}
+	config.Saved() // the changes get their time, for the card (DB-T08)
+	return nil
 }
 
 // DefaultConfig is a new briefing: off, with weather, the calendar (no

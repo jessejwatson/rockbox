@@ -71,6 +71,17 @@ type Config struct {
 	// card's device.yaml says which of them it takes.
 	Podcasts Podcasts `yaml:"podcasts"`
 
+	// SyncSettings: the settings that aren't secret or this computer's own
+	// travel on the card (DB-T08: cardsettings). Unset means on. SyncAbout:
+	// the briefing's "About me" travels too; unset means on. Both are this
+	// computer's: they never travel themselves.
+	SyncSettings *bool `yaml:"sync_settings_to_card,omitempty"`
+	SyncAbout    *bool `yaml:"sync_about_to_card,omitempty"`
+
+	// loaded is the file as it was read, to save only what changed since
+	// (Save); nil if the config didn't come from Load.
+	loaded *Config
+
 	// FeedNote says how UpdateFeed was chosen (for diagnostics), e.g.
 	// "build default" or "config.yaml (migrated from …)". Not saved.
 	FeedNote string `yaml:"-"`
@@ -235,8 +246,20 @@ func Defaults() *Config {
 // UpdateCheckOn says the newer-quaver notice is on (B1-T22).
 func (c *Config) UpdateCheckOn() bool { return c.UpdateCheck == nil || *c.UpdateCheck }
 
+// SyncSettingsOn says settings travel on the card (DB-T08).
+func (c *Config) SyncSettingsOn() bool { return c.SyncSettings == nil || *c.SyncSettings }
+
+// SyncAboutOn says the briefing's "About me" travels with them.
+func (c *Config) SyncAboutOn() bool { return c.SyncAbout == nil || *c.SyncAbout }
+
 // Load reads the computer config; a missing file yields defaults.
-func Load() (*Config, error) { return LoadFrom(Path()) }
+func Load() (*Config, error) {
+	c, err := LoadFrom(Path())
+	if err == nil {
+		c.loaded = c.clone()
+	}
+	return c, err
+}
 
 // LoadFrom reads a computer config from path.
 func LoadFrom(path string) (*Config, error) {
@@ -263,9 +286,6 @@ func LoadFrom(path string) (*Config, error) {
 	}
 	return c, nil
 }
-
-// Save writes the computer config.
-func (c *Config) Save() error { return c.SaveTo(Path()) }
 
 // SaveTo writes the computer config to path. The update feed is left out
 // when it is the build's default.

@@ -25,6 +25,7 @@ func (s *servers) keys() string  { return "↑/↓ move · a add · enter/e edit
 
 func (s *servers) update(m *Model, msg tea.Msg) tea.Cmd {
 	s.n = len(m.env.Cfg.Servers)
+	s.cursor = min(s.cursor, max(s.n-1, 0)) // a card may have removed some (DB-T08)
 	k, ok := msg.(tea.KeyMsg)
 	if !ok || s.move(k) {
 		return nil
@@ -46,6 +47,9 @@ func (s *servers) update(m *Model, msg tea.Msg) tea.Cmd {
 			m.env.Cfg.Servers = append(m.env.Cfg.Servers[:s.cursor], m.env.Cfg.Servers[s.cursor+1:]...)
 			m.fail(m.env.SaveCfg())
 			m.status = "Signed out of " + srv.Name + " and removed its keychain entry."
+			if m.env.Cfg.SyncSettingsOn() { // DB-T08
+				m.status += " Your other computers keep the server."
+			}
 			s.cursor = 0
 		}
 	}

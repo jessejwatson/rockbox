@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"quaver/internal/agent"
+	"quaver/internal/cardsettings"
 	"quaver/internal/config"
 	"quaver/internal/control"
 	"quaver/internal/device"
@@ -63,6 +64,8 @@ type Env struct {
 	mu     gosync.Mutex
 	locals []*control.Local // this process as the owner
 	log    *slog.Logger
+	// shareErr is the last merge's error (shared.go: one look at a time).
+	shareErr string
 }
 
 // goos is the OS the hints are for (tests set it).
@@ -76,7 +79,8 @@ func (e *Env) defaults() {
 		e.Keys = keychain.Default // B1-T55: the keyring, else a 0600 file
 	}
 	if e.Roots == nil {
-		e.Roots = func() []string { return append(device.Roots(e.Cfg.Agent.WatchPaths), e.Mount.Roots()...) }
+		watch := e.Cfg.Agent.WatchPaths // Cfg is reloaded under commands (DB-T08)
+		e.Roots = func() []string { return append(device.Roots(watch), e.Mount.Roots()...) }
 	}
 	if e.AgentRunning == nil {
 		e.AgentRunning = agent.Running
@@ -85,7 +89,19 @@ func (e *Env) defaults() {
 		e.HTTP = http.DefaultClient
 	}
 	if e.ClientFor == nil {
-		e.ClientFor = func(d *config.Device) (*subsonic.Client, error) { return qsync.ClientFor(e.Cfg, e.Keys, d) }
+		// runs in commands, while Cfg may be reloaded (DB-T08): from the
+		// file, if that's where Cfg is from
+		cfg, fromFile := e.Cfg, e.Cfg.FromFile()
+		e.ClientFor = func(d *config.Device) (*subsonic.Client, error) {
+			c := cfg
+			if fromFile {
+				var err error
+				if c, err = config.Load(); err != nil {
+					return nil, err
+				}
+			}
+			return qsync.ClientFor(c, e.Keys, d)
+		}
 	}
 	if e.Connect == nil {
 		e.Connect = e.connect
@@ -129,6 +145,9 @@ func (e *Env) connect() (*control.Conn, error) {
 	e.mu.Unlock()
 	c, err := control.Connect(control.Options{Version: e.Version, Kind: "tui", Owner: control.Config{
 		Open: func(ctx context.Context, mount string) (*qsync.Session, error) {
+			if _, err := (&cardsettings.Store{Log: deps.Log}).Merge(mount); err != nil && deps.Log != nil { // DB-T08
+				deps.Log.Warn("couldn't merge the card's settings", "mount", mount, "err", err)
+			}
 			dev, err := config.LoadDevice(mount)
 			if err != nil {
 				return nil, err
@@ -277,7 +296,7 @@ func (m *Model) fail(err error) {
 
 // Init implements tea.Model.
 func (m *Model) Init() tea.Cmd {
-	upd := m.checkUpdate()
+	upd := tea.Batch(m.checkUpdate(), shareSettings(m.env, 0))
 	if i, ok := m.top().(interface{ init(*Model) tea.Cmd }); ok {
 		return tea.Batch(i.init(m), upd)
 	}
@@ -292,6 +311,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.update = string(msg)
 		}
 		return m, nil
+	case sharedMsg:
+		return m, m.shared(msg)
 	case homeProbeMsg, cardsMsg:
 		// Home's, even under another screen (B1-T54: live plug and unplug)
 		return m, m.stack[0].update(m, msg)
