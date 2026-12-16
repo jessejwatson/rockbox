@@ -56,7 +56,7 @@ func (Weather) Fetch(ctx context.Context, sc SectionConfig, env *Env, covers tim
 		"longitude":       {strconv.FormatFloat(lon, 'f', 4, 64)},
 		"hourly":          {"temperature_2m,precipitation_probability,wind_speed_10m,uv_index,weather_code"},
 		"daily":           {"weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max,sunrise,sunset"},
-		"timezone":        {covers.Location().String()},
+		"timezone":        {zoneParam(covers.Location())},
 		"start_date":      {day},
 		"end_date":        {day},
 		"wind_speed_unit": {"kmh"},

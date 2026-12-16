@@ -115,6 +115,22 @@ func briefingCmd(w io.Writer, args []string) error {
 		if err != nil || sc == nil {
 			return err
 		}
+		// the only section of the kind, never set up (the default weather
+		// with no place): fill that one in, not a second (kind-2)
+		if old := unsetSection(cfg, sc.Kind); old != nil && sc.ID == cfg.NewID(sc.Kind) {
+			if sc.Title == "" {
+				sc.Title = old.Title
+			}
+			if sc.Instruction == "" {
+				sc.Instruction = old.Instruction
+			}
+			sc.ID = old.ID
+			*old = *sc
+			if pos > 0 {
+				moveSection(cfg, sc.ID, pos)
+			}
+			return save("Filled in the %s section, which wasn't set up yet, rather than adding a second one. %s", sc.ID, addHint(sc))
+		}
 		cfg.Sections = append(cfg.Sections, *sc)
 		if err := cfg.Validate(); err != nil {
 			return err
@@ -351,6 +367,38 @@ func briefingAddFlags(w io.Writer, cfg *briefing.Config, args []string) (*briefi
 		return nil, 0, err
 	}
 	return sc, *at, nil
+}
+
+// unsetSection is the kind's section if it's the only one and isn't set
+// up (no place, calendar or feed), else nil.
+func unsetSection(cfg *briefing.Config, kind string) *briefing.SectionConfig {
+	var only *briefing.SectionConfig
+	for i := range cfg.Sections {
+		if cfg.Sections[i].Kind == kind {
+			if only != nil {
+				return nil
+			}
+			only = &cfg.Sections[i]
+		}
+	}
+	if only == nil {
+		return nil
+	}
+	switch kind {
+	case briefing.KindWeather:
+		if only.Place == "" && only.Lat == nil && only.Lon == nil {
+			return only
+		}
+	case briefing.KindCalendar:
+		if len(only.Calendars) == 0 {
+			return only
+		}
+	case briefing.KindNews, briefing.KindInstapaper:
+		if only.URL == "" {
+			return only
+		}
+	}
+	return nil
 }
 
 // reserved are `set`'s own words: not section ids.

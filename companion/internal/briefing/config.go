@@ -288,9 +288,15 @@ func (c *Config) Cutoff() int {
 	return *c.CutoffHour
 }
 
-// Location is the briefing's time zone.
+// Location is the briefing's time zone: timezone, else this computer's,
+// by its IANA name when one is found (SystemZone), else time.Local.
 func (c *Config) Location() (*time.Location, error) {
 	if c.Timezone == "" {
+		if name := SystemZone(); name != "" {
+			if l, err := time.LoadLocation(name); err == nil {
+				return l, nil
+			}
+		}
 		return time.Local, nil
 	}
 	return time.LoadLocation(c.Timezone)
