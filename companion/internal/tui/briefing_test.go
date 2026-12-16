@@ -72,6 +72,11 @@ func toRow(t *testing.T, m *Model, text string) {
 }
 
 func newBriefingModel(t *testing.T) (*Model, *fixture) {
+	// The voice hooks start unset here, whatever voice package the binary
+	// links (internal/briefing/voice sets them in its init); tests set fakes.
+	voices, newVoice := briefing.Voices, briefing.NewVoice
+	briefing.Voices, briefing.NewVoice = nil, nil
+	t.Cleanup(func() { briefing.Voices, briefing.NewVoice = voices, newVoice })
 	f := newFixture(t)
 	m := New(f.env)
 	m.Update(tea.WindowSizeMsg{Width: 110, Height: 60})
