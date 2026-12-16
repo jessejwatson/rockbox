@@ -3,8 +3,12 @@
 // udisks lets the user of a desktop session mount a USB disk without a
 // password, but not a user logged in over SSH or a service started at boot
 // (lingering): it asks for the admin password, and the agent can't type it.
-// This lets ONE user mount, unmount and power off USB disks, as a desktop
-// would. Replace @USER@ with the user that runs the agent, and install it:
+// This lets ONE user mount, unmount, eject and power off USB disks, as a
+// desktop would. After a sync the companion unmounts and ejects the player
+// (udisks' Drive.Eject: eject-media), which keeps it on its "Safe to
+// unplug" screen; it powers the drive off only for quaver eject
+// --power-off. Replace @USER@ with the user that runs the agent, and
+// install it:
 //
 //   sed "s/@USER@/$USER/" packaging/linux/50-quaver.rules |
 //     sudo tee /etc/polkit-1/rules.d/50-quaver.rules

@@ -1917,3 +1917,23 @@ that stopped every sync ("unexpected end of JSON input", reported as a Quaver bu
 - **The USB status block** (`usb-status.bin`) needs none of this. The firmware creates it, and the companion
   writes the 4096 bytes in place and flushes them. A garbled block (bad magic or version) is overwritten by the
   next write, and a file of another size is skipped. A sync never fails on it.
+
+## Companion: ejecting without powering off (B1-T72)
+
+After a sync the player's USB screen says *Sync complete*. The line under it is *Safe to unplug* once the host has
+ejected the media, and *Eject on your computer, then unplug* until then. The firmware knows the media is ejected
+from SCSI START STOP UNIT with the eject bit (`usb_storage.c`, `quaver_usb_msc_ejected`), which also flushes
+the storage. macOS's `diskutil eject` sends that and leaves the device on the bus.
+
+On Linux the companion used to unmount and then `udisksctl power-off` the drive. Power-off detaches it from the
+USB bus, which the firmware can't tell from the cable coming out, so the player left the USB screen for Home. Now
+`device.Eject` unmounts (`udisksctl unmount --no-user-interaction`, else `gio mount -u`) and then ejects the drive
+with udisks' `Drive.Eject`. `udisksctl` has no eject command, so this goes over D-Bus with `busctl` (part of
+systemd): it reads the drive object from the block device's `Drive` property, then calls `Eject`, and udisks runs
+util-linux `eject` as root, which sends START STOP UNIT. polkit's action is `eject-media`, which
+`50-quaver.rules` already allows for USB drives. If the eject fails or there's no udisks, the card is still
+unmounted (`ErrNotEjected`, logged): it's safe to unplug, and the player asks to eject on the computer.
+Power-off is only done for `quaver eject --power-off`.
+
+The final USB status block ("done") is written, flushed and the file closed in `finishStatus`, and the card's
+lock is released, before `Finish` ejects. A test checks both at the moment of the eject.

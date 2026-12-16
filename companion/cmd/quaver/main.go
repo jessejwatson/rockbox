@@ -53,6 +53,10 @@ Usage:
   quaver install PATH [--force] [--force-stop-sync] [--zip FILE --sums FILE]
                               copy or update firmware onto a mounted card
   quaver status               list detected devices and the last sync
+  quaver eject [--device PATH | --card NAME] [--power-off]
+                              unmount and eject the card, as a sync does: the
+                              player says it's safe to unplug (--power-off: also
+                              power the drive off, Linux)
   quaver cards [list|remove NAME-OR-ID]
                               every card this computer has seen, plugged in or
                               not; remove forgets one here (not on the card)
@@ -149,6 +153,8 @@ func run(args []string) error {
 		return settingsCmd(args)
 	case "cards", "card":
 		return cardsCmd(os.Stdout, os.Stdin, args)
+	case "eject":
+		return ejectCmd(os.Stdout, args)
 	case "config":
 		return configCmd(args)
 	case "podcast", "podcasts":

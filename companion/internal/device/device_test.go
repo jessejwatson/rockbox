@@ -138,15 +138,6 @@ func TestOldStateLoads(t *testing.T) {
 	}
 }
 
-func TestEjectCommands(t *testing.T) {
-	if c := EjectCommands("darwin", "/Volumes/H2"); c[0][0] != "diskutil" {
-		t.Fatal(c)
-	}
-	if c := EjectCommands("linux", "/media/H2"); len(c) != 2 || c[1][0] != "gio" {
-		t.Fatal(c)
-	}
-}
-
 func TestReadLock(t *testing.T) {
 	card := t.TempDir()
 	if li := ReadLock(card); li != nil {
