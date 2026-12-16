@@ -87,6 +87,10 @@ const (
 	Paused   State = 3
 	Done     State = 4
 	Error    State = 5
+	// Held (DB-T07): synced, and unmounted (safe to unplug) but not
+	// ejected, for a scheduled briefing that mounts it again (Message:
+	// "Synced. Safe to unplug. Briefing at 05:30"). Final, as Done.
+	Held State = 6
 )
 
 // String is the state's name, as the log and `quaver sync status --usb`
@@ -105,6 +109,8 @@ func (s State) String() string {
 		return "done"
 	case Error:
 		return "error"
+	case Held:
+		return "held"
 	}
 	return fmt.Sprintf("unknown (%d)", uint8(s))
 }

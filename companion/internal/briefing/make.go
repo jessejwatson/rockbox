@@ -63,6 +63,12 @@ var SourceTimeout = 45 * time.Second
 // the log), its section left out. A section with nothing to say (no
 // events, nothing new) is kept: the writer says so, or drops it.
 func Gather(ctx context.Context, cfg *Config, env *Env, now time.Time) (Facts, error) {
+	return GatherFor(ctx, cfg, env, now, time.Time{})
+}
+
+// GatherFor is Gather for a given day (midnight in the briefing's zone; a
+// scheduled run's own day), zero: by the cutoff hour.
+func GatherFor(ctx context.Context, cfg *Config, env *Env, now, covers time.Time) (Facts, error) {
 	loc, err := cfg.Location()
 	if err != nil {
 		return Facts{}, err
@@ -76,7 +82,11 @@ func Gather(ctx context.Context, cfg *Config, env *Env, now time.Time) (Facts, e
 	if env.HTTP == nil {
 		env.HTTP = &http.Client{Timeout: 30 * time.Second}
 	}
-	covers := CoversDay(now, loc, cfg.Cutoff())
+	if covers.IsZero() {
+		covers = CoversDay(now, loc, cfg.Cutoff())
+	} else {
+		covers = CoversDay(covers, loc, 24) // midnight that day
+	}
 	f := Facts{Generated: now, Covers: covers, Location: loc.String()}
 	type result struct {
 		sec Section
@@ -183,7 +193,12 @@ var Produce func(ctx context.Context, mount string, f Facts, s Script, cfg *Conf
 
 // Make is a briefing's facts and script, made at now.
 func Make(ctx context.Context, cfg *Config, env *Env, w Writer, now time.Time) (Facts, Script, error) {
-	f, err := Gather(ctx, cfg, env, now)
+	return MakeFor(ctx, cfg, env, w, now, time.Time{})
+}
+
+// MakeFor is Make for a given day (GatherFor).
+func MakeFor(ctx context.Context, cfg *Config, env *Env, w Writer, now, covers time.Time) (Facts, Script, error) {
+	f, err := GatherFor(ctx, cfg, env, now, covers)
 	if err != nil {
 		return f, Script{}, err
 	}
