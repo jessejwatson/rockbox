@@ -4,6 +4,7 @@ package briefing
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -110,5 +111,26 @@ func TestWriterFor(t *testing.T) {
 	}
 	if _, err := WriterFor(cfg, "gpt"); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+// Run hands the briefing to the call's Produce before the package's.
+func TestRunProduce(t *testing.T) {
+	cfg := &Config{Sections: []SectionConfig{{ID: "n", Kind: KindNewOnCard, Enabled: true}}}
+	var pkg, call int
+	Produce = func(context.Context, string, Facts, Script, *Config, *slog.Logger) error { pkg++; return nil }
+	defer func() { Produce = nil }()
+	if err := Run(context.Background(), cfg, &Env{}, "/card", time.Now()); err != nil || pkg != 1 {
+		t.Fatal(err, pkg)
+	}
+	env := &Env{Produce: func(_ context.Context, f Facts, s Script) error {
+		call++
+		if len(s.Sections) == 0 {
+			return errors.New("no script")
+		}
+		return nil
+	}}
+	if err := Run(context.Background(), cfg, env, "/card", time.Now()); err != nil || call != 1 || pkg != 1 {
+		t.Fatal(err, call, pkg)
 	}
 }

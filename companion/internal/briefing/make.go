@@ -120,6 +120,10 @@ func Gather(ctx context.Context, cfg *Config, env *Env, now time.Time) (Facts, e
 		if r.err != nil {
 			w := fmt.Sprintf("%s (%s): %v", enabled[i].TitleOr(), enabled[i].ID, r.err)
 			f.Warnings = append(f.Warnings, w)
+			if f.Failed == nil {
+				f.Failed = map[string]string{}
+			}
+			f.Failed[enabled[i].ID] = r.err.Error()
 			env.Log.Warn("briefing: a section left out", "section", enabled[i].ID, "kind", enabled[i].Kind, "err", r.err)
 			continue
 		}
