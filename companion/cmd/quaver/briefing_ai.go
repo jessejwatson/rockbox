@@ -76,7 +76,9 @@ func briefingWriterCmd(w io.Writer, args []string) error {
 		fmt.Fprint(w, briefingWriterUsage)
 		return nil
 	case "setup":
-		return briefingWriterSetup(w, args[1:])
+		ctx, stop := signalCtx()
+		defer stop()
+		return briefingWriterSetup(ctx, w, args[1:])
 	case "template":
 		cfg.Writer.Kind = "template"
 		if err := briefingSave(cfg); err != nil {
@@ -266,8 +268,9 @@ It starts as a service ("systemctl status ollama"). Or run "ollama serve".`
 
 // briefingWriterSetupStep is the writer's step for `quaver briefing setup`
 // (DB-T03 runs each part's step in turn). It sets up the local AI writer
-// unless a cloud writer or the template is chosen explicitly.
-func briefingWriterSetupStep(w io.Writer) error {
+// unless a cloud writer or the template is chosen explicitly. Register it
+// as briefingSetupStep{Name: "writer", Order: 20, Run: briefingWriterSetupStep}.
+func briefingWriterSetupStep(ctx context.Context, w io.Writer) error {
 	cfg, err := briefingLoad()
 	if err != nil {
 		return err
@@ -279,12 +282,12 @@ func briefingWriterSetupStep(w io.Writer) error {
 	if s, err := ai.Load(cfg.Writer); err == nil && cfg.Writer.Kind == "ai" && s.Provider != ai.ProviderLocal {
 		return showWriter(w, cfg)
 	}
-	return briefingWriterSetup(w, nil)
+	return briefingWriterSetup(ctx, w, nil)
 }
 
 // briefingWriterSetup checks Ollama, pulls the model and times a test
 // briefing, then makes the local AI writer the writer.
-func briefingWriterSetup(w io.Writer, args []string) error {
+func briefingWriterSetup(ctx context.Context, w io.Writer, args []string) error {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	fs.SetOutput(w)
 	model := fs.String("model", "", "the Ollama model (default "+ai.DefaultLocalModel+")")
@@ -303,9 +306,6 @@ func briefingWriterSetup(w io.Writer, args []string) error {
 	}
 	o := newOllama(s)
 	name := or(s.Model, ai.DefaultLocalModel)
-
-	ctx, stop := signalCtx()
-	defer stop()
 
 	fmt.Fprint(w, "Ollama: ")
 	v, err := o.Version(ctx)
