@@ -59,6 +59,7 @@ enum np_item {
     NP_ADD,
     NP_SLEEP,
     NP_NEXT,
+    NP_NOTES,       /* B1-T60: a podcast episode with notes */
     NP_COUNT
 };
 
@@ -286,6 +287,9 @@ static void np_build(struct np_menu *m)
     {
         if (!playing && (i == NP_LIKE || i == NP_ADD || i == NP_NEXT))
             continue;
+        if (i == NP_NOTES && (quaver_text_viewer_open() || !playing ||
+            !quaver_podcasts_has_notes(audio_current_track()->path)))
+            continue;
 #ifndef HAVE_PITCHCONTROL
         if (i == NP_SPEED)
             continue;
@@ -344,6 +348,8 @@ static const char *np_get_name(int i, void *data, char *buf, size_t len)
         }
         case NP_NEXT:
             return str(LANG_QUAVER_PLAYING_NEXT);
+        case NP_NOTES:
+            return "Show Notes";
     }
     return "";
 }
@@ -366,6 +372,8 @@ static enum themable_icons np_get_icon(int i, void *data)
         case NP_ADD:
         case NP_NEXT:
             return Icon_Playlist;
+        case NP_NOTES:
+            return Icon_Questionmark;
     }
     return Icon_NOICON;
 }
@@ -870,6 +878,17 @@ int quaver_now_playing_menu(void)
                 if (np_add_to_playlist())
                     goto usb;
                 break;
+            case NP_NOTES:  /* B1-T60: BACK comes back here */
+            {
+                char path[MAX_PATH];
+                struct mp3entry *id3 = audio_current_track();
+                if (!id3)
+                    break;
+                strmemccpy(path, id3->path, sizeof(path));
+                if (quaver_podcasts_show_notes(path))
+                    goto usb;
+                break;
+            }
             case NP_NEXT:
             {
                 quaver_np_viewer_open = true;

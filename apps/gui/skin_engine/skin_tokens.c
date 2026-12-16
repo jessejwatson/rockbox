@@ -1512,6 +1512,27 @@ const char *get_token_value(struct gui_wps *gwps,
         }
         case SKIN_TOKEN_QUAVER_CARD_HAS_COVER:
             return quaver_card_has_cover(skinlist_current()) ? "a" : NULL;
+        /* quaver (B1-T60): a podcast show page's header */
+        case SKIN_TOKEN_QUAVER_SHOW_HEADER:
+        {
+            int state = quaver_podcasts_header(skinlist_current());
+            if (intval)
+                *intval = state;
+            if (!state)
+                return NULL;
+            snprintf(buf, buf_size, "%d", state);
+            return buf;
+        }
+        case SKIN_TOKEN_QUAVER_SHOW_HAS_COVER:
+            return quaver_podcasts_cover() ? "k" : NULL;
+        case SKIN_TOKEN_QUAVER_SHOW_DESC_LINE:
+        {
+            struct viewport *vp = *gwps->display->current_viewport;
+            return quaver_podcasts_desc_line(token->value.i & 0xff,
+                                             token->value.i >> 8,
+                                             vp->width, vp->font,
+                                             buf, buf_size);
+        }
         /* quaver (B1-T50): the playback speed, NULL at 1x */
         case SKIN_TOKEN_QUAVER_SPEED:
         {

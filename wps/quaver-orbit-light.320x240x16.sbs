@@ -64,15 +64,15 @@
 #
 # Neighbour -2
 %Vl(i,20,12,32,32,-)%Vb(EFEFEF)
-%?LT(-2,nowrap)<%xd(Nm2,%LI(-2,nowrap),2)|%xd(Nm2,45)>
+%?and(%LT(-2,nowrap),%if(%Qi,<,1))<%xd(Nm2,%LI(-2,nowrap),2)|%xd(Nm2,45)>
 %Vl(i,64,18,248,20,1)%Vb(EFEFEF)%Vf(5A616B)
-%?LT(-2,nowrap)<%LT(-2,nowrap)|>
+%?and(%LT(-2,nowrap),%if(%Qi,<,1))<%LT(-2,nowrap)|>
 #
 # Neighbour -1
 %Vl(i,35,52,32,32,-)%Vb(EFEFEF)
-%?LT(-1,nowrap)<%xd(Nm1,%LI(-1,nowrap),2)|%xd(Nm1,45)>
+%?and(%LT(-1,nowrap),%if(%Qi,<,1))<%xd(Nm1,%LI(-1,nowrap),2)|%xd(Nm1,45)>
 %Vl(i,79,58,233,20,1)%Vb(EFEFEF)%Vf(101418)
-%?LT(-1,nowrap)<%LT(-1,nowrap)|>
+%?and(%LT(-1,nowrap),%if(%Qi,<,1))<%LT(-1,nowrap)|>
 #
 # Neighbour +1
 %Vl(i,35,132,32,32,-)%Vb(EFEFEF)
@@ -85,3 +85,24 @@
 %?LT(2,nowrap)<%xd(Np2,%LI(2,nowrap),2)|%xd(Np2,45)>
 %Vl(i,64,178,248,20,1)%Vb(EFEFEF)%Vf(5A616B)
 %?LT(2,nowrap)<%LT(2,nowrap)|>
+#
+# A show page's header (B1-T60): the cover, and the description
+# beside it or (no cover) across
+%Vl(i,84,8,64,64,-)%Vb(EFEFEF)
+%?and(%if(%Qi,>,0),%Qk)<%Qv>
+%Vl(i,158,8,154,15,4)%Vb(EFEFEF)%Vf(5A616B)
+%?and(%if(%Qi,>,0),%Qk,%Qe(1,4))<%Qe(1,4)>
+%Vl(i,158,24,154,15,4)%Vb(EFEFEF)%Vf(5A616B)
+%?and(%if(%Qi,>,0),%Qk,%Qe(2,4))<%Qe(2,4)>
+%Vl(i,158,40,154,15,4)%Vb(EFEFEF)%Vf(5A616B)
+%?and(%if(%Qi,>,0),%Qk,%Qe(3,4))<%Qe(3,4)>
+%Vl(i,158,56,154,15,4)%Vb(EFEFEF)%Vf(5A616B)
+%?and(%if(%Qi,>,0),%Qk,%Qe(4,4))<%Qe(4,4)>
+%Vl(i,84,8,228,15,4)%Vb(EFEFEF)%Vf(5A616B)
+%?and(%if(%Qi,>,0),%if(%Qk,<,1),%Qe(1,4))<%Qe(1,4)>
+%Vl(i,84,24,228,15,4)%Vb(EFEFEF)%Vf(5A616B)
+%?and(%if(%Qi,>,0),%if(%Qk,<,1),%Qe(2,4))<%Qe(2,4)>
+%Vl(i,84,40,228,15,4)%Vb(EFEFEF)%Vf(5A616B)
+%?and(%if(%Qi,>,0),%if(%Qk,<,1),%Qe(3,4))<%Qe(3,4)>
+%Vl(i,84,56,228,15,4)%Vb(EFEFEF)%Vf(5A616B)
+%?and(%if(%Qi,>,0),%if(%Qk,<,1),%Qe(4,4))<%Qe(4,4)>

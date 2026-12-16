@@ -513,6 +513,49 @@ struct gui_synclist;
 const char *quaver_podcasts_detail(const struct gui_synclist *l, int item,
                                    char *buf, size_t size);
 bool quaver_podcasts_played(const struct gui_synclist *l, int item);
+/* B1-T60, a show page (its episode list): %Qi, the header above it (1 the
+ * description item is selected, 2 the newest episode is, else 0); %Qv /
+ * %Qk, the show's cover (NULL if none), decoded when the page opened;
+ * %Qe, line `line` of the description wrapped to `width` px in `font`,
+ * "…" ending line `lines` if there's more (NULL past the end) */
+int quaver_podcasts_header(const struct gui_synclist *l);
+struct bitmap;
+const struct bitmap *quaver_podcasts_cover(void);
+const char *quaver_podcasts_desc_line(int line, int lines, int width,
+                                      int font, char *buf, size_t size);
+/* B1-T60: an episode's notes (the companion's "<file>.txt" next to it,
+ * ".txt" in place of the audio extension),
+ * for the Now Playing menu: whether it has them, and the viewer. The
+ * viewer returns true for USB; hold BACK / hold MENU in it ask for Now
+ * Playing / Home (quaver_hold_back_request(), quaver_home_request()). */
+bool quaver_podcasts_has_notes(const char *path);
+bool quaver_podcasts_show_notes(const char *path);
+
+/* B1-T60: the text viewer, apps/quaver_textview.c. Full screen in the
+ * theme: `title` large, `meta` (a date and duration, or NULL) small under
+ * it, then `text` wrapped to the screen, scrolled by the wheel. BACK and
+ * MENU close it; hold BACK asks for Now Playing, hold MENU for Home (as
+ * above). True for USB. */
+bool quaver_text_viewer(const char *title, const char *meta,
+                        const char *text);
+bool quaver_text_viewer_open(void);    /* one is showing (no nesting) */
+/* One line of s wrapped to width px in font: its length in *len (a new
+ * line ends it; it breaks at a space, or in a word longer than the line);
+ * returns where the next starts */
+const char *quaver_wrap_line(const char *s, int width, int font, size_t *len);
+/* buf (size bytes) cut to end in "…" within width px in font */
+void quaver_ellipsize(char *buf, size_t size, int width, int font);
+
+/* The theme's look, for Quaver's own full screens (apps/quaver_sleep.c) */
+struct quaver_look {
+    int style;          /* enum quaver_theme */
+    bool dark;
+    unsigned fg, bg, acc, muted, track;
+};
+void quaver_get_look(struct quaver_look *l);
+/* a font already loaded (a theme's %Fl), by path; FONT_UI if none: no
+ * file access, no allocation (B1-T31) */
+int quaver_loaded_font(const char *path);
 
 /* Resume cards (B1-T57, apps/quaver_resume.c; the cards are B1-T58): the
  * player remembers the last music and the last podcast episode apart, across

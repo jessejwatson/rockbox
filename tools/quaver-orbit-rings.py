@@ -157,6 +157,30 @@ CARD_ART = 44                  # CARD_ART in apps/quaver.h
 CARD_TEXT_X = CARD_X + 8 + CARD_ART + 10
 HINT_LINE = '%?Qd<%Qd|%LN · {hint}>'.format(hint=HINT)
 
+# A podcast show page (B1-T60): %Qi is 1 when its description item (item
+# 0) is selected, 2 when the newest episode (item 1) is, else empty. Then
+# the neighbours above the selection give way to the show's cover (%Qv, if
+# %Qk) and its description cut to 4 lines (%Qe), above the selected label.
+NO_HEADER = '%if(%Qi,<,1)'
+HEADER = '%if(%Qi,>,0)'
+HDR_X, HDR_Y = 84, 8         # list area coordinates
+COVER = 64
+DESC_LINES, DESC_PITCH, DESC_H = 4, 16, 15
+
+
+def show_header(c):
+    s = ('#\n# A show page\'s header (B1-T60): the cover, and the description\n'
+         '# beside it or (no cover) across\n'
+         '%%Vl(i,%d,%d,%d,%d,-)%%Vb(%s)\n%%?and(%s,%%Qk)<%%Qv>\n'
+         % (HDR_X, HDR_Y, COVER, COVER, c['bg'], HEADER))
+    for cover, x in ((True, HDR_X + COVER + 10), (False, HDR_X)):
+        for i in range(DESC_LINES):
+            tag = '%%Qe(%d,%d)' % (i + 1, DESC_LINES)
+            s += ('%%Vl(i,%d,%d,%d,%d,4)%%Vb(%s)%%Vf(%s)\n%%?and(%s,%s,%s)<%s>\n'
+                  % (x, HDR_Y + i * DESC_PITCH, 312 - x, DESC_H, c['bg'], c['mute'],
+                     HEADER, '%Qk' if cover else '%if(%Qk,<,1)', tag, tag))
+    return s
+
 # ---------------------------------------------------------------- icons
 
 def icon_alphas():
@@ -562,15 +586,19 @@ def sbs(mode, c):
     labels = {sp[5]: sp[0] for sp in node_spots()}
     for k, nx, ny, tx, ty in rows:
         col = c['fg'] if abs(k) == 1 else c['mute']
+        # above the selection: not under a show page's header (B1-T60)
+        cond = ('and(%%LT(%d,nowrap),%s)' % (k, NO_HEADER) if k < 0
+                else 'LT(%d,nowrap)' % k)
         s += """\
 #
 # Neighbour {k:+d}
 %Vl(i,{nx},{ny},32,32,-)%Vb({bg})
-%?LT({k},nowrap)<%xd({lab},%LI({k},nowrap),2)|%xd({lab},{arc})>
+%?{cond}<%xd({lab},%LI({k},nowrap),2)|%xd({lab},{arc})>
 %Vl(i,{tx},{ty},{tw},20,1)%Vb({bg})%Vf({col})
-%?LT({k},nowrap)<%LT({k},nowrap)|>
-""".format(k=k, nx=nx, ny=ny, tx=tx, ty=ty, tw=312 - tx, col=col,
+%?{cond}<%LT({k},nowrap)|>
+""".format(k=k, nx=nx, ny=ny, tx=tx, ty=ty, tw=312 - tx, col=col, cond=cond,
            lab=labels[k], arc=len(ICONS) + 2, **c)
+    s += show_header(c)
     return s
 
 

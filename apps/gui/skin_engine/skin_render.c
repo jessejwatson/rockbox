@@ -51,7 +51,7 @@
 #include "wps.h"
 #include "strmemccpy.h"
 #ifdef QUAVER
-#include "quaver.h" /* quaver (B1-T58): the resume card */
+#include "quaver.h" /* quaver (B1-T58, B1-T60): the resume card, a show's cover */
 #endif
 
 #define MAX_LINE 1024
@@ -352,6 +352,18 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
                     aa->draw_handle = handle;
                 }
             }
+            break;
+        }
+#endif
+#ifdef QUAVER
+        /* quaver (B1-T60): a podcast show's cover, at the viewport's top
+         * left; decoded when the show page opened (apps/quaver_podcasts.c) */
+        case SKIN_TOKEN_QUAVER_SHOW_COVER:
+        {
+            const struct bitmap *bm = quaver_podcasts_cover();
+            if (bm)
+                gwps->display->bitmap((const fb_data *)bm->data, 0, 0,
+                                      bm->width, bm->height);
             break;
         }
 #endif

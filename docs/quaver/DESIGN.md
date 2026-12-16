@@ -392,6 +392,63 @@ For Orbit, the last column is halfway through a 33-minute track (the ring is the
 ![](screenshots/art/zoom-line-light-corner.png)
 ![](screenshots/art/zoom-orbit-corners.png) (Orbit: square dark, wide light, tall dark)
 
+## Podcast show page (B1-T60)
+
+A show's page (its episode list, `apps/quaver_podcasts.c`) has a header: the show's cover and the start of its
+description, from the companion's `show.txt` and `cover.jpg` next to the episodes. The description is also list
+item 0, *About this show* (hint *OK to read it all*), so turning back from the first episode selects it, and OK
+opens it in full. The page opens on the newest episode (item 1). Episode notes (`<episode>.txt`, `.txt` in place
+of the audio extension) open from hold OK's *Show Notes* and the Now Playing menu's.
+
+**Skin tags.** The header is the skins' own viewports, from the list generators
+(`tools/quaver-line-lists.py`, `tools/quaver-orbit-rings.py`):
+
+| Tag | Gives |
+|---|---|
+| `%Qi` | 1 when the description item is selected, 2 when the newest episode is (the header shows in both), else nothing (also on the jump buttons) |
+| `%Qk` | the show has a cover |
+| `%Qv` | draws the cover, 64 × 64 at most (aspect kept), at the viewport's top left |
+| `%Qe(n,lines)` | line *n* of the description, wrapped in C to the viewport's width in its font; line *lines* ends in "…" if there's more |
+
+The wrapping is the firmware's (`quaver_wrap_line()`, at spaces, or inside a word longer than the line), as the
+skin language can't measure text. In `%Qi` states the big list title and the rows above the selection aren't drawn
+(an extra `%if(%Qi,<,1)` in their one-branch conditionals); the small-caps header shows the show's name.
+
+- **Line:** the cover at 16, 36; four lines of `15-Inter` in the secondary colour at x 92 (w 212), y 36, 52, 68, 84,
+  or at x 16 (w 288) without a cover. The selected row stays at 108.
+- **Orbit:** the neighbours above the selection show the bare arc; the cover at 84, 32 (screen), the description
+  beside it at x 158 or from x 84 without a cover, in `15-Inter`.
+
+**Memory (B1-T31).** Nothing is allocated. `show.txt` (≤ 4000 bytes of description) and the notes (≤ 16000) go
+into static buffers when the page or the notes open; the cover is decoded once when the page opens, in the plugin
+buffer (free outside plugins; the playlist viewer and bookmarks use it the same way) and copied into a static 64 × 64
+RGB565 bitmap (8 KB). The skin draws from that bitmap, so redraws read nothing from the card.
+
+**Text viewer** (`apps/quaver_textview.c`). The whole screen, with the theme switched off while it shows (as the
+Sleep Timer picker does: the status bar skin would draw the list over it), in the theme's colours and its already
+loaded fonts: the title in the title font (up to three lines, "…" ending the third), the date and duration in the
+small font (Line's caps, Orbit's mono) in the secondary colour, then the text in Line's `17-Inter` or Orbit's
+`15-Inter`. A blank line in the text is half a line of space; a long word (a link) breaks where the line ends. The
+wheel scrolls one line a click (three when held), in `CONTEXT_TREE` so *Scrolling* turns it round as in lists; a
+3 px bar at the right edge shows where you are. The rows are pointers into the text in a static table (1024 rows).
+
+| | The page | *About this show* | The description | Hold OK | Notes | Now Playing menu |
+|---|---|---|---|---|---|---|
+| Line Dark | ![](screenshots/podcasts/line-dark-page.png) | ![](screenshots/podcasts/line-dark-about.png) | ![](screenshots/podcasts/line-dark-description.png) | ![](screenshots/podcasts/line-dark-menu.png) | ![](screenshots/podcasts/line-dark-notes.png) | ![](screenshots/podcasts/line-dark-np-menu.png) |
+| Line Light | ![](screenshots/podcasts/line-light-page.png) | ![](screenshots/podcasts/line-light-about.png) | ![](screenshots/podcasts/line-light-description.png) | ![](screenshots/podcasts/line-light-menu.png) | ![](screenshots/podcasts/line-light-notes.png) | ![](screenshots/podcasts/line-light-np-menu.png) |
+| Orbit Dark | ![](screenshots/podcasts/orbit-dark-page.png) | ![](screenshots/podcasts/orbit-dark-about.png) | ![](screenshots/podcasts/orbit-dark-description.png) | ![](screenshots/podcasts/orbit-dark-menu.png) | ![](screenshots/podcasts/orbit-dark-notes.png) | ![](screenshots/podcasts/orbit-dark-np-menu.png) |
+| Orbit Light | ![](screenshots/podcasts/orbit-light-page.png) | ![](screenshots/podcasts/orbit-light-about.png) | ![](screenshots/podcasts/orbit-light-description.png) | ![](screenshots/podcasts/orbit-light-menu.png) | ![](screenshots/podcasts/orbit-light-notes.png) | ![](screenshots/podcasts/orbit-light-np-menu.png) |
+
+| | Line Dark, green | Orbit Light, pink |
+|---|---|---|
+| The page | ![](screenshots/podcasts/line-dark-green-page.png) | ![](screenshots/podcasts/orbit-light-pink-page.png) |
+| Notes | ![](screenshots/podcasts/line-dark-green-notes.png) | ![](screenshots/podcasts/orbit-light-pink-notes.png) |
+
+| | Cover, no description | Description, no cover |
+|---|---|---|
+| Line Dark | ![](screenshots/podcasts/line-dark-cover-only.png) | ![](screenshots/podcasts/line-dark-description-only.png) |
+| Orbit Light | ![](screenshots/podcasts/orbit-light-cover-only.png) | ![](screenshots/podcasts/orbit-light-description-only.png) |
+
 ## Icons
 
 `icons/quaver_line_{light,dark}.16x16.bmp` and the matching `quaver_line_viewers_{light,dark}` strips are generated

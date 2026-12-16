@@ -158,6 +158,7 @@ style:
 | **Add to Playlist** | A list of your playlists in `/Playlists` (not Favourites) and **New Playlist…**, which asks for a name. Adds the song at the end unless it's there already (*Added to …*, *Already in …*) |
 | **Sleep Timer: Off / 30s … 12h** | Opens the sleep timer picker (below) |
 | **Playing Next** | The queue. BACK returns to the menu; OK on a song plays it and closes the menu, back to Now Playing; hold BACK goes to Now Playing too |
+| **Show Notes** | Only while a podcast episode with notes plays: its notes in the [text viewer](#podcasts). BACK returns to the menu |
 
 - The values change in place and the menu stays open, so you can press OK again for the next value.
 - BACK or MENU closes it, back on the screen and item you were on. Hold MENU goes Home, hold BACK goes to Now Playing.
@@ -298,14 +299,24 @@ app*. Podcasts aren't in Music's database, so episodes never show up in Songs, A
   nothing to resume (no episode played yet, or its file is gone). When you come back from a show's episodes, the
   selection stays on that show.
 - **Shows:** each show with the number of episodes you haven't finished (*3 new*: not played yet, started ones included). OK opens it.
+- **A show's page:** under its name, the show's cover and the start of its description (about four lines, ending in
+  *…* if there's more). The page opens on the newest episode; turn the wheel back one click and *About this show*,
+  above the episodes, is selected: OK shows the whole description. A show without a description has only the cover
+  (and no *About this show*); one without a cover has the description across the page.
 - **Episodes:** newest first. Each shows its title and, under it, its date and a mark: *New* (not started),
   *23 min left* (in progress) or *Played* (greyed).
 - **OK** plays that episode, on its own: nothing else of the show, and no music, follows it. It starts where you
   left it (a played episode starts again from the beginning). OK on the episode that is already playing just opens
   Now Playing.
-- **Hold OK** on an episode: *Mark as played* or *Mark as unplayed* (unplayed makes it *New* again).
-- Only audio files are listed: a show's `cover.jpg`, other files, hidden files (such as the `._` files a Mac leaves)
-  and unfinished downloads (`.part`) aren't. An episode the feed gave no date shows none and comes last.
+- **Hold OK** on an episode: *Mark as played* or *Mark as unplayed* (unplayed makes it *New* again), and
+  **Show Notes** if the episode has notes: the show notes in full, in the text viewer. The [Now Playing
+  menu](#now-playing-menu) has *Show Notes* too while that episode plays.
+- **The text viewer** fills the screen: the title large, the episode's date and length under it, then the text.
+  The wheel scrolls it (as lists do, following *Scrolling*), and the volume buttons still work. BACK (or OK) returns
+  to where you were, hold BACK goes to Now Playing, MENU opens the Now Playing menu and hold MENU goes Home.
+- Only audio files are listed: a show's `cover.jpg` and `show.txt`, the episodes' notes (`.txt`), other files,
+  hidden files (such as the `._` files a Mac leaves) and unfinished downloads (`.part`) aren't. An episode the
+  feed gave no date shows none and comes last.
 - BACK, hold BACK, MENU, the wheel and the jump buttons work as in the other lists.
 - BACK from the shows goes Home, on *Podcasts*. Without a resume card, *Podcasts* opens on the show you were last
   in: BACK on Now Playing, after you picked an episode, returns to *Podcasts* on its show.
@@ -320,6 +331,16 @@ music you had before. Starting music while an episode plays moves straight on to
 place).
 
 The places are in `/.quaver/podcasts.state`, which the companion reads (see [Files](#files)).
+
+The description and notes are text files the companion writes next to the episodes (UTF-8; a blank line between
+paragraphs):
+
+```
+Podcasts/<Show>/show.txt                   the show's title, its author, a blank line, the description
+Podcasts/<Show>/<YYYY-MM-DD> <Title>.txt   an episode's title, "YYYY-MM-DD · duration", a blank line, the notes
+```
+
+The player reads up to 4000 bytes of a description and 16000 of an episode's notes.
 
 ### Play history and scrobbles
 
@@ -399,6 +420,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 32 | Line Home | *Theme*: Line, Dark, then Light, with *Scrolling* Natural and then Standard. At Home with nothing playing: the note tile, *Nothing playing / Pick something in / Music or Podcasts*, empty segments, then *Music* and *Podcasts*; no *Settings* and no *Library*. Turn the wheel clockwise: the accent border moves from the card to *Music* and *Podcasts*, and nothing else changes. Spin fast: it stops at *Podcasts*. Pause, then three slow clicks on: *Music* and *Podcasts* slide up under the card (the card stays; they fade out at its lower edge, no hard cut through their borders), uncovering *Settings*, which has no border and its name in the accent colour. More clicks: it stays. One click back: they slide down, *Podcasts* selected. Back at the card, more clicks up stay there. OK on each: Now Playing (or *Music* with nothing to resume), *Music*, *Podcasts*, *Settings*; BACK from *Settings* shows Home slid up, on *Settings*, without a flicker. *Music* has no *Podcasts* row (its last row is *Favourites*). Play a song with a cover, hold MENU: its cover with rounded corners, title, artist, album, and the segments filling as it plays; slide to *Settings* and back while it plays: the song doesn't skip or restart. A song without a cover shows the tile. Do it with two other colours. *Theme*: Orbit: Home is a ring of *Player*, *Music*, *Podcasts* and *Settings*. | |
 | 33 | Podcasts | Make `/Podcasts/<Show>/2026-03-01 First.mp3` and `2026-03-02 Second.mp3` by hand (any songs, renamed), boot. Home → *Podcasts*: the show with *2 new*; open it: *Second* above *First*, each *New*. Play *Second* for a minute, then play an album: back in *Podcasts* it says *… min left*; OK resumes it where you stopped. Turn the player off and on, play music, then *Second* again: same place. Let an episode end (or skip to its last 30 s and stop): *Played*, greyed, and it doesn't repeat. Hold OK: *Mark as unplayed* makes it *New*. Check `/.quaver/podcasts.state` on the card: one line per episode, `path⇥position_ms⇥length_ms⇥played`. In Line and Orbit, Light and Dark. | |
 | 34 | Speed | Play a podcast episode. MENU: *Speed: 1x* below *Repeat*. OK: the speed picker, full screen in the theme, *1x* large with *PODCAST SPEED* under it (Orbit: a ring of ticks; Line: segments). Turn the wheel clockwise: 1.25x, 1.5x …, stopping at 2.5x (ring or bar full); anticlockwise stops at 0.5x. Volume buttons change the volume. Pick 1.5x and press OK: back in the menu, *Speed: 1.5x*, and the voice is faster at the same pitch, with no gap or restart. BACK: *1.5x* in the accent left of shuffle (Line) or above shuffle and repeat (Orbit). Now play a song from *Music*: it plays at 1x from its first second, nothing shows by shuffle, and MENU → Speed says *1x* with *MUSIC SPEED* in the picker. Set music to 0.75x. Play the episode again: 1.5x at once; the song again: 0.75x at once; no gap either way. Open the picker, turn, press BACK (and again with MENU): unchanged. Open it, hold OK: that kind is 1x, the other unchanged. Open it, hold MENU: Home. Do it in Line and Orbit, Light and Dark, and with another colour. With the episode playing at 1.5x, turn the player off and on: with nothing playing yet, MENU → Speed says 1.5x (*PODCAST SPEED*); resume: the episode plays at 1.5x where it was. Do the same with a song at 0.75x. After updating from a version with one speed: that speed is the music speed, podcasts 1x. *Settings → Advanced → Sound Settings → Timestretch* off: Speed shows 1x; OK on Speed while playing: *Please reboot to enable*; after a restart Speed works again. | |
+| 35 | Show page and notes | Next to the show of row 33 put a `cover.jpg`, a `show.txt` (`My Show`, `Me`, a blank line, then a description of a few long paragraphs) and `2026-03-02 Second.txt` (`Second`, `2026-03-02 · 12 min`, a blank line, then several paragraphs of notes, one long link without spaces). Open the show: the cover and four lines of the description ending in *…* above *Second*, which is selected. Turn back one click: *About this show* selected (*OK to read it all*); OK: the whole description, the wheel scrolls it; BACK: *About this show* again. Hold OK on *Second*: *Show Notes* under *Mark as played*; OK: the notes, under the title and *2026-03-02 · 12 MIN*, the link broken across lines; BACK: the menu; hold BACK in the notes: Now Playing. Hold OK on *First*: no *Show Notes*. Play *Second*, MENU: *Show Notes* at the end; OK, then hold MENU: Home. Play a song, MENU: no *Show Notes*. Remove `show.txt`: only the cover, no *About this show*; put it back and remove `cover.jpg`: the description across the page. No `.txt` file shows as an episode. *Scrolling* Natural and Standard; Line and Orbit, Light and Dark, and one other colour. Play a song throughout: opening the show and the notes doesn't stutter or restart it. | |
 
 ## Companion
 

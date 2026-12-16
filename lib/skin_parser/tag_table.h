@@ -339,6 +339,12 @@ enum skin_token_type {
     SKIN_TOKEN_QUAVER_CARD_COVER,
     SKIN_TOKEN_QUAVER_CARD_BORDER,
     SKIN_TOKEN_QUAVER_CARD_PROGRESS,
+    /* quaver (B1-T60): a podcast show page's header: its state, whether
+     * the show has a cover, a line of its description, and the cover */
+    SKIN_TOKEN_QUAVER_SHOW_HEADER,
+    SKIN_TOKEN_QUAVER_SHOW_HAS_COVER,
+    SKIN_TOKEN_QUAVER_SHOW_DESC_LINE,
+    SKIN_TOKEN_QUAVER_SHOW_COVER,
 };
 
 /*
