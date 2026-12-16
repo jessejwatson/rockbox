@@ -20,16 +20,29 @@ import (
 	"quaver/internal/keychain"
 )
 
-// quaver briefing setup / quaver briefing writer (DB-T02): the AI writer.
-// Local (Ollama) by default; a cloud provider only when chosen, after a
-// notice of what's sent.
+// quaver briefing writer (DB-T02): the AI writer. Local (Ollama) by
+// default; a cloud provider only when chosen, after a notice of what's
+// sent. `quaver briefing writer setup` checks Ollama, pulls the model and
+// times a test briefing; it's also the writer's step in `quaver briefing
+// setup` (DB-T03's setup registry: briefingWriterSetupStep).
+
+func init() {
+	briefingCommands["writer"] = briefingWriterCmd
+	briefingHelp = append(briefingHelp,
+		"  quaver briefing writer [template | local | cloud anthropic|openai-compatible | setup]",
+		"                                  choose the script's writer: the template, or AI on",
+		"                                  this computer (Ollama) or in the cloud (\"writer help\")")
+}
 
 const briefingWriterUsage = `Usage: quaver briefing writer [WRITER]
 
   (nothing)                     show the writer in use
+  setup [--model M] [--url U]   set up the local AI writer: check Ollama (or
+                                say how to install it), download the model,
+                                time a test briefing, then use it
   template                      the plain template writer (no AI)
   local [--model M] [--url U]   AI on this computer with Ollama (the default
-                                AI writer; run "quaver briefing setup" first)
+                                AI writer; run "quaver briefing writer setup" first)
   cloud anthropic [--model M] [--key]
                                 Claude, through Anthropic's API
   cloud openai-compatible --url BASE-URL --model M [--key]
@@ -62,6 +75,8 @@ func briefingWriterCmd(w io.Writer, args []string) error {
 	case "help", "-h", "--help":
 		fmt.Fprint(w, briefingWriterUsage)
 		return nil
+	case "setup":
+		return briefingWriterSetup(w, args[1:])
 	case "template":
 		cfg.Writer.Kind = "template"
 		if err := briefingSave(cfg); err != nil {
@@ -82,7 +97,7 @@ func briefingWriterCmd(w io.Writer, args []string) error {
 			return err
 		}
 		fmt.Fprintf(w, "Briefings are written on this computer by %s with Ollama. Nothing is sent anywhere.\n", or(s.Model, ai.DefaultLocalModel))
-		fmt.Fprintln(w, `Run "quaver briefing setup" to check Ollama and download the model.`)
+		fmt.Fprintln(w, `Run "quaver briefing writer setup" to check Ollama and download the model.`)
 		return nil
 	case "cloud":
 		if len(args) < 2 {
@@ -95,7 +110,7 @@ func briefingWriterCmd(w io.Writer, args []string) error {
 
 func showWriter(w io.Writer, cfg *briefing.Config) error {
 	if cfg.Writer.Kind != "ai" {
-		fmt.Fprintln(w, "Writer: template (no AI). Try \"quaver briefing setup\" for the AI writer.")
+		fmt.Fprintln(w, "Writer: template (no AI). Try \"quaver briefing writer setup\" for the AI writer.")
 		return nil
 	}
 	s, err := ai.Load(cfg.Writer)
@@ -249,9 +264,27 @@ or download the app from https://ollama.com/download and open it.`
 It starts as a service ("systemctl status ollama"). Or run "ollama serve".`
 }
 
-// briefingSetupCmd checks Ollama, pulls the model and times a test
+// briefingWriterSetupStep is the writer's step for `quaver briefing setup`
+// (DB-T03 runs each part's step in turn). It sets up the local AI writer
+// unless a cloud writer or the template is chosen explicitly.
+func briefingWriterSetupStep(w io.Writer) error {
+	cfg, err := briefingLoad()
+	if err != nil {
+		return err
+	}
+	if cfg.Writer.Kind == "template" {
+		fmt.Fprintln(w, "Writer: template (no AI). \"quaver briefing writer setup\" sets up the AI writer.")
+		return nil
+	}
+	if s, err := ai.Load(cfg.Writer); err == nil && cfg.Writer.Kind == "ai" && s.Provider != ai.ProviderLocal {
+		return showWriter(w, cfg)
+	}
+	return briefingWriterSetup(w, nil)
+}
+
+// briefingWriterSetup checks Ollama, pulls the model and times a test
 // briefing, then makes the local AI writer the writer.
-func briefingSetupCmd(w io.Writer, args []string) error {
+func briefingWriterSetup(w io.Writer, args []string) error {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	fs.SetOutput(w)
 	model := fs.String("model", "", "the Ollama model (default "+ai.DefaultLocalModel+")")
@@ -279,7 +312,7 @@ func briefingSetupCmd(w io.Writer, args []string) error {
 	if err != nil {
 		fmt.Fprintln(w, "not found")
 		fmt.Fprintln(w, ollamaInstall())
-		fmt.Fprintln(w, `Then run "quaver briefing setup" again.`)
+		fmt.Fprintln(w, `Then run "quaver briefing writer setup" again.`)
 		return errors.New("Ollama isn't running at " + or(s.URL, ai.DefaultOllamaURL))
 	}
 	fmt.Fprintf(w, "%s at %s\n", v, or(s.URL, ai.DefaultOllamaURL))

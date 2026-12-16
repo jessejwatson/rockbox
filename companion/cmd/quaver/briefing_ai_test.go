@@ -117,7 +117,7 @@ func TestBriefingSetupNoOllama(t *testing.T) {
 	url := "http://" + l.Addr().String()
 	l.Close()
 	var out strings.Builder
-	err := briefingSetupCmd(&out, []string{"--url", url})
+	err := briefingWriterCmd(&out, []string{"setup", "--url", url})
 	if err == nil || !strings.Contains(out.String(), "Install Ollama") {
 		t.Errorf("err %v, output %s", err, out.String())
 	}
@@ -160,7 +160,7 @@ func TestBriefingSetup(t *testing.T) {
 	defer srv.Close()
 
 	var out strings.Builder
-	if err := briefingSetupCmd(&out, []string{"--url", srv.URL}); err != nil {
+	if err := briefingCmd(&out, []string{"writer", "setup", "--url", srv.URL}); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 	o := out.String()

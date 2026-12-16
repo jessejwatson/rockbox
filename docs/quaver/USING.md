@@ -1353,7 +1353,7 @@ with nothing worth saying.
 [Ollama](https://ollama.com), so nothing leaves the computer.
 
 ```
-quaver briefing setup
+quaver briefing writer setup
 ```
 
 This checks for Ollama and, if it's missing, says how to install it:

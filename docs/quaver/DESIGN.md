@@ -2671,7 +2671,9 @@ writer's text for that section. A script still too long is cut at the last whole
 unparseable reply is retried once and is then an error. The log records each step and how long it took.
 
 **CLI** (`cmd/quaver/briefing_ai.go`):
-- `quaver briefing setup`: Ollama's version, or the install steps for the OS. Then the model (pulled with
+- `briefingWriterSetupStep` is the writer's step for the full `quaver briefing setup` (DB-T03's step registry).
+  It runs the writer setup unless the template or a cloud writer is chosen, in which case it says which.
+- `quaver briefing writer setup`: Ollama's version, or the install steps for the OS. Then the model (pulled with
   progress), a test briefing of `ai.SampleFacts` with its timing, and the config is saved.
 - `quaver briefing writer …`: sets `writer:` (`setWriter` encodes `ai.Settings`). The cloud choices print
   `ai.PrivacyNotice` and ask y/N (or `--yes`), then set `cloud_consent`. The key goes in `keychain.Default` as

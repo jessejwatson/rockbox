@@ -8,7 +8,7 @@ import (
 	"quaver/internal/briefing"
 )
 
-// SampleFacts are a made-up day for `quaver briefing setup`'s test
+// SampleFacts are a made-up day for `quaver briefing writer setup`'s test
 // generation and the docs' sample outputs: rain in the afternoon before an
 // outdoor event, a commute, and two news stories to summarise.
 func SampleFacts(now time.Time) (briefing.Facts, briefing.Profile) {

@@ -19,7 +19,7 @@ import (
 // DefaultOllamaURL is where Ollama listens unless configured otherwise.
 const DefaultOllamaURL = "http://localhost:11434"
 
-// DefaultLocalModel is the model `quaver briefing setup` pulls. See
+// DefaultLocalModel is the model `quaver briefing writer setup` pulls. See
 // DESIGN.md "Daily Briefing: AI writer" for the comparison behind it.
 const DefaultLocalModel = "qwen2.5:3b"
 
@@ -145,7 +145,7 @@ func (o *Ollama) connErr(err error) error {
 	}
 	var op *net.OpError
 	if errors.As(err, &op) {
-		return unavailable("Ollama isn't running at %s (start it, or run `quaver briefing setup`)", o.url())
+		return unavailable("Ollama isn't running at %s (start it, or run `quaver briefing writer setup`)", o.url())
 	}
 	return fmt.Errorf("ollama: %w", err)
 }
@@ -156,7 +156,7 @@ func (o *Ollama) statusErr(code int, body []byte) error {
 	}
 	_ = json.Unmarshal(body, &e)
 	if code == http.StatusNotFound && strings.Contains(e.Error, "not found") {
-		return unavailable("the model %s isn't installed (run `quaver briefing setup`, or `ollama pull %s`)", o.model(), o.model())
+		return unavailable("the model %s isn't installed (run `quaver briefing writer setup`, or `ollama pull %s`)", o.model(), o.model())
 	}
 	if e.Error == "" {
 		e.Error = strings.TrimSpace(string(body))
