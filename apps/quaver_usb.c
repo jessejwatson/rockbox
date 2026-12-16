@@ -136,13 +136,13 @@ static bool qvus_parse(const unsigned char *b, struct qvus *s)
     return true;
 }
 
-/* DB-T07: the time in a held block's message ("... Briefing at 05:30"), as
+/* DB-T07: the time in a held block's message ("Briefing at 05:30. Done: 3 added"), as
  * the computer wrote it, so a wrong clock here doesn't matter; "" for none */
 static void qvus_briefing_at(const struct qvus *s, char out[6])
 {
     const char *m = s->message;
 
-    /* the last one: a summary may come before it */
+    /* the first one: the message starts with it, then the sync's summary */
     out[0] = '\0';
     for (const char *c = strchr(m, ':'); c; c = strchr(c + 1, ':'))
     {
@@ -153,6 +153,7 @@ static void qvus_briefing_at(const struct qvus *s, char out[6])
         {
             memcpy(out, p, c + 3 - p);
             out[c + 3 - p] = '\0';
+            return;
         }
     }
 }

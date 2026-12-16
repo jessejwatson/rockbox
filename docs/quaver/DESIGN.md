@@ -1605,7 +1605,7 @@ every 500 ms (*Transferring*). Press `u` for USB.
 
 **Held** (DB-T07). A sync with a scheduled briefing due leaves the card unmounted but not ejected, so the computer can
 take it again at the time. It's safe to unplug, so the screen says so without waiting for the eject. The time is read
-from the block's message (*… Briefing at 05:30*), as the computer wrote it, so the player's clock doesn't matter. Like
+from the block's message (it starts *Briefing at 05:30*), as the computer wrote it, so the player's clock doesn't matter. Like
 *done* it doesn't go stale, and it doesn't keep the screen on. Firmware from before this shows *Connected*.
 
 **Battery care** (DB-T09). While it holds the charge, *Battery care: holding at 80%* (Orbit: *holding at 80%*) is the small line: under
