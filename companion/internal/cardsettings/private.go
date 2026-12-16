@@ -4,6 +4,7 @@ package cardsettings
 
 import (
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -76,15 +77,38 @@ func hasSecretURL(v any) bool {
 // privateField says a field stays here. section is the kind of the
 // briefing section it's in, or "" elsewhere.
 func privateField(section, name string, v any) bool {
+	if section != "" && headerNames(name, v) {
+		return false
+	}
+	if s, ok := v.(string); ok && section == "url" && name == "path" && !strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "~") {
+		return false // where a field is in the JSON (DB-T06), not a file
+	}
 	if hasWord(name, secretWords) || hasWord(name, localWords) || hasSecretURL(v) {
 		return true
 	}
 	if section == "" {
 		return hasWord(name, addressWords)
 	}
-	// a calendar's ICS address and Instapaper's feed are private links:
-	// whoever has one reads the calendar or the list
-	return name == "calendars" || name == "ics" || (section == "instapaper" && name == "url")
+	return privateLinks && (name == "calendars" || name == "ics" || (section == "instapaper" && name == "url"))
+}
+
+// privateLinks keeps a calendar's ICS address and Instapaper's feed here:
+// whoever has one reads the calendar or the list. Setting it to false is
+// all it takes for them to travel (one with a password or token in it
+// still doesn't).
+const privateLinks = true
+
+var headerName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*$`)
+
+// headerNames says a section's headers field has only the headers' names
+// (a url section's, DB-T06: their values are in the keychain). Anything
+// else in it, such as "Authorization: Bearer ...", is private.
+func headerNames(name string, v any) bool {
+	l, ok := v.([]any)
+	return ok && name == "headers" && !slices.ContainsFunc(l, func(x any) bool {
+		s, ok := x.(string)
+		return !ok || !headerName.MatchString(s)
+	})
 }
 
 // strip is v without its private fields, at any depth, and their names.

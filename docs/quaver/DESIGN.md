@@ -1941,7 +1941,9 @@ read from one:
 - passwords and API keys: they're in the keychain, never in these files. In `briefing.yaml`, any field with a word
   such as `key`, `token`, `secret`, `password`, `auth` or `headers` in its name, at any depth;
 - private links: URLs with a user, password or token-like parameter in them, calendars' (ICS) URLs, and Instapaper's feed.
-  The rest of the item travels, with the names of the missing fields in `held`, so the other computer can ask;
+  The rest of the item travels, with the names of the missing fields in `held`, so the other computer can ask.
+  To let calendars' and Instapaper's links travel, set `privateLinks` in `private.go` to false. A `url` section's
+  `headers` travel only as a list of names (their values are in the keychain);
 - this machine's: `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
   `script`, `binary` and the like; outside sections also `url`, `endpoint`, `host`, `port` (the local Ollama);
 - `command` sections, whole.

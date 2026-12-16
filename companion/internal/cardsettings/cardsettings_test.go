@@ -429,6 +429,8 @@ sections:
   - {id: later, kind: instapaper, enabled: true, mode: summary, url: "https://instapaper.com/rss/SECRET8"}
   - {id: odd, kind: url, enabled: true, url: "https://api.example/x", headers: {Authorization: SECRET9}}
   - {id: odd-2, kind: url, enabled: true, url: "https://api.example/x?api_key=SECRET10"}
+  - {id: odd-3, kind: url, enabled: true, url: "https://api.example/y", headers: [X-Api-Key], timeout: 20s, fields: [{label: Temp, path: "current.temp"}]}
+  - {id: odd-4, kind: url, enabled: true, url: "https://api.example/z", headers: ["X-Api-Key: SECRET11"]}
   - {id: news, kind: news, enabled: true, url: "https://news.example/rss"}
 `)
 	a.merge(card)
@@ -452,7 +454,9 @@ sections:
 		t.Error("asked for a password it has")
 	}
 	want(t, "B's shows", b.shows(), []string{"Again", "Open"})
-	want(t, "B's sections", b.sectionIDs(), []string{"work", "later", "odd", "odd-2", "news"})
+	want(t, "B's sections", b.sectionIDs(), []string{"work", "later", "odd", "odd-2", "odd-3", "odd-4", "news"})
+	want(t, "B's header names", b.section("odd-3")["headers"], any([]any{"X-Api-Key"}))
+	want(t, "B's fields", b.section("odd-3")["fields"], any([]any{map[string]any{"label": "Temp", "path": "current.temp"}}))
 	w := b.briefing()["writer"].(map[string]any)
 	want(t, "model", w["model"], any("llama"))
 	want(t, "max_tokens", w["max_tokens"], any(400))
