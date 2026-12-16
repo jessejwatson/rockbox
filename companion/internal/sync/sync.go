@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"quaver/internal/art"
+	"quaver/internal/briefing"
 	"quaver/internal/config"
 	"quaver/internal/device"
 	"quaver/internal/firmware"
@@ -70,6 +71,11 @@ type Deps struct {
 	// the plan (a dry run plans with them, writing nothing), and the
 	// sync's result is recorded.
 	Cards *known.Registry
+	// Briefing is the Daily Briefing's config (DB-T01): if on, one is
+	// made after the podcasts (briefing.Run). nil: none. BriefingEnv, if
+	// set, is its sources' environment (tests point it at fakes).
+	Briefing    *briefing.Config
+	BriefingEnv func() *briefing.Env
 }
 
 func (d *Deps) defaults() {
@@ -224,6 +230,7 @@ type Session struct {
 	podMarks        *podcast.State
 	removedEpisodes []string
 	podDownloaded   int
+	briefingDone    bool           // the briefing was made (or failed) this sync
 	podCache        *podcast.Cache // podcasts.cache on (B1-T42), as at the plan
 	// rebuild: state.json and its backup were both damaged (B1-T71); this
 	// sync rebuilds the state by adopting the files already on the card
@@ -597,6 +604,7 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 		s.podcastArt,      // the shows' covers
 		s.podcastText,     // their show.txt and the episodes' notes (B1-T59)
 		s.podcastChapters, // the episodes' chapters (B1-T61)
+		s.makeBriefing,    // the Daily Briefing (DB-T01), after the podcasts
 		s.lyrics,          // 9. lyrics
 		func(context.Context) error { return s.playlists() }, // 10. playlists
 	}

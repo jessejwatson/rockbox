@@ -70,6 +70,9 @@ Usage:
                  | remove NAME-OR-URL
                               podcasts: find and subscribe to shows
                               (quaver podcast help)
+  quaver briefing [enable|disable|add|remove|move|set|about|preview|list]
+                              the Daily Briefing: a spoken episode made at each
+                              sync (quaver briefing help)
   quaver config [list|get NAME|set NAME VALUE]
                               the companion's options on this computer, e.g.
                               auto_update_firmware on (quaver config help)
@@ -129,7 +132,7 @@ func run(args []string) error {
 		checkAgent(os.Stdout)
 		// the podcasts (B1-T40); the card mounted if nothing did (B1-T70)
 		return tui.Run(&tui.Env{Cfg: cfg, Version: Version, SelfCheck: selfCheck(), Mount: localMount(cfg),
-			Deps: qsync.Deps{Podcasts: qsync.PodcastsFromConfig(cfg)}})
+			Deps: qsync.Deps{Podcasts: qsync.PodcastsFromConfig(cfg), Briefing: briefingForSync()}})
 	case "version", "--version", "-v":
 		ch := config.BuildChannel()
 		if cfg, err := config.Load(); err == nil {
@@ -159,6 +162,8 @@ func run(args []string) error {
 		return configCmd(args)
 	case "podcast", "podcasts":
 		return podcastCmd(os.Stdout, args)
+	case "briefing":
+		return briefingCmd(os.Stdout, args)
 	case "update-check":
 		return updateCheckCmd(os.Stdout)
 	case "help", "-h", "--help":
@@ -302,7 +307,7 @@ func syncCmd(args []string) error {
 	var res *qsync.Result
 	if *dry { // a dry run changes nothing and locks nothing: no owner needed
 		res, err = syncOnce(ctx, cfg, mount, qsync.Deps{Log: log, Progress: cliProgress(os.Stdout),
-			Podcasts: qsync.PodcastsFromConfig(cfg), Cards: cardsRegistry()}, true, *yes, false, true)
+			Podcasts: qsync.PodcastsFromConfig(cfg), Cards: cardsRegistry(), Briefing: briefingForSync()}, true, *yes, false, true)
 	} else {
 		// the agent runs it if it's running; else this process, serving the
 		// control socket meanwhile (B1-T10)

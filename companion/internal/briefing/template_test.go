@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package briefing
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The template writer, from every kind of source, made the evening before.
+func TestTemplateWriter(t *testing.T) {
+	w := newWorld(t)
+	w.ics["/cal.ics"] = testICS
+	w.feeds["/news.xml"] = strings.ReplaceAll(rssFeed, "{{URL}}", w.URL)
+	w.feeds["/ip.xml"] = strings.ReplaceAll(atomFeed, "{{URL}}", w.URL)
+	w.pages["/a/bridge"] = article
+	cfg := &Config{Timezone: "Australia/Sydney", Profile: Profile{Name: "Jesse"}, Sections: []SectionConfig{
+		{ID: "weather", Kind: KindWeather, Enabled: true, Place: "Newcastle"},
+		{ID: "calendar", Kind: KindCalendar, Enabled: true, Calendars: []string{w.URL + "/cal.ics"}},
+		{ID: "news", Kind: KindNews, Enabled: true, URL: w.URL + "/news.xml", MaxItems: 2, Mode: ModeSummary, Title: "Local news"},
+		{ID: "news-2", Kind: KindNews, Enabled: true, URL: w.URL + "/news.xml", MaxItems: 1, Mode: ModeHeadlines},
+		{ID: "news-3", Kind: KindNews, Enabled: true, URL: w.URL + "/news.xml", MaxItems: 1, Mode: ModeOneSentence},
+		{ID: "instapaper", Kind: KindInstapaper, Enabled: true, URL: w.URL + "/ip.xml"},
+		{ID: "new-on-card", Kind: KindNewOnCard, Enabled: true},
+	}}
+	env := w.env()
+	env.NewOnCard = NewOnCard{Episodes: []NewEpisode{{Show: "The Daily", Title: "Rates explained"}},
+		Albums: []NewAlbum{{Artist: "Tame Impala", Album: "Currents", Songs: 13}}}
+	now := time.Date(2026, 12, 17, 20, 15, 0, 0, syd)
+	f, s, err := Make(context.Background(), cfg, env, TemplateWriter{}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Warnings) != 0 || len(s.Sections) != len(cfg.Sections)+2 || s.Writer != "template" {
+		t.Fatalf("%v %+v", f.Warnings, s)
+	}
+	byID := map[string]string{}
+	for _, sec := range s.Sections {
+		byID[sec.ID] = sec.Text
+	}
+	want := map[string]string{
+		IntroID:   "Good evening, Jesse. Here's your briefing for tomorrow, Friday 18 December.",
+		"weather": "Weather for tomorrow. In Newcastle: light rain, 15 to 26 degrees. Chance of rain up to 70% around 2pm. Wind up to 25 km/h. UV index up to 9. Rain is likely at 3pm.",
+		"calendar": "Your day. You have 7 events tomorrow. All day: Conference. All day: Sam's birthday. 8am to 8:15am: Stand-up. " +
+			"9:30am to 10am: Dentist, at Hunter St, Newcastle. 4pm to 5pm: Monthly review (moved). 5pm to 5:30pm: Every second day. 11pm to 11:30pm: London call.",
+		"news": "Local news. Bridge reopens after repairs. The Stockton bridge reopened on Thursday after three months of repairs costing $12 million. " +
+			"Council said the new deck would last fifty years, and cyclists get a wider lane. Traffic was heavy in the morning but cleared by nine. " +
+			"Knights win the final. A sport story. Rugby league.",
+		"news-2":      "Hunter News. Bridge reopens after repairs.",
+		"news-3":      "Hunter News. Bridge reopens after repairs. The Stockton bridge reopened on Thursday.",
+		"instapaper":  "From your reading list. How to sleep better. Sleep matters.",
+		"new-on-card": "New on your player. A new episode of The Daily: Rates explained. New music: Currents by Tame Impala.",
+		OutroID:       "That's your briefing. Have a good Friday.",
+	}
+	for id, txt := range want {
+		if byID[id] != txt {
+			t.Errorf("%s:\n got %q\nwant %q", id, byID[id], txt)
+		}
+	}
+	if !strings.HasPrefix(s.Notes, "Briefing for Friday 18 December 2026\n") || !strings.Contains(s.Notes, "- Bridge reopens after repairs "+w.URL+"/a/bridge\n") ||
+		strings.Contains(s.Notes, "midday:") {
+		t.Fatal(s.Notes)
+	}
+	// made in the morning: today
+	f, s, _ = Make(context.Background(), cfg, env, TemplateWriter{}, now.Add(-13*time.Hour))
+	if s.Sections[0].Text != "Good morning, Jesse. Here's your briefing for today, Thursday 17 December." || !strings.HasPrefix(s.Sections[1].Text, "Weather for today.") ||
+		s.Sections[len(s.Sections)-1].Text != "That's your briefing. Have a good Thursday." {
+		t.Fatalf("%+v", s.Sections)
+	}
+}
+
+// Empty sections are said as such.
+func TestTemplateEmpty(t *testing.T) {
+	f := Facts{Covers: covers, Location: "Australia/Sydney", Generated: covers.Add(-5 * time.Hour), Sections: []Section{
+		{ID: "c", Kind: KindCalendar, Title: "Your day"}, {ID: "n", Kind: KindNewOnCard, Title: "New"}}}
+	s, _ := TemplateWriter{}.Write(context.Background(), f, Profile{}, Options{})
+	if s.Sections[0].Text != "Good evening. Here's your briefing for tomorrow, Friday 18 December." || s.Sections[1].Text != "Your day. Nothing in your calendar tomorrow." ||
+		len(s.Sections) != 3 || s.Sections[2].ID != OutroID {
+		t.Fatalf("%+v", s.Sections)
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write(context.Context, Facts, Profile, Options) (Script, error) {
+	return Script{}, errors.New("model offline")
+}
+
+// The AI writer falls back to the template's.
+func TestWriterFor(t *testing.T) {
+	cfg := &Config{}
+	if w, err := WriterFor(cfg, ""); err != nil || w != (TemplateWriter{}) {
+		t.Fatal(w, err)
+	}
+	if _, err := WriterFor(cfg, "ai"); err == nil {
+		t.Fatal("an AI writer without one")
+	}
+	NewAIWriter = func(WriterConfig) (Writer, error) { return failingWriter{}, nil }
+	defer func() { NewAIWriter = nil }()
+	cfg.Writer.Kind = "ai"
+	w, err := WriterFor(cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := w.Write(context.Background(), Facts{Covers: covers, Generated: covers, Location: "Australia/Sydney"}, Profile{}, Options{})
+	if err != nil || !strings.HasPrefix(s.Writer, "template (the AI writer failed: model offline)") || len(s.Sections) != 2 {
+		t.Fatal(s, err)
+	}
+	if _, err := WriterFor(cfg, "gpt"); err == nil {
+		t.Fatal("no error")
+	}
+}

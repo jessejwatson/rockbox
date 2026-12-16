@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
+	"strings"
 	gosync "sync"
 	"time"
 )
@@ -182,4 +183,43 @@ func Make(ctx context.Context, cfg *Config, env *Env, w Writer, now time.Time) (
 	}
 	s, err := w.Write(ctx, f, cfg.Profile, Options{Now: now, Writer: cfg.Writer})
 	return f, s, err
+}
+
+// Run makes the briefing at a sync (after the podcasts) and hands it to
+// Produce for the card at mount: the config's writer, the template
+// writer if that can't be made. A source that fails is a warning (the
+// log); the error is the briefing's, which the sync logs as a warning.
+func Run(ctx context.Context, cfg *Config, env *Env, mount string, now time.Time) error {
+	if env.Log == nil {
+		env.Log = slog.New(slog.DiscardHandler)
+	}
+	w, err := WriterFor(cfg, "")
+	if err != nil {
+		env.Log.Warn("briefing: the template writer stands in", "err", err)
+		w = TemplateWriter{}
+	}
+	f, s, err := Make(ctx, cfg, env, w, now)
+	if err != nil {
+		return err
+	}
+	words := 0
+	for _, sec := range s.Sections {
+		words += len(strings.Fields(sec.Text))
+	}
+	env.Log.Info("briefing: written", "covers", f.Covers.Format("2006-01-02"), "sections", len(f.Sections),
+		"left_out", len(f.Warnings), "writer", s.Writer, "words", words)
+	if Produce == nil {
+		env.Log.Info("briefing: no voice in this version; the script is not put on the card", "script", s.Text())
+		return nil
+	}
+	return Produce(ctx, mount, f, s, cfg, env.Log)
+}
+
+// Text is the script's spoken text, section by section.
+func (s Script) Text() string {
+	var parts []string
+	for _, sec := range s.Sections {
+		parts = append(parts, sec.Text)
+	}
+	return strings.Join(parts, "\n\n")
 }

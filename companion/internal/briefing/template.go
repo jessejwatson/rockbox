@@ -11,7 +11,7 @@ import (
 
 // TemplateWriter writes a plain script from the facts, without AI: always
 // available, and what the AI writer falls back to. It says each item's
-// Text; it ignores Instruction and RelevantOnly (the AI writer's), and
+// Text (an empty new-on-card section is left out); it ignores Instruction and RelevantOnly (the AI writer's), and
 // for a summary it reads the article's first sentences.
 type TemplateWriter struct{}
 
@@ -40,6 +40,9 @@ func (TemplateWriter) Write(ctx context.Context, f Facts, p Profile, o Options) 
 	s.Sections = append(s.Sections, ScriptSection{ID: IntroID, Title: "Introduction", Text: intro})
 	fmt.Fprintf(&notes, "Briefing for %s\n", f.Covers.Format("Monday 2 January 2006"))
 	for _, sec := range f.Sections {
+		if sec.Kind == KindNewOnCard && len(sec.Items) == 0 {
+			continue // nothing new: not worth a chapter
+		}
 		text := sectionText(sec, day)
 		s.Sections = append(s.Sections, ScriptSection{ID: sec.ID, Title: sec.Title, Text: text})
 		fmt.Fprintf(&notes, "\n%s\n", sec.Title)
@@ -57,7 +60,7 @@ func (TemplateWriter) Write(ctx context.Context, f Facts, p Profile, o Options) 
 			fmt.Fprintf(&notes, "- %s\n", line)
 		}
 	}
-	s.Sections = append(s.Sections, ScriptSection{ID: OutroID, Title: "That's all", Text: "That's your briefing. Have a good " + partOf(day) + "."})
+	s.Sections = append(s.Sections, ScriptSection{ID: OutroID, Title: "That's all", Text: "That's your briefing. Have a good " + f.Covers.Format("Monday") + "."})
 	s.Notes = notes.String()
 	return s, nil
 }
@@ -65,13 +68,15 @@ func (TemplateWriter) Write(ctx context.Context, f Facts, p Profile, o Options) 
 // sectionText is a section's spoken text.
 func sectionText(sec Section, day string) string {
 	var b strings.Builder
-	b.WriteString(sec.Title + ". ")
+	if sec.Kind == KindWeather {
+		b.WriteString(sec.Title + " for " + day + ". ")
+	} else {
+		b.WriteString(sec.Title + ". ")
+	}
 	if len(sec.Items) == 0 {
 		switch sec.Kind {
 		case KindCalendar:
 			b.WriteString("Nothing in your calendar " + day + ".")
-		case KindNewOnCard:
-			b.WriteString("Nothing new on your player this time.")
 		default:
 			b.WriteString("Nothing to report.")
 		}
@@ -79,7 +84,7 @@ func sectionText(sec Section, day string) string {
 	}
 	switch sec.Kind {
 	case KindWeather:
-		b.WriteString(capital(day) + ". " + sec.Items[0].Text)
+		b.WriteString(sec.Items[0].Text)
 		// the hours with rain likely, if any
 		var wet []string
 		for _, it := range sec.Items[1:] {
@@ -151,13 +156,6 @@ func DayName(covers, now time.Time) string {
 		return "tomorrow"
 	}
 	return covers.Format("Monday")
-}
-
-func partOf(day string) string {
-	if day == "today" {
-		return "day"
-	}
-	return day
 }
 
 func greeting(now time.Time) string {
