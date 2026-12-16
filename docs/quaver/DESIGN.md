@@ -2370,3 +2370,72 @@ settings can go on the card (DB-T08) as they are.
   paths and links, a checksum mismatch, and no build for the platform).
 - `QUAVER_TEST_TTS=1` (with `QUAVER_TEST_TTS_DIR` for Kokoro and Piper) also
   runs the real engines.
+
+## Player: after the Daily Briefing (DB-T10)
+
+This is the player's half of DB-T05. When the briefing plays to its end, the
+player continues into the tracks the companion chose. Code:
+`apps/quaver_briefing_next.c`.
+
+**The contract: `/.quaver/briefing-next.m3u8`.** The companion writes it at
+each sync, and removes it when there's no pick.
+
+- UTF-8, one absolute card path per line, starting with `/`, in play order.
+- A UTF-8 BOM, surrounding spaces and CR are tolerated.
+- An optional first line, `#QUAVER-KIND:music` or `#QUAVER-KIND:podcast`,
+  sets the speed (B1-T52) for every track of the playlist made from the
+  file. Without it, each track's folder decides, as everywhere (`/Podcasts/`
+  is the podcast speed).
+- Other lines starting with `#`, and blank lines, are ignored.
+- A path that isn't on the card is skipped. At most 200 tracks are taken.
+- If the file is missing or has no playable path, nothing happens: playback
+  stops at the end of the briefing as before.
+
+**The trigger.** The briefing is any track in `/Podcasts/Daily Briefing/`.
+It must end on its own:
+
+- **What counts.** quaver.c's `PLAYBACK_EVENT_TRACK_FINISH` handler (the
+  audio thread) sees the briefing's track finish with `TEF_AUTO_SKIP` and not
+  `TEF_REWIND`. That includes the end of its playlist (an episode plays
+  alone).
+- **What doesn't.** A manual skip, Stop, or a new selection carries no
+  `TEF_AUTO_SKIP`. A held Next that seeks to the end does set
+  `TEF_AUTO_SKIP`, so the UI tick records when it last saw the briefing
+  fast-forwarding (`status_get_ffmode()`); an end within 2 s of that is a
+  seek, not a play-out.
+
+**Acting on it** happens in the UI thread, and two paths handle it:
+
+- **In Now Playing:** `apps/gui/wps.c` checks before it leaves because
+  playback stopped. `quaver_briefing_continue()` starts the list, and Now
+  Playing stays open on the new track. The finish event comes before
+  `audio_stop_playback()` sets the stopped state, and `audio_play()` returns
+  once playback has started.
+- **Elsewhere** (Home, lists, and Repeat, which would start the briefing
+  again): `quaver_briefing_tick()`, on each action update.
+
+**Starting the list.**
+
+- `playlist_create()` replaces the current playlist, as picking an episode
+  does, and each playable line is inserted in order.
+- `playlist_start(0, pos)` starts it. If the first track is an episode,
+  `pos` is its `podcasts.state` position (`quaver_podcasts_resume_pos()`:
+  zero if it was played). An episode later in the list is seeked to its
+  saved place when it starts, as any episode is (B1-T43).
+- Home's player card and the resume cards follow the playing track, as for
+  any track.
+
+**The kind's speed.**
+
+- `quaver_speed_kind_of(path)` replaces `quaver_is_episode()` in the speed
+  code (`apps/quaver_nowplaying.c`). For a track of the list made from the
+  file, the answer is the file's kind; otherwise it's by folder.
+- The list is kept as case-folded CRC-32s of its paths.
+- The kind ends as soon as something else plays.
+
+**Constraints.** It's all Quaver-side, with no core playback changes. Nothing
+is allocated: the line buffer and the 200 checksums are static.
+`apps/gui/wps.c` gets the one-line check above.
+
+**Not done:** an "Up next" toast (optional in the task).
+

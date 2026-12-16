@@ -64,6 +64,7 @@ quaver_textview.c /* quaver: the text viewer (B1-T60) */
 quaver_chapters.c /* quaver: podcast chapters (B1-T62) */
 quaver_list.c /* quaver: Line's list jump buttons and track numbers */
 quaver_podcasts.c /* quaver: Library → Podcasts (B1-T43) */
+quaver_briefing_next.c /* quaver: after the Daily Briefing, briefing-next.m3u8 (DB-T10) */
 quaver_resume.c /* quaver: the last music and the last episode, for the resume cards (B1-T57) */
 quaver_card.c /* quaver: the resume cards on Music and Podcasts (B1-T58) */
 #endif

@@ -190,6 +190,7 @@ static void short_play_track_finish(unsigned short id, void *data)
     (void)id;
     quaver_speed_track_finish(ev);  /* B1-T52: the next track's speed */
     quaver_resume_track_finish(ev); /* B1-T57: a song's position as it stops */
+    quaver_briefing_track_finish(ev); /* DB-T10: the briefing played out */
     if ((ev->flags & TEF_AUTO_SKIP) && ev->id3 &&
         (ev->id3->elapsed < SHORT_PLAY_MS ||
          ev->id3->elapsed < ev->id3->length / 4))
@@ -395,6 +396,7 @@ static void quaver_action_update(unsigned short id, void *data)
     (void)data;
     short_play_tick();
     quaver_podcasts_tick(); /* B1-T43: an episode's position */
+    quaver_briefing_tick(); /* DB-T10: on to briefing-next.m3u8 */
     quaver_speed_tick();    /* B1-T52: the speed of what plays */
     quaver_resume_tick();   /* B1-T57: the music kept for its card */
     resume_tick();
