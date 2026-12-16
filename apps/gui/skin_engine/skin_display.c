@@ -58,6 +58,9 @@
 #include "playback.h"
 #include "backdrop.h"
 #include "viewport.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver (B1-T64): a podcast show's cover */
+#endif
 #if CONFIG_TUNER
 #include "radio.h"
 #include "tuner.h"
@@ -506,6 +509,10 @@ void wps_display_images(struct gui_wps *gwps, struct viewport* vp)
     struct wps_data *data = gwps->data;
     struct screen *display = gwps->display;
 
+#ifdef QUAVER
+    /* quaver (B1-T64): a podcast show's cover (%Qv), like the album art */
+    quaver_podcasts_cover_draw(display, vp);
+#endif
     /* Start with album art, as it may be drawn over by mask images */
 #ifdef HAVE_ALBUMART
     struct skin_albumart *aa = SKINOFFSETTOPTR(get_skin_buffer(data), data->albumart);

@@ -521,6 +521,14 @@ bool quaver_podcasts_played(const struct gui_synclist *l, int item);
 int quaver_podcasts_header(const struct gui_synclist *l);
 struct bitmap;
 const struct bitmap *quaver_podcasts_cover(void);
+/* B1-T64: %Qv in viewport vp asks for the cover; wps_display_images()
+ * draws it there (after the text, before the images, as album art):
+ * centred in the viewport, on its foreground colour (the theme's art
+ * surface) if it isn't square */
+struct viewport;
+struct screen;
+void quaver_podcasts_cover_mark(const struct viewport *vp);
+void quaver_podcasts_cover_draw(struct screen *display, struct viewport *vp);
 const char *quaver_podcasts_desc_line(int line, int lines, int width,
                                       int font, char *buf, size_t size);
 /* B1-T60: an episode's notes (the companion's "<file>.txt" next to it,

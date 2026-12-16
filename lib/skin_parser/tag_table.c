@@ -261,8 +261,8 @@ static const struct tag_info legal_tags[] =
      * the newest episode is (the header above it), else nothing. %Qk, the
      * show has a cover. %Qe(line,lines), a line of the description wrapped
      * to the viewport's width in its font, "…" ending line `lines` if
-     * there's more. %Qv draws the cover (decoded when the page opened) at
-     * the viewport's top left */
+     * there's more. %Qv draws the cover (decoded when the page opened),
+     * centred in the viewport, after its text, as %Cd (B1-T64) */
     TAG(SKIN_TOKEN_QUAVER_SHOW_HEADER,       "Qi" , "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_QUAVER_SHOW_HAS_COVER,    "Qk" , "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_QUAVER_SHOW_DESC_LINE,    "Qe" , "II", SKIN_REFRESH_DYNAMIC),

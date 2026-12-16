@@ -356,16 +356,14 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
         }
 #endif
 #ifdef QUAVER
-        /* quaver (B1-T60): a podcast show's cover, at the viewport's top
-         * left; decoded when the show page opened (apps/quaver_podcasts.c) */
+        /* quaver (B1-T60): a podcast show's cover, decoded when the show
+         * page opened (apps/quaver_podcasts.c). B1-T64: drawn as album art
+         * is, after the viewport's text (whose line clear would wipe its
+         * top) and before its images (the rounded corners): by
+         * wps_display_images() */
         case SKIN_TOKEN_QUAVER_SHOW_COVER:
-        {
-            const struct bitmap *bm = quaver_podcasts_cover();
-            if (bm)
-                gwps->display->bitmap((const fb_data *)bm->data, 0, 0,
-                                      bm->width, bm->height);
+            quaver_podcasts_cover_mark(*gwps->display->current_viewport);
             break;
-        }
 #endif
         case SKIN_TOKEN_DRAW_INBUILTBAR:
             gui_statusbar_draw(&(statusbars.statusbars[gwps->display->screen_type]),

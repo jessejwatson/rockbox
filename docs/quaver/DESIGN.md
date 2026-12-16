@@ -407,7 +407,7 @@ of the audio extension) open from hold OK's *Show Notes* and the Now Playing men
 |---|---|
 | `%Qi` | 1 when the description item is selected, 2 when the newest episode is (the header shows in both), else nothing (also on the jump buttons) |
 | `%Qk` | the show has a cover |
-| `%Qv` | draws the cover, 64 × 64 at most (aspect kept), at the viewport's top left |
+| `%Qv` | draws the cover (64 × 64 at most, aspect kept), centred in the viewport on its `%Vf` colour if it isn't square; after the viewport's text, as `%Cd` (B1-T64) |
 | `%Qe(n,lines)` | line *n* of the description, wrapped in C to the viewport's width in its font; line *lines* ends in "…" if there's more |
 
 The wrapping is the firmware's (`quaver_wrap_line()`, at spaces, or inside a word longer than the line), as the
@@ -418,6 +418,24 @@ skin language can't measure text. In `%Qi` states the big list title and the row
   or at x 16 (w 288) without a cover. The selected row stays at 108.
 - **Orbit:** the neighbours above the selection show the bare arc; the cover at 84, 32 (screen), the description
   beside it at x 158 or from x 84 without a cover, in `15-Inter`.
+
+**Cover (B1-T64).** Rounded as the album art is ([Rounded album art](#rounded-album-art)): the cover's viewport is
+`%Qv%xd(cvtl)%xd(cvtr)%xd(cvbl)%xd(cvbr)`, the four corner images that round each theme's album art (Line's
+`artc-*.bmp`, radius 7; Orbit's, radius 12, made for its 64 px art box), loaded at the cover box's corners. They
+were made for the same page colour as the lists', so no new images; accent variants load the base theme's. `%Vf` is
+the art surface (Line `div`, Orbit `surf`), so a wide or tall cover sits centred on a rounded card, as album art does
+with `%Cl(…,c,c)`. The companion scales a feed's cover to fit `art_size` with its aspect kept (it doesn't crop), and
+the firmware scales that to fit 64 × 64 (`FORMAT_RESIZE | FORMAT_KEEP_ASPECT`, up or down), so the whole cover is
+always shown.
+
+*Why the top was sometimes cut off.* `%Qv` used to draw the bitmap while its viewport's tags were being rendered,
+before the viewport's text. The skin engine then wrote the viewport's first line, which clears the line's height (in
+the viewport's background colour) first, and that wiped the top ~19 px of the cover. Later partial refreshes don't
+clear that line, so scrolling to *About this show* and back showed the whole cover; it was cut only on a full redraw
+(opening the page, coming back from the text viewer or Now Playing). Not a scroll offset: the header is fixed skin
+viewports, which the list's scrolling doesn't move. Now `%Qv` only marks its viewport
+(`quaver_podcasts_cover_mark()`), and `wps_display_images()` draws the cover after the text and before the images,
+where `%Cd` is drawn, so the corners go over it.
 
 **Memory (B1-T31).** Nothing is allocated. `show.txt` (≤ 4000 bytes of description) and the notes (≤ 16000) go
 into static buffers when the page or the notes open; the cover is decoded once when the page opens, in the plugin
