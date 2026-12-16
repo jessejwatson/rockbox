@@ -32,6 +32,7 @@ import (
 	"quaver/internal/scrobble"
 	"quaver/internal/subsonic"
 	"quaver/internal/tags"
+	"quaver/internal/usbstatus"
 )
 
 // Workers is the number of parallel downloads.
@@ -85,6 +86,13 @@ type Deps struct {
 	// dir (briefing.Prepare's) and true if there's one, and the sync
 	// delivers it instead of making one. nil, or false: made at the sync.
 	BriefingReady func(covers string) (dir string, ok bool)
+	// BriefingSchedule, if set, is the scheduled briefing (DB-T07): with a
+	// run due within briefing.HoldFor, the sync holds the card for it
+	// (unmounted, not ejected) rather than ejecting it.
+	BriefingSchedule *briefing.Scheduler
+	// Unmount unmounts a held card without ejecting it, and returns its
+	// device (default device.Unmount).
+	Unmount func(mount string) (string, error)
 }
 
 func (d *Deps) defaults() {
@@ -105,6 +113,9 @@ func (d *Deps) defaults() {
 	}
 	if d.Eject == nil {
 		d.Eject = device.Eject
+	}
+	if d.Unmount == nil {
+		d.Unmount = device.Unmount
 	}
 }
 
@@ -1114,6 +1125,9 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 		defer release()
 		s.unlock()
 		s.unlock = func() {}
+		if s.hold() {
+			return
+		}
 		// the USB status block says "finished" (finishStatus, above:
 		// written, flushed and closed) before the card goes; the player
 		// stays on its USB screen, safe to unplug (B1-T72)
@@ -1126,6 +1140,38 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 			s.Log.Info("card ejected: the player stays on its USB screen, safe to unplug", "mount", s.Mount)
 		}
 	}
+}
+
+// hold holds the card for a scheduled briefing due within
+// briefing.HoldFor (DB-T07): the status block says so (Held, with the
+// time), then the card is unmounted (flushed, safe to unplug) but not
+// ejected, so the scheduler can mount it again at the time and eject it
+// after the delivery. The firmware takes an eject but not a load: an
+// ejected card can't be written again until it's plugged in again.
+func (s *Session) hold() bool {
+	sch := s.Deps.BriefingSchedule
+	if sch == nil {
+		return false
+	}
+	sch.Release(s.Dev.ID) // a card held before and plugged in again
+	next := sch.Next()
+	if next.IsZero() || next.Sub(s.Now()) > briefing.HoldFor {
+		return false
+	}
+	at := next.Format("15:04")
+	if b, _, _, err := usbstatus.Read(usbstatus.Path(s.Mount)); err == nil && b.State == usbstatus.Done {
+		b.State, b.Message = usbstatus.Held, short(strings.TrimSuffix(b.Message, ".")+". Briefing at "+at)
+		usbstatus.Open(s.Mount).Finish(b)
+	}
+	dev, err := s.Unmount(s.Mount)
+	if err != nil {
+		s.Log.Warn("card not held for the scheduled briefing: ejected instead (the briefing goes on it when it's plugged in again)", "err", err)
+		return false
+	}
+	sch.Hold(s.Dev.ID, dev)
+	s.Log.Info("card unmounted (safe to unplug), not ejected: the scheduled briefing at "+at+" mounts it again, then ejects it",
+		"mount", s.Mount, "dev", dev)
+	return true
 }
 
 // Summary is one line on how a sync ended, for the list of cards (B1-T54).

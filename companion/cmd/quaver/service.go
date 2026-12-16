@@ -338,6 +338,9 @@ func (s *svc) status() error {
 			s.usbDisks(cfg)
 		}
 	}
+	for _, l := range briefingScheduler(nil).Status() { // DB-T07
+		fmt.Fprintln(w, l)
+	}
 	fmt.Fprintf(w, "Credentials: %s\n", keychain.Default.Where())
 	if s.goos == "linux" && !device.HasDesktop(s.getenv, func(p string) bool { _, err := os.Stat(p); return err == nil }) {
 		fmt.Fprintln(w, "Notifications: none (no desktop); the log has everything")

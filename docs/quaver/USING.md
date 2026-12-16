@@ -959,6 +959,49 @@ the card. `--at "2026-12-17 19:00"` previews a briefing made at another time,
 `--writer template` or `--writer ai` picks the writer, and `--json` prints the
 facts and script as JSON.
 
+**At a set time.** If the player charges overnight plugged into a computer that
+stays on (a home server, a docked Mac), the agent can make the briefing early
+each morning and put it on the card, so it's fresh when you unplug:
+
+```
+quaver briefing schedule 05:30                  every day
+quaver briefing schedule 05:30 --days mon-fri   (also sat,sun, weekdays, weekends)
+quaver briefing schedule                        the schedule, the next run, and a briefing waiting for a card
+quaver briefing schedule off                    only at each sync again
+```
+
+- **Which day.** A scheduled briefing is always about the day it's made: the
+  18:00 rule doesn't apply.
+- **A card plugged in at that time** gets the briefing straight away, without a
+  music sync, and is then ejected as after a sync, so the player says *Safe to
+  unplug*.
+  - A sync done in the 24 hours before a scheduled run doesn't eject the card.
+    It unmounts it, so everything is written and it's safe to unplug, but the
+    player stays connected so the run can mount it again. The player says
+    *Synced. Safe to unplug. Briefing at 05:30*.
+  - At the time, the agent mounts it again, puts the briefing on it and ejects
+    it (if *Eject when done* is on, the default).
+  - Unplugged meanwhile, it gets the briefing at its next sync that day.
+- **No card plugged in at that time:** the briefing is made anyway and kept. The
+  first card synced that day gets that one rather than a new one.
+- **The computer asleep or off at that time:** the briefing is made when the
+  computer wakes, if that's within two hours. If it fails (no network yet, say),
+  the agent tries again every five minutes within those two hours.
+- **Where to see it.** `quaver agent status` and `quaver briefing schedule` show
+  the next run, a briefing waiting for a card, and a run that failed.
+- The agent makes scheduled briefings, so it must be running (`quaver agent
+  install` on Linux, `brew services start quaver` on a Mac). On a Mac, set it not
+  to sleep while on power (System Settings → Battery → Options), or the run
+  waits for it to wake.
+
+In `briefing.yaml`:
+
+```yaml
+schedule:
+  at: "05:30"
+  days: [mon, tue, wed, thu, fri]   # leave out for every day
+```
+
 **When something fails.** A source that fails (no network, a feed that moved,
 an unknown place) is left out of that briefing, with a warning in the sync
 log and in `preview`. The rest of the briefing is still made, and a sync
@@ -1529,7 +1572,7 @@ both stay.
 | Travels | Stays on each computer |
 | --- | --- |
 | podcast subscriptions and pre-download | passwords and API keys |
-| the briefing: sections, About me, writer and voice choices, after, schedule | calendar (ICS) links, the Instapaper feed, API keys and addresses in the briefing |
+| the briefing: sections, About me, writer and voice choices, after | calendar (ICS) links, the Instapaper feed, API keys and addresses in the briefing, the briefing's schedule |
 | servers: name, URL and username | `auto_sync`, `notify`, `watch_paths`, `auto_mount`, `update_feed`, file paths and caches |
 | `channel`, `auto_update_firmware`, `update_check` | briefing sections that run a command |
 

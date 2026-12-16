@@ -64,6 +64,17 @@ type Agent struct {
 	// (B1-T55: device.Mounter.Scan on a Linux server), before each look
 	// for cards.
 	Mount func(ctx context.Context)
+	// Scheduled, if set, is the scheduled briefing (DB-T07:
+	// briefing.Scheduler.Tick), given the Quaver cards plugged in and idle
+	// (synced since they were plugged in, no sync running or waiting to
+	// retry). It runs every look for cards, one at a time, alongside any
+	// sync; it compares the wall clock with the schedule, so a run missed
+	// while the computer slept is made when it wakes.
+	Scheduled func(ctx context.Context, idle []string)
+	// Quiet, if set, reports a card mounted for a scheduled delivery
+	// (DB-T07: a card held overnight, mounted again at the time): it isn't
+	// synced, but counts as synced for this insertion.
+	Quiet func(mount string) bool
 
 	mu    gosync.Mutex
 	cards map[string]*card
@@ -112,6 +123,20 @@ func (a *Agent) due(mount string) bool {
 	}
 	c.running, c.synced = true, true
 	return true
+}
+
+// quiet marks a card synced for this insertion without a sync.
+func (a *Agent) quiet(mount string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c := a.cards[mount]
+	if c == nil {
+		c = &card{}
+		a.cards[mount] = c
+	}
+	if !c.running {
+		c.synced = true
+	}
 }
 
 // unmark undoes due for a sync that isn't started after all.
@@ -188,6 +213,8 @@ func (a *Agent) Run(ctx context.Context) error {
 	nextPodcasts := a.Now() // at the start, then every PodcastEvery
 	podcastsDone := make(chan struct{}, 1)
 	podcastsRunning := false
+	scheduledDone := make(chan struct{}, 1)
+	scheduledRunning := false
 	upgradeTo := "" // the installed version, once it isn't this one
 	nextCheck := a.Now().Add(a.UpgradeEvery)
 	checkUpgrade := func() {
@@ -233,6 +260,10 @@ func (a *Agent) Run(ctx context.Context) error {
 						"at", next.Format(time.Kitchen))
 				}
 			}
+			if a.Quiet != nil && a.Quiet(c.Mount) {
+				a.quiet(c.Mount)
+				continue
+			}
 			// a new card, or one whose back-off wait is over
 			if a.due(c.Mount) {
 				checkUpgrade() // before each sync: the new version syncs it
@@ -261,6 +292,19 @@ func (a *Agent) Run(ctx context.Context) error {
 			podcastsRunning = false
 		default:
 		}
+		select {
+		case <-scheduledDone:
+			scheduledRunning = false
+		default:
+		}
+		if a.Scheduled != nil && !scheduledRunning && upgradeTo == "" {
+			scheduledRunning = true
+			idle := a.idle(seen)
+			go func() {
+				a.Scheduled(ctx, idle)
+				scheduledDone <- struct{}{}
+			}()
+		}
 		if a.Podcasts != nil && !podcastsRunning && upgradeTo == "" && !a.Now().Before(nextPodcasts) {
 			podcastsRunning, nextPodcasts = true, a.Now().Add(a.PodcastEvery)
 			mounts := make([]string, 0, len(seen))
@@ -285,6 +329,21 @@ func (a *Agent) Run(ctx context.Context) error {
 		case <-t.C:
 		}
 	}
+}
+
+// idle are the cards seen that were synced since they were plugged in and
+// aren't syncing or waiting to retry, in order.
+func (a *Agent) idle(seen map[string]bool) []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []string
+	for m := range seen {
+		if c := a.cards[m]; c != nil && c.synced && !c.running && c.next.IsZero() {
+			out = append(out, m)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (a *Agent) fails(mount string) int {

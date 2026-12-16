@@ -745,6 +745,13 @@ func agentCmd() error {
 		}
 		mergeSettings(mount, log) // DB-T08
 	}
+	// DB-T07: the scheduled briefing, made at its time and delivered to the
+	// cards left plugged in (then ejected), or at their next sync that day
+	sched := briefingScheduler(log)
+	a.Scheduled, a.Quiet = sched.Tick, sched.Quiet
+	if n := sched.Next(); !n.IsZero() {
+		log.Info("briefing: scheduled", "next", n.Format("Mon 2 Jan 15:04"))
+	}
 	// B1-T42: the podcast cache, at the start and hourly (while podcasts.cache is on)
 	a.Podcasts = (&qsync.PodcastCacheCheck{Log: log}).Run
 	go agentUpdateNotices(ctx, log, device.Notify) // B1-T22

@@ -29,6 +29,7 @@ import (
 	"quaver/internal/briefing"
 	"quaver/internal/briefing/voice"
 	"quaver/internal/cardsettings"
+	"quaver/internal/usbstatus"
 )
 
 var e2eZone = func() *time.Location {
@@ -451,6 +452,110 @@ func TestBriefingSimCard(t *testing.T) {
 // DB-T07 (#127): the scheduler makes the briefing at its time, keeps it
 // in briefing/ready/ and delivers it to a held card or at the next sync
 // that day (Deps.BriefingReady). Add its checks here when it's merged.
+// DB-T07: the scheduled briefing, through the real Prepare and Deliver,
+// with only the speech engine and the mount commands faked.
+//   - The card held overnight: the evening sync unmounts it, not ejected
+//     (a Held USB status block); at 05:30 the scheduler mounts it again,
+//     puts the next day's briefing on it and ejects it.
+//   - No card at 05:30: it's made anyway, and a sync later that day
+//     delivers it rather than speaking another.
 func TestBriefingEndToEndScheduled(t *testing.T) {
-	t.Skip("DB-T07 (#127) isn't on quaver-beta yet")
+	e := newE2E(t)
+	e.dev.EjectWhenDone = true
+	e.save()
+	if err := os.WriteFile(usbstatus.Path(e.card), make([]byte, usbstatus.FileSize), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.cfg.SetSchedule(briefing.Schedule{At: "05:30"}); err != nil {
+		t.Fatal(err)
+	}
+	engines := briefingEngines
+	briefingEngines = func() []voice.Engine { return []voice.Engine{e.engine, e.fb} }
+	t.Cleanup(func() { briefingEngines = engines })
+	var unmounted, ejected, mounted []string
+	sch := &briefing.Scheduler{
+		Load: func() (*briefing.Config, error) { return e.cfg, nil },
+		Env: func() *briefing.Env {
+			return &briefing.Env{HTTP: e.world.Client(), URLs: briefing.BaseURLs{Geocoding: e.world.URL, Forecast: e.world.URL}}
+		},
+		Now:        func() time.Time { return e.now },
+		Dir:        t.TempDir(),
+		Log:        slog.New(slog.NewTextHandler(e.logs, nil)),
+		Eject:      func(m string) error { ejected = append(ejected, m); return nil },
+		MountAgain: func(dev string) (string, error) { mounted = append(mounted, dev); return e.card, nil },
+		Unmount:    func(m string) (string, error) { unmounted = append(unmounted, m); return "/dev/sdb1", nil },
+	}
+	sync := func(at time.Time) {
+		t.Helper()
+		e.now = at
+		d := e.deps()
+		d.Log = slog.New(slog.NewTextHandler(e.logs, nil))
+		d.Now = func() time.Time { return e.now }
+		d.Briefing = e.cfg
+		d.BriefingEnv = sch.Env
+		d.BriefingVoices = briefingEngines
+		d.BriefingSchedule, d.BriefingReady = sch, sch.ReadyFor
+		d.Eject = func(m string) error { ejected = append(ejected, m); return nil }
+		d.Unmount = sch.Unmount
+		s, err := Open(context.Background(), e.card, e.srv.Client(), d, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		if err := s.Prepare(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		r, err := s.Execute(context.Background())
+		s.Finish(false, r, err)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, e.logs)
+		}
+	}
+	tick := func(at time.Time) {
+		e.now = at
+		sch.Tick(context.Background(), nil)
+	}
+
+	// the evening: synced, then held for the morning
+	sync(time.Date(2026, 12, 17, 21, 0, 0, 0, e2eZone))
+	if len(unmounted) != 1 || len(ejected) != 0 {
+		t.Fatalf("unmounted %v, ejected %v\n%s", unmounted, ejected, e.logs)
+	}
+	b, _, _, err := usbstatus.Read(usbstatus.Path(e.card))
+	if err != nil || b.State != usbstatus.Held || !strings.HasSuffix(b.Message, "Briefing at 05:30") {
+		t.Fatal(b, err)
+	}
+	evening := e.state().Briefing // the next day's already (after 18:00)
+
+	// 05:30: mounted again, the briefing made and delivered, ejected
+	e.engine.Said = nil
+	tick(time.Date(2026, 12, 18, 5, 29, 0, 0, e2eZone))
+	if len(mounted) != 0 {
+		t.Fatal("mounted early")
+	}
+	tick(time.Date(2026, 12, 18, 5, 30, 0, 0, e2eZone))
+	st := e.state().Briefing
+	if len(mounted) != 1 || len(ejected) != 1 || st == nil || st.Covers != "2026-12-18" || !e.exists(st.Path) || !e.exists(st.Chapters) {
+		t.Fatalf("mounted %v, ejected %v, %+v\n%s", mounted, ejected, st, e.logs)
+	}
+	if evening != nil && st.Made.Equal(evening.Made) {
+		t.Fatal("not the morning's")
+	}
+	if said := strings.Join(e.engine.Said, "\n"); !strings.Contains(said, "Soccer training") {
+		t.Errorf("said %q", e.engine.Said) // the 18th's calendar
+	}
+	if b, _, _, _ := usbstatus.Read(usbstatus.Path(e.card)); b.State != usbstatus.Done {
+		t.Fatal(b)
+	}
+
+	// the next morning, no card: made at 05:30, delivered at the 07:00 sync, not spoken again
+	tick(time.Date(2026, 12, 19, 5, 30, 0, 0, e2eZone))
+	if len(mounted) != 1 || e.state().Briefing.Covers != "2026-12-18" {
+		t.Fatal("delivered without a card")
+	}
+	e.engine.Said = nil
+	sync(time.Date(2026, 12, 19, 7, 0, 0, 0, e2eZone))
+	if st := e.state().Briefing; st == nil || st.Covers != "2026-12-19" || !e.exists(st.Path) || len(e.engine.Said) != 0 {
+		t.Fatalf("%+v, said %q\n%s", st, e.engine.Said, e.logs)
+	}
 }

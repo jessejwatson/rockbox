@@ -38,8 +38,10 @@ func ownerConfig(cfg *config.Config, log *slog.Logger) control.Config {
 			if err != nil {
 				return nil, err
 			}
+			sch := briefingScheduler(log) // DB-T07
 			return qsync.Open(ctx, mount, c, qsync.Deps{Log: log, UpdateFirmware: firmware.Hook(log),
-				Podcasts: qsync.PodcastsFromDisk(), Cards: cardsRegistry(), Briefing: briefingForSync()}, false) // B1-T40: the subscriptions as they are now; B1-T54
+				Podcasts: qsync.PodcastsFromDisk(), Cards: cardsRegistry(), Briefing: briefingForSync(),
+				BriefingSchedule: sch, BriefingReady: sch.ReadyFor}, false) // B1-T40: the subscriptions as they are now; B1-T54
 		},
 		Notify: cfg.Agent.Notify,
 		Log:    log,

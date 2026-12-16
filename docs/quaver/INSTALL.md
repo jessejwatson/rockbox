@@ -119,6 +119,26 @@ After `brew upgrade quaver`, the agent restarts itself as the new version, as on
 `quaver agent uninstall` stops the agent and removes the unit. It leaves lingering on
 (`loginctl disable-linger` turns it off).
 
+### A fresh briefing each morning
+
+If the player charges overnight plugged into the server, the agent can make the Daily Briefing at a set time and
+put it on the card:
+
+```sh
+quaver briefing enable
+quaver briefing schedule 05:30 --days mon-fri
+quaver agent status        # "Scheduled briefing: 05:30 on mon, …; next Fri 18 Dec 05:30"
+```
+
+- **Overnight.** Because a run is due within a day, the evening sync unmounts the card (written, safe to unplug)
+  without ejecting it, and the player says *Synced. Safe to unplug. Briefing at 05:30*. At 05:30 the agent mounts it
+  again with udisks (`udisksctl mount`, allowed by the polkit rule in step 3), writes the briefing (no music sync)
+  and ejects it, and the player shows *Safe to unplug*.
+- **A server that was off or suspended at 05:30** makes the briefing when it's back, if that's within two hours.
+- **The player not plugged in at 05:30:** the briefing is kept for the first card synced that day.
+
+The log says each step: `journalctl --user -u quaver-agent -f`.
+
 ### Passwords for a service
 
 Instead of the file, a service manager can give the password: `QUAVER_PASSWORD_FILE=/path/to/file` (the file holds

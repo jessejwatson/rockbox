@@ -206,3 +206,87 @@ func TestRestartWaitsForNewAgent(t *testing.T) {
 		t.Fatalf("no service manager: %+v %v", i, err)
 	}
 }
+
+// DB-T07: the scheduled briefing's hook runs every look, given the cards
+// that are idle: never one before or during its sync, nor one gone.
+func TestAgentScheduledSeesIdleCards(t *testing.T) {
+	root := t.TempDir()
+	card := filepath.Join(root, "H2")
+	config.NewDevice("x").Save(card)
+	release := make(chan struct{})
+	var mu sync.Mutex
+	var during, after []string
+	syncing := false
+	a := &Agent{Roots: func() []string { return []string{root} }, Interval: 5 * time.Millisecond, Settle: 5 * time.Millisecond,
+		Sync: func(context.Context, string) bool {
+			mu.Lock()
+			syncing = true
+			mu.Unlock()
+			<-release
+			mu.Lock()
+			syncing = false
+			mu.Unlock()
+			return false
+		},
+		Scheduled: func(_ context.Context, idle []string) {
+			mu.Lock()
+			defer mu.Unlock()
+			if syncing {
+				during = append(during, idle...)
+			} else {
+				after = append(after, idle...)
+			}
+		}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go a.Run(ctx)
+	waitFor(t, "the sync", func() bool { mu.Lock(); defer mu.Unlock(); return syncing })
+	time.Sleep(30 * time.Millisecond)
+	close(release)
+	waitFor(t, "the card idle", func() bool { mu.Lock(); defer mu.Unlock(); return len(after) > 0 })
+	mu.Lock()
+	if len(during) != 0 || after[len(after)-1] != card {
+		t.Fatal(during, after)
+	}
+	mu.Unlock()
+	// unplugged: no longer given
+	os.RemoveAll(card)
+	time.Sleep(30 * time.Millisecond)
+	mu.Lock()
+	n := len(after)
+	mu.Unlock()
+	time.Sleep(30 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(after) != n {
+		t.Fatal("a gone card still given:", after[n:])
+	}
+}
+
+// DB-T07: a card the scheduler mounted again for a delivery (Quiet) isn't
+// synced, and is given to Scheduled as idle.
+func TestAgentQuietCardNotSynced(t *testing.T) {
+	root := t.TempDir()
+	card := filepath.Join(root, "H2")
+	config.NewDevice("x").Save(card)
+	var mu sync.Mutex
+	syncs, idleSeen := 0, false
+	a := &Agent{Roots: func() []string { return []string{root} }, Interval: 5 * time.Millisecond, Settle: 5 * time.Millisecond,
+		Sync:  func(context.Context, string) bool { mu.Lock(); syncs++; mu.Unlock(); return false },
+		Quiet: func(m string) bool { return m == card },
+		Scheduled: func(_ context.Context, idle []string) {
+			mu.Lock()
+			defer mu.Unlock()
+			idleSeen = idleSeen || len(idle) == 1
+		}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go a.Run(ctx)
+	waitFor(t, "the card idle", func() bool { mu.Lock(); defer mu.Unlock(); return idleSeen })
+	time.Sleep(30 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if syncs != 0 {
+		t.Fatal("synced", syncs)
+	}
+}

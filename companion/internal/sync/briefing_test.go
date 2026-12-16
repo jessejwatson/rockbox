@@ -5,9 +5,13 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"quaver/internal/briefing"
+	"quaver/internal/usbstatus"
 )
 
 // DB-T01: the briefing is made after the podcasts, with what the sync put
@@ -73,5 +77,62 @@ func TestSyncMakesTheBriefing(t *testing.T) {
 	sync()
 	if len(got) != 2 {
 		t.Fatalf("made %d", len(got))
+	}
+}
+
+// DB-T07: with a scheduled briefing due within a day, a sync holds the
+// card for it: the status block says so, and the card is unmounted but
+// not ejected, for the run to mount again. Otherwise it's ejected as
+// before.
+func TestSyncHoldsTheCardForTheScheduledBriefing(t *testing.T) {
+	e := newEnv(t)
+	e.dev.EjectWhenDone = true
+	e.save()
+	os.WriteFile(usbstatus.Path(e.card), make([]byte, usbstatus.FileSize), 0o644)
+	cfg := &briefing.Config{Enabled: true}
+	dir := t.TempDir()
+	sch := &briefing.Scheduler{Load: func() (*briefing.Config, error) { return cfg, nil }, Dir: dir}
+	var ejects, unmounts int
+	d := e.deps()
+	d.BriefingSchedule = sch
+	d.Eject = func(string) error { ejects++; return nil }
+	d.Unmount = func(string) (string, error) { unmounts++; return "/dev/sdb1", nil }
+	sync := func() {
+		t.Helper()
+		s, err := Open(context.Background(), e.card, e.srv.Client(), d, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		s.Prepare(context.Background())
+		r, err := s.Execute(context.Background())
+		s.Finish(false, r, err)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := time.Now().Add(2 * time.Hour)
+	cfg.SetSchedule(briefing.Schedule{At: next.Format("15:04")})
+	sync()
+	if ejects != 0 || unmounts != 1 {
+		t.Fatal("ejected with a briefing due", ejects, unmounts)
+	}
+	b, _, _, err := usbstatus.Read(usbstatus.Path(e.card))
+	if err != nil || b.State != usbstatus.Held || !strings.HasSuffix(b.Message, ". Briefing at "+next.Format("15:04")) {
+		t.Fatal(b, err)
+	}
+	if !strings.Contains(strings.Join(sch.Status(), "\n"), "Held: 1 card") {
+		t.Fatal(sch.Status())
+	}
+	// unmounting fails (no udisks): ejected as before
+	d.Unmount = func(string) (string, error) { return "", errors.New("udisksctl isn't installed") }
+	sync()
+	if ejects != 1 || strings.Contains(strings.Join(sch.Status(), "\n"), "Held") {
+		t.Fatal(ejects, sch.Status()) // plugged in again: no longer held
+	}
+	cfg.SetSchedule(briefing.Schedule{})
+	sync()
+	if ejects != 2 {
+		t.Fatal("not ejected without a schedule")
 	}
 }

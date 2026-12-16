@@ -20,7 +20,10 @@ var secretWords = []string{"key", "apikey", "token", "secret", "password", "pass
 	"credential", "credentials", "cookie", "cookies", "header", "headers", "signature", "sig"}
 
 var localWords = []string{"path", "paths", "dir", "folder", "file", "cache", "command", "cmd", "script", "args", "env",
-	"bin", "binary", "executable", "socket"}
+	"bin", "binary", "executable", "socket",
+	// the scheduled briefing (DB-T07) is made by the computer the card is
+	// left plugged into: on every computer, each would make one
+	"schedule"}
 
 // addressWords are a service's address (the local Ollama), outside sections.
 var addressWords = []string{"url", "endpoint", "host", "port", "server", "address"}

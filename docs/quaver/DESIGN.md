@@ -1944,7 +1944,7 @@ read from one:
   The rest of the item travels, with the names of the missing fields in `held`, so the other computer can ask.
   To let calendars' and Instapaper's links travel, set `privateLinks` in `private.go` to false. A `url` section's
   `headers` travel only as a list of names (their values are in the keychain);
-- this machine's: `auto_sync`, `notify` (a server and a laptop differ), `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
+- this machine's: `auto_sync`, `notify` (a server and a laptop differ), the briefing's `schedule` (made by the computer the card is left plugged into, DB-T07), `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
   `script`, `binary` and the like; outside sections also `url`, `endpoint`, `host`, `port` (the local Ollama);
 - `command` sections, whole.
 
@@ -2464,3 +2464,79 @@ is allocated: the line buffer and the 200 checksums are static.
 
 **Not done:** an "Up next" toast (optional in the task).
 
+
+## Companion: the scheduled briefing (DB-T07)
+
+**Config.** `schedule:` in `briefing.yaml` (`Config.ScheduleOf`, `SetSchedule`) holds `at: "HH:MM"` (in the
+briefing's zone; empty or `off` means no schedule) and `days: [mon, …]` (left out means every day). Any other keys
+under `schedule:` are kept as they are.
+- `Schedule.Next(t)` is the first run after t.
+- `Schedule.Due(now, last)` is the latest run at or before now, if it's after the last one made and no more than
+  `CatchUp` (2 h) ago.
+- On a day when daylight saving skips the time, the run is at the moment after the jump.
+- Both use the wall clock (`Round(0)`), never the monotonic clock, so time the computer spent asleep counts as
+  passed.
+
+**The scheduler** (`briefing.Scheduler`) has no timers of its own. The agent calls `Tick(ctx, idle)` on every look
+for cards (every 3 s), one call at a time, alongside any sync. A sleep, a suspend or a clock change just makes the
+next Tick see a different time. Each Tick:
+
+1. **Makes a due run.** `MakeFor` uses the run's own day as covers. The scheduler writes `facts.json`,
+   `script.json` and `script.txt` into `briefing/ready/<day>-<unix>/` under the config folder, then calls the
+   `Prepare` hook (DB-T03), which writes the audio, chapters and notes, and `prepared.json` last. The folder is
+   ready only once `prepared.json` is there. If the run fails, it's tried again every `RetryEvery` (5 min) while
+   it's still due.
+2. **Records it** in `briefing/schedule.json`: `last_run`, a failed run with its error, `ready` (the day, the
+   folder, the writer, and the cards it was delivered to, by device id), and `held` (below).
+3. **Delivers a ready briefing** that's still current (its day is today or later):
+   - to each held card, mounted again (below);
+   - to each idle card that doesn't have it.
+
+   It calls the `Deliver` hook (DB-T03), which takes the card's lock itself: `device.ErrLocked` (a sync) means
+   try again on the next Tick. It then writes a Done block to the card's USB status block (*Daily Briefing for
+   … added*) and ejects the card if its *Eject when done* is on.
+4. **Removes ready folders** for days that have passed, and held cards older than `HoldFor` + `CatchUp`.
+
+`idle` are the cards the agent has synced since they were plugged in, with no sync running or waiting to retry.
+So a card just plugged in gets its sync first, and the scheduler never touches a card during one.
+
+**At a sync.** `Deps.BriefingSchedule` and `Deps.BriefingReady` are set for the syncs the agent or `quaver sync`
+runs (not a dry run).
+- **A ready briefing.** `BriefingReady(covers)` gives the folder of a scheduled briefing for the day the sync's
+  briefing covers. DB-T03's `makeBriefing` delivers that one rather than making another.
+- **Holding the card overnight.** The firmware takes SCSI START STOP UNIT's eject (`ejected[lun]`) but not its
+  load, so an ejected card can't be written again until it's plugged in again. It's stock Rockbox, so this isn't
+  changed. Nor is the card left mounted overnight: unplugging a mounted card is how cards get corrupted. Instead,
+  when a sync ends (with *Eject when done* on) and a run is due within `HoldFor` (24 h):
+  1. The sync rewrites its final status block with state `Held` (6), the message *… Briefing at 05:30*, and the
+     seconds to the run at offset 280 (DB-T09's field).
+  2. It unmounts the card with `device.Unmount` (Linux `udisksctl unmount`, macOS `diskutil unmount`), which
+     flushes it but doesn't eject it.
+  3. It records the card with `Scheduler.Hold(id, dev)`.
+
+  If the unmount fails (no udisks), the sync ejects the card as usual, and the card gets the briefing at its next
+  sync.
+- **At the run**, the scheduler mounts each held card again (`device.MountAgain`: `udisksctl mount -b`, or
+  `diskutil mount` then `diskutil info` for the mount point).
+  - It checks the device id, so another card on the same device node is unmounted again.
+  - It delivers the briefing, writes the Done block and ejects the card.
+  - Meanwhile `Scheduler.Quiet(mount)` tells the agent not to sync the card (`Agent.Quiet`).
+  - If the delivery fails, the card is unmounted again and tried again after `RetryEvery`.
+  - A device that's gone (unplugged) is forgotten.
+  - A held card plugged in again is released at its sync (`Release`).
+  - On Linux, the agent's auto-mount doesn't mount an unmounted card again until it's plugged in again
+    (`WhyEjected`), so only the scheduler mounts it.
+
+**The next run on the card (DB-T09, battery care).** The player learns the next run from the USB status block,
+not a file. Offset 280 holds a u32 little-endian: the seconds from that block's write to the next run. 0 means the
+block doesn't say (the player keeps what it knew), and 0xFFFFFFFF means none scheduled. Relative seconds mean the
+player's clock doesn't matter. Kevin's `usbstatus.NextBriefing` hook fills it on every block write. It's set to
+`Scheduler.NextSeen`, the next run as the last Tick saw it, so the hook does no I/O. The player gets it whenever a
+block is written: at a sync, the Held block, and the Done block after a delivery.
+
+**USB status states.** `Held` (6) is final, like Done. It means safe to unplug, but no SCSI eject has come. The
+player shows *Synced. Safe to unplug. Briefing at HH:MM* (DB-T09's screen).
+
+**CLI.** `quaver briefing schedule HH:MM [--days mon-fri] | off`, and with no arguments its status
+(`Scheduler.Status`), which `quaver agent status` also prints. The status gives the next run, a briefing waiting
+for a card, held cards, a failed run, and "no voice in this version" while `Deliver` isn't set.

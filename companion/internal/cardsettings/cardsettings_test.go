@@ -825,3 +825,21 @@ func TestNoticeOnce(t *testing.T) {
 		t.Error("the notice shows once")
 	}
 }
+
+// DB-T07: the briefing's schedule is this computer's own (the one the card
+// is left plugged into): it doesn't go on the card, and another
+// computer's schedule is left as it is.
+func TestBriefingScheduleStays(t *testing.T) {
+	a, b, card := newComputer(t), newComputer(t), newCard(t)
+	a.brief("enabled: true\nschedule: {at: \"05:30\", days: [mon, tue]}\nprofile: {name: Jesse}\n")
+	b.brief("enabled: true\nschedule: {at: \"06:45\"}\n")
+	a.merge(card)
+	if onCard := readAll(t, card); strings.Contains(onCard, "05:30") || strings.Contains(onCard, "schedule") {
+		t.Fatalf("on the card: %s", onCard)
+	}
+	b.merge(card)
+	want(t, "B's schedule", b.briefing()["schedule"], any(map[string]any{"at": "06:45"}))
+	want(t, "B's profile", b.briefing()["profile"].(map[string]any)["name"], any("Jesse"))
+	a.merge(card)
+	want(t, "A's schedule", a.briefing()["schedule"], any(map[string]any{"at": "05:30", "days": []any{"mon", "tue"}}))
+}
