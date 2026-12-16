@@ -478,7 +478,7 @@ static int speed_kind(void)
 {
     struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
     if (id3)
-        return quaver_is_episode(id3->path);
+        return quaver_speed_kind_of(id3->path);
     return global_status.quaver_speed_podcast ? 1 : 0;
 }
 
@@ -488,7 +488,7 @@ static void speed_from_playlist(int steps)
     static char path[MAX_PATH];
     const char *p = playlist_peek(steps, path, sizeof(path));
     if (p)
-        speed_apply(quaver_is_episode(p));
+        speed_apply(quaver_speed_kind_of(p));
 }
 #endif
 
@@ -527,7 +527,7 @@ void quaver_speed_tick(void)
     struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
     if (id3 && id3->path[0])
     {
-        int podcast = quaver_is_episode(id3->path);
+        int podcast = quaver_speed_kind_of(id3->path); /* DB-T10 */
         if (podcast != speed_applied)
             speed_apply(podcast);
     }

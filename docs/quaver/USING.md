@@ -1022,6 +1022,23 @@ unchanged. The player remembers your place in it like any episode. While a
 sync makes the briefing, its progress shows `Briefing: writing…`, then
 `Briefing: speaking… 2/5`.
 
+**After the briefing.** When the briefing plays to its end, the player goes
+straight on to what the companion chose to follow it. That can be an album,
+a playlist or episodes. They play at their own speed (music at the music
+speed, episodes at the podcast speed), and an episode goes on from where you
+left it. Now Playing stays open on the new track, and Home's player and the
+resume cards follow it. This happens however you started the briefing. If you
+skip, stop or fast-forward to the end of the briefing, it doesn't. If there's
+nothing chosen, or none of it is on the card, playback stops at the end of
+the briefing as before.
+
+The choice is the file `/.quaver/briefing-next.m3u8` on the card, so you can
+also write one yourself. It has one path on the card per line, in play order
+(`/Music/Artist/Album/01 Song.mp3`). Lines that start with `#` are ignored.
+An optional first line, `#QUAVER-KIND:music` or `#QUAVER-KIND:podcast`, sets
+the speed for all of its tracks. Without it, each track's folder decides
+(`/Podcasts/` is the podcast speed).
+
 Example `briefing.yaml`:
 
 ```yaml

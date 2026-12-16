@@ -418,6 +418,16 @@ void quaver_podcasts_prune(void)
     mutex_unlock(&state_mtx);
 }
 
+/* where an episode goes on from: its saved position, 0 if none or played
+ * (DB-T10: an episode after the briefing) */
+long quaver_podcasts_resume_pos(const char *path)
+{
+    struct pc_state st;
+    if (state_get(path, &st) && !st.played && st.pos > 0)
+        return st.pos;
+    return 0;
+}
+
 /* --- tracking the episode that plays ----------------------------------- */
 
 static bool is_episode(const char *path)

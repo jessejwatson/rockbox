@@ -506,6 +506,23 @@ bool quaver_is_episode(const char *path);
 void quaver_podcasts_init(void);   /* quaver_init(): the position saves */
 void quaver_podcasts_tick(void);   /* each action update: 30 s, pause */
 void quaver_podcasts_prune(void);  /* boot, after USB: gone episodes */
+/* an episode's saved position to go on from, ms (0: none, or played) */
+long quaver_podcasts_resume_pos(const char *path);
+
+/* DB-T10, apps/quaver_briefing_next.c: when the Daily Briefing (an episode
+ * in /Podcasts/Daily Briefing/) plays to its end, the tracks of the
+ * companion's /.quaver/briefing-next.m3u8 play next. track_finish: from
+ * quaver.c's track-finish event (audio thread); tick: each action update.
+ * quaver_speed_kind_of(): the speed kind of a track (1 podcast, 0 music):
+ * the file's #QUAVER-KIND for its tracks, else by folder (B1-T52). */
+struct track_event;
+bool quaver_is_briefing(const char *path);
+void quaver_briefing_track_finish(const struct track_event *ev);
+void quaver_briefing_tick(void);
+/* Now Playing, as it sees playback stop: true if the file's tracks now
+ * play (it stays open) */
+bool quaver_briefing_continue(void);
+int quaver_speed_kind_of(const char *path);
 /* %Qd / %Qg: a podcast list row's detail line ("2026-03-01 · 23 min
  * left", "3 new") and whether the episode is played; NULL / false in any
  * other list */

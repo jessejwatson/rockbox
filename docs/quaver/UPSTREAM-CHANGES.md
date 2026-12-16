@@ -196,6 +196,7 @@ self-contained.
 | `apps/tagtree.c` | B1-T58 | `load_root()`: at Music's own root (dirlevel 0, the root menu) with something to resume, a first row, the resume card (`extraseek` -1, custom action `QUAVER_CUSTOMACTION_RESUME`); `quaver_tagtree_open()` plays it (`quaver_card_play()`) and skips a row with no menu entry; `quaver_tagtree_card()` |
 | `apps/tree.c` | B1-T58 | OK on the card goes through `quaver_tagtree_open()`, no context menu on it; its icon is `Icon_Audio`; `quaver_tree_card()` (the tree's list is Music's root with a card) |
 | `apps/root_menu.c` | B1-T58 | `browser()`: Music opening at its root with a resume card selects it |
+| `apps/gui/wps.c` | DB-T10 | `gui_wps_show()` stays open when `quaver_briefing_continue()` starts the after-briefing playlist |
 
 ## Known issues
 
