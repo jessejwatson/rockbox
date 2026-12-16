@@ -1937,3 +1937,112 @@ Power-off is only done for `quaver eject --power-off`.
 
 The final USB status block ("done") is written, flushed and the file closed in `finishStatus`, and the card's
 lock is released, before `Finish` ejects. A test checks both at the moment of the eject.
+
+## Companion: the Daily Briefing core (DB-T01)
+
+Package `internal/briefing` makes the briefing in this order:
+
+```
+briefing.yaml → Gather (sources, at once) → Facts → Writer → Script → Produce (voice, episode: DB-T03)
+```
+
+**Contracts** (`briefing.go`), which the other DB tasks build on:
+
+| Type | What it is |
+| --- | --- |
+| `Facts` | `Generated` (when it was fetched) and `Covers` (the day, at midnight in `Location`). Also `Place`, `Sections []Section`, and `Warnings` (the sources left out; never spoken) |
+| `Section` | `ID` and `Kind` from the config, plus `Title`, `Instruction` (the user's rule), `RelevantOnly`, `Mode` (headlines, one-sentence or summary) and `Items` |
+| `Item` | `Text` (the fact as the template says it), `Time`/`End`, `URL`, `Fields` (the exact values, by name, for a writer's fact check) and `Detail` (an article's text in summary mode) |
+| `Profile` | `About` ("About me"), `Name`, `Commute`, `CommuteTime`, `WorkHours`, `Clothing` |
+| `Writer` | `Write(ctx, Facts, Profile, Options) (Script, error)`. `Options` holds `Now`, `MaxWords` and `Writer` (the writer's config) |
+| `Script` | `Sections []ScriptSection{ID, Title, Text}` (one chapter each, plus `intro` and `outro`), `Notes` (show notes with links) and `Writer` (which wrote it) |
+| `Voice` | `Speak(ctx, text, voiceID) (path, duration, error)` (DB-T03) |
+| `Source` | `Fetch(ctx, SectionConfig, *Env, covers) (Section, error)`. `Sources` maps each kind to its source |
+
+The `Fields` names are part of the contract and are listed in each source's
+doc comment:
+
+- **weather:** `max_c`, `min_c`, `rain_max_pct`, `wettest_hour` and so on.
+- **calendar:** `title`, `start`, `end`, `all_day`, `location`.
+- **news:** `title`, `source`, `published`, `sentence`.
+- **new-on-card:** `show`/`episode` for an episode, `artist`/`album`/`songs` for an album.
+
+**Config.** The briefing has its own file, `~/.config/quaver/briefing.yaml`
+(`briefing.Load`, `Save` via `config.WriteAtomic`), so that settings on the
+card (DB-T08) can sync it.
+
+- **Section ids.** Every section has a stable, unique `id`: its kind for the
+  first, then `kind-2`, `kind-3` (`Config.NewID`). Ids don't change when a
+  section is moved or renamed.
+- **Kind-specific fields.** They sit beside the common ones (`id`, `kind`,
+  `enabled`, `title`, `instruction`) and are omitted when unused.
+- **Settings maps.** The `writer:` and `voice:` settings (beyond `kind`/`id`)
+  and `after:`/`schedule:` are `Settings` maps, inline in the YAML. Their tasks
+  decode them into their own types (`Settings.Decode`/`Encode`), so this
+  package doesn't need to know their shapes.
+
+**The day.** `CoversDay(now, loc, cutoff)` is tomorrow from `cutoff_hour`
+(default 18) and today before it. It uses midnight in the config's time zone
+(`timezone`, else local).
+
+**Sources** (each with an HTTP client, a time zone and the base URLs from
+`Env`; tests point them at fake servers):
+
+- **weather:** Open-Meteo. Geocoding by name, where "Name, Country" picks among
+  the matches; or `lat`/`lon`. Then one forecast call for the day: the daily
+  values and every hour, listed at 6, 9, 12, 15, 18 and 21.
+- **calendar:** a small iCalendar reader written for this.
+  - Folded lines; `TZID` as an IANA name, as a longer id ending in one
+    (Mozilla's), or as Outlook's Windows names; UTC and floating times.
+  - `DTEND` or `DURATION`.
+  - `RRULE`: DAILY, WEEKLY, MONTHLY and YEARLY, with INTERVAL, COUNT, UNTIL,
+    BYDAY (including ordinals), BYMONTHDAY, BYMONTH and BYSETPOS. Plus
+    `EXDATE`, `RDATE`, `RECURRENCE-ID` overrides and `STATUS:CANCELLED`.
+  - Occurrences are made in the event's own zone, so a 9:00 series stays at
+    9:00 across daylight saving.
+  - With several calendars, one that fails is logged and the others are used.
+- **news / instapaper:** RSS 2.0, RSS 1.0 and Atom (`ParseFeed`).
+  `FeedSection(ctx, sc, env, body)` applies the mode, `skip` and `max_items`
+  to bytes that have already been fetched, so other feed readers (DB-T06) use
+  it too.
+  - In summary mode each article is fetched, four at a time, and
+    `ExtractText` takes its text with no HTML parser: scripts, navigation,
+    asides, figures and comments are removed, then it reads the `<article>`
+    (else `<main>`, else the page), then its paragraphs of a sentence or more,
+    up to 12 kB. A page that can't be read falls back to the feed's
+    description.
+- **new-on-card:** the sync passes what it added (`Env.NewOnCard`): episodes it
+  wrote, and albums with how many of their songs.
+
+`Gather` runs the enabled sources at once, each with a 45-second timeout. A
+source that fails or panics is left out, with a warning in `Facts.Warnings`
+and the log, and the rest of the briefing goes on. A section with no items is
+kept, so the writer can say "nothing in your calendar".
+
+**Writers.**
+
+- **`TemplateWriter`** needs no AI. It writes an intro (greeting and day), then
+  each section's items. It adds the rainy hours to the weather, counts the
+  calendar's events, and in summary mode reads the article's first three
+  sentences. Then an outro. An empty new-on-card section is left out. It
+  ignores instructions and `relevant_only`.
+- **`WriterFor(cfg, kind)`** gives the configured writer. The AI writer
+  (DB-T02) registers through the `NewAIWriter` hook, to avoid an import cycle,
+  and is wrapped so that when it fails the template's script is used, with
+  `Script.Writer` saying why.
+
+**At sync.** `Deps.Briefing` is the config when it's on (`briefingForSync` in
+the cmd). `Session.makeBriefing` runs after the podcast steps (art, notes and
+chapters) and before lyrics. It calls `briefing.Run`, which gathers the facts,
+writes the script and hands both to the `Produce` hook (DB-T03: voice, chapters
+and episode on the card). While no `Produce` is registered, the script is
+logged. It runs once per sync, again after a pause that interrupted it, and
+never fails the sync.
+
+**CLI.** `quaver briefing`:
+
+- `enable` / `disable`; `add KIND` with kind flags; `remove`; `move`;
+  `set ID FIELD VALUE` (also `profile`, `timezone`, `cutoff_hour`, `writer`).
+- `about` (`$VISUAL`/`$EDITOR`, with `#` lines removed).
+- `preview [--writer] [--at] [--json]`, which prints the facts, the script and
+  the notes, and writes nothing.

@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package briefing
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sort"
+	"strings"
+	gosync "sync"
+	"time"
+)
+
+// NewOnCardSource is the new-on-card source: what this sync put on the
+// card (Env.NewOnCard), episodes then albums.
+//
+// Fields: an episode's show, episode, published (2006-01-02); an album's
+// artist, album, songs.
+type NewOnCardSource struct{}
+
+func (NewOnCardSource) Fetch(ctx context.Context, sc SectionConfig, env *Env, covers time.Time) (Section, error) {
+	sec := Section{ID: sc.ID, Kind: sc.Kind, Title: sc.TitleOr(), Instruction: sc.Instruction}
+	both := sc.Episodes == nil && sc.Albums == nil
+	if both || sc.Episodes != nil && *sc.Episodes {
+		eps := append([]NewEpisode(nil), env.NewOnCard.Episodes...)
+		sort.SliceStable(eps, func(i, j int) bool { return eps[i].Show < eps[j].Show })
+		for _, e := range eps {
+			f := map[string]string{"show": e.Show, "episode": e.Title}
+			if !e.Published.IsZero() {
+				f["published"] = e.Published.Format("2006-01-02")
+			}
+			sec.Items = append(sec.Items, Item{Text: "A new episode of " + e.Show + ": " + e.Title + ".", Fields: f, Time: e.Published})
+		}
+	}
+	if both || sc.Albums != nil && *sc.Albums {
+		for _, a := range env.NewOnCard.Albums {
+			f := map[string]string{"artist": a.Artist, "album": a.Album, "songs": fmt.Sprint(a.Songs)}
+			sec.Items = append(sec.Items, Item{Text: "New music: " + a.Album + " by " + a.Artist + ".", Fields: f})
+		}
+	}
+	return sec, nil
+}
+
+// Sources are the sources by kind.
+var Sources = map[string]Source{
+	KindWeather:    Weather{},
+	KindCalendar:   Calendar{},
+	KindNews:       News{},
+	KindInstapaper: News{},
+	KindNewOnCard:  NewOnCardSource{},
+}
+
+// SourceTimeout is the longest one source may take.
+var SourceTimeout = 45 * time.Second
+
+// Gather fetches the enabled sections' facts for a briefing made at now.
+// Sources run at once; one that fails is a warning (Facts.Warnings, and
+// the log), its section left out. A section with nothing to say (no
+// events, nothing new) is kept: the writer says so, or drops it.
+func Gather(ctx context.Context, cfg *Config, env *Env, now time.Time) (Facts, error) {
+	loc, err := cfg.Location()
+	if err != nil {
+		return Facts{}, err
+	}
+	if env.Loc == nil {
+		env.Loc = loc
+	}
+	if env.Log == nil {
+		env.Log = slog.New(slog.DiscardHandler)
+	}
+	if env.HTTP == nil {
+		env.HTTP = &http.Client{Timeout: 30 * time.Second}
+	}
+	covers := CoversDay(now, loc, cfg.Cutoff())
+	f := Facts{Generated: now, Covers: covers, Location: loc.String()}
+	type result struct {
+		sec Section
+		err error
+	}
+	var enabled []SectionConfig
+	for _, sc := range cfg.Sections {
+		if sc.Enabled {
+			enabled = append(enabled, sc)
+		}
+		if sc.Kind == KindWeather && f.Place == "" {
+			f.Place = sc.Place
+		}
+	}
+	res := make([]result, len(enabled))
+	var wg gosync.WaitGroup
+	for i, sc := range enabled {
+		src, ok := Sources[sc.Kind]
+		if !ok {
+			res[i].err = fmt.Errorf("no source for kind %q", sc.Kind)
+			continue
+		}
+		wg.Add(1)
+		go func(i int, sc SectionConfig) {
+			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil { // a source's bug: that section only
+					res[i].err = fmt.Errorf("source failed: %v", r)
+				}
+			}()
+			sctx, cancel := context.WithTimeout(ctx, SourceTimeout)
+			defer cancel()
+			res[i].sec, res[i].err = src.Fetch(sctx, sc, env, covers)
+		}(i, sc)
+	}
+	wg.Wait()
+	if ctx.Err() != nil {
+		return f, ctx.Err()
+	}
+	for i, r := range res {
+		if r.err != nil {
+			w := fmt.Sprintf("%s (%s): %v", enabled[i].TitleOr(), enabled[i].ID, r.err)
+			f.Warnings = append(f.Warnings, w)
+			env.Log.Warn("briefing: a section left out", "section", enabled[i].ID, "kind", enabled[i].Kind, "err", r.err)
+			continue
+		}
+		f.Sections = append(f.Sections, r.sec)
+	}
+	return f, nil
+}
+
+// NewAIWriter makes the AI writer from the config (DB-T2 sets it in its
+// package's init); nil: only the template writer.
+var NewAIWriter func(WriterConfig) (Writer, error)
+
+// WriterFor is the config's writer: the AI writer (falling back to the
+// template's when it fails), or the template writer. kind overrides the
+// config's ("template", "ai"; "" the config's).
+func WriterFor(cfg *Config, kind string) (Writer, error) {
+	if kind == "" {
+		kind = cfg.Writer.Kind
+	}
+	switch kind {
+	case "", "template":
+		return TemplateWriter{}, nil
+	case "ai":
+		if NewAIWriter == nil {
+			return nil, errors.New("the AI writer isn't in this version of quaver; use the template writer")
+		}
+		w, err := NewAIWriter(cfg.Writer)
+		if err != nil {
+			return nil, err
+		}
+		return fallback{w}, nil
+	}
+	return nil, fmt.Errorf("unknown writer %q (template or ai)", kind)
+}
+
+// fallback is a writer that the template writer stands in for when it
+// fails.
+type fallback struct{ Writer }
+
+func (f fallback) Write(ctx context.Context, facts Facts, p Profile, o Options) (Script, error) {
+	s, err := f.Writer.Write(ctx, facts, p, o)
+	if err == nil || ctx.Err() != nil {
+		return s, err
+	}
+	t, terr := TemplateWriter{}.Write(ctx, facts, p, o)
+	if terr != nil {
+		return s, err
+	}
+	t.Writer = "template (the AI writer failed: " + err.Error() + ")"
+	return t, nil
+}
+
+// Produce makes the episode from a script and puts it on the card (DB-T3
+// sets it in its package's init): the voice, the chapters, the show
+// notes. nil: the sync logs the script and stops there.
+var Produce func(ctx context.Context, mount string, f Facts, s Script, cfg *Config, log *slog.Logger) error
+
+// Make is a briefing's facts and script, made at now.
+func Make(ctx context.Context, cfg *Config, env *Env, w Writer, now time.Time) (Facts, Script, error) {
+	f, err := Gather(ctx, cfg, env, now)
+	if err != nil {
+		return f, Script{}, err
+	}
+	s, err := w.Write(ctx, f, cfg.Profile, Options{Now: now, Writer: cfg.Writer})
+	return f, s, err
+}
+
+// Run makes the briefing at a sync (after the podcasts) and hands it to
+// Produce for the card at mount: the config's writer, the template
+// writer if that can't be made. A source that fails is a warning (the
+// log); the error is the briefing's, which the sync logs as a warning.
+func Run(ctx context.Context, cfg *Config, env *Env, mount string, now time.Time) error {
+	if env.Log == nil {
+		env.Log = slog.New(slog.DiscardHandler)
+	}
+	w, err := WriterFor(cfg, "")
+	if err != nil {
+		env.Log.Warn("briefing: the template writer stands in", "err", err)
+		w = TemplateWriter{}
+	}
+	f, s, err := Make(ctx, cfg, env, w, now)
+	if err != nil {
+		return err
+	}
+	words := 0
+	for _, sec := range s.Sections {
+		words += len(strings.Fields(sec.Text))
+	}
+	env.Log.Info("briefing: written", "covers", f.Covers.Format("2006-01-02"), "sections", len(f.Sections),
+		"left_out", len(f.Warnings), "writer", s.Writer, "words", words)
+	if Produce == nil {
+		env.Log.Info("briefing: no voice in this version; the script is not put on the card", "script", s.Text())
+		return nil
+	}
+	return Produce(ctx, mount, f, s, cfg, env.Log)
+}
+
+// Text is the script's spoken text, section by section.
+func (s Script) Text() string {
+	var parts []string
+	for _, sec := range s.Sections {
+		parts = append(parts, sec.Text)
+	}
+	return strings.Join(parts, "\n\n")
+}

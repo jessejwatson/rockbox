@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package briefing
+
+import (
+	"context"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"regexp"
+	"strings"
+	gosync "sync"
+	"time"
+	"unicode"
+)
+
+// News is the news source, and Instapaper's (an Instapaper account's
+// unread list is an RSS feed): a feed's newest items, without those about
+// the Skip topics, at most MaxItems. By Mode: the headline, the headline
+// and the first sentence of the feed's description, or (ModeSummary) the
+// article's text, fetched and extracted, in Item.Detail for the writer to
+// summarise (the description when the page can't be read).
+//
+// Fields: title, source (the feed's title), published (RFC 3339, "" if the
+// feed doesn't say), sentence (ModeOneSentence).
+type News struct{}
+
+func (News) Fetch(ctx context.Context, sc SectionConfig, env *Env, covers time.Time) (Section, error) {
+	sec := Section{ID: sc.ID, Kind: sc.Kind, Title: sc.TitleOr()}
+	if sc.URL == "" {
+		return sec, errors.New("no feed: set its URL (quaver briefing set " + sc.ID + " url URL)")
+	}
+	b, err := get(ctx, env, sc.URL, 8<<20)
+	if err != nil {
+		return sec, err
+	}
+	return FeedSection(ctx, sc, env, b)
+}
+
+// FeedSection is a news-like section from a fetched feed's bytes (RSS or
+// Atom): sc's Mode (default headlines; one sentence for Instapaper), Skip
+// and MaxItems applied, and in ModeSummary each article fetched and its
+// text extracted into Detail. Other sources that read feeds use it.
+func FeedSection(ctx context.Context, sc SectionConfig, env *Env, b []byte) (Section, error) {
+	mode := sc.Mode
+	if mode == "" {
+		mode = ModeHeadlines
+		if sc.Kind == KindInstapaper {
+			mode = ModeOneSentence
+		}
+	}
+	sec := Section{ID: sc.ID, Kind: sc.Kind, Title: sc.TitleOr(), Instruction: sc.Instruction, RelevantOnly: sc.RelevantOnly, Mode: mode}
+	feed, err := ParseFeed(b)
+	if err != nil {
+		return sec, err
+	}
+	max := sc.MaxItems
+	if max <= 0 {
+		max = DefaultMaxItems
+	}
+	var items []FeedItem
+	for _, it := range feed.Items {
+		if skipped(it, sc.Skip) {
+			continue
+		}
+		items = append(items, it)
+		if len(items) == max {
+			break
+		}
+	}
+	sec.Items = make([]Item, len(items))
+	var wg gosync.WaitGroup
+	sem := make(chan struct{}, 4)
+	for i, it := range items {
+		f := map[string]string{"title": it.Title, "source": feed.Title}
+		if !it.Published.IsZero() {
+			f["published"] = it.Published.Format(time.RFC3339)
+		}
+		item := Item{Text: it.Title, URL: it.Link, Time: it.Published, Fields: f}
+		switch mode {
+		case ModeOneSentence:
+			if s := FirstSentence(it.Description); s != "" && !strings.EqualFold(s, it.Title) {
+				f["sentence"] = s
+				item.Text = it.Title + ". " + s
+			}
+		case ModeSummary:
+			item.Detail = it.Description
+			if it.Link != "" {
+				wg.Add(1)
+				go func(i int, link string) {
+					defer wg.Done()
+					sem <- struct{}{}
+					defer func() { <-sem }()
+					page, err := get(ctx, env, link, 4<<20)
+					if err != nil {
+						if env.Log != nil {
+							env.Log.Info("briefing: article not read; its description is used", "url", link, "err", err)
+						}
+						return
+					}
+					if t := ExtractText(string(page)); len(t) > len(sec.Items[i].Detail) {
+						sec.Items[i].Detail = t
+					}
+				}(i, it.Link)
+			}
+		}
+		sec.Items[i] = item
+	}
+	wg.Wait()
+	if sc.Kind == KindNews && feed.Title != "" && sc.Title == "" {
+		sec.Title = feed.Title
+	}
+	return sec, nil
+}
+
+// skipped reports whether an item is about one of the topics: any of them
+// as a word or phrase in its title or description (case aside).
+func skipped(it FeedItem, topics []string) bool {
+	text := " " + strings.ToLower(wordsOnly(it.Title+" "+it.Description)) + " "
+	for _, t := range topics {
+		if t = strings.ToLower(wordsOnly(t)); t != "" && strings.Contains(text, " "+t+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// wordsOnly is s with everything but letters and digits as single spaces.
+func wordsOnly(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+}
+
+// Feed is an RSS or Atom feed.
+type Feed struct {
+	Title string
+	Items []FeedItem
+}
+
+// FeedItem is one entry: its description is plain text (HTML taken out).
+type FeedItem struct {
+	Title, Link, Description string
+	Published                time.Time
+}
+
+// ParseFeed reads RSS 2.0, RSS 1.0 (RDF) or Atom.
+func ParseFeed(b []byte) (*Feed, error) {
+	var doc struct {
+		XMLName xml.Name
+		// RSS 2.0
+		Channel struct {
+			Title string    `xml:"title"`
+			Items []rssItem `xml:"item"`
+		} `xml:"channel"`
+		// RSS 1.0: the items beside the channel
+		Items []rssItem `xml:"item"`
+		// Atom
+		Title   string `xml:"title"`
+		Entries []struct {
+			Title string `xml:"title"`
+			Links []struct {
+				Href string `xml:"href,attr"`
+				Rel  string `xml:"rel,attr"`
+			} `xml:"link"`
+			Summary   string `xml:"summary"`
+			Content   string `xml:"content"`
+			Published string `xml:"published"`
+			Updated   string `xml:"updated"`
+		} `xml:"entry"`
+	}
+	d := xml.NewDecoder(strings.NewReader(string(b)))
+	d.Strict = false
+	d.Entity = xml.HTMLEntity
+	d.CharsetReader = charsetReader
+	if err := d.Decode(&doc); err != nil {
+		return nil, fmt.Errorf("not a feed: %w", err)
+	}
+	f := &Feed{}
+	switch strings.ToLower(doc.XMLName.Local) {
+	case "rss", "rdf":
+		f.Title = clean(doc.Channel.Title)
+		for _, it := range append(doc.Channel.Items, doc.Items...) {
+			fi := FeedItem{Title: clean(it.Title), Link: strings.TrimSpace(it.Link), Description: clean(or(it.Description, it.Encoded))}
+			fi.Published = feedTime(or(it.PubDate, it.Date))
+			f.Items = append(f.Items, fi)
+		}
+	case "feed":
+		f.Title = clean(doc.Title)
+		for _, e := range doc.Entries {
+			fi := FeedItem{Title: clean(e.Title), Description: clean(or(e.Summary, e.Content)), Published: feedTime(or(e.Published, e.Updated))}
+			for _, l := range e.Links {
+				if l.Rel == "" || l.Rel == "alternate" {
+					fi.Link = l.Href
+					break
+				}
+			}
+			f.Items = append(f.Items, fi)
+		}
+	default:
+		return nil, fmt.Errorf("not a feed (<%s>)", doc.XMLName.Local)
+	}
+	var kept []FeedItem
+	for _, it := range f.Items {
+		if it.Title != "" {
+			kept = append(kept, it)
+		}
+	}
+	f.Items = kept
+	return f, nil
+}
+
+// charsetReader reads a feed's declared charset: Latin-1 and Windows-1252
+// as such (byte by byte; 1252's extra punctuation as Latin-1's), anything
+// else as UTF-8.
+func charsetReader(label string, r io.Reader) (io.Reader, error) {
+	switch strings.ToLower(label) {
+	case "iso-8859-1", "latin1", "windows-1252", "cp1252", "iso-8859-15":
+		b, err := io.ReadAll(r)
+		if err != nil {
+			return nil, err
+		}
+		rs := make([]rune, len(b))
+		for i, c := range b {
+			rs[i] = rune(c)
+		}
+		return strings.NewReader(string(rs)), nil
+	}
+	return r, nil
+}
+
+type rssItem struct {
+	Title       string `xml:"title"`
+	Link        string `xml:"link"`
+	Description string `xml:"description"`
+	Encoded     string `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
+	PubDate     string `xml:"pubDate"`
+	Date        string `xml:"http://purl.org/dc/elements/1.1/ date"`
+}
+
+func feedTime(s string) time.Time {
+	s = strings.TrimSpace(s)
+	for _, l := range []string{time.RFC1123Z, time.RFC1123, "Mon, 2 Jan 2006 15:04:05 -0700", "Mon, 2 Jan 2006 15:04:05 MST",
+		"2 Jan 2006 15:04:05 -0700", time.RFC3339, "2006-01-02T15:04:05Z07:00", "2006-01-02"} {
+		if t, err := time.Parse(l, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+var (
+	reTags   = regexp.MustCompile(`(?s)<[^>]*>`)
+	reSpaces = regexp.MustCompile(`\s+`)
+)
+
+// clean is HTML as plain text: tags out, entities decoded, spaces single.
+func clean(s string) string {
+	s = reTags.ReplaceAllString(s, " ")
+	s = html.UnescapeString(s)
+	return strings.TrimSpace(reSpaces.ReplaceAllString(s, " "))
+}
+
+// FirstSentence is the first sentence of a text (up to 300 bytes).
+func FirstSentence(s string) string {
+	s = strings.TrimSpace(s)
+	for i := 0; i < len(s); i++ {
+		if (s[i] == '.' || s[i] == '!' || s[i] == '?') && (i+1 == len(s) || s[i+1] == ' ') {
+			// not "Mr." or "U.S." : a short word before the stop
+			w := s[strings.LastIndexByte(s[:i], ' ')+1 : i]
+			if strings.Contains(w, ".") || len(w) <= 2 && i+1 < len(s) && strings.ToUpper(w) == w && w != "" {
+				continue
+			}
+			if w == "Mr" || w == "Mrs" || w == "Dr" || w == "St" || w == "Ms" {
+				continue
+			}
+			return s[:i+1]
+		}
+	}
+	if len(s) > 300 {
+		cut := strings.LastIndexByte(s[:300], ' ')
+		if cut < 0 {
+			cut = 300
+		}
+		return s[:cut] + "…"
+	}
+	return s
+}
+
+var (
+	reDrop    = regexp.MustCompile(`(?is)<(script|style|noscript|nav|header|footer|aside|form|figure|svg|iframe|button)\b[^>]*>.*?</(script|style|noscript|nav|header|footer|aside|form|figure|svg|iframe|button)\s*>`)
+	reArticle = regexp.MustCompile(`(?is)<article\b[^>]*>(.*)</article\s*>`)
+	reMain    = regexp.MustCompile(`(?is)<main\b[^>]*>(.*)</main\s*>`)
+	reParas   = regexp.MustCompile(`(?is)<p\b[^>]*>(.*?)</p\s*>`)
+	reComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+)
+
+// ExtractText is a web page's article text, readability-style without a
+// parser: scripts, navigation and the like out; the <article> (else
+// <main>, else the page); its paragraphs, each of a sentence or more.
+// At most 12000 bytes.
+func ExtractText(page string) string {
+	page = reComment.ReplaceAllString(page, "")
+	page = reDrop.ReplaceAllString(page, " ")
+	body := page
+	if m := reArticle.FindStringSubmatch(page); m != nil {
+		body = m[1]
+	} else if m := reMain.FindStringSubmatch(page); m != nil {
+		body = m[1]
+	}
+	var paras []string
+	n := 0
+	for _, m := range reParas.FindAllStringSubmatch(body, -1) {
+		p := clean(m[1])
+		if len(p) < 40 || !strings.ContainsAny(p, ".!?") {
+			continue // a caption, a byline, a button
+		}
+		paras = append(paras, p)
+		if n += len(p); n > 12000 {
+			break
+		}
+	}
+	t := strings.Join(paras, "\n\n")
+	if len(t) > 12000 {
+		t = t[:strings.LastIndexByte(t[:12000], ' ')] + "…"
+	}
+	return t
+}
