@@ -878,6 +878,9 @@ cutoff_hour 17`. Times are in your computer's time zone; to use another, run
 - `summary`: the article itself, fetched and read. The template writer reads its
   first three sentences; the AI writer summarises it.
 
+Adding a kind whose only section isn't set up yet (the default *weather* with
+no place, say) fills that section in rather than adding a second one.
+
 `skip` leaves out items whose title or description mentions any of the words
 or phrases: `quaver briefing set news skip sport, celebrity`. `relevant_only`
 asks the AI writer to keep only what matters to you, judged from "About me".

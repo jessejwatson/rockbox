@@ -203,3 +203,31 @@ func TestBriefingRegistered(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// add fills in the only section of its kind that isn't set up (the
+// default weather with no place), rather than adding weather-2.
+func TestBriefingAddFillsTheUnsetSection(t *testing.T) {
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	runBriefing(t, "set", "weather", "instruction", "rain only")
+	out := runBriefing(t, "add", "weather", "--place", "Newcastle, Australia")
+	if !strings.Contains(out, "Filled in the weather section") {
+		t.Fatal(out)
+	}
+	c, _ := briefing.Load()
+	if len(c.Sections) != 2 || c.Sections[0].ID != "weather" || c.Sections[0].Place != "Newcastle, Australia" || c.Sections[0].Instruction != "rain only" {
+		t.Fatalf("%+v", c.Sections)
+	}
+	// set up now: a second one is added
+	runBriefing(t, "add", "weather", "--place", "Sydney")
+	// an explicit id: added
+	runBriefing(t, "add", "news", "--id", "world")
+	runBriefing(t, "add", "news", "--url", "https://x/rss") // world isn't set up and is the only news: filled
+	c, _ = briefing.Load()
+	var ids []string
+	for _, s := range c.Sections {
+		ids = append(ids, s.ID)
+	}
+	if strings.Join(ids, ",") != "weather,new-on-card,weather-2,world" || c.Section("world").URL != "https://x/rss" {
+		t.Fatal(ids)
+	}
+}

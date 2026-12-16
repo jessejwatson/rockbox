@@ -2081,6 +2081,11 @@ card (DB-T08) can sync it.
 (default 18) and today before it. It uses midnight in the config's time zone
 (`timezone`, else local).
 
+Without `timezone`, `Config.Location` uses the computer's zone by its IANA name (`SystemZone`). It looks at `$TZ`
+first, then where `/etc/localtime` links to (`…/zoneinfo/<name>` on macOS and Linux), then `timedatectl`. Only if
+none gives a name does it use Go's `time.Local`, whose name is just "Local". In that case Open-Meteo is asked for
+`timezone=auto` (the zone at the forecast's coordinates); it rejects "Local" with HTTP 400.
+
 **Sources** (each with an HTTP client, a time zone and the base URLs from
 `Env`; tests point them at fake servers):
 
