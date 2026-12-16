@@ -1572,7 +1572,7 @@ both stay.
 | Travels | Stays on each computer |
 | --- | --- |
 | podcast subscriptions and pre-download | passwords and API keys |
-| the briefing: sections, About me, writer and voice choices, after, schedule | calendar (ICS) links, the Instapaper feed, API keys and addresses in the briefing |
+| the briefing: sections, About me, writer and voice choices, after | calendar (ICS) links, the Instapaper feed, API keys and addresses in the briefing, the briefing's schedule |
 | servers: name, URL and username | `auto_sync`, `notify`, `watch_paths`, `auto_mount`, `update_feed`, file paths and caches |
 | `channel`, `auto_update_firmware`, `update_check` | briefing sections that run a command |
 

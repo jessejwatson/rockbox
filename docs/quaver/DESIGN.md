@@ -1944,7 +1944,7 @@ read from one:
   The rest of the item travels, with the names of the missing fields in `held`, so the other computer can ask.
   To let calendars' and Instapaper's links travel, set `privateLinks` in `private.go` to false. A `url` section's
   `headers` travel only as a list of names (their values are in the keychain);
-- this machine's: `auto_sync`, `notify` (a server and a laptop differ), `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
+- this machine's: `auto_sync`, `notify` (a server and a laptop differ), the briefing's `schedule` (made by the computer the card is left plugged into, DB-T07), `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
   `script`, `binary` and the like; outside sections also `url`, `endpoint`, `host`, `port` (the local Ollama);
 - `command` sections, whole.
 
