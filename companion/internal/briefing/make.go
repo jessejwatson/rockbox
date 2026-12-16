@@ -214,6 +214,9 @@ func Run(ctx context.Context, cfg *Config, env *Env, mount string, now time.Time
 	}
 	env.Log.Info("briefing: written", "covers", f.Covers.Format("2006-01-02"), "sections", len(f.Sections),
 		"left_out", len(f.Warnings), "writer", s.Writer, "words", words)
+	if env.Produce != nil {
+		return env.Produce(ctx, f, s)
+	}
 	if Produce == nil {
 		env.Log.Info("briefing: no voice in this version; the script is not put on the card", "script", s.Text())
 		return nil

@@ -875,7 +875,8 @@ or `w`, as on the card screens.
   - *Test the writer* writes a made-up sample briefing with the settings on
     screen (saved or not) and shows how long it took. It needs no network
     unless the writer does.
-- **Voice:** choose a voice, and *Play a sample* to hear it.
+- **Voice:** choose a voice, the *Engine* (text-to-speech engine) and the
+  *Speed* (←/→, 0.5× to 2×), and *Play a sample* to hear it.
 - **After the briefing** and **Schedule** show their settings once those
   features are in your version.
 - **Preview** (or `v`) fetches the facts and writes the script now, with the

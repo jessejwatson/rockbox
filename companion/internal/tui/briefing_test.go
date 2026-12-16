@@ -353,8 +353,20 @@ func TestBriefingVoice(t *testing.T) {
 	if len(played) != 1 || !strings.Contains(m.status, "Played a 4s sample") {
 		t.Fatal(played, m.status, m.err)
 	}
+	toRow(t, m, "Engine")
+	bpress(t, m, "enter")
+	typeText(t, m, "kokoro")
+	bpress(t, m, "enter")
+	toRow(t, m, "Speed")
+	bpress(t, m, "right", "right", "left", "left", "left") // 0.9
 	bpress(t, m, "w")
-	if loadBriefing(t).Voice.ID != "amy" {
+	vc := loadBriefing(t).Voice
+	if vc.ID != "amy" || vc.Settings["engine"] != "kokoro" || voiceRate(vc.Settings) != 0.9 {
+		t.Fatal(vc)
+	}
+	toRow(t, m, "Speed")
+	bpress(t, m, "right", "w") // 1.0: left out of the file
+	if _, ok := loadBriefing(t).Voice.Settings["rate"]; ok {
 		t.Fatal(loadBriefing(t).Voice)
 	}
 }

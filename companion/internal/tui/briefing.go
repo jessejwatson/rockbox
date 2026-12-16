@@ -264,6 +264,23 @@ func (s *briefingScreen) rows(m *Model) []brow {
 			return nil
 		}))
 	}})
+	text("Voice", "Engine", "The text-to-speech engine (e.g. kokoro, piper); empty: the default",
+		func() string { return settingStr(v.Settings, "engine") }, func(x string) error { setSetting(&v.Settings, "engine", x); return nil })
+	add(brow{group: "Voice", label: "Speed", value: func() string { return fmt.Sprintf("%.1f×", voiceRate(v.Settings)) }, change: func(d int) {
+		if d == 0 {
+			d = 1
+		}
+		r := min(max(voiceRate(v.Settings)+float64(d)*0.1, 0.5), 2.0)
+		r = float64(int(r*10+0.5)) / 10
+		if v.Settings == nil {
+			v.Settings = briefing.Settings{}
+		}
+		if r == 1.0 {
+			delete(v.Settings, "rate")
+		} else {
+			v.Settings["rate"] = r
+		}
+	}})
 	add(brow{group: "Voice", value: func() string { return sAccent.Render("Play a sample") }, open: s.playSample})
 
 	// After the briefing
@@ -276,6 +293,21 @@ func (s *briefingScreen) rows(m *Model) []brow {
 		return sAccent.Render("Preview now") + sDim.Render("  fetch the facts and write the script, with each section's status")
 	}, open: func(m *Model) tea.Cmd { return m.push(newBriefingPreview(m, s.cfg)) }})
 	return rs
+}
+
+// voiceRate is the voice's speed (DB-T03's rate; 1 is normal).
+func voiceRate(st briefing.Settings) float64 {
+	switch r := st["rate"].(type) {
+	case float64:
+		return r
+	case int:
+		return float64(r)
+	case string:
+		if f, err := strconv.ParseFloat(r, 64); err == nil {
+			return f
+		}
+	}
+	return 1.0
 }
 
 // settingsSummary is a later task's settings, read only, or none.
