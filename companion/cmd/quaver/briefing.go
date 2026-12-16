@@ -43,6 +43,20 @@ const briefingUsage = `quaver briefing: the Daily Briefing, a spoken episode mad
                                   print both (no audio, nothing on the card)
 `
 
+// briefingCommands are `quaver briefing` subcommands added from other
+// files: each registers itself in an init (DB-T02: setup, writer; DB-T06:
+// header, test). Their usage lines go in briefingHelp. The built-in
+// commands come first; a registered name can't replace one.
+var briefingCommands = map[string]func(w io.Writer, args []string) error{}
+
+// briefingHelp are registered commands' lines for `quaver briefing help`.
+var briefingHelp []string
+
+// briefingAddKinds are `add KIND`'s flags for kinds added from other files
+// (DB-T06: url, command): register sets the kind's flags on fs, writing
+// into sc, and returns a check run after parsing (nil: none).
+var briefingAddKinds = map[string]func(fs *flag.FlagSet, sc *briefing.SectionConfig) func() error{}
+
 // briefingEnv is the sources' environment (tests point it at fakes).
 var briefingEnv = func() *briefing.Env { return &briefing.Env{} }
 
@@ -56,6 +70,9 @@ func briefingCmd(w io.Writer, args []string) error {
 	}
 	if cmd == "help" || cmd == "-h" || cmd == "--help" {
 		fmt.Fprint(w, briefingUsage)
+		for _, l := range briefingHelp {
+			fmt.Fprintln(w, l)
+		}
 		return nil
 	}
 	cfg, err := briefing.Load()
@@ -145,6 +162,9 @@ func briefingCmd(w io.Writer, args []string) error {
 		return save("Saved \"About me\" (%d words).", len(strings.Fields(cfg.Profile.About)))
 	case "preview":
 		return briefingPreview(w, cfg, args)
+	}
+	if fn, ok := briefingCommands[cmd]; ok {
+		return fn(w, args)
 	}
 	fmt.Fprint(w, briefingUsage)
 	return fmt.Errorf("unknown briefing command %q", cmd)
@@ -239,6 +259,7 @@ func briefingAddFlags(w io.Writer, cfg *briefing.Config, args []string) (*briefi
 	off := fs.Bool("disabled", false, "add it switched off")
 	var lat, lon float64
 	var cals, skip strings.Builder
+	var check func() error
 	switch kind {
 	case briefing.KindWeather:
 		fs.StringVar(&sc.Place, "place", "", `the place, by name ("Newcastle, Australia")`)
@@ -261,7 +282,11 @@ func briefingAddFlags(w io.Writer, cfg *briefing.Config, args []string) (*briefi
 			}
 		}()
 	default:
-		return nil, 0, fmt.Errorf("unknown kind %q: one of %s", kind, strings.Join(briefing.Kinds, ", "))
+		reg, ok := briefingAddKinds[kind]
+		if !ok {
+			return nil, 0, fmt.Errorf("unknown kind %q: one of %s", kind, strings.Join(briefing.Kinds, ", "))
+		}
+		check = reg(fs, sc)
 	}
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -282,6 +307,11 @@ func briefingAddFlags(w io.Writer, cfg *briefing.Config, args []string) (*briefi
 	})
 	if (sc.Lat == nil) != (sc.Lon == nil) {
 		return nil, 0, errors.New("give both --lat and --lon")
+	}
+	if check != nil {
+		if err := check(); err != nil {
+			return nil, 0, err
+		}
 	}
 	sc.Calendars = lines(cals.String())
 	sc.Skip = splitList(skip.String())

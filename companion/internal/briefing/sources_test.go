@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	gosync "sync"
 	"testing"
 	"time"
 )
@@ -20,13 +21,17 @@ type fakeWorld struct {
 	ics   map[string]string // path → ICS
 	feeds map[string]string // path → RSS/Atom
 	pages map[string]string // path → HTML
+	mu    gosync.Mutex
 	asked []string
 }
 
 func newWorld(t *testing.T) *fakeWorld {
 	w := &fakeWorld{ics: map[string]string{}, feeds: map[string]string{}, pages: map[string]string{}}
 	w.Server = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		w.mu.Lock()
 		w.asked = append(w.asked, r.URL.Path+"?"+r.URL.RawQuery)
+		ics, feed, page := w.ics[r.URL.Path], w.feeds[r.URL.Path], w.pages[r.URL.Path]
+		w.mu.Unlock()
 		p := r.URL.Path
 		switch {
 		case p == "/v1/search":
@@ -67,12 +72,12 @@ func newWorld(t *testing.T) *fakeWorld {
 					"sunrise": []string{day + "T05:41"}, "sunset": []string{day + "T20:05"}},
 			}
 			json.NewEncoder(rw).Encode(fc)
-		case w.ics[p] != "":
-			rw.Write([]byte(w.ics[p]))
-		case w.feeds[p] != "":
-			rw.Write([]byte(w.feeds[p]))
-		case w.pages[p] != "":
-			rw.Write([]byte(w.pages[p]))
+		case ics != "":
+			rw.Write([]byte(ics))
+		case feed != "":
+			rw.Write([]byte(feed))
+		case page != "":
+			rw.Write([]byte(page))
 		default:
 			http.NotFound(rw, r)
 		}

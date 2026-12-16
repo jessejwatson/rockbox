@@ -4,7 +4,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -162,5 +165,40 @@ func TestBriefingPreview(t *testing.T) {
 	var buf bytes.Buffer
 	if err := briefingCmd(&buf, []string{"preview", "--writer", "ai"}); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+// Commands and add kinds registered from other files.
+func TestBriefingRegistered(t *testing.T) {
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	briefingCommands["hello"] = func(w io.Writer, args []string) error { fmt.Fprintln(w, "hi", args); return nil }
+	briefingHelp = append(briefingHelp, "  quaver briefing hello")
+	briefingAddKinds["thing"] = func(fs *flag.FlagSet, sc *briefing.SectionConfig) func() error {
+		fs.StringVar(&sc.URL, "where", "", "")
+		return func() error {
+			if sc.URL == "" {
+				return errors.New("--where is needed")
+			}
+			return nil
+		}
+	}
+	defer func() {
+		delete(briefingCommands, "hello")
+		delete(briefingAddKinds, "thing")
+		briefingHelp = nil
+	}()
+	if out := runBriefing(t, "hello", "x"); out != "hi [x]\n" {
+		t.Fatal(out)
+	}
+	if out := runBriefing(t, "help"); !strings.Contains(out, "quaver briefing hello") {
+		t.Fatal(out)
+	}
+	var buf bytes.Buffer
+	if err := briefingCmd(&buf, []string{"add", "thing"}); err == nil {
+		t.Fatal("no error")
+	}
+	// (the kind itself isn't valid until the briefing package knows it)
+	if err := briefingCmd(&buf, []string{"add", "thing", "--where", "x"}); err == nil || !strings.Contains(err.Error(), "kind must be one of") {
+		t.Fatal(err)
 	}
 }
