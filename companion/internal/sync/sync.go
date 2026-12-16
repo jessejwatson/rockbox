@@ -80,6 +80,11 @@ type Deps struct {
 	// BriefingVoices are the speech engines the briefing may use (DB-T03);
 	// nil: voice.Engines(voice.TTSDir()). Tests pass fakes.
 	BriefingVoices func() []voice.Engine
+	// BriefingReady is a briefing prepared ahead of time for the day
+	// covers ("YYYY-MM-DD", in the briefing's zone; DB-T07's schedule): its
+	// dir (briefing.Prepare's) and true if there's one, and the sync
+	// delivers it instead of making one. nil, or false: made at the sync.
+	BriefingReady func(covers string) (dir string, ok bool)
 }
 
 func (d *Deps) defaults() {

@@ -4,13 +4,17 @@ package sync
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"quaver/internal/art"
 	"quaver/internal/briefing"
@@ -62,16 +66,71 @@ func (s *Session) voices() []voice.Engine {
 	return voice.Engines(voice.TTSDir())
 }
 
+func init() {
+	briefing.Prepare = PrepareBriefing
+	briefing.Deliver = DeliverBriefing
+}
+
+// briefingEngines are the speech engines PrepareBriefing may use.
+var briefingEngines = func() []voice.Engine { return voice.Engines(voice.TTSDir()) }
+
 // MakeBriefing makes a briefing now and puts it on the card at mount,
-// outside a sync (DB-T07's schedule; the sync itself uses makeBriefing):
-// the card is locked as a sync locks it, and its state.json is read and
-// saved. deps gives the log, the time, progress and the voices; env the
-// sources' environment (nil for the defaults; there's nothing new on the
-// card). The error is the briefing's, or why the card can't take it.
+// outside a sync (the sync itself uses makeBriefing): the card is locked
+// as a sync locks it, and its state.json is read and saved. deps gives the
+// log, the time, progress and the voices; env the sources' environment
+// (nil for the defaults; there's nothing new on the card). The error is
+// the briefing's, or why the card can't take it.
 func MakeBriefing(ctx context.Context, mount string, cfg *briefing.Config, deps Deps, env *briefing.Env) error {
 	if cfg == nil {
 		return errors.New("no briefing config")
 	}
+	return onCard(mount, deps, func(s *Session) error {
+		if env == nil {
+			env = &briefing.Env{}
+		}
+		env.Log = s.Log
+		env.Produce = func(ctx context.Context, f briefing.Facts, sc briefing.Script) error {
+			return s.produceBriefing(ctx, f, sc, cfg)
+		}
+		s.Progress(Event{Phase: PhaseBriefing, File: BriefingWriting})
+		return briefing.Run(ctx, cfg, env, mount, s.Now())
+	})
+}
+
+// PrepareBriefing is briefing.Prepare: the script spoken into dir, off
+// the card (DB-T07's schedule makes it ahead of time).
+func PrepareBriefing(ctx context.Context, f briefing.Facts, sc briefing.Script, cfg *briefing.Config, dir string, log *slog.Logger) error {
+	if cfg == nil {
+		return errors.New("no briefing config")
+	}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	p, err := planBriefing(briefingEngines(), f, sc, cfg, log)
+	if err != nil {
+		return err
+	}
+	_, err = p.prepare(ctx, dir, time.Now(), nil)
+	if err == nil {
+		log.Info("briefing: prepared", "dir", dir, "covers", p.covers, "engine", p.ch.Engine.Name(), "voice", p.ch.Voice)
+	}
+	return err
+}
+
+// DeliverBriefing is briefing.Deliver: the briefing prepared in dir put on
+// the card at mount, which it locks (device.ErrLocked if a sync is
+// running). cfg isn't needed: what was said and how is in dir.
+func DeliverBriefing(ctx context.Context, mount, dir string, cfg *briefing.Config, log *slog.Logger) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return onCard(mount, Deps{Log: log}, func(s *Session) error { return s.deliverBriefing(dir) })
+}
+
+// onCard runs do with a session on the card at mount outside a sync: the
+// card locked as a sync locks it, its state.json read, and saved after
+// (whatever do returns).
+func onCard(mount string, deps Deps, do func(*Session) error) error {
 	deps.defaults()
 	s := &Session{Mount: mount, Deps: deps, started: deps.Now()}
 	dev, err := config.LoadDevice(mount)
@@ -96,15 +155,7 @@ func MakeBriefing(ctx context.Context, mount string, cfg *briefing.Config, deps 
 		return err
 	}
 	defer s.removeTmp()
-	if env == nil {
-		env = &briefing.Env{}
-	}
-	env.Log = s.Log
-	env.Produce = func(ctx context.Context, f briefing.Facts, sc briefing.Script) error {
-		return s.produceBriefing(ctx, f, sc, cfg)
-	}
-	s.Progress(Event{Phase: PhaseBriefing, File: BriefingWriting})
-	err = briefing.Run(ctx, cfg, env, mount, s.Now())
+	err = do(s)
 	if serr := s.State.Save(mount); serr != nil && err == nil {
 		err = serr
 	}
@@ -112,48 +163,143 @@ func MakeBriefing(ctx context.Context, mount string, cfg *briefing.Config, deps 
 }
 
 // produceBriefing speaks the script and puts the episode on the card
-// (briefing.Env.Produce).
+// (briefing.Env.Produce): prepared in a work folder, then delivered.
 func (s *Session) produceBriefing(ctx context.Context, f briefing.Facts, sc briefing.Script, cfg *briefing.Config) error {
-	vc, err := voice.ConfigOf(cfg.Voice)
+	p, err := planBriefing(s.voices(), f, sc, cfg, s.Log)
 	if err != nil {
-		s.Log.Warn("briefing: the voice settings can't be read; the default voice speaks", "err", err)
+		return err
 	}
-	ch, err := voice.Choose(s.voices(), vc)
-	if err != nil {
-		return fmt.Errorf("no voice to speak it: %w", err)
-	}
-	if ch.Warning != "" {
-		s.Log.Warn("briefing: "+ch.Warning, "configured", vc.EngineName())
-	}
-	sections := voice.Sections(sc)
-	covers := f.Covers.Format("2006-01-02")
-	dest := BriefingPath(covers)
-	sum := briefingSum(ch, sections, sc.Notes)
-
-	old := s.State.Briefing
-	if old != nil && old.Path == dest && old.Sum == sum && exists(s.abs(dest)) {
-		s.Log.Info("briefing: the same as the one on the card; not spoken again", "path", dest)
+	if s.briefingSame(BriefingPath(p.covers), p.sum) {
+		s.Log.Info("briefing: the same as the one on the card; not spoken again", "path", BriefingPath(p.covers))
 		return nil
 	}
-	if (old == nil || old.Path != dest) && exists(s.abs(dest)) {
-		return fmt.Errorf("a file Quaver didn't write is at %s; left as it is", dest)
+	if err := s.briefingFree(BriefingPath(p.covers)); err != nil {
+		return err
 	}
-
 	work, err := voice.WorkDir()
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(work)
-	mp3 := filepath.Join(work, "briefing.mp3")
-	tags := voice.Tags{Title: BriefingShow + " " + covers, Artist: "Quaver", Album: BriefingShow, Date: covers, Genre: "Podcast"}
-	ep, err := voice.Render(ctx, ch, sections, tags, work, mp3, func(done, total int) {
+	dir := filepath.Join(work, "prepared")
+	if _, err := p.prepare(ctx, dir, s.Now(), func(done, total int) {
 		s.Progress(Event{Phase: PhaseBriefing, File: "speaking…", Done: done, Total: total})
-	})
-	if err != nil {
+	}); err != nil {
 		return err
 	}
+	return s.deliverBriefing(dir)
+}
 
-	// the audio, renamed into place from this session's tmp folder
+// briefingPlan is what a briefing will say, and how.
+type briefingPlan struct {
+	ch       voice.Choice
+	sections []voice.Section
+	f        briefing.Facts
+	notes    string
+	covers   string // YYYY-MM-DD
+	sum      string
+}
+
+func planBriefing(engines []voice.Engine, f briefing.Facts, sc briefing.Script, cfg *briefing.Config, log *slog.Logger) (*briefingPlan, error) {
+	vc, err := voice.ConfigOf(cfg.Voice)
+	if err != nil {
+		log.Warn("briefing: the voice settings can't be read; the default voice speaks", "err", err)
+	}
+	ch, err := voice.Choose(engines, vc)
+	if err != nil {
+		return nil, fmt.Errorf("no voice to speak it: %w", err)
+	}
+	if ch.Warning != "" {
+		log.Warn("briefing: "+ch.Warning, "configured", vc.EngineName())
+	}
+	sections := voice.Sections(sc)
+	return &briefingPlan{ch: ch, sections: sections, f: f, notes: sc.Notes,
+		covers: f.Covers.Format("2006-01-02"), sum: briefingSum(ch, sections, sc.Notes)}, nil
+}
+
+// The files of a prepared dir, besides briefing.PreparedFile.
+const (
+	preparedAudio    = "briefing.mp3"
+	preparedChapters = "briefing.chapters"
+	preparedNotes    = "briefing.txt"
+)
+
+// prepare speaks the plan into dir (briefing.Prepare's files), its
+// record written last.
+func (p *briefingPlan) prepare(ctx context.Context, dir string, now time.Time, progress func(done, total int)) (*briefing.Prepared, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	// not ready until it's all there again
+	for _, n := range []string{briefing.PreparedFile, preparedChapters, preparedNotes} {
+		if err := os.Remove(filepath.Join(dir, n)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	work, err := voice.WorkDir()
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(work)
+	tags := voice.Tags{Title: BriefingShow + " " + p.covers, Artist: "Quaver", Album: BriefingShow, Date: p.covers, Genre: "Podcast"}
+	ep, err := voice.Render(ctx, p.ch, p.sections, tags, work, filepath.Join(dir, preparedAudio), progress)
+	if err != nil {
+		return nil, err
+	}
+	text := podcast.EpisodeText(&podcast.Episode{Title: BriefingShow, Published: p.f.Covers, Duration: ep.Duration, Notes: p.notes})
+	if text != "" {
+		if err := config.WriteAtomic(filepath.Join(dir, preparedNotes), []byte(text), 0o644); err != nil {
+			return nil, err
+		}
+	}
+	if len(ep.Chapters) > 1 {
+		if err := config.WriteAtomic(filepath.Join(dir, preparedChapters), []byte(podcast.ChaptersText(ep.Chapters)), 0o644); err != nil {
+			return nil, err
+		}
+	}
+	rec := &briefing.Prepared{Covers: p.covers, Made: now.UTC(), Sum: p.sum, Engine: ep.Engine, Voice: ep.Voice,
+		DurationMS: ep.Duration.Milliseconds()}
+	b, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if err := config.WriteAtomic(filepath.Join(dir, briefing.PreparedFile), append(b, '\n'), 0o644); err != nil {
+		return nil, err
+	}
+	return rec, nil
+}
+
+// briefingSame: the briefing at dest with sum is the one on the card.
+func (s *Session) briefingSame(dest, sum string) bool {
+	old := s.State.Briefing
+	return old != nil && old.Path == dest && old.Sum == sum && exists(s.abs(dest))
+}
+
+// briefingFree: dest is Quaver's to write (not a file it didn't write).
+func (s *Session) briefingFree(dest string) error {
+	if old := s.State.Briefing; (old == nil || old.Path != dest) && exists(s.abs(dest)) {
+		return fmt.Errorf("a file Quaver didn't write is at %s; left as it is", dest)
+	}
+	return nil
+}
+
+// deliverBriefing puts the briefing prepared in dir on the card and
+// records it in the session's state: the audio renamed into place from
+// this session's tmp folder, the sidecars by the audio's name (as an
+// episode's), the show's cover, and the one before removed.
+func (s *Session) deliverBriefing(dir string) error {
+	rec, err := briefing.ReadPrepared(dir)
+	if err != nil {
+		return fmt.Errorf("no briefing prepared in %s: %w", dir, err)
+	}
+	dest := BriefingPath(rec.Covers)
+	if s.briefingSame(dest, rec.Sum) {
+		s.Log.Info("briefing: the same as the one on the card; not copied again", "path", dest)
+		return nil
+	}
+	if err := s.briefingFree(dest); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(s.abs(briefingDir), 0o755); err != nil {
 		return err
 	}
@@ -166,7 +312,7 @@ func (s *Session) produceBriefing(ctx context.Context, f briefing.Facts, sc brie
 		return err
 	}
 	part := filepath.Join(s.tmpDir, "briefing.mp3.part")
-	size, err := copyFile(mp3, part)
+	size, err := copyFile(filepath.Join(dir, preparedAudio), part)
 	if err != nil {
 		return err
 	}
@@ -174,27 +320,31 @@ func (s *Session) produceBriefing(ctx context.Context, f briefing.Facts, sc brie
 		os.Remove(part)
 		return err
 	}
-	st := &device.BriefingState{Path: dest, Size: size, Covers: covers, Made: s.Now().UTC(), Sum: sum,
-		Engine: ep.Engine, Voice: ep.Voice}
+	old := s.State.Briefing
+	st := &device.BriefingState{Path: dest, Size: size, Covers: rec.Covers, Made: rec.Made, Sum: rec.Sum,
+		Engine: rec.Engine, Voice: rec.Voice}
 	if old != nil {
 		st.Cover = old.Cover
 	}
-
-	// the sidecars: the same names as the audio's, as an episode's
-	text := podcast.EpisodeText(&podcast.Episode{Title: BriefingShow, Published: f.Covers, Duration: ep.Duration, Notes: sc.Notes})
-	if p := NotesPath(dest); p != "" && text != "" {
-		if err := config.WriteAtomic(s.abs(p), []byte(text), 0o644); err != nil {
-			s.Log.Warn("briefing: the show notes weren't written", "path", p, "err", err)
-		} else {
-			st.Notes = p
+	for _, sc := range []struct {
+		from, to, what string
+		into           *string
+	}{
+		{preparedNotes, NotesPath(dest), "the show notes", &st.Notes},
+		{preparedChapters, ChaptersPath(dest), "the chapters", &st.Chapters},
+	} {
+		b, err := os.ReadFile(filepath.Join(dir, sc.from))
+		if errors.Is(err, fs.ErrNotExist) || sc.to == "" {
+			continue
 		}
-	}
-	if p := ChaptersPath(dest); p != "" && len(ep.Chapters) > 1 {
-		if err := config.WriteAtomic(s.abs(p), []byte(podcast.ChaptersText(ep.Chapters)), 0o644); err != nil {
-			s.Log.Warn("briefing: the chapters weren't written", "path", p, "err", err)
-		} else {
-			st.Chapters = p
+		if err == nil {
+			err = config.WriteAtomic(s.abs(sc.to), b, 0o644)
 		}
+		if err != nil {
+			s.Log.Warn("briefing: "+sc.what+" weren't written", "path", sc.to, "err", err)
+			continue
+		}
+		*sc.into = sc.to
 	}
 	st.Cover = s.briefingCover(st.Cover)
 
@@ -208,8 +358,8 @@ func (s *Session) produceBriefing(ctx context.Context, f briefing.Facts, sc brie
 			}
 		}
 	}
-	s.Log.Info("briefing: on the card", "path", dest, "duration", ep.Duration.Round(1e9).String(),
-		"chapters", len(ep.Chapters), "engine", ep.Engine, "voice", ep.Voice, "bytes", size)
+	s.Log.Info("briefing: on the card", "path", dest, "duration", (time.Duration(rec.DurationMS) * time.Millisecond).Round(time.Second).String(),
+		"engine", rec.Engine, "voice", rec.Voice, "bytes", size)
 	return nil
 }
 
