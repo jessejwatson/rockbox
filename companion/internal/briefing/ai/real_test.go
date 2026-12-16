@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package ai
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"quaver/internal/briefing"
+)
+
+// TestRealOllama compares local models on the sample briefing with a real
+// Ollama (off unless asked for):
+//
+//	QUAVER_TEST_OLLAMA_MODELS=qwen2.5:3b,llama3.2:3b go test ./internal/briefing/ai -run RealOllama -v -timeout 2h
+//
+// QUAVER_TEST_OLLAMA_URL is Ollama's address (DefaultOllamaURL), and
+// QUAVER_TEST_OLLAMA_OUT a folder for each model's script. Each model is
+// pulled if missing, then writes the briefing twice: cold (the model
+// loaded first) and warm. The table: the times, the words, retries, and
+// the sections the fact check gave to the template.
+func TestRealOllama(t *testing.T) {
+	models := os.Getenv("QUAVER_TEST_OLLAMA_MODELS")
+	if models == "" {
+		t.Skip("set QUAVER_TEST_OLLAMA_MODELS to compare models with a real Ollama")
+	}
+	url := os.Getenv("QUAVER_TEST_OLLAMA_URL")
+	out := os.Getenv("QUAVER_TEST_OLLAMA_OUT")
+	now := time.Date(2026, 12, 18, 5, 30, 0, 0, time.Local)
+	f, p := SampleFacts(now)
+	var rows []string
+	for _, model := range strings.Split(models, ",") {
+		model = strings.TrimSpace(model)
+		o := &Ollama{URL: url, Model: model}
+		ctx := context.Background()
+		if ok, err := o.Installed(ctx); err != nil {
+			t.Fatal(err)
+		} else if !ok {
+			start := time.Now()
+			if err := o.Pull(ctx, nil); err != nil {
+				t.Errorf("%s: pull: %v", model, err)
+				continue
+			}
+			t.Logf("%s: pulled in %v", model, time.Since(start).Round(time.Second))
+		}
+		for _, run := range []string{"cold", "warm"} {
+			var logs bytes.Buffer
+			w := &Writer{Settings: Settings{Provider: ProviderLocal, URL: url, Model: model}, Provider: o,
+				Log: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+			start := time.Now()
+			s, err := w.Write(ctx, f, p, briefing.Options{Now: now})
+			took := time.Since(start)
+			if err != nil {
+				t.Errorf("%s %s: %v", model, run, err)
+				continue
+			}
+			retries, template, calls, tokens := 0, 0, 0, 0
+			var gen time.Duration
+			for l := range strings.Lines(logs.String()) {
+				var e map[string]any
+				json.Unmarshal([]byte(l), &e)
+				switch msg, _ := e["msg"].(string); {
+				case strings.Contains(msg, "asking again"):
+					retries++
+				case strings.Contains(msg, "using the template for sections"):
+					template = strings.Count(fmt.Sprint(e["problems"]), "{")
+				case msg == "briefing: AI reply":
+					calls++
+					n, _ := e["tokens"].(float64)
+					tokens += int(n)
+					d, _ := e["took"].(float64)
+					gen += time.Duration(d)
+				}
+			}
+			words := 0
+			for _, sec := range s.Sections {
+				words += len(strings.Fields(sec.Text))
+			}
+			tps := 0.0
+			if gen > 0 {
+				tps = float64(tokens) / gen.Seconds()
+			}
+			rows = append(rows, fmt.Sprintf("| %s | %s | %.0f s | %d | %d | %.1f | %d | %d | %d |", model, run, took.Seconds(), calls, tokens, tps, words, retries, template))
+			if out != "" && run == "warm" {
+				name := strings.NewReplacer(":", "_", "/", "_").Replace(model) + ".txt"
+				os.WriteFile(filepath.Join(out, name), []byte(s.Text()+"\n\n-- "+s.Writer+"\n"+logs.String()), 0o644)
+			}
+		}
+	}
+	t.Log("\n| model | run | took | calls | tokens out | tokens/s | words | retries | template sections |\n|---|---|---|---|---|---|---|---|---|\n" + strings.Join(rows, "\n"))
+}
