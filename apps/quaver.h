@@ -93,6 +93,11 @@
 #define QUAVER_MUSIC_NAME    "Music"
 #define QUAVER_PODCASTS_NAME "Podcasts"
 #define QUAVER_BIBLE_NAME    "Bible"
+/* B1-T68 (Pam): Bible content is on the card; open the Bible screen
+ * (returns the next GO_TO_*). TEMPORARY declarations until B1-T68 is
+ * pushed (apps/quaver_bible_stub.c) */
+bool quaver_bible_available(void);
+int quaver_bible_open(void);
 
 /* Music rows that aren't database views (apps/quaver-tagnavi.config):
  *   "Playlists"  %playlists            the playlist catalogue (/Playlists)
