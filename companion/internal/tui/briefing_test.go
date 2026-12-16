@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -433,5 +434,67 @@ func TestBriefingScreensRender(t *testing.T) {
 	sc := p.cfg.Section("new-on-card")
 	if sc.Episodes == nil || !*sc.Episodes || sc.Albums == nil || *sc.Albums {
 		t.Fatalf("%+v", sc)
+	}
+}
+
+// A change to briefing.yaml while the screen is open (settings from a
+// card, DB-T08, or quaver briefing) survives a save: only the user's
+// edits are applied to the file as it is then.
+func TestBriefingSaveKeepsChangesMadeMeanwhile(t *testing.T) {
+	m, _ := newBriefingModel(t)
+	toRow(t, m, "Time zone")
+	bpress(t, m, "enter")
+	typeText(t, m, "Australia/Sydney")
+	bpress(t, m, "enter")
+	// meanwhile, from the card: a place, a new section, the writer, one removed
+	c := loadBriefing(t)
+	c.Sections[0].Place = "Newcastle"
+	c.Sections = append(c.Sections, briefing.SectionConfig{ID: "news-2", Kind: "news", Enabled: true, URL: "https://example.com/feed"})
+	c.Profile.Name = "Jesse"
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	bpress(t, m, "w")
+	c = loadBriefing(t)
+	if c.Timezone != "Australia/Sydney" || c.Sections[0].Place != "Newcastle" || c.Section("news-2") == nil || c.Profile.Name != "Jesse" {
+		t.Fatalf("%+v", c)
+	}
+	// and the screen shows the file as saved
+	if s := m.top().(*briefingScreen); s.cfg.Section("news-2") == nil || s.cfg.Profile.Name != "Jesse" {
+		t.Fatalf("%+v", s.cfg)
+	}
+	// the user's own edit of a value the card also changed wins
+	toRow(t, m, "Time zone")
+	bpress(t, m, "enter")
+	for range "Australia/Sydney" {
+		m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	}
+	typeText(t, m, "Europe/London")
+	bpress(t, m, "enter")
+	c.Timezone = "Asia/Tokyo"
+	c.Save()
+	bpress(t, m, "w")
+	if c = loadBriefing(t); c.Timezone != "Europe/London" || c.Sections[0].Place != "Newcastle" {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestMergeEditsSections(t *testing.T) {
+	sec := func(id, place string) any { return map[string]any{"id": id, "place": place} }
+	l := func(xs ...any) any { return xs }
+	base := map[string]any{"sections": l(sec("a", ""), sec("b", ""), sec("c", ""))}
+	// here: b removed, d added, a edited; on disk: c edited, e added
+	mine := map[string]any{"sections": l(sec("a", "x"), sec("c", ""), sec("d", ""))}
+	disk := map[string]any{"sections": l(sec("a", ""), sec("b", ""), sec("c", "y"), sec("e", ""))}
+	got := mergeEdits(base, mine, disk).(map[string]any)["sections"]
+	want := l(sec("a", "x"), sec("c", "y"), sec("e", ""), sec("d", ""))
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("%v", got)
+	}
+	// moved here: the user's order, with the file's new one after
+	mine = map[string]any{"sections": l(sec("c", ""), sec("a", ""), sec("b", ""))}
+	got = mergeEdits(base, mine, disk).(map[string]any)["sections"]
+	if want := l(sec("c", "y"), sec("a", ""), sec("b", ""), sec("e", "")); !reflect.DeepEqual(got, want) {
+		t.Fatalf("%v", got)
 	}
 }

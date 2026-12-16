@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"reflect"
 	"runtime"
 	"sort"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"gopkg.in/yaml.v3"
 
 	"quaver/internal/briefing"
 )
@@ -38,6 +40,7 @@ type brow struct {
 type briefingScreen struct {
 	list
 	cfg     *briefing.Config
+	base    map[string]any // briefing.yaml as loaded or last saved: what the user's edits are measured against
 	dirty   bool
 	confirm string // a section to remove, asked
 	busy    string // "testing the writer…", "speaking…"
@@ -50,7 +53,7 @@ func newBriefing(m *Model) *briefingScreen {
 		m.fail(fmt.Errorf("%v: fix briefing.yaml, or remove it to start again", err))
 		cfg = briefing.DefaultConfig()
 	}
-	return &briefingScreen{cfg: cfg, spin: spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(sAccent))}
+	return &briefingScreen{cfg: cfg, base: asMap(cfg), spin: spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(sAccent))}
 }
 
 func (s *briefingScreen) title() string { return "Daily Briefing" }
@@ -59,12 +62,21 @@ func (s *briefingScreen) keys() string {
 		"v preview · ctrl+s or w save"
 }
 
-// save writes briefing.yaml.
+// save writes briefing.yaml. It reads the file again first and applies
+// only what the user changed here, so a change made meanwhile (settings
+// from a card, DB-T08, or quaver briefing in a terminal) isn't undone.
 func (s *briefingScreen) save(m *Model) bool {
+	if disk, err := briefing.Load(); err == nil {
+		mm, _ := mergeEdits(s.base, asMap(s.cfg), asMap(disk)).(map[string]any)
+		if merged, err := fromMap(mm); err == nil {
+			*s.cfg = *merged
+		}
+	}
 	if err := s.cfg.Save(); err != nil {
 		m.fail(err)
 		return false
 	}
+	s.base = asMap(s.cfg)
 	s.dirty = false
 	m.err = ""
 	m.status = "Saved briefing.yaml."
@@ -72,6 +84,144 @@ func (s *briefingScreen) save(m *Model) bool {
 }
 
 func (s *briefingScreen) changed() { s.dirty = true }
+
+// asMap is a config as briefing.yaml has it, for mergeEdits.
+func asMap(c *briefing.Config) map[string]any {
+	b, err := yaml.Marshal(c)
+	m := map[string]any{}
+	if err == nil {
+		_ = yaml.Unmarshal(b, &m)
+	}
+	return m
+}
+
+func fromMap(m map[string]any) (*briefing.Config, error) {
+	b, err := yaml.Marshal(m)
+	if err != nil {
+		return nil, err
+	}
+	c := &briefing.Config{}
+	return c, yaml.Unmarshal(b, c)
+}
+
+// mergeEdits applies the edits from base to mine onto disk: a value the
+// user changed is theirs, any other is the file's as it is now. Maps are
+// merged key by key, and sections by id (added, removed, edited, moved).
+func mergeEdits(base, mine, disk any) any {
+	if reflect.DeepEqual(base, mine) {
+		return disk
+	}
+	bm, ok1 := base.(map[string]any)
+	mm, ok2 := mine.(map[string]any)
+	dm, ok3 := disk.(map[string]any)
+	if ok1 && ok2 && ok3 {
+		out := map[string]any{}
+		for k, v := range dm {
+			out[k] = v
+		}
+		for _, k := range keysOf(bm, mm) {
+			b, inB := bm[k]
+			v, inM := mm[k]
+			switch {
+			case reflect.DeepEqual(b, v) && inB == inM:
+			case !inM:
+				delete(out, k)
+			case k == "sections":
+				out[k] = mergeSections(b, v, dm[k])
+			default:
+				out[k] = mergeEdits(b, v, dm[k])
+			}
+		}
+		return out
+	}
+	return mine
+}
+
+func keysOf(ms ...map[string]any) []string {
+	seen := map[string]bool{}
+	var ks []string
+	for _, m := range ms {
+		for k := range m {
+			if !seen[k] {
+				seen[k] = true
+				ks = append(ks, k)
+			}
+		}
+	}
+	sort.Strings(ks)
+	return ks
+}
+
+func mergeSections(base, mine, disk any) any {
+	byID := func(v any) ([]string, map[string]any) {
+		l, _ := v.([]any)
+		var ids []string
+		m := map[string]any{}
+		for _, x := range l {
+			id, _ := x.(map[string]any)["id"].(string)
+			ids = append(ids, id)
+			m[id] = x
+		}
+		return ids, m
+	}
+	bIDs, b := byID(base)
+	mIDs, mi := byID(mine)
+	dIDs, d := byID(disk)
+	order := dIDs // the file's order, unless the user moved sections
+	if moved := func() bool {
+		var kept []string
+		for _, id := range bIDs {
+			if _, ok := mi[id]; ok {
+				kept = append(kept, id)
+			}
+		}
+		var old []string
+		for _, id := range mIDs {
+			if _, ok := b[id]; ok {
+				old = append(old, id)
+			}
+		}
+		return !reflect.DeepEqual(kept, old)
+	}(); moved {
+		order = append([]string{}, mIDs...)
+		for _, id := range dIDs {
+			if _, ok := mi[id]; !ok {
+				order = append(order, id)
+			}
+		}
+	} else {
+		for _, id := range mIDs {
+			if _, ok := b[id]; !ok {
+				order = append(order, id) // added here
+			}
+		}
+	}
+	var out []any
+	seen := map[string]bool{}
+	for _, id := range order {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		bv, inB := b[id]
+		mv, inM := mi[id]
+		dv, inD := d[id]
+		switch {
+		case inB && !inM: // removed here
+		case !inB && inM: // added here
+			out = append(out, mv)
+		case !inD: // removed meanwhile: unless the user edited it
+			if inM && !reflect.DeepEqual(bv, mv) {
+				out = append(out, mv)
+			}
+		case inM:
+			out = append(out, mergeEdits(bv, mv, dv))
+		default:
+			out = append(out, dv)
+		}
+	}
+	return out
+}
 
 // AI providers (DB-T02's writer settings: provider, url, model).
 var aiProviders = []string{"local", "openai-compatible", "anthropic"}
