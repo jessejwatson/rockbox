@@ -511,6 +511,10 @@ quaver config [list | get NAME | set NAME VALUE]
 quaver podcast search TERMS | add FEED-URL | import FILE.opml | list
                | remove NAME-OR-URL
                             find and subscribe to podcasts (see "Podcasts")
+quaver briefing [enable | disable | add KIND | remove ID | move ID POS
+                | set ID FIELD VALUE | about | preview | list]
+                            the Daily Briefing, a spoken episode made at each
+                            sync (see "Daily Briefing")
 quaver update-check         check now for a newer quaver
 quaver version              this version and channel, the agent, and a newer
                             quaver if there is one
@@ -829,6 +833,114 @@ card), in the *Podcasts* group: *Podcasts* on or off, *Shows* (every show,
 or chosen shows: a checklist of your subscriptions), *Episodes to keep per
 show* (←/→, 1 to 20; up to 50 by editing `device.yaml`), and *Remove played
 at sync*. Save with `w` or ctrl+s, as for the other settings.
+
+### Daily Briefing
+
+The Daily Briefing is a short spoken episode the companion makes at each sync
+and puts in the player's Podcasts. It covers the weather, your calendar, news,
+your Instapaper reading list and what the sync put on the card. It's off until
+you turn it on:
+
+```
+quaver briefing enable
+quaver briefing set weather place "Newcastle, Australia"
+quaver briefing add calendar --calendar https://calendar.example.com/me.ics
+quaver briefing add news --url https://www.abc.net.au/news/feed/51120/rss.xml --max 5
+quaver briefing preview
+```
+
+**Which day.** A briefing made from 18:00 is about tomorrow, and one made
+before 18:00 is about today. To change the hour, run `quaver briefing set
+cutoff_hour 17`. Times are in your computer's time zone; to use another, run
+`quaver briefing set timezone Australia/Sydney`.
+
+**Sections.** They're said in order, and each has an id (`weather`, `news`,
+`news-2`, …) that the other commands use:
+
+| Kind | What it says | Settings |
+| --- | --- | --- |
+| `weather` | The day's summary (low and high, the chance of rain and when, wind, UV), then 6am to 9pm every three hours. From [Open-Meteo](https://open-meteo.com); no account needed | `place` (a name: "Newcastle, Australia"), or `lat` and `lon` |
+| `calendar` | The day's events, all-day ones first. Repeating events, moved or cancelled ones and other time zones are handled | `calendars`: one or more ICS links (`https://` or `webcal://`). Google Calendar: *Settings → your calendar → Secret address in iCal format*. Outlook: *Publish a calendar → ICS* |
+| `news` | A feed's newest items (RSS or Atom) | `url`, `mode`, `max_items` (5), `skip`, `relevant_only` |
+| `instapaper` | Your Instapaper unread list | As for news. `url` is your unread list's RSS link (Instapaper: *Settings → Export → RSS*). `mode` defaults to `one-sentence` |
+| `new-on-card` | The episodes and albums this sync added (left out when there are none) | `episodes`, `albums` (both on by default) |
+
+`mode` is how much of each news item is said:
+
+- `headlines`: the headline only.
+- `one-sentence`: the headline and the first sentence of the feed's description.
+- `summary`: the article itself, fetched and read. The template writer reads its
+  first three sentences; the AI writer summarises it.
+
+`skip` leaves out items whose title or description mentions any of the words
+or phrases: `quaver briefing set news skip sport, celebrity`. `relevant_only`
+asks the AI writer to keep only what matters to you, judged from "About me".
+
+```
+quaver briefing add KIND [--id ID] [--title T] [--instruction I] [--at POS] [--disabled] [kind flags]
+                                 (quaver briefing add KIND -h lists the kind's flags)
+quaver briefing remove news-2
+quaver briefing move calendar 1  first
+quaver briefing set news instruction "skip anything about the stock market"
+quaver briefing set news mode summary
+quaver briefing set instapaper enabled no
+quaver briefing list             the sections and settings
+```
+
+**Instructions** are rules in plain English for one section, followed by the
+AI writer ("only mention rain if it's over 40%", "group the events into
+morning and afternoon"). The template writer, which needs no AI, ignores them.
+
+**About me.** `quaver briefing about` opens your editor (`$EDITOR`) on a
+short note about you: what you do, where you go, what to leave out. The AI
+writer uses it. `--text "…"` sets it without an editor, and `--show` prints it.
+Other details go in your profile: `quaver briefing set profile name Jesse`,
+and likewise `commute` (bike, train, …), `commute_time` (07:45),
+`work_hours` (08:30-17:00) and `clothing` ("suggest a jacket under 15°C").
+
+**Preview.** `quaver briefing preview` fetches everything now and prints the
+facts, the script and the show notes. It makes no audio and writes nothing to
+the card. `--at "2026-12-17 19:00"` previews a briefing made at another time,
+`--writer template` or `--writer ai` picks the writer, and `--json` prints the
+facts and script as JSON.
+
+**When something fails.** A source that fails (no network, a feed that moved,
+an unknown place) is left out of that briefing, with a warning in the sync
+log and in `preview`. The rest of the briefing is still made, and a sync
+never fails because of the briefing.
+
+Example `briefing.yaml`:
+
+```yaml
+enabled: true
+cutoff_hour: 18
+sections:
+  - id: weather
+    kind: weather
+    enabled: true
+    place: Newcastle, Australia
+    instruction: only mention rain if it's over 40%
+  - id: calendar
+    kind: calendar
+    enabled: true
+    calendars:
+      - https://calendar.example.com/me.ics
+  - id: news
+    kind: news
+    enabled: true
+    url: https://www.abc.net.au/news/feed/51120/rss.xml
+    mode: one-sentence
+    max_items: 5
+    skip: [sport]
+  - id: new-on-card
+    kind: new-on-card
+    enabled: true
+profile:
+  about: I teach maths in Newcastle and ride to work.
+  commute: bike
+writer:
+  kind: template
+```
 
 ### Background sync
 
@@ -1162,6 +1274,7 @@ anything itself.
 | What the player did with them | `.quaver/settings-applied.json` on the card |
 | Saved copies of player settings | `~/.config/quaver/profiles/<device id>.cfg` |
 | Cards this computer has seen, and settings saved for their next sync | `~/.config/quaver/cards.yaml` |
+| Daily Briefing: sections, "About me", writer and voice | `~/.config/quaver/briefing.yaml` |
 | Logs (macOS) | `~/Library/Logs/quaver/` |
 | Logs (Linux) | `~/.local/state/quaver/` (or `$XDG_STATE_HOME/quaver/`) |
 | Progress of the running sync | `sync-<device id>.json` in the log folder |
