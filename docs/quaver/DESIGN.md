@@ -156,6 +156,7 @@ became *Music* and *Podcasts* moved out of it to Home in B1-T51), in a list titl
 | **Music** row | 16, 148, 288 × 42 | the note icon (`Icon_Audio`) and "Music" (`23-Inter-SemiBold`) |
 | **Podcasts** row | 16, 196, 288 × 42 | the broadcast mast (`Icon_Radio_screen`) and "Podcasts" |
 | **Settings** (slid up) | 16, 196, 288 × 42, no border | the gear icon (`Icon_System_menu`) and "Settings" in the accent; *Podcasts* is then at 148 and *Music* under the card |
+| **With Bible** (B1-T69) | tiles of 141 × 42: 16 and 163 across, 148 and 196 down | *Music*, *Podcasts* / *Bible*, *Settings*: the icon at +12, the name (`23-Inter-SemiBold`) at +44, a border like the rows'; *Bible*'s icon is the book with a ribbon (`Icon_Bookmark`) |
 
 - **Selection:** the selected one of the card, *Music* and *Podcasts* has a 3 px border in the accent. The others have a 1.5 px border
   in the divider colour, and nothing else changes. Both are 9-segment images (`%x9`, 36 × 36, radius 12,
@@ -172,6 +173,20 @@ became *Music* and *Podcasts* moved out of it to Home in B1-T51), in a list titl
   *Settings* open them. *Podcasts* is `GO_TO_QUAVER_PODCASTS`, a root screen of its own (`root_menu.c`, appended
   to the `GO_TO_*` list so the stock numbers don't move): BACK there, or no shows, goes Home on *Podcasts*, and
   BACK on Now Playing after an episode returns to it (`wps_from`), on the show last opened.
+
+**Bible (B1-T69).** Home's items are `QUAVER_ROOT_MENU`, now with `bible` (`GO_TO_QUAVER_BIBLE`, a root screen that
+calls `quaver_bible_open()`, B1-T68) between Podcasts and Settings. `root_menu.c`'s `item_callback` hides it
+(`ACTION_EXIT_MENUITEM`, as stock hides *Recent Bookmarks*) unless `quaver_bible_available()`, so without Bible
+Home has its four items and everything below is unchanged. With it, Line's Home has five items and no slide: the
+card keeps its size, and *Music*, *Podcasts*, *Bible* and *Settings* are a grid of two rows of two tiles in the
+rows' places (each tile half a row, less a 6 px gap). "Podcasts", the longest, is 80 px in `23-Inter-SemiBold`
+and has 91, so the type stays the same. `home_wheel()` (`home_grid()`: five items) steps one item at a time in
+that order and stops at the ends; `%Qh` is 8-12 (`QUAVER_HOME_GRID` + the selection), and the card's border is
+the accent at 1 or 8. Orbit's Home is its ring list, which shows a fifth item as it is.
+
+*Tried and not chosen* (B1-T69 PR): four full-width rows under the card leave 23 px a row and need 17 px type;
+three rows (Music, Podcasts, Bible) with Settings uncovered by the slide need 29 px rows. Both are cramped next
+to the grid, which keeps the rows' 42 px and type.
 
 **The slide to Settings (B1-T51, the user's design).** The page doesn't scroll at first: the selection moves over
 the card, *Music* and *Podcasts*. At *Podcasts* it stops, with the extra wheel travel of the lists' *Jump to top*

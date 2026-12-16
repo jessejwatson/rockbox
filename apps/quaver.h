@@ -85,11 +85,14 @@
  * database), Podcasts (apps/quaver_podcasts.c), Settings. Playlists and
  * Favourites are in Music (apps/quaver-tagnavi.config); Files, Plugins,
  * System and Shortcuts live in Settings > Advanced. "podcasts" is
- * root_menu.c's own menu_table entry, GO_TO_QUAVER_PODCASTS. */
-#define QUAVER_ROOT_MENU "wps, database, podcasts, settings"
+ * root_menu.c's own menu_table entry, GO_TO_QUAVER_PODCASTS. B1-T69:
+ * "bible" (GO_TO_QUAVER_BIBLE) between Podcasts and Settings, shown only
+ * while quaver_bible_available(): without Bible, Home is as before. */
+#define QUAVER_ROOT_MENU "wps, database, podcasts, bible, settings"
 #define QUAVER_PLAYER_NAME   "Player"
 #define QUAVER_MUSIC_NAME    "Music"
 #define QUAVER_PODCASTS_NAME "Podcasts"
+#define QUAVER_BIBLE_NAME    "Bible"
 
 /* Music rows that aren't database views (apps/quaver-tagnavi.config):
  *   "Playlists"  %playlists            the playlist catalogue (/Playlists)
@@ -416,6 +419,11 @@ bool quaver_list_home_shown(void);
 #define QUAVER_HOME_PODCASTS 3  /* Podcasts selected */
 #define QUAVER_HOME_SLIDE    4  /* 4, 5, 6: the slide's frames, 12 px each */
 #define QUAVER_HOME_SETTINGS 7  /* slid up: Podcasts, and Settings selected */
+/* B1-T69: with Bible (quaver_bible_available()) Home has five items and
+ * no slide: under the card, Music and Podcasts, Bible and Settings, in two
+ * rows of two. One item per wheel step, in that order, no wrapping. */
+#define QUAVER_HOME_GRID     8  /* 8-12: the card, Music, Podcasts, Bible
+                                   or Settings selected */
 #define QUAVER_HOME_FRAMES   3
 #define QUAVER_HOME_FRAME_TICKS (HZ / 30)  /* a frame's time on screen */
 int quaver_home_layout(void);

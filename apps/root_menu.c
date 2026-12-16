@@ -454,6 +454,15 @@ static int podcasts_screen(void *param)
     int ret = quaver_podcasts_screen();
     return ret == GO_TO_PREVIOUS ? GO_TO_ROOT : ret;
 }
+
+/* quaver (B1-T69): Home → Bible (apps/quaver_bible.c, B1-T68). BACK goes
+ * Home, on Bible, as for Podcasts */
+static int bible_screen(void *param)
+{
+    (void)param;
+    int ret = quaver_bible_open();
+    return ret == GO_TO_PREVIOUS ? GO_TO_ROOT : ret;
+}
 #endif
 
 static int miscscrn(void * param)
@@ -560,6 +569,7 @@ static const struct root_items items[] = {
     [GO_TO_SHORTCUTMENU] = { do_shortcut_menu, NULL, NULL },
 #ifdef QUAVER
     [GO_TO_QUAVER_PODCASTS] = { podcasts_screen, NULL, NULL },
+    [GO_TO_QUAVER_BIBLE] = { bible_screen, NULL, NULL },
 #endif
 
 };
@@ -614,6 +624,11 @@ MENUITEM_RETURNVALUE(menu_, ID2P(LANG_SETTINGS), GO_TO_MAINMENU,
  * broadcast mast at Icon_Radio_screen */
 MENUITEM_RETURNVALUE(quaver_podcasts, QUAVER_PODCASTS_NAME,
                      GO_TO_QUAVER_PODCASTS, NULL, Icon_Radio_screen);
+/* quaver (B1-T69): Bible on Home, only with Bible content on the card
+ * (item_callback); Icon_Bookmark is a book with a ribbon in Line's and
+ * Orbit's strips */
+MENUITEM_RETURNVALUE(quaver_bible, QUAVER_BIBLE_NAME,
+                     GO_TO_QUAVER_BIBLE, item_callback, Icon_Bookmark);
 #endif
 MENUITEM_RETURNVALUE(bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
                         GO_TO_RECENTBMARKS,  item_callback,
@@ -667,6 +682,7 @@ static struct menu_table menu_table[] = {
     { "shortcuts", &shortcut_menu },
 #ifdef QUAVER
     { "podcasts", &quaver_podcasts }, /* quaver (B1-T51) */
+    { "bible", &quaver_bible },       /* quaver (B1-T69) */
 #endif
 #if defined(CREATIVE_ZVx) && !defined(SIMULATOR)
     { "reboot", &reboot_item },
@@ -802,6 +818,10 @@ static int item_callback(int action,
                 if (global_settings.usemrb == 0)
                     return ACTION_EXIT_MENUITEM;
             }
+#ifdef QUAVER
+            else if (this_item == &quaver_bible && !quaver_bible_available())
+                return ACTION_EXIT_MENUITEM;    /* quaver (B1-T69) */
+#endif
         break;
     }
     return action;
@@ -1230,6 +1250,7 @@ void root_menu(void)
                         case GO_TO_RECENTBMARKS:
                         case GO_TO_SHORTCUTMENU:
                         case GO_TO_QUAVER_PODCASTS: /* quaver (B1-T51) */
+                        case GO_TO_QUAVER_BIBLE:    /* quaver (B1-T69) */
                             next_screen = wps_from;
                             break;
                     }

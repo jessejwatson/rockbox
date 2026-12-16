@@ -57,7 +57,7 @@
 # the accent on the selected one; then the card's cover or the
 # no-art tile, with Now Playing's rounded corners
 %Vl(i,16,0,288,112,-)%Vb(F4F4F1)
-%?if(%Lt,=,Quaver)<%?if(%Qh,=,1)<%x9(G)|%x9(F)>>
+%?if(%Lt,=,Quaver)<%?or(%if(%Qh,=,1),%if(%Qh,=,8))<%x9(G)|%x9(F)>>
 %Vl(i,16,118,288,42,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%or(%if(%Qh,<,4),%if(%Qh,=,7)))<%?if(%Qh,=,2)<%x9(G)|%x9(F)>>
 %Vl(i,16,166,288,42,-)%Vb(F4F4F1)
@@ -83,6 +83,33 @@
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<Podcasts>
 %Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(C0267A)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<Settings>
+#
+# With Bible (B1-T69, %Qh 8-12): Music and Podcasts, Bible and
+# Settings, two rows of two tiles under the card; no slide
+%Vl(i,16,118,141,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<%?if(%Qh,=,9)<%x9(G)|%x9(F)>>
+%Vl(i,28,127,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<%xd(T,1)>
+%Vl(i,60,128,91,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<Music>
+%Vl(i,163,118,141,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<%?if(%Qh,=,10)<%x9(G)|%x9(F)>>
+%Vl(i,175,127,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<%xd(T,29)>
+%Vl(i,207,128,91,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<Podcasts>
+%Vl(i,16,166,141,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<%?if(%Qh,=,11)<%x9(G)|%x9(F)>>
+%Vl(i,28,175,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<%xd(T,11)>
+%Vl(i,60,176,91,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<Bible>
+%Vl(i,163,166,141,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<%?if(%Qh,=,12)<%x9(G)|%x9(F)>>
+%Vl(i,175,175,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<%xd(T,25)>
+%Vl(i,207,176,91,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,>,7))<Settings>
 #
 # The slide's frames (%Qh 4-6): Settings, then the rows over it,
 # moved up by d, Music cut off at the card's edge; the fade on top

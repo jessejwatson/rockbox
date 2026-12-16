@@ -24,7 +24,9 @@
  * top) slides Music and Podcasts up under the card, which uncovers
  * Settings, and selects it. One step back slides them down again and
  * selects Podcasts. The skin draws each layout and the slide's frames from
- * %Qh (quaver_home_layout()).
+ * %Qh (quaver_home_layout()). With Bible on the card (B1-T69) Home has a
+ * fifth item and no slide: Music, Podcasts, Bible and Settings are a grid
+ * of two rows under the card, and the wheel steps through them in order.
  *
  * Track numbers. %Qn / %Qm split a track list's item ("03 Song") into its
  * number and the rest (quaver_list_split()).
@@ -78,15 +80,24 @@ static void jump_set(struct gui_synclist *l, int jump)
 
 /* --- Line's Home (B1-T51) --------------------------------------------- */
 
-/* Home's items, in QUAVER_ROOT_MENU's order */
+/* Home's items, in QUAVER_ROOT_MENU's order (Bible hidden) */
 enum { HOME_CARD = 0, HOME_MUSIC, HOME_PODCASTS, HOME_SETTINGS, HOME_ITEMS };
+/* ... and with Bible (B1-T69): a grid, no slide */
+#define HOME_GRID_ITEMS (HOME_ITEMS + 1)
 
 static int home_frame;  /* the slide's frame being drawn, 0 when none */
 
 static bool line_home(const struct gui_synclist *l)
 {
     return global_settings.quaver_theme == QUAVER_THEME_LINE
-        && l->nb_items == HOME_ITEMS && quaver_home_list(l);
+        && (l->nb_items == HOME_ITEMS || l->nb_items == HOME_GRID_ITEMS)
+        && quaver_home_list(l);
+}
+
+/* Line's Home with Bible (B1-T69): the grid */
+static bool home_grid(const struct gui_synclist *l)
+{
+    return l->nb_items == HOME_GRID_ITEMS;
 }
 
 /* Music and Podcasts slide up under the card (up) or back down, one frame
@@ -110,6 +121,14 @@ static void home_slide(struct gui_synclist *l, bool up)
 static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
 {
     int sel = l->selected_item;
+
+    if (home_grid(l))   /* B1-T69: every item visible, no slide */
+    {
+        l->quaver_travel = 0;
+        if (dir < 0 ? sel > 0 : sel < l->nb_items - 1)
+            gui_synclist_select_item(l, sel + (dir < 0 ? -1 : 1));
+        return true;
+    }
 
     if (dir < 0)
     {
@@ -230,7 +249,9 @@ void quaver_list_drawing(const struct gui_synclist *l)
     shown_home = quaver_home_list(l);
     if (!shown_home)
         return;
-    if (home_frame)
+    if (line_home(l) && home_grid(l))       /* B1-T69 */
+        shown_home_layout = QUAVER_HOME_GRID + l->selected_item;
+    else if (home_frame)
         shown_home_layout = QUAVER_HOME_SLIDE + home_frame - 1;
     else if (l->selected_item == HOME_SETTINGS && line_home(l))
         shown_home_layout = QUAVER_HOME_SETTINGS;
