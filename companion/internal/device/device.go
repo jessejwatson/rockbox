@@ -293,6 +293,8 @@ type State struct {
 	Podcasts map[string]EpisodeState `json:"podcasts,omitempty"`
 	// PodcastArt is each show folder's cover.jpg, by folder.
 	PodcastArt map[string]ShowArt `json:"podcast_art,omitempty"`
+	// PodcastText is each show folder's show.txt, by folder (B1-T59).
+	PodcastText map[string]TextFile `json:"podcast_text,omitempty"`
 	// PodcastsPlayed are episodes removed because they were played (by
 	// key, when): not downloaded again while the feed still lists them.
 	PodcastsPlayed map[string]time.Time `json:"podcasts_played,omitempty"`
@@ -307,6 +309,17 @@ type EpisodeState struct {
 	GUID      string    `json:"guid"`
 	Title     string    `json:"title"`
 	Published time.Time `json:"published"`
+	// Notes is the episode's show-notes sidecar (B1-T59), "" for none, and
+	// NotesSum a checksum of what was written to it
+	Notes    string `json:"notes,omitempty"`
+	NotesSum string `json:"notes_sum,omitempty"`
+}
+
+// TextFile is a text file Quaver wrote, and a checksum of its content
+// (rewritten only when that changes).
+type TextFile struct {
+	Path string `json:"path"`
+	Sum  string `json:"sum"`
 }
 
 // ShowArt is a show folder's cover.jpg and the artwork it was made from.
@@ -357,6 +370,9 @@ func LoadState(mount string) (*State, error) {
 	}
 	if s.PodcastArt == nil {
 		s.PodcastArt = map[string]ShowArt{}
+	}
+	if s.PodcastText == nil {
+		s.PodcastText = map[string]TextFile{}
 	}
 	if s.PodcastsPlayed == nil {
 		s.PodcastsPlayed = map[string]time.Time{}

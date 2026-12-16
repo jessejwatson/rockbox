@@ -685,6 +685,74 @@ the state cache 33 KB (2048 episodes, by path checksum, plus 64 lookup slots). P
 companion's 50 episodes) it stays right but gets slower: a path not cached is looked up in the file, and the paths
 read from the file keep their slots, so lookups can't push each other out into reading the file at every row.
 
+## Podcast descriptions on the card (B1-T59)
+
+The companion writes each show's description and each episode's show notes as plain text, for the player's show
+page and episode notes (B1-T60). Code in `companion/internal/podcast/notes.go` (the text) and
+`companion/internal/sync/podnotes.go` (the files).
+
+**The show:** `/Podcasts/<Show>/show.txt`
+
+```
+<show title>
+<author, may be empty: the line is then empty>
+
+<description paragraphs, a blank line between>
+```
+
+The description is the longest of the channel's `itunes:summary`, `description` and `content:encoded` (Atom: the
+feed's `subtitle`); a tie goes to that order. With no description the file is the first two lines only. At most
+4000 bytes.
+
+**Each episode:** a sidecar named as the episode's file, with `.txt` for its audio extension, e.g.
+`/Podcasts/<Show>/2026-12-14 Title.txt`:
+
+```
+<episode title>
+<YYYY-MM-DD> · <duration>
+                                (blank)
+<show notes paragraphs, a blank line between>
+```
+
+The second line is the date as in the file name (`0000-00-00` when the feed gives none), then ` · ` and the
+duration (`2 h 14 min`, `2 h`, `45 min`), only when the feed gives one. The notes are the longest of the item's
+`content:encoded`, `description` and `itunes:summary` (Atom: `content`, `summary`). An episode with no notes has no
+file. At most 16000 bytes.
+
+**Both** (the contract with the player; not to change):
+
+- **Encoding:** UTF-8, LF line endings, a final line break.
+- **Lines:** the title and author on one line each, their whitespace collapsed.
+- **Too long:** a file over its size is cut at a word boundary (at a character for a very long word) and ends in
+  `…`.
+- **HTML to text:**
+  - `<p>`, headings, `<div>`, `<blockquote>`, lists and tables are paragraphs;
+  - `<br>` is a line break (two of them a paragraph break);
+  - a list item is a `• ` line;
+  - a link is its text (a bare URL stays as written);
+  - entities are decoded, whitespace within a paragraph collapses;
+  - comments, scripts and styles go with their content, other tags are dropped;
+  - timestamps (`12:34 Topic`) stay as written.
+- **Plain text** (no tags) keeps its own line breaks and blank lines.
+- **Where the HTML comes from:** a feed's HTML can be escaped, in CDATA, or put in as elements. The parser
+  (`markup()` in `feed.go`) writes the elements back as tags, so all three read the same.
+
+**Quaver's files:**
+
+- **Recorded:** state.json records them (`podcast_text` by show folder; `notes` and `notes_sum` on an
+  episode), with a checksum of what was written.
+- **Rewritten** only when the text changes, or when the file is missing from the card.
+- **Removed** with their episode, or with their show (as its `cover.jpg` is). Notes the feed no longer has are
+  removed.
+- **Failed feed:** if a show's feed can't be read this time, its files stay as they are.
+- **Never replaced:** a file there that Quaver didn't write, unless it already has the same text (a sync that
+  stopped before recording it).
+- **Name clash:** if two episodes would share a sidecar (`A.mp3` and `A.m4a`), the first keeps it.
+- **Fits the path limits:** a sidecar's name always fits B1-T49's byte limits, since an episode's extension is
+  at least as long as `.txt`.
+- **Progress:** they're counted quietly, as the covers are: a `notes` progress phase, *Show notes* on the
+  player's USB screen, and no line in the plan.
+
 ## Resume state (B1-T57)
 
 The last music and the last podcast episode, kept apart for the resume cards (B1-T58). Code in

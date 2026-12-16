@@ -668,11 +668,19 @@ shows the card takes and brings their newest `keep` episodes to the card:
 
 ```
 Podcasts/<Show>/<YYYY-MM-DD> <Title>.<ext>    the date is the episode's
+Podcasts/<Show>/<YYYY-MM-DD> <Title>.txt      the episode's show notes, as plain text
 Podcasts/<Show>/cover.jpg                     the show's artwork, like album covers
+Podcasts/<Show>/show.txt                      the show's title, author and description
 ```
 
 - A new episode replaces the oldest one on the card, so each show has its
   newest `keep`.
+- **Descriptions.** `show.txt` and the episodes' `.txt` files are the
+  feed's description and show notes as plain text (the HTML turned into
+  paragraphs, lines and `•` lists), for the player to show. An episode
+  without notes has no `.txt`. They're rewritten only when the feed's text
+  changes, and removed with their show or episode. Very long notes are
+  cut, with "…".
 - **Played episodes.** The player records how far you got in
   `/.quaver/podcasts.state`. With `remove_played` on, an episode you
   finished is removed at the next sync and isn't downloaded again. With it

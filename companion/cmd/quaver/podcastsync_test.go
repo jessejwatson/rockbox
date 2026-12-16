@@ -82,7 +82,7 @@ func TestPodcastsReachExistingCardViaOwner(t *testing.T) {
 		}
 		return nil
 	})
-	if len(got) != 6 {
+	if len(got) != 8 { // 4 episodes, 2 covers, 2 show.txt (B1-T59)
 		t.Fatalf("podcast files on the card: %v", got)
 	}
 }
