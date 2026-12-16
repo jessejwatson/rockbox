@@ -28,6 +28,7 @@ type stall struct {
 	mu   gosync.Mutex
 	open chan struct{}
 	hits atomic.Int32
+	held atomic.Int32 // requests hanging now
 }
 
 func stallEndpoints(e *env, eps ...string) *stall {
@@ -46,6 +47,7 @@ func stallEndpoints(e *env, eps ...string) *stall {
 			case <-open:
 			default:
 				st.hits.Add(1)
+				st.held.Add(1)
 				if ep == "download" || ep == "stream" {
 					w.Header().Set("Content-Type", "audio/octet-stream")
 					w.Write(make([]byte, 700))
@@ -53,8 +55,10 @@ func stallEndpoints(e *env, eps ...string) *stall {
 				}
 				select {
 				case <-r.Context().Done():
+					st.held.Add(-1)
 					return
 				case <-open:
+					st.held.Add(-1)
 					if ep == "download" || ep == "stream" {
 						return // the client got a short file: a failed download
 					}
@@ -168,6 +172,10 @@ func TestInstallPausesEveryPhaseAtOnce(t *testing.T) {
 			if device.ReadLock(e.card) == nil {
 				t.Fatal("the paused sync let go of the card's lock")
 			}
+			// the pause gave up the hanging request; let the server see
+			// that before the stall opens, or a loaded runner can serve
+			// the abandoned scrobble too (B1-T63: 2 scrobbles, want 1)
+			waitFor(t, "the server to see the paused request go", func() bool { return st.held.Load() == 0 })
 			st.release()
 			release()
 			if err := wait(t, done); err != nil {
