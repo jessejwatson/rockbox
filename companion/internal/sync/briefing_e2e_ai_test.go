@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// DB-T02 (#125): untag when the AI writer is on quaver-beta.
-//go:build briefing_ai
-
 package sync
 
 import (
