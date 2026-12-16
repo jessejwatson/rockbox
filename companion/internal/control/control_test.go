@@ -502,3 +502,65 @@ func TestOpenFailureProblem(t *testing.T) {
 		})
 	}
 }
+
+// B1-T73: the owner a client connected to stops serving (another quaver's,
+// idle after its sync) before the client asks for its sync: the client
+// becomes the owner, and the sync starts. It said "no quaver serves the
+// control socket" instead.
+func TestSyncAfterTheOwnerLeft(t *testing.T) {
+	f := newFixture(t)
+	f.open()
+	old, err := StartLocal(f.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.track(old.Owner)
+	var locals []*Local
+	o := f.opts
+	o.OnLocal = func(l *Local) { locals = append(locals, l); f.track(l.Owner) }
+	c, err := Connect(o)
+	if err != nil || c.Local != nil {
+		t.Fatalf("not the old owner's client: %v", err)
+	}
+	old.Release()
+	<-old.Done()
+	if _, err := c.Client.Sync(f.card, false); !errors.Is(err, ErrNoOwner) { // what it got before
+		t.Fatalf("the old owner answered: %v", err)
+	}
+	s, err := c.Sync(f.card, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(locals) != 1 || c.Local != locals[0] || !s.Started {
+		t.Errorf("owners %v, started %v", locals, s.Started)
+	}
+	fr, err := Wait(s, nil)
+	if err != nil || fr.Status.Err != "" {
+		t.Fatalf("%v %q", err, fr.Status.Err)
+	}
+	c.Close()
+	<-c.Local.Done()
+}
+
+// B1-T73: a server doesn't close while it takes a request for a sync, and
+// takes none once it has closed.
+func TestCloseIfIdle(t *testing.T) {
+	f := newFixture(t)
+	l, err := StartLocal(f.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.track(l.Owner)
+	if !l.Server.begin() || l.Server.CloseIfIdle() {
+		t.Fatal("closed under a client asking for a sync")
+	}
+	l.Server.end()
+	if !l.Server.CloseIfIdle() || l.Server.begin() {
+		t.Fatal("still serving")
+	}
+	if _, err := Dial(f.opts.Path, "1.0"); !errors.Is(err, ErrNoOwner) {
+		t.Fatalf("dial: %v", err)
+	}
+	l.Release()
+	<-l.Done()
+}

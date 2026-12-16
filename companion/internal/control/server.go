@@ -26,10 +26,12 @@ type Server struct {
 	// the installed version). Nil: shutdown is refused.
 	Shutdown func()
 
-	l       *listener
-	wg      gosync.WaitGroup
-	streams atomic.Int32
-	closed  atomic.Bool
+	l  *listener
+	wg gosync.WaitGroup
+
+	mu      gosync.Mutex // makes closing and taking a sync request exclusive
+	streams int          // clients starting or following a sync
+	closed  atomic.Bool  // set with mu held
 }
 
 // Serve takes the socket at path and serves it until Close. ErrBusy if
@@ -60,14 +62,59 @@ func (s *Server) Serve(path string) error {
 
 // Close stops serving (streams end; the syncs keep running in the owner).
 func (s *Server) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closeLocked()
+}
+
+func (s *Server) closeLocked() {
 	if s.closed.Swap(true) || s.l == nil {
 		return
 	}
 	s.l.Close()
 }
 
-// Streaming reports how many clients are following a sync.
-func (s *Server) Streaming() int { return int(s.streams.Load()) }
+// idleLocked is Idle, with s.mu held.
+func (s *Server) idleLocked() bool { return s.streams == 0 && len(s.Owner.Active()) == 0 }
+
+// Idle reports that no sync is running and no client starts or follows one.
+func (s *Server) Idle() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.idleLocked()
+}
+
+// CloseIfIdle stops serving unless a client came meanwhile. A sync request
+// is either taken before (and it isn't idle) or finds the socket gone: never
+// taken by a server that's closing, which would leave the sync waiting at
+// its plan, with the card locked and nobody to confirm it (B1-T73).
+func (s *Server) CloseIfIdle() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.idleLocked() {
+		return false
+	}
+	s.closeLocked()
+	return true
+}
+
+// begin counts a client starting or following a sync, until end; false if
+// the server has closed.
+func (s *Server) begin() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed.Load() {
+		return false
+	}
+	s.streams++
+	return true
+}
+
+func (s *Server) end() {
+	s.mu.Lock()
+	s.streams--
+	s.mu.Unlock()
+}
 
 func (s *Server) handle(c net.Conn) {
 	defer c.Close()
@@ -89,6 +136,10 @@ func (s *Server) handle(c net.Conn) {
 		h := s.Hello
 		reply(c, Reply{OK: true, Hello: &h})
 	case "sync":
+		if !s.begin() {
+			return // unanswered: the client finds the socket gone (Client.gone)
+		}
+		defer s.end()
 		r, started := o.Sync(req.Mount, req.Confirm)
 		if !reply(c, Reply{OK: true, Started: started, Hello: &s.Hello}) {
 			if started {
@@ -102,6 +153,10 @@ func (s *Server) handle(c net.Conn) {
 			r.answer(false)
 		}
 	case "watch":
+		if !s.begin() {
+			return
+		}
+		defer s.end()
 		r := o.get(req.Mount)
 		if r == nil {
 			reply(c, Reply{Code: "no-run", Err: "no sync on " + req.Mount})
@@ -163,8 +218,6 @@ func reply(c net.Conn, r Reply) bool {
 // stream sends r's frames whenever they change, until its last frame, the
 // client leaving (gone true), or the server closing.
 func (s *Server) stream(c net.Conn, br *bufio.Reader, r *run) (gone bool) {
-	s.streams.Add(1)
-	defer s.streams.Add(-1)
 	left := make(chan struct{})
 	go func() { io.Copy(io.Discard, br); close(left) }()
 	t := time.NewTicker(FrameEvery)
