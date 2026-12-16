@@ -18,6 +18,10 @@ func (s *Session) makeBriefing(ctx context.Context) error {
 	if cfg == nil || !cfg.Enabled || s.briefingDone {
 		return nil
 	}
+	if s.deliverReady(cfg) {
+		s.briefingDone = true
+		return nil
+	}
 	env := &briefing.Env{Log: s.Log, NewOnCard: s.newOnCard()}
 	if s.Deps.BriefingEnv != nil {
 		env = s.Deps.BriefingEnv()
@@ -38,6 +42,29 @@ func (s *Session) makeBriefing(ctx context.Context) error {
 	}
 	s.briefingDone = true
 	return nil
+}
+
+// deliverReady puts the briefing prepared ahead of time for the day this
+// one would cover on the card (Deps.BriefingReady, DB-T07), and is true if
+// it did. If it can't be, one is made as at any sync.
+func (s *Session) deliverReady(cfg *briefing.Config) bool {
+	if s.Deps.BriefingReady == nil {
+		return false
+	}
+	loc, err := cfg.Location()
+	if err != nil {
+		return false // Run says why
+	}
+	covers := briefing.CoversDay(s.Now(), loc, cfg.Cutoff()).Format("2006-01-02")
+	dir, ok := s.Deps.BriefingReady(covers)
+	if !ok {
+		return false
+	}
+	if err := s.deliverBriefing(dir); err != nil {
+		s.Log.Warn("briefing: the prepared one wasn't put on the card; made now instead", "dir", dir, "err", err)
+		return false
+	}
+	return true
 }
 
 // newOnCard is what this sync added: the episodes and the albums whose

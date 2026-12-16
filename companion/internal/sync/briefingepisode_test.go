@@ -4,8 +4,10 @@ package sync
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ type briefingEnv struct {
 	fb     *voice.Fake // the system voice
 	cfg    *briefing.Config
 	events []Event
+	ready  func(covers string) (string, bool) // Deps.BriefingReady
 }
 
 func newBriefingEnv(t *testing.T) *briefingEnv {
@@ -43,6 +46,7 @@ func (b *briefingEnv) sync() *Result {
 	d.Briefing = b.cfg
 	d.BriefingVoices = func() []voice.Engine { return []voice.Engine{b.engine, &voice.Fake{ID: voice.Piper}, b.fb} }
 	d.Progress = func(e Event) { b.events = append(b.events, e) }
+	d.BriefingReady = b.ready
 	s, err := Open(context.Background(), b.card, b.srv.Client(), d, false)
 	if err != nil {
 		b.t.Fatal(err)
@@ -259,5 +263,127 @@ func TestMakeBriefingOutsideSync(t *testing.T) {
 	defer unlock()
 	if err := MakeBriefing(context.Background(), b.card, b.cfg, d, nil); !errors.Is(err, device.ErrLocked) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+// prepare speaks a briefing for covers into a new dir with the test's
+// engines (briefing.Prepare, as DB-T07's schedule calls it).
+func (b *briefingEnv) prepare(covers time.Time, text string) (string, briefing.Prepared) {
+	b.t.Helper()
+	was := briefingEngines
+	briefingEngines = func() []voice.Engine { return []voice.Engine{b.engine, b.fb} }
+	defer func() { briefingEngines = was }()
+	dir := filepath.Join(b.t.TempDir(), "prepared")
+	sc := briefing.Script{Sections: []briefing.ScriptSection{{ID: "intro", Title: "Hello", Text: text},
+		{ID: "weather", Title: "Weather", Text: "Sunny all day."}}, Notes: "Sunny."}
+	if err := briefing.Prepare(context.Background(), briefing.Facts{Covers: covers}, sc, b.cfg, dir, nil); err != nil {
+		b.t.Fatal(err)
+	}
+	rec, err := briefing.ReadPrepared(dir)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return dir, rec
+}
+
+// DB-T07's two steps: Prepare speaks a briefing off the card; Deliver puts
+// it on a card later, as a sync would, under the card's lock.
+func TestPrepareThenDeliver(t *testing.T) {
+	b := newBriefingEnv(t)
+	b.sync() // a card with the 17th's briefing on it
+	dir, rec := b.prepare(time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC), "Good morning.")
+	for _, n := range []string{"briefing.mp3", "briefing.chapters", "briefing.txt", briefing.PreparedFile} {
+		if !exists(filepath.Join(dir, n)) {
+			t.Fatal(n, "not prepared")
+		}
+	}
+	if rec.Covers != "2026-12-18" || rec.Engine != voice.Kokoro || rec.DurationMS <= 0 || rec.Sum == "" || rec.Made.IsZero() {
+		t.Fatalf("%+v", rec)
+	}
+	said := len(b.engine.Said)
+
+	// a sync holds the card: refused, to be tried again
+	unlock, err := device.Lock(b.card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := briefing.Deliver(context.Background(), b.card, dir, b.cfg, nil); !errors.Is(err, device.ErrLocked) {
+		t.Fatal(err)
+	}
+	unlock()
+
+	if err := briefing.Deliver(context.Background(), b.card, dir, b.cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	st := b.state().Briefing
+	if st == nil || st.Covers != "2026-12-18" || st.Sum != rec.Sum || st.Engine != rec.Engine || !st.Made.Equal(rec.Made) ||
+		!b.exists(st.Path) || !b.exists(st.Notes) || !b.exists(st.Chapters) || !b.exists(st.Cover) {
+		t.Fatalf("%+v", st)
+	}
+	if b.exists("Podcasts/Daily Briefing/2026-12-17 Daily Briefing.mp3") {
+		t.Fatal("the one before is still there")
+	}
+	if !strings.HasPrefix(b.read(st.Chapters), "0\tHello\n") {
+		t.Fatal(b.read(st.Chapters))
+	}
+	if len(b.engine.Said) != said {
+		t.Fatal("spoken again to deliver")
+	}
+	if entries, _ := os.ReadDir(b.card + "/.quaver/tmp"); len(entries) != 0 {
+		t.Fatalf("tmp left: %v", entries)
+	}
+	// the same again: not copied
+	fi, _ := os.Stat(b.card + "/" + st.Path)
+	time.Sleep(10 * time.Millisecond)
+	if err := briefing.Deliver(context.Background(), b.card, dir, b.cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	if fi2, _ := os.Stat(b.card + "/" + st.Path); !fi2.ModTime().Equal(fi.ModTime()) {
+		t.Fatal("copied again")
+	}
+
+	// a dir that isn't ready: an error, the card as it was
+	if err := briefing.Deliver(context.Background(), b.card, t.TempDir(), b.cfg, nil); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	// prepared again, and the voice fails: the dir isn't ready any more
+	b.engine.Err, b.fb.Err = errors.New("no voice"), errors.New("no voice")
+	was := briefingEngines
+	briefingEngines = func() []voice.Engine { return []voice.Engine{b.engine, b.fb} }
+	defer func() { briefingEngines = was }()
+	if err := briefing.Prepare(context.Background(), briefing.Facts{Covers: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)},
+		briefing.Script{Sections: []briefing.ScriptSection{{ID: "intro", Text: "Hi."}}}, b.cfg, dir, nil); err == nil {
+		t.Fatal("prepared without a voice")
+	}
+	if _, err := briefing.ReadPrepared(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("still ready:", err)
+	}
+}
+
+// A sync with a briefing prepared for the day it would cover (Deps.
+// BriefingReady) delivers that one and doesn't make another; one that
+// isn't ready is made at the sync as before.
+func TestSyncDeliversPrepared(t *testing.T) {
+	b := newBriefingEnv(t)
+	dir, rec := b.prepare(time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC), "Prepared ahead.")
+	said := len(b.engine.Said)
+	var asked []string
+	b.ready = func(covers string) (string, bool) { asked = append(asked, covers); return dir, true }
+	b.sync()
+	st := b.state().Briefing
+	if len(asked) != 1 || asked[0] != "2026-12-17" || st == nil || st.Sum != rec.Sum || !b.exists(st.Path) {
+		t.Fatalf("asked %v; %+v", asked, st)
+	}
+	if len(b.engine.Said) != said {
+		t.Fatal("made at the sync as well")
+	}
+
+	// the next day, the dir it names isn't ready: made at the sync
+	b.now = b.now.Add(24 * time.Hour)
+	empty := t.TempDir()
+	b.ready = func(string) (string, bool) { return empty, true }
+	b.sync()
+	if st := b.state().Briefing; st == nil || st.Covers != "2026-12-18" || len(b.engine.Said) == said {
+		t.Fatalf("not made: %+v", st)
 	}
 }

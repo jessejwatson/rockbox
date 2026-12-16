@@ -2328,6 +2328,31 @@ shows "Daily Briefing".
   `state.json`, gathers, writes and produces the briefing, saves the state,
   and removes its tmp folder. A card whose state is damaged is refused: sync
   it first.
+- **Ahead of time (DB-T07), in two steps:** the hooks `briefing.Prepare`
+  and `briefing.Deliver` are set in the sync package's `init`, and are nil
+  if no voice is linked.
+  - `Prepare(ctx, f, s, cfg, dir, log)` speaks the script into `dir`, off
+    the card. It writes `briefing.mp3`, then `briefing.chapters` and
+    `briefing.txt` if they have anything in them, then `prepared.json`
+    (`briefing.Prepared`: `covers`, `made`, `sum`, `engine`, `voice`,
+    `duration_ms`). `prepared.json` is written last: a dir is ready only
+    once it's there. Preparing the dir again removes it first, so a failed
+    prepare leaves the dir not ready.
+  - `Deliver(ctx, mount, dir, cfg, log)` takes the card's lock itself and
+    returns `device.ErrLocked` while a sync runs, so try again later. It
+    then does what a sync does: the same folder, names, sidecars and cover,
+    the same rule against overwriting a file Quaver didn't write, records
+    the briefing in `state.json`, and removes the one before. If the same
+    briefing (the same `sum`) is already on the card, it isn't copied again.
+    `briefing.ReadPrepared(dir)` reads the record.
+  - At a sync, `Deps.BriefingReady(covers)` (`covers` is `YYYY-MM-DD`, the
+    day it would cover, in the briefing's zone) may return a prepared dir.
+    The sync then delivers that dir and doesn't make a briefing. If that
+    fails, or the dir isn't ready, the sync makes one as usual, with a
+    warning.
+  - A briefing that comes from the sync takes the same steps (plan, then
+    prepare into a work folder, then deliver). Before it speaks, it checks
+    whether the same briefing is already on the card.
 - **The TUI (DB-T04):** the hooks `briefing.NewVoice` (the configured voice
   as a `briefing.Voice`, with no fallback, so a sample is of the voice
   chosen) and `briefing.Voices` (the configured engine's voices, labelled)
