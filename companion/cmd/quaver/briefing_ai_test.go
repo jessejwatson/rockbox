@@ -176,3 +176,29 @@ func TestBriefingSetup(t *testing.T) {
 		t.Errorf("pulled %v, writer %+v", pulled, cfg.Writer)
 	}
 }
+
+func TestWriterSetupStepRegistered(t *testing.T) {
+	for _, s := range briefingSetupSteps {
+		if s.Name == "writer" {
+			if s.Order != 20 || s.Run == nil {
+				t.Errorf("%+v", s)
+			}
+			return
+		}
+	}
+	t.Error("the writer's setup step isn't registered")
+}
+
+func TestWriterSetupStepSkipsTemplateAndCloud(t *testing.T) {
+	cfg, _ := fakeBriefing(t)
+	cfg.Writer.Kind = "template"
+	var out strings.Builder
+	if err := briefingWriterSetupStep(t.Context(), &out); err != nil || !strings.Contains(out.String(), "Writer: template") {
+		t.Errorf("%v %q", err, out.String())
+	}
+	out.Reset()
+	setWriter(cfg, ai.Settings{Provider: ai.ProviderAnthropic, Model: ai.DefaultAnthropicModel, CloudConsent: true})
+	if err := briefingWriterSetupStep(t.Context(), &out); err != nil || !strings.Contains(out.String(), "anthropic") {
+		t.Errorf("%v %q", err, out.String())
+	}
+}

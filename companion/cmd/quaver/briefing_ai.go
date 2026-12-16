@@ -28,6 +28,7 @@ import (
 
 func init() {
 	briefingCommands["writer"] = briefingWriterCmd
+	briefingSetupSteps = append(briefingSetupSteps, briefingSetupStep{Name: "writer", Order: 20, Run: briefingWriterSetupStep})
 	briefingHelp = append(briefingHelp,
 		"  quaver briefing writer [template | local | cloud anthropic|openai-compatible | setup]",
 		"                                  choose the script's writer: the template, or AI on",
@@ -268,8 +269,7 @@ It starts as a service ("systemctl status ollama"). Or run "ollama serve".`
 
 // briefingWriterSetupStep is the writer's step for `quaver briefing setup`
 // (DB-T03 runs each part's step in turn). It sets up the local AI writer
-// unless a cloud writer or the template is chosen explicitly. Register it
-// as briefingSetupStep{Name: "writer", Order: 20, Run: briefingWriterSetupStep}.
+// unless a cloud writer or the template is chosen explicitly.
 func briefingWriterSetupStep(ctx context.Context, w io.Writer) error {
 	cfg, err := briefingLoad()
 	if err != nil {

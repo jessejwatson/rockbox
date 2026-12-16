@@ -1366,7 +1366,8 @@ This checks for Ollama and, if it's missing, says how to install it:
 
 Once Ollama is running, `setup` downloads the default model, `qwen2.5:3b`
 (about 1.9 GB, once only). It then writes a test briefing for a made-up day,
-shows it with how long it took, and makes the AI writer the writer. Options:
+shows it with how long it took, and makes the AI writer the writer. `quaver briefing setup`
+runs this step after the voice's. Options:
 `--model NAME` for another Ollama model, and `--url` when Ollama isn't at
 `http://localhost:11434`.
 
