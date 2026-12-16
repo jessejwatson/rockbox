@@ -843,7 +843,49 @@ at sync*. Save with `w` or ctrl+s, as for the other settings.
 The Daily Briefing is a short spoken episode the companion makes at each sync
 and puts in the player's Podcasts. It covers the weather, your calendar, news,
 your Instapaper reading list and what the sync put on the card. It's off until
-you turn it on:
+you turn it on.
+
+**In the TUI.** Everything below can also be set in the terminal UI. Press `b`
+on Home, or choose *Daily Briefing*. Changes are kept until you press ctrl+s
+or `w`, as on the card screens.
+
+- **When:** *Make one at each sync* (on or off). *Covers tomorrow from* is the
+  cutoff hour (←/→; at 24 it always covers today). *Time zone* sets the zone.
+- **Sections:** the sections in order, each with a checkbox (space turns one
+  on or off).
+  - `a` (or *+ Add a section*) adds one: pick its kind, then fill in its
+    settings.
+  - enter opens a section: its title, its instruction for the writer, and its
+    own settings.
+    - **Weather:** the place, or a latitude and longitude.
+    - **Calendar:** its ICS links (*+ Add a calendar*; `d` removes one).
+    - **News and Instapaper:** the feed, *Say* (headlines, headline and one
+      sentence, or summary), *Items, at most*, *Skip topics*, and *Only if
+      relevant to me*.
+    - **New on your player:** episodes, albums.
+  - `[` and `]` move a section up and down; `d` removes it (press `y` to
+    confirm).
+- **About me:** enter opens a multi-line editor (ctrl+s keeps it, esc leaves it
+  as it was). Below it are *Name*, *Commute*, *Leave at*, *Work hours* and
+  *Clothing advice*.
+- **Writer:** *template (no AI)* or *AI*. For AI: *Where* (local on this
+  computer, or a cloud provider), the *Model*, and the server's *Address*.
+  - With a cloud provider, the screen says that the briefing's facts and your
+    About me are sent to it.
+  - *Test the writer* writes a made-up sample briefing with the settings on
+    screen (saved or not) and shows how long it took. It needs no network
+    unless the writer does.
+- **Voice:** choose a voice, and *Play a sample* to hear it.
+- **After the briefing** and **Schedule** show their settings once those
+  features are in your version.
+- **Preview** (or `v`) fetches the facts and writes the script now, with the
+  settings on screen. First it lists each section's status: ✓ with its number
+  of items, or ! with what failed. A failure caused by having no network says
+  *needs a network*, so the preview also works offline. Then it shows the
+  script; scroll with ↑/↓, pgup/pgdn, `g` and `G`, and press `r` to run it
+  again. Preview makes no audio and changes nothing.
+
+From the command line:
 
 ```
 quaver briefing enable

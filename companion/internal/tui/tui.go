@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"quaver/internal/agent"
+	"quaver/internal/briefing"
 	"quaver/internal/cardsettings"
 	"quaver/internal/config"
 	"quaver/internal/control"
@@ -60,6 +61,11 @@ type Env struct {
 	// the agent isn't running) as Home looks for cards, and says why when
 	// there are none. nil: nothing is mounted.
 	Mount *device.LocalMount
+	// BriefingEnv is the Daily Briefing's sources' environment for its
+	// preview (DB-T04; tests point it at fakes), and PlayAudio plays a
+	// voice's sample. Default: the real services, the system's player.
+	BriefingEnv func() *briefing.Env
+	PlayAudio   func(path string) error
 
 	mu     gosync.Mutex
 	locals []*control.Local // this process as the owner
@@ -117,6 +123,12 @@ func (e *Env) defaults() {
 	}
 	if e.Cards.Now == nil {
 		e.Cards.Now = e.Now
+	}
+	if e.BriefingEnv == nil {
+		e.BriefingEnv = func() *briefing.Env { return &briefing.Env{HTTP: &http.Client{Timeout: 30 * time.Second}} }
+	}
+	if e.PlayAudio == nil {
+		e.PlayAudio = playAudio
 	}
 	if e.Poll == 0 {
 		e.Poll = time.Second

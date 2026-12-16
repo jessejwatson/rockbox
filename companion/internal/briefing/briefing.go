@@ -40,6 +40,9 @@ type Facts struct {
 	// Warnings are the sources that failed (a section left out), for the
 	// log and the preview; never spoken.
 	Warnings []string `json:"warnings,omitempty"`
+	// Failed are the same failures by section id (the error alone), for
+	// a per-section status (the TUI's preview).
+	Failed map[string]string `json:"failed,omitempty"`
 }
 
 // Section is one part of the briefing: one source's facts.

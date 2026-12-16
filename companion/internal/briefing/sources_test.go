@@ -161,6 +161,9 @@ func TestGatherFailsSoftly(t *testing.T) {
 	if len(f.Sections) != 1 || f.Sections[0].ID != "news" || len(f.Warnings) != 2 || !f.Covers.Equal(covers) {
 		t.Fatalf("%+v", f)
 	}
+	if len(f.Failed) != 2 || !strings.HasPrefix(f.Failed["weather"], "no place called") || f.Failed["news"] != "" {
+		t.Fatal(f.Failed)
+	}
 	if !strings.Contains(f.Warnings[0], "Weather (weather): no place called") || !strings.Contains(f.Warnings[1], "HTTP 404") {
 		t.Fatal(f.Warnings)
 	}
