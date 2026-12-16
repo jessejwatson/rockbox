@@ -23,6 +23,8 @@ func TestMain(m *testing.M) {
 	// never the user's real config folder (and control socket)
 	dir, _ := os.MkdirTemp("", "quaver-cmd-test")
 	os.Setenv("QUAVER_CONFIG_DIR", dir)
+	// never the computer's real disks (B1-T70): mount_test.go's tests fake them
+	localMount = func(*config.Config) *device.LocalMount { return &device.LocalMount{} }
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

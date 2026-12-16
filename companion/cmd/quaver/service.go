@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -43,11 +44,13 @@ type svc struct {
 	unitDir  string // ~/.config/systemd/user
 	running  func() *agent.Info
 	wait     time.Duration // for the agent to start
+	// mount looks at the USB disks for status (B1-T70); nil: not listed
+	mount func(*config.Config) *device.LocalMount
 }
 
 func newSvc(out io.Writer) *svc {
 	s := &svc{out: out, goos: runtime.GOOS, lookPath: exec.LookPath, getenv: os.Getenv, running: agent.Read,
-		wait: 15 * time.Second, uid: os.Getuid()}
+		wait: 15 * time.Second, uid: os.Getuid(), mount: localMount}
 	s.run = func(env []string, name string, args ...string) ([]byte, error) {
 		c := exec.Command(name, args...)
 		c.Env = append(os.Environ(), env...)
@@ -269,6 +272,38 @@ func (s *svc) uninstall() error {
 	return nil
 }
 
+// usbDisks lists the USB disks plugged in and why each isn't a card here
+// (B1-T70). Without the agent, auto-mount mounts them first, as the
+// terminal UI would: what udisks says is the reason.
+func (s *svc) usbDisks(cfg *config.Config) {
+	if cfg == nil {
+		cfg = config.Defaults()
+	}
+	l := s.mount(cfg)
+	if l.M == nil {
+		return
+	}
+	if l.Mounts() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		l.Scan(ctx)
+		cancel()
+	}
+	ds, err := l.M.Disks()
+	switch {
+	case err != nil:
+		fmt.Fprintf(s.out, "USB disks: can't list them (%v)\n", err)
+		return
+	case len(ds) == 0:
+		fmt.Fprintln(s.out, "USB disks: none plugged in. Plug in the player and turn on USB mode on it (lsblk lists it once it's seen)")
+		return
+	}
+	fmt.Fprintln(s.out, "USB disks:")
+	roots := append(device.Roots(cfg.Agent.WatchPaths), l.Roots()...)
+	for _, d := range ds {
+		fmt.Fprintln(s.out, "  "+l.Line(d, roots))
+	}
+}
+
 func (s *svc) status() error {
 	w := s.out
 	if a := s.running(); a != nil {
@@ -298,6 +333,9 @@ func (s *svc) status() error {
 			} else {
 				fmt.Fprintln(w, "Auto-mount: on (udisksctl)")
 			}
+		}
+		if s.mount != nil {
+			s.usbDisks(cfg)
 		}
 	}
 	fmt.Fprintf(w, "Credentials: %s\n", keychain.Default.Where())

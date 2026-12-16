@@ -3,13 +3,16 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"runtime"
 	"strings"
 	"time"
 
+	"quaver/internal/agent"
 	"quaver/internal/config"
 	"quaver/internal/device"
 	"quaver/internal/known"
@@ -18,6 +21,26 @@ import (
 
 // cardsRegistry is this computer's list of cards (tests point it elsewhere).
 var cardsRegistry = known.Default
+
+// localMount is auto-mount in this process (B1-T70): on Linux with
+// agent.auto_mount on, the terminal UI and the commands that look for
+// cards mount the card themselves when the agent isn't running (tests
+// replace it).
+var localMount = func(cfg *config.Config) *device.LocalMount {
+	return device.NewLocalMount(runtime.GOOS, cfg.Agent.AutoMount, agent.Running)
+}
+
+// findCards mounts the cards nothing mounted (localMount), then finds the
+// cards, and returns the roots it looked in and the mounter (for why
+// there's none: NoCards).
+func findCards(cfg *config.Config) ([]device.Card, []string, *device.LocalMount) {
+	l := localMount(cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	l.Scan(ctx)
+	roots := append(device.Roots(cfg.Agent.WatchPaths), l.Roots()...)
+	return device.Detect(roots), roots, l
+}
 
 // pickCard is --device PATH, --card NAME-OR-ID (B1-T54) or the single
 // managed card plugged in. For a known card that isn't plugged in, mount
@@ -48,7 +71,8 @@ func pickCard(cfg *config.Config, path, name string) (mount string, card *known.
 		return "", nil, err
 	}
 	// plugged in, wherever it's mounted now
-	for _, c := range device.Detect(device.Roots(cfg.Agent.WatchPaths)) {
+	found, _, _ := findCards(cfg)
+	for _, c := range found {
 		if d, err := config.LoadDevice(c.Mount); c.Managed && err == nil && d.ID == card.ID {
 			reg.Observe([]string{c.Mount}, log)
 			card, _ = reg.Get(card.ID)
@@ -90,13 +114,20 @@ func cardsCmd(w io.Writer, in io.Reader, args []string) error {
 			return err
 		}
 		var mounts []string
-		for _, c := range device.Detect(device.Roots(cfg.Agent.WatchPaths)) {
+		found, roots, l := findCards(cfg)
+		for _, c := range found {
 			mounts = append(mounts, c.Mount)
 		}
 		for _, n := range reg.Observe(mounts, nil) {
 			fmt.Fprintln(w, n)
 		}
-		return printCards(w, reg, mounts, time.Now())
+		if err := printCards(w, reg, mounts, time.Now()); err != nil {
+			return err
+		}
+		if len(found) == 0 { // why none is plugged in (B1-T70)
+			fmt.Fprintln(w, l.NoCards(roots))
+		}
+		return nil
 	case "remove", "rm", "forget":
 		yes := false
 		var rest []string

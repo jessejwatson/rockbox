@@ -55,6 +55,10 @@ type Env struct {
 	// Poll is how often Home looks for cards plugged in or unplugged
 	// (default a second; negative: never, as in tests, which probe).
 	Poll time.Duration
+	// Mount mounts the cards nothing mounted (B1-T70: a Linux server, when
+	// the agent isn't running) as Home looks for cards, and says why when
+	// there are none. nil: nothing is mounted.
+	Mount *device.LocalMount
 
 	mu     gosync.Mutex
 	locals []*control.Local // this process as the owner
@@ -72,7 +76,7 @@ func (e *Env) defaults() {
 		e.Keys = keychain.Default // B1-T55: the keyring, else a 0600 file
 	}
 	if e.Roots == nil {
-		e.Roots = func() []string { return device.Roots(e.Cfg.Agent.WatchPaths) }
+		e.Roots = func() []string { return append(device.Roots(e.Cfg.Agent.WatchPaths), e.Mount.Roots()...) }
 	}
 	if e.AgentRunning == nil {
 		e.AgentRunning = agent.Running

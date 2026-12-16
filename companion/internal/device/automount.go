@@ -217,11 +217,25 @@ type skipped struct{ why, seq string }
 // ErrNoUdisks is udisksctl missing.
 var ErrNoUdisks = errors.New("udisksctl not found")
 
+// errNotAuthorized is polkit refusing a mount.
+var errNotAuthorized = errors.New("not authorized")
+
+// noUdisks reports whether err is udisksctl missing (a Run of tests can
+// return exec's error).
+func noUdisks(err error) bool { return errors.Is(err, ErrNoUdisks) || errors.Is(err, exec.ErrNotFound) }
+
+// PolkitInstall installs the polkit rule for this user, from GitHub: it
+// works without a checkout (brew install) (B1-T70).
+const PolkitInstall = `curl -fsSL https://raw.githubusercontent.com/jessejwatson/rockbox/quaver-beta/packaging/linux/50-quaver.rules | ` +
+	`sed "s/@USER@/$USER/" | sudo tee /etc/polkit-1/rules.d/50-quaver.rules`
+
+// UdisksInstall installs udisks.
+const UdisksInstall = "sudo apt install udisks2 (Fedora: sudo dnf install udisks2)"
+
 // Polkit note: what to do when udisks refuses a mount from a session that
 // isn't a desktop's.
 const PolkitNote = "udisks only lets a desktop's user mount without a password. On a server, allow it for this " +
-	"user with the polkit rule in INSTALL.md (Linux server: /etc/polkit-1/rules.d/50-quaver.rules), or mount the " +
-	"card with the udev rule there"
+	"user with the polkit rule (INSTALL.md, Linux server): " + PolkitInstall + " (or mount the card with the udev rule there)"
 
 func (m *Mounter) run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	if m.Run != nil {
@@ -276,7 +290,7 @@ func (m *Mounter) Scan(ctx context.Context) []string {
 			// ejected but still there (a reader that doesn't power
 			// off): not mounted again until it's plugged in again
 			m.log().Info("auto-mount: card ejected; mounted again when it's plugged in again", "dev", dev, "mount", mp)
-			m.skip[dev] = skipped{"ejected", b.Seq}
+			m.skip[dev] = skipped{WhyEjected, b.Seq}
 		default:
 			continue
 		}
@@ -304,10 +318,13 @@ func (m *Mounter) Scan(ctx context.Context) []string {
 			_, qerr := os.Stat(filepath.Join(mp, ".quaver"))
 			if !c.Managed && !c.HasRockbox && qerr != nil {
 				m.log().Info("auto-mount: not a Quaver card; unmounted", "dev", b.Dev, "label", b.Label)
-				if out, err := m.run(ctx, "udisksctl", "unmount", "-b", b.Dev, "--no-user-interaction"); err != nil {
+				// NotMounted: another quaver (the agent, a terminal UI)
+				// looked at it at the same time and unmounted it first
+				if out, err := m.run(ctx, "udisksctl", "unmount", "-b", b.Dev, "--no-user-interaction"); err != nil &&
+					!strings.Contains(string(out), "NotMounted") {
 					m.log().Warn("auto-mount: unmount failed", "dev", b.Dev, "err", err, "output", strings.TrimSpace(string(out)))
 				}
-				m.skip[b.Dev] = skipped{"not a Quaver card", b.Seq}
+				m.skip[b.Dev] = skipped{WhyNotQuaver, b.Seq}
 				continue
 			}
 		}
@@ -326,14 +343,22 @@ func (m *Mounter) mount(ctx context.Context, b BlockDev) (string, error) {
 	out, err := m.run(ctx, "udisksctl", "mount", "-b", b.Dev, "--no-user-interaction")
 	text := strings.TrimSpace(string(out))
 	switch {
-	case errors.Is(err, ErrNoUdisks):
+	case noUdisks(err):
 		m.warnOnce("udisks", "auto-mount: udisksctl not found, so the card isn't mounted. Install udisks2 "+
-			"(Debian/Ubuntu: sudo apt install udisks2), or mount it with the udev rule in INSTALL.md (Linux server)",
+			"("+UdisksInstall+"), or mount it with the udev rule in INSTALL.md (Linux server)",
 			"dev", b.Dev)
-		return "", err
+		return "", ErrNoUdisks
+	case err != nil && strings.Contains(text, "AlreadyMounted"):
+		// another quaver (the agent, a terminal UI) mounted it between
+		// our look and this mount (B1-T70): use it where it is
+		if mp := m.Sys.mounts()[b.Dev]; mp != "" {
+			m.log().Info("auto-mount: already mounted", "dev", b.Dev, "mount", mp)
+			return mp, nil
+		}
+		return "", errors.New(text)
 	case err != nil && (strings.Contains(text, "NotAuthorized") || strings.Contains(text, "Not authorized")):
 		m.warnOnce("polkit", "auto-mount: udisks refused to mount the card. "+PolkitNote, "dev", b.Dev, "output", text)
-		return "", errors.New("not authorized")
+		return "", errNotAuthorized
 	case err != nil:
 		m.log().Warn("auto-mount: mount failed", "dev", b.Dev, "err", err, "output", text)
 		return "", errors.New(text)
