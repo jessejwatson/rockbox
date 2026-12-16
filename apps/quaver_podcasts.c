@@ -28,6 +28,17 @@
  * the audio buffer, which restarts playback, B1-T31): the lists and the
  * state's cache are static.
  *
+ * A show page (B1-T60): the companion's /Podcasts/<Show>/show.txt (the
+ * title line, the author line, a blank line, the description, at most
+ * 4000 bytes) and cover.jpg make a header above the episodes: the cover,
+ * the description cut to a few lines, and the description as item 0 (OK
+ * reads it all). An episode's notes, "<file>.txt" next to it, ".txt" in
+ * place of its audio extension (the title
+ * line, "YYYY-MM-DD · duration", a blank line, the notes, at most 16000
+ * bytes), are read when they're opened. All static too: the cover is
+ * decoded once when the page opens, in the plugin buffer (free outside
+ * plugins, as other core screens use it), and copied out.
+ *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 2
@@ -59,6 +70,11 @@
 #include "filetypes.h"
 #include "root_menu.h"
 #include "gui/list.h"
+#include "lcd.h"
+#include "font.h"
+#include "plugin.h"     /* plugin_get_buffer(): the cover's decode space */
+#include "bmp.h"
+#include "jpeg_load.h"
 #include "quaver.h"
 
 #define PODCAST_DIR     "/Podcasts"
@@ -738,6 +754,7 @@ static bool ep_played(int i)
 /* B1-T58: the shows list's first item is the resume card, when there's an
  * episode to resume (apps/quaver_card.c) */
 static int show_card;
+static const char *ep_get_name(int i, void *data, char *buf, size_t size);
 
 static const char *show_get_name(int i, void *data, char *buf, size_t size)
 {
@@ -752,10 +769,228 @@ bool quaver_podcasts_card(const struct gui_synclist *l)
     return show_card && l && l->callback_get_item_name == show_get_name;
 }
 
+/* --- a show page's header (B1-T60) ----------------------------------- */
+
+#define SHOW_TXT_SIZE   (4000 + 1024)   /* the description, after 2 lines */
+#define NOTES_TXT_SIZE  (16000 + 1024)  /* the notes, after 2 lines */
+#define COVER_PX        64              /* the cover fits in 64 x 64 */
+static char show_txt[SHOW_TXT_SIZE];
+static char notes_txt[NOTES_TXT_SIZE];
+static const char *show_title;  /* show.txt's title line, NULL if none */
+static const char *show_desc;   /* its description, NULL if none */
+static int hdr;                 /* 1: list item 0 is the description */
+static bool header_on;          /* the page has a cover or a description */
+static fb_data cover_px[COVER_PX * COVER_PX];
+static struct bitmap cover_bm;
+static bool cover_ok;
+
+/* A text file into buf, NUL-ended, without CRs, a cut-off UTF-8 sequence
+ * at the end dropped; false if there's none (or it's empty) */
+static bool read_text(const char *path, char *buf, size_t size)
+{
+    int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return false;
+    ssize_t n = read(fd, buf, size - 1);
+    close(fd);
+    if (n <= 0)
+        return false;
+    buf[n] = '\0';
+    /* the file was longer than the buffer: don't end in half a character */
+    if (n == (ssize_t)size - 1)
+    {
+        ssize_t i = n;
+        while (i > 0 && ((unsigned char)buf[i - 1] & 0xc0) == 0x80)
+            i--;
+        if (i > 0 && ((unsigned char)buf[i - 1] & 0x80))
+        {
+            int need = utf8seek((const unsigned char *)buf + i - 1, 1);
+            if (i - 1 + need > n)
+                buf[i - 1] = '\0';
+        }
+    }
+    char *w = buf;
+    for (const char *r = buf; *r; r++)
+        if (*r != '\r')
+            *w++ = *r;
+    *w = '\0';
+    return buf[0] != '\0';
+}
+
+/* The companion's sidecar: two header lines (NUL-ended in place in *l1,
+ * *l2), a blank line, then the text: returned, trailing white space cut,
+ * NULL if empty */
+static const char *split_sidecar(char *buf, const char **l1, const char **l2)
+{
+    char *p = buf;
+    *l1 = *l2 = "";
+    for (int i = 0; i < 2 && *p; i++)
+    {
+        char *nl = strchr(p, '\n');
+        if (i == 0)
+            *l1 = p;
+        else
+            *l2 = p;
+        if (!nl)
+        {
+            p += strlen(p);
+            break;
+        }
+        *nl = '\0';
+        p = nl + 1;
+    }
+    while (*p == '\n' || *p == ' ')
+        p++;
+    size_t n = strlen(p);
+    while (n && (p[n - 1] == '\n' || p[n - 1] == ' ' || p[n - 1] == '\t'))
+        p[--n] = '\0';
+    return n ? p : NULL;
+}
+
+/* cover.jpg, scaled to fit COVER_PX square; once, as the page opens */
+static void cover_load(const char *show)
+{
+    char path[MAX_PATH];
+    size_t size;
+    struct bitmap bm;
+
+    cover_ok = false;
+    snprintf(path, sizeof(path), PODCAST_DIR "/%s/cover.jpg", show);
+    if (!file_exists(path))
+        return;
+    unsigned char *buf = plugin_get_buffer(&size);
+    if (!buf)   /* a resident plugin has it all: no cover */
+        return;
+    memset(&bm, 0, sizeof(bm));
+    bm.width = COVER_PX;
+    bm.height = COVER_PX;
+    bm.data = buf;
+    int rc = read_jpeg_file(path, &bm, size, FORMAT_NATIVE | FORMAT_DITHER |
+                            FORMAT_RESIZE | FORMAT_KEEP_ASPECT, NULL);
+    size_t px = BM_SIZE(bm.width, bm.height, FORMAT_NATIVE, false);
+    if (rc <= 0 || bm.width <= 0 || bm.height <= 0 || px > sizeof(cover_px))
+        return;
+    memcpy(cover_px, buf, px);
+    cover_bm = bm;
+    cover_bm.data = (unsigned char *)cover_px;
+    cover_ok = true;
+}
+
+static void show_load(const char *show)
+{
+    char path[MAX_PATH];
+    const char *l1, *l2;
+
+    show_title = show_desc = NULL;
+    snprintf(path, sizeof(path), PODCAST_DIR "/%s/show.txt", show);
+    if (read_text(path, show_txt, sizeof(show_txt)))
+    {
+        show_desc = split_sidecar(show_txt, &l1, &l2);
+        if (*l1)
+            show_title = l1;
+    }
+    cover_load(show);
+    hdr = show_desc ? 1 : 0;
+    header_on = show_desc || cover_ok;
+}
+
+static void show_unload(void)
+{
+    show_title = show_desc = NULL;
+    hdr = 0;
+    header_on = false;
+    cover_ok = false;
+}
+
+/* an episode's notes: its file name with ".txt" in place of the audio
+ * extension (the companion, B1-T59) */
+static bool notes_path(const char *audio, char *buf, size_t size)
+{
+    const char *dot = strrchr(audio, '.');
+    const char *slash = strrchr(audio, '/');
+    if (!dot || (slash && dot < slash))
+        return false;
+    return (size_t)snprintf(buf, size, "%.*s.txt", (int)(dot - audio), audio) < size
+        && file_exists(buf);
+}
+
+bool quaver_podcasts_has_notes(const char *path)
+{
+    char npath[MAX_PATH];
+    return path && quaver_is_episode(path) && notes_path(path, npath, sizeof(npath));
+}
+
+/* the notes of the episode at `path` (its title from its file name if the
+ * notes have none); true for USB */
+bool quaver_podcasts_show_notes(const char *path)
+{
+    char npath[MAX_PATH], name[MAX_PATH];
+    const char *l1, *l2;
+    const char *file = strrchr(path, '/');
+
+    if (!notes_path(path, npath, sizeof(npath)) ||
+        !read_text(npath, notes_txt, sizeof(notes_txt)))
+        return false;
+    const char *body = split_sidecar(notes_txt, &l1, &l2);
+    if (!*l1)
+        l1 = ep_title(file ? file + 1 : path, name, sizeof(name));
+    return quaver_text_viewer(l1, *l2 ? l2 : NULL, body ? body : "");
+}
+
+int quaver_podcasts_header(const struct gui_synclist *l)
+{
+    if (!l || !header_on || l->callback_get_item_name != ep_get_name ||
+        quaver_list_jump())
+        return 0;
+    if (hdr && l->selected_item == 0)
+        return 1;
+    return l->selected_item == hdr ? 2 : 0;
+}
+
+const struct bitmap *quaver_podcasts_cover(void)
+{
+    return cover_ok ? &cover_bm : NULL;
+}
+
+const char *quaver_podcasts_desc_line(int line, int lines, int width,
+                                      int font, char *buf, size_t size)
+{
+    const char *s = show_desc;
+    size_t len;
+
+    if (!s || line < 1 || size < 8)
+        return NULL;
+    for (int i = 1; ; i++)
+    {
+        while (*s == ' ' || *s == '\n')
+            s++;
+        if (!*s)
+            return NULL;
+        const char *next = quaver_wrap_line(s, width, font, &len);
+        if (i == line)
+        {
+            size_t n = MIN(len, size - 1);
+            memcpy(buf, s, n);
+            buf[n] = '\0';
+            for (char *c = buf; *c; c++)
+                if (*c == '\n')
+                    *c = ' ';
+            while (*next == ' ' || *next == '\n')
+                next++;
+            if (i == lines && *next)
+                quaver_ellipsize(buf, size, width, font);
+            return buf;
+        }
+        s = next;
+    }
+}
+
 static const char *ep_get_name(int i, void *data, char *buf, size_t size)
 {
     (void)data;
-    return ep_title(pool + eps[i], buf, size);
+    if (i < hdr)
+        return "About this show";
+    return ep_title(pool + eps[i - hdr], buf, size);
 }
 
 static enum themable_icons show_get_icon(int i, void *data)
@@ -766,8 +1001,8 @@ static enum themable_icons show_get_icon(int i, void *data)
 
 static enum themable_icons ep_get_icon(int i, void *data)
 {
-    (void)i; (void)data;
-    return Icon_Audio;
+    (void)data;
+    return i < hdr ? Icon_Questionmark : Icon_Audio;
 }
 
 /* %Qd / %Qg for the podcast lists (apps/gui/skin_engine/skin_tokens.c):
@@ -779,7 +1014,11 @@ const char *quaver_podcasts_detail(const struct gui_synclist *l, int item,
     if (!l || item < 0 || item >= l->nb_items)
         return NULL;
     if (l->callback_get_item_name == ep_get_name)
-        return ep_detail(item, buf, size);
+    {
+        if (item < hdr)     /* the description (B1-T60) */
+            return "OK to read it all";
+        return ep_detail(item - hdr, buf, size);
+    }
     if (l->callback_get_item_name == show_get_name)
     {
         if (item < show_card)
@@ -796,7 +1035,8 @@ const char *quaver_podcasts_detail(const struct gui_synclist *l, int item,
 bool quaver_podcasts_played(const struct gui_synclist *l, int item)
 {
     return l && item >= 0 && item < l->nb_items
-        && l->callback_get_item_name == ep_get_name && ep_played(item);
+        && l->callback_get_item_name == ep_get_name && item >= hdr
+        && ep_played(item - hdr);
 }
 
 /* OK on an episode: it plays alone, from where it was left */
@@ -827,29 +1067,76 @@ static bool play_episode(const char *path)
     return true;
 }
 
-/* hold OK on an episode: Mark as played / Mark as unplayed */
+/* hold OK on an episode: Mark as played / Mark as unplayed, and Show
+ * Notes when it has notes (B1-T60) */
 static int mark_choice;
 static const char *mark_get_name(int i, void *data, char *buf, size_t size)
 {
-    (void)i; (void)data; (void)buf; (void)size;
+    (void)data; (void)buf; (void)size;
+    if (i == 1)
+        return "Show Notes";
     return mark_choice ? "Mark as played" : "Mark as unplayed";
 }
 
-static void mark_menu(int i, char *title)
+/* the menu for episode e; what the episode list's callback returns:
+ * ACTION_REDRAW to stay, ACTION_STD_CANCEL (Home asked for, or USB) or
+ * ACTION_TREE_WPS (hold BACK) to leave it */
+static int ep_menu(int e, char *title)
 {
-    char path[MAX_PATH];
+    char path[MAX_PATH], npath[MAX_PATH];
     struct pc_state st;
     struct simplelist_info info;
+    int sel = 0;
 
-    ep_path(path, sizeof(path), cur_show, pool + eps[i]);
-    bool known = state_get(path, &st);
-    bool played = known && st.played;
-    mark_choice = !played;
-    simplelist_info_init(&info, title, 1, NULL);
-    info.get_name = mark_get_name;
-    simplelist_show_list(&info);
-    if (info.selection == 0)
-        state_set(path, 0, known ? st.len : 0, !played);
+    ep_path(path, sizeof(path), cur_show, pool + eps[e]);
+    bool notes = notes_path(path, npath, sizeof(npath));
+    while (1)
+    {
+        bool known = state_get(path, &st);
+        bool played = known && st.played;
+        mark_choice = !played;
+        simplelist_info_init(&info, title, notes ? 2 : 1, NULL);
+        info.get_name = mark_get_name;
+        info.selection = sel;
+        if (simplelist_show_list(&info))
+        {
+            quaver_home_request();
+            return ACTION_STD_CANCEL;
+        }
+        if (info.selection == -2)       /* hold BACK: Now Playing */
+        {
+            quaver_hold_back_take();
+            return ACTION_TREE_WPS;
+        }
+        if (info.selection < 0)
+        {
+            if (quaver_home_take())     /* MENU, hold MENU */
+            {
+                quaver_home_request();
+                return ACTION_STD_CANCEL;
+            }
+            return ACTION_REDRAW;
+        }
+        if (info.selection == 0)
+        {
+            state_set(path, 0, known ? st.len : 0, !played);
+            return ACTION_REDRAW;
+        }
+        /* Show Notes; BACK comes back here, on it */
+        if (quaver_podcasts_show_notes(path))
+        {
+            quaver_home_request();
+            return ACTION_STD_CANCEL;
+        }
+        if (quaver_hold_back_take())
+            return ACTION_TREE_WPS;
+        if (quaver_home_take())
+        {
+            quaver_home_request();
+            return ACTION_STD_CANCEL;
+        }
+        sel = 1;
+    }
 }
 
 static int ep_action(int action, struct gui_synclist *l)
@@ -857,13 +1144,13 @@ static int ep_action(int action, struct gui_synclist *l)
     static char title[MAX_PATH];
     if (action == ACTION_STD_CONTEXT)
     {
-        int i = gui_synclist_get_sel_pos(l);
-        if (i >= 0 && i < ep_count)
+        int e = gui_synclist_get_sel_pos(l) - hdr;
+        if (e >= 0 && e < ep_count)
         {
-            ep_title(pool + eps[i], title, sizeof(title));
-            mark_menu(i, title);
+            ep_title(pool + eps[e], title, sizeof(title));
+            return ep_menu(e, title);
         }
-        return ACTION_REDRAW;
+        return ACTION_REDRAW;   /* the description: no menu */
     }
     return action;
 }
@@ -889,6 +1176,7 @@ static int episodes_screen(int show)
     char path[MAX_PATH];
     size_t base = pool_used;
     int sel = 0;
+    int to = 0;
 
     cur_show = pool + shows[show];
     load_episodes(cur_show, base);
@@ -898,28 +1186,42 @@ static int episodes_screen(int show)
         pool_used = base;
         return GO_TO_PREVIOUS;
     }
+    show_load(cur_show);
+    sel = hdr;          /* the newest episode, not the description */
     while (1)
     {
-        simplelist_info_init(&info, (char *)cur_show, ep_count, NULL);
+        simplelist_info_init(&info, (char *)cur_show, ep_count + hdr, NULL);
         info.get_name = ep_get_name;
         info.get_icon = ep_get_icon;
         info.action_callback = ep_action;
         info.selection = sel;
         bool usb = simplelist_show_list(&info);
-        int to = list_exit(&info, usb);
+        to = list_exit(&info, usb);
         if (to)
-        {
-            pool_used = base;
-            return to;
-        }
+            break;
         sel = info.selection;
-        ep_path(path, sizeof(path), cur_show, pool + eps[sel]);
+        if (sel < hdr)  /* the description, in full; BACK comes back to it */
+        {
+            to = quaver_text_viewer(show_title ? show_title : cur_show,
+                                    NULL, show_desc) ? GO_TO_ROOT : 0;
+            if (!to && quaver_hold_back_take())
+                to = GO_TO_WPS;
+            if (!to && quaver_home_take())
+                to = GO_TO_ROOT;
+            if (to)
+                break;
+            continue;
+        }
+        ep_path(path, sizeof(path), cur_show, pool + eps[sel - hdr]);
         if (play_episode(path))
         {
-            pool_used = base;
-            return GO_TO_WPS;
+            to = GO_TO_WPS;
+            break;
         }
     }
+    show_unload();
+    pool_used = base;
+    return to;
 }
 
 /* the show the list was last left on (B1-T51): Podcasts opens there again,

@@ -573,6 +573,22 @@ static int parse_listitem(struct skin_element *element,
     return 0;
 }
 
+#ifdef QUAVER
+/* quaver (B1-T60): %Qe(line,lines), kept as line | lines << 8 */
+static int parse_quaver_desc_line(struct skin_element *element,
+                                  struct wps_token *token,
+                                  struct wps_data *wps_data)
+{
+    (void)wps_data;
+    int line = get_param(element, 0)->data.number;
+    int lines = get_param(element, 1)->data.number;
+    if (line < 1 || line > 255 || lines < line || lines > 255)
+        return WPS_ERROR_INVALID_PARAM;
+    token->value.i = line | (lines << 8);
+    return 0;
+}
+#endif
+
 static int parse_listitemviewport(struct skin_element *element,
                                   struct wps_token *token,
                                   struct wps_data *wps_data)
@@ -2489,6 +2505,11 @@ static int skin_element_callback(struct skin_element* element, void* data)
 #endif
                     function = parse_listitem;
                     break;
+#ifdef QUAVER
+                case SKIN_TOKEN_QUAVER_SHOW_DESC_LINE: /* quaver (B1-T60) */
+                    function = parse_quaver_desc_line;
+                    break;
+#endif
                 case SKIN_TOKEN_DISABLE_THEME:
                 case SKIN_TOKEN_ENABLE_THEME:
                 case SKIN_TOKEN_DRAW_INBUILTBAR:

@@ -17,6 +17,10 @@
 # gap between rows; %Qg(offset) greys a played episode's title (not the
 # selected one's). Both are empty in every other list, where the viewports
 # that use them draw nothing.
+# A show page (B1-T60): %Qi is 1 when its description item (item 0) is
+# selected, 2 when the newest episode (item 1) is, else empty. Then the
+# show's cover (%Qv, if %Qk) and its description cut to 4 lines (%Qe) take
+# the place of the big title and the rows above the selection.
 #
 # Why every list viewport is a one-branch %?and(...)<...>: the list draws all
 # its viewports in turn, and many overlap (each row exists once per %Qj
@@ -122,6 +126,9 @@ def vp(x, y, w, h, font, c, col, cond, body):
 
 
 DETAIL_H = 13        # %Qd: the small capitals (font 2), under the title
+
+
+NO_HEADER = '%if(%Qi,<,1)'   # not a show page's header (B1-T60)
 
 
 def row(c, state, o, y, col, sel, extra=()):
@@ -364,6 +371,35 @@ def home(c):
 """ % dict(redraw=REDRAW, **c)
 
 
+# A show page's header (B1-T60): above the selection, under the status
+# bar's title (the show's name, in small capitals). The cover, 64 px, at
+# the left; the description in 4 lines of 15 px beside it, or across the
+# page without a cover, "…" ending the 4th if there's more.
+HDR_Y = 36           # the header's top, on the screen
+COVER = 64
+DESC_LINES, DESC_PITCH, DESC_FONT, DESC_H = 4, 16, 5, 15
+HEADER = '%if(%Qi,>,0)'
+
+
+def show_cover(c):
+    return ('#\n# A show page\'s cover (B1-T60)\n'
+            '%%Vl(i,%d,%d,%d,%d,-)%%Vb(%s)\n%%?and(%s,%%Qk)<%%Qv>\n'
+            % (X, HDR_Y - LIST_Y, COVER, COVER, c['bg'], HEADER))
+
+
+def show_header(c):
+    out = ['#\n# A show page\'s description, beside its cover or across the\n'
+           '# page (B1-T60)\n']
+    for cover, x in ((True, X + COVER + 12), (False, X)):
+        w = X + W - x
+        for i in range(DESC_LINES):
+            tag = '%%Qe(%d,%d)' % (i + 1, DESC_LINES)
+            cond = [HEADER, '%Qk' if cover else empty('%Qk'), tag]
+            out.append(vp(x, HDR_Y + i * DESC_PITCH, w, DESC_H, DESC_FONT, c,
+                          c['mute'], cond, tag))
+    return ''.join(out)
+
+
 def sbs(mode):
     c = MODES[mode]
     c['acc'] = ACC
@@ -399,10 +435,10 @@ def sbs(mode):
 # every viewport below is a one-branch conditional)
 ''').replace('%s#', home_images() + '#'))
     out.append('%%Vi(-,0,%d,320,%d,1)\n%%Lb(i,320,%d)\n' % (LIST_Y, 240 - LIST_Y, 240 - LIST_Y))
-    title_big = 'and(%s,%%or(%s,%%and(%s,%s)))' % (NOT_HOME, qj(QJ_BOTTOM, False),
-                                                   qj(QJ_ITEM, False), empty(lt(-1)))
-    title_up = 'and(%s,%s,%s,%s)' % (qj(QJ_ITEM), lt(-1), empty(lt(-2)),
-                                      empty(CARD_ABOVE))
+    title_big = 'and(%s,%%or(%s,%%and(%s,%s,%s)))' % (
+        NOT_HOME, qj(QJ_BOTTOM, False), qj(QJ_ITEM, False), empty(lt(-1)), NO_HEADER)
+    title_up = 'and(%s,%s,%s,%s,%s)' % (qj(QJ_ITEM), lt(-1), empty(lt(-2)),
+                                         empty(CARD_ABOVE), NO_HEADER)
     out.append('''\
 #
 # Header, as on Now Playing: the list title in small capitals once the big
@@ -440,6 +476,7 @@ def sbs(mode):
     out.append('%%Vl(i,%d,%d,24,24,-)%%Vb(%s)\n%%?%s<%%xd(T,%%Li)>\n'
                % (X, TITLE_UP_Y + 4 - LIST_Y, c['bg'], title_up))
     out += [tb[0], bb[0], jn[0], jf[0]]
+    out.append(show_cover(c))
 
     for state, name in ((QJ_ITEM, 'an item is selected'),
                         (QJ_TOP, '"Jump to top" is selected'),
@@ -453,6 +490,9 @@ def sbs(mode):
                 extra = [empty(CARD_ABOVE)]
             elif (state == QJ_ITEM and o > 0) or state == QJ_BOTTOM:
                 extra = [empty(CARD)]
+            # above the selection: not under a show page's header (B1-T60)
+            if state == QJ_ITEM and r < 0:
+                extra.append(NO_HEADER)
             out.append(''.join(row(c, state, o, y, c[col], False, extra)))
         # the rows under the card, moved down
         if state == QJ_ITEM:
@@ -472,6 +512,7 @@ def sbs(mode):
     for y, cond in ((TITLE_Y, title_big), (TITLE_UP_Y, title_up)):
         out.append('%%Vl(i,%d,%d,%d,29,6)%%Vb(%s)%%Vf(%s)\n%%?%s<%%Lt>\n'
                    % (TEXT_X, y - LIST_Y, W - (TEXT_X - X), c['bg'], c['fg'], cond))
+    out.append(show_header(c))
     out.append(home(c))
     num, text, detail = row(c, QJ_ITEM, 0, MID_Y, ACC, True, [empty(CARD)])
     out.append('#\n# The selected item\'s podcast detail line (B1-T43)\n')

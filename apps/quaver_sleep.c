@@ -237,14 +237,9 @@ static unsigned mix(unsigned a, unsigned b, int pct) /* pct of a */
     return LCD_RGBPACK(r, g, bl);
 }
 
-struct look {
-    int style;          /* enum quaver_theme */
-    bool dark;
-    unsigned fg, bg, acc, muted, track;
-};
 
 /* the theme in use, from its name: quaver-<style>-<mode>[-<accent>] */
-static void get_look(struct look *l)
+void quaver_get_look(struct quaver_look *l)
 {
     static const char *const styles[QUAVER_THEME_COUNT] = { "line", "orbit" };
     static const char *const accents[] = QUAVER_ACCENT_NAMES;
@@ -321,13 +316,13 @@ static struct {
     const struct quaver_picker *p;  /* what it picks */
     int big, unit, caption;     /* font ids, FONT_UI if not loaded */
     int top;                    /* the screen under the status bar */
-    struct look l;
+    struct quaver_look l;
     struct viewport vp;
 } pk;
 
 /* A font already in memory, by path (no file access, no allocation, no
  * reference taken); FONT_UI if none */
-static int pk_font(const char *path)
+int quaver_loaded_font(const char *path)
 {
     for (int id = FONT_FIRSTUSERFONT; id < MAXFONTS; id++)
         if (font_filename_matches_loaded_id(id, path))
@@ -435,7 +430,7 @@ static void put_value(int idx, int baseline, int maxw)
 /* Orbit: the ring of ticks and the value in it */
 static void draw_ring(int idx)
 {
-    const struct look *l = &pk.l;
+    const struct quaver_look *l = &pk.l;
     int C = CX * SUB + SUB / 2, M = CY * SUB + SUB / 2;
     int filled = pk_fill(idx, TICKS);
 
@@ -469,7 +464,7 @@ static void draw_ring(int idx)
 /* Line: the value, its caption and the segmented bar, full screen */
 static void draw_bar(int idx)
 {
-    const struct look *l = &pk.l;
+    const struct quaver_look *l = &pk.l;
     int filled = pk_fill(idx, SEGS);
     unsigned empty = QUAVER_LINE_DIVIDER(l->dark);
 
@@ -511,7 +506,7 @@ int quaver_picker(struct quaver_picker *p)
     int result = -1;
 
     pk.p = p;
-    get_look(&pk.l);
+    quaver_get_look(&pk.l);
     {
         /* the screen under the status bar, before it goes off */
         struct viewport ui;
@@ -525,14 +520,14 @@ int quaver_picker(struct quaver_picker *p)
     switch (pk.l.style)
     {
         case QUAVER_THEME_ORBIT:    /* as the volume display */
-            pk.big = pk_font(FONT_DIGITS_ORBIT);
-            pk.unit = pk_font(FONT_TITLE_ORBIT);
-            pk.caption = pk_font(FONT_MONO_ORBIT);
+            pk.big = quaver_loaded_font(FONT_DIGITS_ORBIT);
+            pk.unit = quaver_loaded_font(FONT_TITLE_ORBIT);
+            pk.caption = quaver_loaded_font(FONT_MONO_ORBIT);
             break;
         default:
-            pk.big = pk_font(FONT_DIGITS_BIG);
-            pk.unit = pk_font(FONT_TITLE_LINE);
-            pk.caption = pk_font(FONT_CAPS);
+            pk.big = quaver_loaded_font(FONT_DIGITS_BIG);
+            pk.unit = quaver_loaded_font(FONT_TITLE_LINE);
+            pk.caption = quaver_loaded_font(FONT_CAPS);
             break;
     }
     viewport_set_fullscreen(&pk.vp, SCREEN_MAIN);
