@@ -1160,7 +1160,9 @@ func (s *Session) hold() bool {
 	}
 	at := next.Format("15:04")
 	if b, _, _, err := usbstatus.Read(usbstatus.Path(s.Mount)); err == nil && b.State == usbstatus.Done {
-		b.State, b.Message = usbstatus.Held, short(strings.TrimSuffix(b.Message, ".")+". Briefing at "+at)
+		// the time first: the player shows the first HH:MM, and a long
+		// message (a firmware update, failures) is cut at the end
+		b.State, b.Message = usbstatus.Held, short("Briefing at "+at+". "+b.Message)
 		usbstatus.Open(s.Mount).Finish(b)
 	}
 	dev, err := s.Unmount(s.Mount)

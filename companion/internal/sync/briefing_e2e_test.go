@@ -522,7 +522,7 @@ func TestBriefingEndToEndScheduled(t *testing.T) {
 		t.Fatalf("unmounted %v, ejected %v\n%s", unmounted, ejected, e.logs)
 	}
 	b, _, _, err := usbstatus.Read(usbstatus.Path(e.card))
-	if err != nil || b.State != usbstatus.Held || !strings.HasSuffix(b.Message, "Briefing at 05:30") {
+	if err != nil || b.State != usbstatus.Held || !strings.HasPrefix(b.Message, "Briefing at 05:30. ") {
 		t.Fatal(b, err)
 	}
 	evening := e.state().Briefing // the next day's already (after 18:00)

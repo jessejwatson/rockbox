@@ -2508,7 +2508,7 @@ runs (not a dry run).
   load, so an ejected card can't be written again until it's plugged in again. It's stock Rockbox, so this isn't
   changed. Nor is the card left mounted overnight: unplugging a mounted card is how cards get corrupted. Instead,
   when a sync ends (with *Eject when done* on) and a run is due within `HoldFor` (24 h):
-  1. The sync rewrites its final status block with state `Held` (6), the message *… Briefing at 05:30*, and the
+  1. The sync rewrites its final status block with state `Held` (6), the message *Briefing at 05:30. Done: …* (the time first, as the player takes the first HH:MM and a long message is cut at the end), and the
      seconds to the run at offset 280 (DB-T09's field).
   2. It unmounts the card with `device.Unmount` (Linux `udisksctl unmount`, macOS `diskutil unmount`), which
      flushes it but doesn't eject it.

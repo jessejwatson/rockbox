@@ -118,7 +118,7 @@ func TestSyncHoldsTheCardForTheScheduledBriefing(t *testing.T) {
 		t.Fatal("ejected with a briefing due", ejects, unmounts)
 	}
 	b, _, _, err := usbstatus.Read(usbstatus.Path(e.card))
-	if err != nil || b.State != usbstatus.Held || !strings.HasSuffix(b.Message, ". Briefing at "+next.Format("15:04")) {
+	if err != nil || b.State != usbstatus.Held || !strings.HasPrefix(b.Message, "Briefing at "+next.Format("15:04")+". Done: ") {
 		t.Fatal(b, err)
 	}
 	if !strings.Contains(strings.Join(sch.Status(), "\n"), "Held: 1 card") {
