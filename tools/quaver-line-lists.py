@@ -239,8 +239,16 @@ CARD_END = 142        # the card's lower edge: the slide is cut off there
 FADE_H = 18           # fade.bmp
 ROW1, ROW2 = 148, 196  # the rows' tops
 # Line's icons (titles.bmp, 1-based frames): the note (Icon_Audio), the
-# broadcast mast (Icon_Radio_screen), the gear (Icon_System_menu)
-ICON_MUSIC, ICON_PODCASTS, ICON_SETTINGS = 1, 29, 25
+# broadcast mast (Icon_Radio_screen), the gear (Icon_System_menu), the book
+# with a ribbon (Icon_Bookmark, Bible)
+ICON_MUSIC, ICON_PODCASTS, ICON_SETTINGS, ICON_BIBLE = 1, 29, 25, 11
+# With Bible (B1-T69): %Qh 8-12, the card, Music, Podcasts, Bible or
+# Settings selected, and the four as a grid of two rows of two under the
+# card: the rows' places and height, each split in two tiles
+QH_GRID = 8
+GRID = (('Music', ICON_MUSIC), ('Podcasts', ICON_PODCASTS),
+        ('Bible', ICON_BIBLE), ('Settings', ICON_SETTINGS))
+TILE_W, TILE_GAP = 141, 6
 
 
 def qh(op, v):
@@ -273,8 +281,8 @@ def home_list(c):
            "# the accent on the selected one; then the card's cover or the\n"
            "# no-art tile, with Now Playing's rounded corners\n"]
     # the card
-    out.append('%%Vl(i,16,%d,288,112,-)%%Vb(%s)\n%%?%s<%%?%s<%%x9(G)|%%x9(F)>>\n'
-               % (30 - LIST_Y, c['bg'], a, qh('=', QH_CARD)[1:]))
+    out.append('%%Vl(i,16,%d,288,112,-)%%Vb(%s)\n%%?%s<%%?or(%s,%s)<%%x9(G)|%%x9(F)>>\n'
+               % (30 - LIST_Y, c['bg'], a, qh('=', QH_CARD), qh('=', QH_GRID)))
     # row 1: Music (selected or not), or Podcasts once slid up
     out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n%%?and(%s,%%or(%s,%s))<%%?%s<%%x9(G)|%%x9(F)>>\n'
                % (ROW1 - LIST_Y, c['bg'], HOME, qh('<', QH_SLIDE[0]),
@@ -307,6 +315,20 @@ def home_list(c):
     out.append(name(ROW2 + 10, 'Podcasts', c['fg'], a_cond))
     out.append(name(ROW1 + 10, 'Podcasts', c['fg'], b_cond))
     out.append(name(ROW2 + 10, 'Settings', ACC, b_cond))
+
+    out.append('#\n# With Bible (B1-T69, %Qh 8-12): Music and Podcasts, Bible and\n'
+               '# Settings, two rows of two tiles under the card; no slide\n')
+    for k, (text, frame) in enumerate(GRID):
+        tx = X + (k % 2) * (TILE_W + TILE_GAP)
+        ty = (ROW1, ROW2)[k // 2]
+        g = qh('>', QH_GRID - 1)
+        out.append('%%Vl(i,%d,%d,%d,42,-)%%Vb(%s)\n%%?and(%s,%s)<%%?%s<%%x9(G)|%%x9(F)>>\n'
+                   % (tx, ty - LIST_Y, TILE_W, c['bg'], HOME, g,
+                      qh('=', QH_GRID + 1 + k)[1:]))
+        out.append(icon(ty + 9, frame, g, x=tx + 12))
+        out.append('%%Vl(i,%d,%d,%d,23,3)%%Vb(%s)%%Vf(%s)\n%%?and(%s,%s)<%s>\n'
+                   % (tx + 44, ty + 10 - LIST_Y, TILE_W - 44 - 6, c['bg'], c['fg'],
+                      HOME, g, text))
 
     out.append('#\n# The slide\'s frames (%Qh 4-6): Settings, then the rows over it,\n'
                '# moved up by d, Music cut off at the card\'s edge; the fade on top\n')
