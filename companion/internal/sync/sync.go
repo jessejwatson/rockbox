@@ -566,10 +566,11 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 			}
 			return s.download(ctx, append(jobs, eps...))
 		},
-		s.art,         // 8. art
-		s.podcastArt,  // the shows' covers
-		s.podcastText, // their show.txt and the episodes' notes (B1-T59)
-		s.lyrics,      // 9. lyrics
+		s.art,             // 8. art
+		s.podcastArt,      // the shows' covers
+		s.podcastText,     // their show.txt and the episodes' notes (B1-T59)
+		s.podcastChapters, // the episodes' chapters (B1-T61)
+		s.lyrics,          // 9. lyrics
 		func(context.Context) error { return s.playlists() }, // 10. playlists
 	}
 	for _, fn := range steps {

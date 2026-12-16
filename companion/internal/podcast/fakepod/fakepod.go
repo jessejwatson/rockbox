@@ -40,6 +40,9 @@ type Episode struct {
 	// Notes are the item's content:encoded (HTML, in CDATA), "" for none
 	// (B1-T59)
 	Notes string
+	// Chapters is a Podcasting 2.0 JSON chapters file, served and linked
+	// with <podcast:chapters>, "" for none (B1-T61)
+	Chapters string
 }
 
 // Server serves the shows.
@@ -57,6 +60,8 @@ type Server struct {
 	// OnEpisode, if set, runs before an episode is served (without the
 	// server's lock), e.g. to hold a download in flight
 	OnEpisode func(path string)
+	// ChaptersStatus makes a show's chapters files fail with that status
+	ChaptersStatus map[string]int
 	// Hits counts requests by path
 	Hits map[string]int
 	// Searches are the search terms asked for
@@ -65,7 +70,7 @@ type Server struct {
 
 // New starts a server with no shows.
 func New() *Server {
-	s := &Server{shows: map[string]*Show{}, FeedStatus: map[string]int{}, EpisodeStatus: map[string]int{}, Drops: map[string]int{}, Hits: map[string]int{}}
+	s := &Server{shows: map[string]*Show{}, FeedStatus: map[string]int{}, EpisodeStatus: map[string]int{}, ChaptersStatus: map[string]int{}, Drops: map[string]int{}, Hits: map[string]int{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s
 }
@@ -111,6 +116,20 @@ func (s *Server) Describe(slug, desc string, notes map[string]string) {
 		}
 	}
 }
+
+// Edit changes a show's episode (by GUID), e.g. its audio or chapters.
+func (s *Server) Edit(slug, guid string, f func(*Episode)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, e := range s.shows[slug].Episodes {
+		if e.GUID == guid {
+			f(&s.shows[slug].Episodes[i])
+		}
+	}
+}
+
+// ChaptersPath is the path an episode's chapters file is served at.
+func ChaptersPath(slug, guid string) string { return "/chapters/" + slug + "/" + guid + ".json" }
 
 // FeedURL is a show's feed address.
 func (s *Server) FeedURL(slug string) string { return s.URL + "/feeds/" + slug + ".xml" }
@@ -178,6 +197,24 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		http.NotFound(w, r)
+	case strings.HasPrefix(p, "/chapters/"):
+		parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(p, "/chapters/"), ".json"), "/")
+		if len(parts) != 2 || s.shows[parts[0]] == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if code := s.ChaptersStatus[parts[0]]; code != 0 {
+			http.Error(w, "chapters broken", code)
+			return
+		}
+		for _, e := range s.shows[parts[0]].Episodes {
+			if e.GUID == parts[1] && e.Chapters != "" {
+				w.Header().Set("Content-Type", "application/json+chapters")
+				w.Write([]byte(e.Chapters))
+				return
+			}
+		}
+		http.NotFound(w, r)
 	case strings.HasPrefix(p, "/art/"):
 		img := image.NewRGBA(image.Rect(0, 0, 64, 64))
 		for y := 0; y < 64; y++ {
@@ -198,7 +235,7 @@ func (s *Server) feed(sh *Show) []byte {
 	var b bytes.Buffer
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
 	b.WriteString(`<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom" ` +
-		`xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>` + "\n")
+		`xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>` + "\n")
 	// <link>s before the items, as real feeds have them (B1-T45)
 	fmt.Fprintf(&b, "<atom:link href=\"%s/feed/%s\" rel=\"self\" type=\"application/rss+xml\"/>\n", s.URL, sh.Slug)
 	fmt.Fprintf(&b, "<title>%s</title>\n<link>%s/</link>\n<itunes:author>%s</itunes:author>\n", html.EscapeString(sh.Title), s.URL, html.EscapeString(sh.Author))
@@ -215,6 +252,9 @@ func (s *Server) feed(sh *Show) []byte {
 			html.EscapeString(e.Title), s.URL, e.GUID, e.Published.Format(time.RFC1123Z), s.URL, sh.Slug, e.GUID, len(e.Data))
 		if e.Notes != "" {
 			fmt.Fprintf(&b, "<content:encoded><![CDATA[%s]]></content:encoded>", e.Notes)
+		}
+		if e.Chapters != "" {
+			fmt.Fprintf(&b, "<podcast:chapters url=\"%s%s\" type=\"application/json+chapters\"/>", s.URL, ChaptersPath(sh.Slug, e.GUID))
 		}
 		b.WriteString("</item>\n")
 	}
