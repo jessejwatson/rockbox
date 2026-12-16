@@ -174,7 +174,7 @@ func progress(b *usbstatus.Block, st *Status, dl Event) {
 // downloaded reports whether a phase comes after the downloads.
 func downloaded(phase string) bool {
 	switch phase {
-	case "art", "notes", "chapters", "lyrics", "playlists", "done":
+	case "art", "notes", "chapters", PhaseBriefing, "lyrics", "playlists", "done":
 		return true
 	}
 	return false
@@ -192,6 +192,8 @@ func phaseMessage(phase string) string {
 		return "Show notes"
 	case "chapters":
 		return "Chapters"
+	case PhaseBriefing:
+		return "Daily Briefing"
 	case "lyrics":
 		return "Lyrics"
 	case "playlists", "done":

@@ -23,6 +23,12 @@ func (s *Session) makeBriefing(ctx context.Context) error {
 		env = s.Deps.BriefingEnv()
 		env.Log, env.NewOnCard = s.Log, s.newOnCard()
 	}
+	if briefing.Produce == nil { // DB-T03: the episode, recorded in this card's state (a test may set Produce instead)
+		env.Produce = func(ctx context.Context, f briefing.Facts, sc briefing.Script) error {
+			return s.produceBriefing(ctx, f, sc, cfg)
+		}
+	}
+	s.Progress(Event{Phase: PhaseBriefing, File: BriefingWriting})
 	err := briefing.Run(ctx, cfg, env, s.Mount, s.Now())
 	if ctx.Err() != nil {
 		return ctx.Err() // paused or stopped: made again after a resume

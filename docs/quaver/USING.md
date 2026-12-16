@@ -519,6 +519,9 @@ quaver briefing [enable | disable | add KIND | remove ID | move ID POS
                 | set ID FIELD VALUE | about | preview | list]
                             the Daily Briefing, a spoken episode made at each
                             sync (see "Daily Briefing")
+quaver briefing setup       set up the voice, then the writer
+quaver briefing voices | voice [setup | set ENGINE [ID] | sample [ID]]
+                            the briefing's voice (see "The briefing's voice")
 quaver update-check         check now for a newer quaver
 quaver version              this version and channel, the agent, and a newer
                             quaver if there is one
@@ -915,6 +918,64 @@ an unknown place) is left out of that briefing, with a warning in the sync
 log and in `preview`. The rest of the briefing is still made, and a sync
 never fails because of the briefing.
 
+#### The briefing's voice
+
+The briefing is spoken on this computer, with no internet service. Set it up
+once:
+
+```
+quaver briefing setup
+```
+
+This sets up each part in turn, first the voice and then the writer, and
+ends with what's ready. `quaver briefing voice setup` sets up only the
+voice. It downloads the speech engine and the Kokoro voice, about 150 MB, into
+`~/.local/share/quaver/tts`. Kokoro sounds natural. On a small two-core
+computer it takes about as long to speak a briefing as to listen to it, and
+less on a faster one. The sync waits for it.
+
+**Choosing a voice.** `quaver briefing voices` lists the voices of each
+engine and marks the briefing's with `*`.
+
+- **kokoro** (the default): natural voices in US and British English. Its
+  default voice is `af_heart`.
+- **piper**: much faster and less natural. Its voices are downloaded one at
+  a time (~67 MB each) with `quaver briefing voice setup --engine piper
+  --voice en_GB-alan-medium`.
+- **say**: the voices that come with macOS. Nothing to download.
+- **espeak-ng**: the robotic Linux voice. Install it with
+  `sudo apt install espeak-ng`.
+
+To listen to a voice, then choose it:
+
+```
+quaver briefing voice sample bf_emma        plays a sample
+quaver briefing voice sample bf_emma --out emma.mp3
+                                            writes the sample instead of playing it
+quaver briefing voice set kokoro bf_emma    the briefing's voice from now on
+quaver briefing voice set kokoro --rate 1.1 10% faster (0.5 to 2)
+quaver briefing voice                       which voice is used, and whether it's ready
+```
+
+`voice sample` writes the sample to a file when this computer has no audio
+player.
+
+**If the voice isn't set up.** If the chosen voice can't speak (it isn't
+downloaded, for example), the briefing uses the computer's own voice instead:
+`say` on macOS, `espeak-ng` on Linux. The sync log has a warning. If neither
+can speak, no briefing is made that day, and the sync still succeeds.
+
+**On the player.** The briefing is a show in Podcasts called **Daily
+Briefing**, with its own cover. Each episode is named for the day it covers
+(`2026-12-17 Daily Briefing`) and shows as New. Its chapters are the
+briefing's sections (Weather, Calendar, News…), so Next and Previous chapter
+jump between them. Show Notes has the full text with links. Each new briefing
+replaces the one before, so there is never more than one. A briefing made
+again for the same day replaces that day's episode, unless what it says is
+unchanged. The player remembers your place in it like any episode. While a
+sync makes the briefing, its progress shows `Briefing: writing…`, then
+`Briefing: speaking… 2/5`.
+
 Example `briefing.yaml`:
 
 ```yaml
@@ -946,6 +1007,12 @@ profile:
   commute: bike
 writer:
   kind: template
+voice:
+  engine: kokoro     # kokoro, piper, say or espeak-ng
+  id: af_heart       # the engine's voice (quaver briefing voices)
+  rate: 1.0          # 0.5 to 2
+```
+
 #### Briefing sections from any address or program
 
 Besides its own sources, the Daily Briefing can say values from any JSON
@@ -1469,6 +1536,7 @@ anything itself.
 | Saved copies of player settings | `~/.config/quaver/profiles/<device id>.cfg` |
 | Cards this computer has seen, and settings saved for their next sync | `~/.config/quaver/cards.yaml` |
 | Daily Briefing: sections, "About me", writer and voice | `~/.config/quaver/briefing.yaml` |
+| Daily Briefing: the speech engine and voices (`quaver briefing voice setup`) | `~/.local/share/quaver/tts/` (or `$XDG_DATA_HOME/quaver/tts/`) |
 | Logs (macOS) | `~/Library/Logs/quaver/` |
 | Logs (Linux) | `~/.local/state/quaver/` (or `$XDG_STATE_HOME/quaver/`) |
 | Progress of the running sync | `sync-<device id>.json` in the log folder |

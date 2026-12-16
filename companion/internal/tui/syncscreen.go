@@ -564,6 +564,10 @@ func (s *syncScreen) progress(b *strings.Builder, width int) {
 	if el := s.now().Sub(s.st.Running).Seconds(); !s.st.Running.IsZero() && el > 0 && e.Bytes > 0 {
 		speed = qsync.HumanBytes(int64(float64(e.Bytes)/el)) + "/s"
 	}
+	if e.Phase == qsync.PhaseBriefing { // DB-T03: quietly, one line
+		b.WriteString(sText.Render("  "+qsync.BriefingLine(e)) + "\n\n")
+		return
+	}
 	b.WriteString(sText.Render(fmt.Sprintf("  %s %d/%d  %s  %s", e.Phase, e.Done, e.Total, qsync.HumanBytes(e.Bytes), speed)) + "\n")
 	b.WriteString(sDim.Render("  "+e.File) + "\n")
 }

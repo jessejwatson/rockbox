@@ -508,6 +508,8 @@ func printEvent(w io.Writer, e qsync.Event) {
 		}
 	case "upload", "plan", "playlists":
 		fmt.Fprintf(w, syncing+"%s…", e.Phase)
+	case qsync.PhaseBriefing:
+		fmt.Fprint(w, syncing+qsync.BriefingLine(e))
 	default:
 		fmt.Fprintf(w, syncing+"%s %d/%d %s", e.Phase, e.Done, e.Total, e.File)
 	}
