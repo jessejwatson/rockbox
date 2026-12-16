@@ -45,6 +45,7 @@ type briefingScreen struct {
 	confirm string // a section to remove, asked
 	busy    string // "testing the writer…", "speaking…"
 	spin    spinner.Model
+	offDays []string // the schedule's days while it's off, for on again
 }
 
 func newBriefing(m *Model) *briefingScreen {
@@ -322,9 +323,7 @@ func (s *briefingScreen) rows(m *Model) []brow {
 			c.Timezone = v
 			return nil
 		})
-	add(brow{group: "When", label: "Schedule", dim: true, value: func() string {
-		return settingsSummary(c.Schedule, "at sync only (a schedule comes in a later version)")
-	}})
+	s.scheduleRows(m, add) // DB-T12
 
 	// Sections
 	for i := range c.Sections {
@@ -433,10 +432,8 @@ func (s *briefingScreen) rows(m *Model) []brow {
 	}})
 	add(brow{group: "Voice", value: func() string { return sAccent.Render("Play a sample") }, open: s.playSample})
 
-	// After the briefing
-	add(brow{group: "After the briefing", dim: true, value: func() string {
-		return settingsSummary(c.After, "kept until the next one (more choices come in a later version)")
-	}})
+	// After the briefing (DB-T12)
+	s.afterRows(m, add)
 
 	// Preview
 	add(brow{group: "Preview", value: func() string {
@@ -458,23 +455,6 @@ func voiceRate(st briefing.Settings) float64 {
 		}
 	}
 	return 1.0
-}
-
-// settingsSummary is a later task's settings, read only, or none.
-func settingsSummary(st briefing.Settings, none string) string {
-	if len(st) == 0 {
-		return sDim.Render(none)
-	}
-	var ks []string
-	for k := range st {
-		ks = append(ks, k)
-	}
-	sort.Strings(ks)
-	var ps []string
-	for _, k := range ks {
-		ps = append(ps, fmt.Sprintf("%s: %v", k, st[k]))
-	}
-	return clip(strings.Join(ps, ", "), 60)
 }
 
 // sectionLine is a section's settings in brief.

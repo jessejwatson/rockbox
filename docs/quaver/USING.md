@@ -871,8 +871,19 @@ you turn it on.
 on Home, or choose *Daily Briefing*. Changes are kept until you press ctrl+s
 or `w`, as on the card screens.
 
-- **When:** *Make one at each sync* (on or off). *Covers tomorrow from* is the
-  cutoff hour (←/→; at 24 it always covers today). *Time zone* sets the zone.
+- **When:** *Make one at each sync* turns the briefing on or off.
+  - *Covers tomorrow from* is the cutoff hour (←/→; at 24 it always covers
+    today). *Time zone* sets the zone.
+  - *Scheduled run* is off, or a time to make it at as well (see *At a set
+    time* below). space turns it on (06:00) or off, ←/→ move it by a quarter
+    hour, and enter lets you type a time (`05:30`, or `off`).
+  - *On days* (←/→): every day, weekdays or weekends. Press enter to type
+    others: `mon,wed,fri`, `tue-thu`.
+  - *Next run* says when the next scheduled briefing is made. It says *none*
+    while the briefing is off.
+  - The schedule stays on this computer: it isn't copied to the card's
+    settings, so each computer has its own. The screen warns you when the
+    agent, which makes scheduled briefings, isn't running.
 - **Sections:** the sections in order, each with a checkbox (space turns one
   on or off).
   - `a` (or *+ Add a section*) adds one: pick its kind, then fill in its
@@ -904,8 +915,30 @@ or `w`, as on the card screens.
   only women. Choosing a voice also chooses its engine. A cloud voice is
   marked ☁. Before one is chosen, the screen says what is sent to whom, and you
   press `y` to agree (see "An Australian voice").
-- **After the briefing** and **Schedule** show their settings once those
-  features are in your version.
+- **After the briefing** (see [After the briefing](#after-the-briefing)):
+  - *Then play* (←/→): nothing, music from the card, a podcast episode, or a
+    playlist.
+  - For music and podcasts, *Picked by* is either AI (the AI writer's model,
+    following your rules) or the rules. If the writer isn't AI, the screen
+    says the rules will pick. The rules choose the album you've played least
+    lately, or the newest unplayed episode.
+  - *Rules* opens a multi-line editor for plain-English rules, one per line
+    if you like ("Upbeat on weekdays. Never Christmas music outside
+    December."). ctrl+s keeps them and saves; esc leaves them as they were.
+  - For a playlist, *Playlist* lists the playlists on the card plugged in.
+    Press `n` to type a name instead.
+  - *Length* (←/→, or enter to type one): one album, 2 albums, 10 songs, 45
+    minutes or an hour. For a podcast it's one episode, or episodes for about
+    that many minutes. For a playlist it's the whole playlist or a cut of it.
+  - *Preview pick* makes the pick now from the card plugged in, with the
+    settings on screen, saved or not. It shows what would play next, who
+    picked it, and why:
+    - the AI's reason;
+    - or why the rules picked instead: the writer isn't AI, the AI isn't set
+      up, or its answer couldn't be used.
+    It writes nothing to the card. At a sync the pick also knows the
+    server's play counts and the day's facts, so it may choose differently.
+    `r` runs it again.
 - **Preview** (or `v`) fetches the facts and writes the script now, with the
   settings on screen. First it lists each section's status: ✓ with its number
   of items, or ! with what failed. A failure caused by having no network says

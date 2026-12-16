@@ -2841,3 +2841,32 @@ briefing delivered twice says it once.
   - Podcast: the newest unplayed episode. With a length in minutes, enough episodes to fill it (one of unknown
     length counts as 30 minutes).
 - **`length`:** "one album" by default; also "N albums", "N songs", "N minutes", "an hour" or a Go duration.
+
+## Companion: the Briefing screen's After the briefing and schedule (DB-T12)
+
+The TUI's Briefing screen (`internal/tui/briefing_after.go`) edits DB-T05's `after:` and DB-T07's `schedule:`. It
+uses the same config API as the CLI: `after.Settings` encoded into `cfg.After`, and `cfg.SetSchedule()` /
+`ScheduleOf()`. It saves through #122's reload and three-way merge, so a change made meanwhile (in a terminal, or
+from a card) is kept.
+
+**After the briefing.**
+- The settings are decoded without `after.Load`'s checks, because a playlist mode may have no playlist yet while
+  it's being edited. `after.Load` checks them at the sync.
+- Choosing podcast with no `pick` sets `pick: rules`, as `quaver briefing after podcast` does. Choosing *none*
+  leaves out `mode`, and keeps the rest for next time.
+- **Preview pick** calls `sync.PreviewAfter(ctx, mount, cfg, now)`:
+  - It reads the first managed card plugged in, with no lock: `state.json` is only read.
+  - It runs `after.Choose` with the screen's settings, as a briefing made outside a sync would: the card's
+    songs, episodes and playlists, without the server's play counts or the day's facts.
+  - It returns the pick, the model asked, and why the rules picked when the AI would have: the writer isn't AI,
+    the AI isn't set up, or its answer wasn't usable. The cause comes from `after.Choose`'s warning, caught
+    with a `slog` handler.
+  - Nothing is written.
+- `sync.CardPlaylists(mount)` lists the playlists for the *Playlist* chooser, the same ones the pick can use.
+
+**Schedule.**
+- *Next run* is `Schedule.Next(now, cfg.Location())`, or *none* while the briefing is off, because
+  `Scheduler.Tick` makes none then.
+- Turning it off keeps the days on the screen, so on again restores them.
+- The screen says the schedule is local (it's in `cardsettings`' private list), and warns when
+  `Env.AgentRunning()` is false.
