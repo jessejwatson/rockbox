@@ -225,6 +225,9 @@ type Session struct {
 	removedEpisodes []string
 	podDownloaded   int
 	podCache        *podcast.Cache // podcasts.cache on (B1-T42), as at the plan
+	// rebuild: state.json and its backup were both damaged (B1-T71); this
+	// sync rebuilds the state by adopting the files already on the card
+	rebuild bool
 }
 
 // where is what Classify needs to know about this session.
@@ -274,7 +277,7 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 	s := &Session{Mount: mount, Client: c, DryRun: dryRun, Deps: deps, unlock: func() {}, started: deps.Now(),
 		closed: make(chan struct{}), fetched: map[*Item]bool{}}
 	defer func() { err = s.problemErr(err) }()
-	dev, err := config.LoadDevice(mount)
+	dev, devFrom, err := config.LoadDeviceFrom(mount)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", mount, err)
 	}
@@ -309,10 +312,15 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 			s.end()
 		}
 	}()
+	if devFrom != config.DevicePath(mount) {
+		if err := s.restoreDevice(); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.applySaved(); err != nil {
 		return nil, err
 	}
-	if s.State, err = device.LoadState(mount); err != nil {
+	if err := s.loadState(); err != nil {
 		return nil, err
 	}
 	if s.State.DeviceID != "" && s.State.DeviceID != dev.ID {
@@ -419,17 +427,15 @@ func (s *Session) Prepare(ctx context.Context) (err error) {
 	if err := s.step(ctx, s.updateFirmware); err != nil {
 		return err
 	}
-	if err := s.step(ctx, func(ctx context.Context) error {
-		s.Progress(Event{Phase: "upload"})
-		if s.scrobbled == nil {
-			s.scrobbled = map[string]bool{}
+	if s.rebuild {
+		// B1-T71: the merges below map the card's paths to songs with the
+		// state: the songs on the card are adopted first. The plays wait
+		// for the plan, which adopts the episodes (a podcast's play is
+		// told from a song's by the state).
+		if err := s.step(ctx, s.adoptCard); err != nil {
+			return err
 		}
-		res, err := scrobble.ProcessResume(ctx, s.Mount, s.State, s.Client, s.Log, s.Now(), s.DryRun, s.scrobbled)
-		// a redone upload sends only what's left, and counts the rest again
-		res.Submitted += s.Result.Scrobbles.Submitted
-		s.Result.Scrobbles = res
-		return err
-	}); err != nil {
+	} else if err := s.step(ctx, s.uploadPlays); err != nil {
 		return err
 	}
 	if s.Dev.Favourites {
@@ -442,7 +448,26 @@ func (s *Session) Prepare(ctx context.Context) (err error) {
 			return err
 		}
 	}
-	return s.step(ctx, s.plan)
+	if err := s.step(ctx, s.plan); err != nil {
+		return err
+	}
+	if s.rebuild { // the plays, once the plan adopted the episodes (see upload)
+		return s.step(ctx, s.uploadPlays)
+	}
+	return nil
+}
+
+// uploadPlays sends the player's plays (scrobbles).
+func (s *Session) uploadPlays(ctx context.Context) error {
+	s.Progress(Event{Phase: "upload"})
+	if s.scrobbled == nil {
+		s.scrobbled = map[string]bool{}
+	}
+	res, err := scrobble.ProcessResume(ctx, s.Mount, s.State, s.Client, s.Log, s.Now(), s.DryRun, s.scrobbled)
+	// a redone upload sends only what's left, and counts the rest again
+	res.Submitted += s.Result.Scrobbles.Submitted
+	s.Result.Scrobbles = res
+	return err
 }
 
 // plan builds the plan and checks space.
@@ -460,6 +485,7 @@ func (s *Session) plan(ctx context.Context) error {
 		return err
 	}
 	s.assignPaths(wanted)
+	s.adoptSongs(wanted)
 	if err := s.planPodcasts(ctx, p); err != nil { // before the fill, which takes what room is left
 		return err
 	}
@@ -468,6 +494,7 @@ func (s *Session) plan(ctx context.Context) error {
 		return err
 	}
 	s.assignPaths(p.Wanted)
+	s.adoptSongs(p.Wanted) // the fill's
 	s.diff(p)
 	if !p.Fits() {
 		s.dropFill(p)
