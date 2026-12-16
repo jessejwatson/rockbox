@@ -326,8 +326,6 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 		}
 		s.pausable()
 		s.ctl = newControl(s)
-		s.watching = make(chan struct{})
-		go func() { defer close(s.watching); s.watch() }()
 	}
 	ok := false
 	defer func() {
@@ -346,6 +344,12 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 	}
 	if err := s.applySaved(); err != nil {
 		return nil, err
+	}
+	if !dryRun {
+		// Only now: watch reads s.Dev, which applySaved replaces. A pause or
+		// stop asked for meanwhile is seen at its first look (B1-T73).
+		s.watching = make(chan struct{})
+		go func() { defer close(s.watching); s.watch() }()
 	}
 	if err := s.loadState(); err != nil {
 		return nil, err

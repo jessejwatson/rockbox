@@ -73,3 +73,22 @@ func TestSavedSettingsAppliedBeforePlan(t *testing.T) {
 		t.Fatalf("recorded: %+v", c)
 	}
 }
+
+// B1-T73: Open replaces the session's device with the card's once the saved
+// settings are on it; the watcher for pauses and stops reads it, so it must
+// not be running yet. Fails under go test -race if it is.
+func TestOpenDoesNotRaceItsWatcher(t *testing.T) {
+	e := pauseEnv(t)
+	deps := e.deps()
+	deps.Cards = &known.Registry{Path: filepath.Join(t.TempDir(), "cards.yaml")}
+	for range 20 {
+		s, err := Open(context.Background(), e.card, e.srv.Client(), deps, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !s.PauseFor(PausedFor, PauseTimeout) { // pausing works from the start
+			t.Fatal("not paused")
+		}
+		s.Close()
+	}
+}
