@@ -313,6 +313,15 @@ type EpisodeState struct {
 	// NotesSum a checksum of what was written to it
 	Notes    string `json:"notes,omitempty"`
 	NotesSum string `json:"notes_sum,omitempty"`
+	// Chapters is the episode's chapters sidecar (B1-T61), "" for none,
+	// ChaptersSum a checksum of what was written to it, and ChaptersFrom
+	// its source: "json <url>", "id3" or "notes".
+	Chapters     string `json:"chapters,omitempty"`
+	ChaptersSum  string `json:"chapters_sum,omitempty"`
+	ChaptersFrom string `json:"chapters_from,omitempty"`
+	// ChaptersID3 is what the audio's ID3 tag held when it was read:
+	// "yes" (CHAP frames), "no", or "" not read since it was downloaded.
+	ChaptersID3 string `json:"chapters_id3,omitempty"`
 }
 
 // TextFile is a text file Quaver wrote, and a checksum of its content

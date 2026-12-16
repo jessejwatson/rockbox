@@ -753,6 +753,58 @@ file. At most 16000 bytes.
 - **Progress:** they're counted quietly, as the covers are: a `notes` progress phase, *Show notes* on the
   player's USB screen, and no line in the plan.
 
+## Episode chapters on the card (B1-T61)
+
+Groundwork for the player's chapter navigation (B1-T62). Each sync writes an episode's chapters next to it,
+when it has any:
+
+```
+/Podcasts/<Show>/<YYYY-MM-DD> <Title>.chapters
+```
+
+The name is the episode's file name with the audio extension **replaced** by `.chapters`, next to the audio and
+its B1-T59 `.txt`.
+
+**Format (a contract with B1-T62; don't change it):** UTF-8 with LF line endings, one chapter a line, sorted by
+start:
+
+```
+<start_ms>\t<title>
+```
+
+- **Starts at 0:** the first chapter starts at 0. If the source's first starts later, a
+  `Start` chapter at 0 is added.
+- **At most 500 chapters;** the rest are left out.
+- **Titles** are on one line with no tabs (runs of white space become one space), trimmed to 200 bytes at a
+  character boundary. A chapter with no title is `Chapter <n>`.
+- **Two at the same start:** the first is kept.
+- **No chapters:** no file.
+
+**Sources, in priority order** (the first that gives chapters is used):
+
+1. **Podcasting 2.0 JSON chapters**: the item's `<podcast:chapters url=…>` (type `application/json+chapters`,
+   or plain `application/json` as Buzzsprout gives it). `chapters[].startTime` in seconds and `title`; entries
+   with `toc: false` are left out. It's fetched with the episodes' HTTP client and User-Agent, retried like a
+   download when the host times out, breaks off or answers 429/5xx. A failure is a warning in the log, not an
+   error: the next source is used, or, if the file already came from JSON, it stays as it is. Read every sync
+   (publishers correct chapters in place).
+2. **ID3v2 CHAP frames** in the downloaded file (v2.3 and v2.4; the CHAP's start time and its `TIT2`
+   sub-frame). If a top-level `CTOC` lists chapters, only those are used. Read once after each download of
+   the episode (`chapters_id3` in the state), so a re-download after ad insertion reads them again.
+3. **Timestamps in the show notes**, at the start of a line: `00:12:34 Topic`, `12:34 – Topic`,
+   `(1:02:03) Topic`, `[12:34] Topic`. Used only when there are at least 3, each later than the last, and all
+   inside the episode's duration (when the feed gives one).
+
+**Quaver's files,** as the B1-T59 text files are:
+
+- **Recorded:** state.json records them on the episode (`chapters`, `chapters_sum`, and the source in
+  `chapters_from`: `json <url>`, `id3` or `notes`).
+- **Rewritten** only when the chapters change, or when the file is missing from the card.
+- **Removed** with their episode (and so with their show), or when their source no longer gives any.
+- **Never replaced:** a file there that Quaver didn't write.
+- **Name clash:** if two episodes would share a sidecar, the first keeps it.
+- **Progress:** a quiet `chapters` phase, *Chapters* on the player's USB screen.
+
 ## Resume state (B1-T57)
 
 The last music and the last podcast episode, kept apart for the resume cards (B1-T58). Code in

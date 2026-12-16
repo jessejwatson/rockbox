@@ -669,6 +669,7 @@ shows the card takes and brings their newest `keep` episodes to the card:
 ```
 Podcasts/<Show>/<YYYY-MM-DD> <Title>.<ext>    the date is the episode's
 Podcasts/<Show>/<YYYY-MM-DD> <Title>.txt      the episode's show notes, as plain text
+Podcasts/<Show>/<YYYY-MM-DD> <Title>.chapters the episode's chapters, when it has any
 Podcasts/<Show>/cover.jpg                     the show's artwork, like album covers
 Podcasts/<Show>/show.txt                      the show's title, author and description
 ```
@@ -681,6 +682,12 @@ Podcasts/<Show>/show.txt                      the show's title, author and descr
   without notes has no `.txt`. They're rewritten only when the feed's text
   changes, and removed with their show or episode. Very long notes are
   cut, with "…".
+- **Chapters.** An episode's `.chapters` file lists its chapters for the
+  player, from the first of these that has them: the feed's chapters file
+  (Podcasting 2.0), chapter marks in the MP3 itself, or timestamps at the
+  start of lines in the show notes (at least three, in order). An episode
+  without chapters has no file. A chapters file that can't be fetched is
+  a warning, not a failed sync.
 - **Played episodes.** The player records how far you got in
   `/.quaver/podcasts.state`. With `remove_played` on, an episode you
   finished is removed at the next sync and isn't downloaded again. With it

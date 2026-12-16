@@ -512,14 +512,18 @@ func (s *Session) recordEpisode(it *Item, size int64) {
 	old, had := s.State.Podcasts[ref.Key]
 	if had && old.Path != it.Path {
 		os.Remove(s.abs(old.Path))
-		if old.Notes != "" {
-			os.Remove(s.abs(old.Notes))
+		for _, p := range []string{old.Notes, old.Chapters} {
+			if p != "" {
+				os.Remove(s.abs(p))
+			}
 		}
-		old.Notes, old.NotesSum = "", ""
+		old.Notes, old.NotesSum, old.Chapters, old.ChaptersSum = "", "", "", ""
 	}
+	// the sidecars stay recorded; the chapters' sources are read again
+	// (a re-download, after ad insertion, can move them: B1-T61)
 	s.State.Podcasts[ref.Key] = device.EpisodeState{Path: it.Path, Size: size, Show: ref.Show, FeedURL: ref.FeedURL,
 		GUID: ref.Episode.GUID, Title: ref.Episode.Title, Published: ref.Episode.Published,
-		Notes: old.Notes, NotesSum: old.NotesSum}
+		Notes: old.Notes, NotesSum: old.NotesSum, Chapters: old.Chapters, ChaptersSum: old.ChaptersSum}
 	s.Result.Episodes++
 }
 
@@ -539,7 +543,7 @@ func (s *Session) removeEpisode(key string) {
 	if !ok {
 		return
 	}
-	for _, p := range []string{st.Path, st.Notes} {
+	for _, p := range []string{st.Path, st.Notes, st.Chapters} {
 		if p == "" {
 			continue
 		}

@@ -123,12 +123,19 @@ func (s *Session) podcastText(ctx context.Context) error {
 			}})
 	}
 
+	return s.writeText(ctx, "notes", jobs)
+}
+
+// writeText does text jobs: removes the files whose text is gone, and
+// writes the ones that changed or are missing from the card (progress as
+// phase).
+func (s *Session) writeText(ctx context.Context, phase string, jobs []textJob) error {
 	// the ones to write: changed, or gone from the card
 	var todo []textJob
 	for _, j := range jobs {
 		switch {
 		case j.text == "":
-			if j.old != "" { // the notes are gone from the feed
+			if j.old != "" { // its text is gone (from the feed, or its source)
 				os.Remove(s.abs(j.old))
 				j.set("", "")
 			}
@@ -141,7 +148,7 @@ func (s *Session) podcastText(ctx context.Context) error {
 		if ctx.Err() != nil { // paused or stopped: redone (skipping what's done) after a resume
 			return ctx.Err()
 		}
-		s.Progress(Event{Phase: "notes", File: j.dest, Done: i, Total: len(todo)})
+		s.Progress(Event{Phase: phase, File: j.dest, Done: i, Total: len(todo)})
 		if j.old != j.dest {
 			// a file there that Quaver didn't write is never replaced,
 			// unless it's this text (a run that stopped before recording it)

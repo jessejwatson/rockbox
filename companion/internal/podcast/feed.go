@@ -60,6 +60,9 @@ type Episode struct {
 	// itunes:summary (Atom: content, summary). PlainText converts them
 	// (B1-T59).
 	Notes string
+	// ChaptersURL is the item's Podcasting 2.0 <podcast:chapters> JSON
+	// file, "" for none (B1-T61)
+	ChaptersURL string
 }
 
 // Key is the episode's stable id: its feed and guid (the enclosure URL
@@ -134,11 +137,13 @@ const (
 	mediaNS   = "http://search.yahoo.com/mrss"
 	contentNS = "http://purl.org/rss/1.0/modules/content"
 	dcNS      = "http://purl.org/dc/elements/1.1"
+	podNS     = "https://podcastindex.org/namespace/1.0"
 )
 
 // conventional is the namespace of each prefix as feeds use it, for the
 // feeds that forget to declare one.
-var conventional = map[string]string{"itunes": itunesNS, "atom": atomNS, "media": mediaNS, "content": contentNS, "dc": dcNS}
+var conventional = map[string]string{"itunes": itunesNS, "atom": atomNS, "media": mediaNS, "content": contentNS, "dc": dcNS,
+	"podcast": podNS}
 
 // nsKey is a namespace for comparing: feeds spell Apple's in more than one
 // case, and some end Media RSS's with a / and some don't.
@@ -257,6 +262,7 @@ type item struct {
 	title, itTitle, guid, date, altDate, duration string
 	encs, media                                   []enclosure
 	content, desc, summary                        string // the show notes' sources
+	chapters                                      string // podcast:chapters' JSON URL
 }
 
 // or fills it's empty fields from d's.
@@ -266,7 +272,7 @@ func (it *item) or(d item) {
 		src string
 	}{{&it.title, d.title}, {&it.itTitle, d.itTitle},
 		{&it.guid, d.guid}, {&it.date, d.date}, {&it.altDate, d.altDate}, {&it.duration, d.duration},
-		{&it.content, d.content}, {&it.desc, d.desc}, {&it.summary, d.summary}} {
+		{&it.content, d.content}, {&it.desc, d.desc}, {&it.summary, d.summary}, {&it.chapters, d.chapters}} {
 		if *f.dst == "" {
 			*f.dst = f.src
 		}
@@ -573,6 +579,12 @@ func (p *parser) itemField(it *item, se xml.StartElement) bool {
 		}
 	case p.is(n, mediaNS, "content"):
 		it.media = append(it.media, enclosure{attr(se, "url"), attr(se, "type"), attr(se, "fileSize")})
+	case p.is(n, podNS, "chapters"):
+		// JSON chapters (B1-T61): application/json+chapters, or plain
+		// application/json as some hosts give it
+		if t := strings.ToLower(strings.TrimSpace(attr(se, "type"))); it.chapters == "" && (t == "" || strings.Contains(t, "json")) {
+			it.chapters = strings.TrimSpace(attr(se, "url"))
+		}
 	// the show notes: HTML, read whole whatever its tags (B1-T59)
 	case p.is(n, contentNS, "encoded"), p.atom && p.plain(n, "content"):
 		first2(&it.content, p.markup(se))
@@ -748,6 +760,11 @@ func (p *parser) feed(feedURL string, tags int) (*Feed, error) {
 		}
 		e.Duration = ParseDuration(it.duration)
 		e.Notes = longest(it.content, it.desc, it.summary)
+		if it.chapters != "" {
+			if u := resolve(base, it.chapters); isHTTP(u) {
+				e.ChaptersURL = u
+			}
+		}
 		cands = append(cands, cand{e: e, guid: e.GUID, title: e.Title})
 	}
 
