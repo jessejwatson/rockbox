@@ -2066,3 +2066,206 @@ never fails the sync.
 - **Command sections are local only** (`SectionConfig.LocalOnly`). They mustn't be written to a card, nor taken from
   one: whoever edits the card could then run programs on the computer.
 - `Gather` gives a section its own `timeout` when that's longer than `SourceTimeout`.
+
+## Companion: the briefing's voice and episode (DB-T03)
+
+Package `internal/briefing/voice` speaks the script, and `internal/sync`
+(`briefingepisode.go`) puts the episode on the card. The sync sets
+`briefing.Env.Produce` to `Session.produceBriefing`. That way the episode is
+recorded in the card's own state and shows in its progress. With two cards
+syncing at once, each has its own.
+
+**The engine: Kokoro, run by sherpa-onnx.** Both candidates were tried on the
+same text on a 2-core Linux arm64 machine, through sherpa-onnx v1.13.8:
+
+| | Kokoro-82M v1.0 (int8) | Piper (VITS, `en_US-lessac-medium`) |
+| --- | --- | --- |
+| Sound | natural; near the top of public listening comparisons (TTS Arena) | clear but flatter; well below Kokoro there |
+| Speed (12 s of speech) | 10 s (real-time factor ~0.8) | 1.6 s (~0.13) |
+| Download | 132 MB (one model, 28 English voices) | ~67 MB a voice |
+| Runs on | CPU: macOS arm64/x64, Linux x64/arm64 | the same |
+
+The briefing is made once a day and the sync waits for it. Kokoro's slower
+speed costs a minute or two at worst, and how natural it sounds is the point
+of the feature. So Kokoro is the default and Piper is the fast option.
+
+Both run through sherpa-onnx's `sherpa-onnx-offline-tts` command-line tool,
+not cgo, so the quaver release still cross-compiles with `CGO_ENABLED=0`.
+`voice setup` downloads one engine for both models, so Python and pip are
+never needed.
+
+The tool is pinned to **v1.13.8**, the last release with the espeak-ng
+phonemizer built in. From 2.0 the caller has to phonemize. The *shared* CPU
+builds are used: 20–28 MB, of which only `bin/sherpa-onnx-offline-tts` and
+`lib/` are kept. The static builds are 250–400 MB because they bundle every
+tool. The binary finds its libraries through `$ORIGIN/../lib` on Linux and
+`@loader_path/../lib` on macOS.
+
+**Fallbacks:** `say` on macOS and `espeak-ng` on Linux. `voice.Choose` picks
+the configured engine if it is ready and the voice is installed. Otherwise
+it picks the fallback, with a warning in the sync log. If the fallback can't
+speak either, the briefing fails, which is a warning and never fails the
+sync.
+
+**Downloads** (`voice.Setup`) come from sherpa-onnx's GitHub releases, each
+checked against a pinned SHA-256:
+
+- the tool: `v1.13.8/sherpa-onnx-v1.13.8-{osx-arm64,osx-x64,linux-x64}-shared.tar.bz2`
+  or `linux-aarch64-shared-cpu`;
+- the models: `tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2` and
+  `tts-models/vits-piper-<voice>.tar.bz2`.
+
+The archives are tar.bz2 and are read with Go's standard library. Paths or
+links that would leave the folder are refused. Each archive is extracted
+beside its destination and then renamed into place, so a failed setup leaves
+what was there. Only the English front end of Kokoro's archive is kept
+(lexicons and `espeak-ng-data/`; not the Chinese `dict/`).
+
+```
+~/.local/share/quaver/tts/          ($QUAVER_DATA_DIR/tts, else $XDG_DATA_HOME/quaver/tts)
+  runtime/bin/sherpa-onnx-offline-tts, runtime/lib/…
+  kokoro/model.int8.onnx, voices.bin, tokens.txt, lexicon-{us,gb}-en.txt, espeak-ng-data/
+  piper/<voice>/<voice>.onnx, tokens.txt, espeak-ng-data/
+```
+
+A `sherpa-onnx-offline-tts` on the `PATH` is used if none was downloaded.
+
+**How each engine is called** (one call per section, writing a WAV):
+
+- **Kokoro:** `--kokoro-model/voices/tokens/data-dir`, plus
+  `--kokoro-lexicon` (US, or GB for the `bf_`/`bm_` voices), `--kokoro-lang=en`,
+  `--sid=<the voice's index>` and `--kokoro-length-scale=1/rate`.
+- **Piper:** the `--vits-*` equivalents.
+- **Both:** the text on one line after `--`, so text starting with `-` isn't
+  read as an option.
+- **say:** `-o x.wav --data-format=LEI16@24000 -r 175×rate -f text`.
+- **espeak-ng:** `-w x.wav -s 175×rate -f text`.
+
+Kokoro's speaker indexes are the order of the model's `speaker2id` metadata
+(0 `af_alloy` … 27 `bm_lewis`).
+
+**Config** (`briefing.yaml`, the `voice:` settings map):
+
+- `engine`: kokoro (the default), piper, say or espeak-ng;
+- `id`: the voice; "" means the engine's default (`af_heart`,
+  `en_US-lessac-medium`, the system voice, `en-us`);
+- `rate`: 0.5–2, 1 when unset.
+
+**The audio.**
+
+- **Each section:** its WAV is read (PCM 8/16/24/32-bit or float, any
+  channels, mixed down to mono). It is resampled to 24 kHz, with a
+  windowed-sinc low-pass when going down. The silence at each end is cut to
+  0.15 s.
+- **Joining:** the sections are joined with 0.9 s of silence between them.
+- **Encoding:** MP3, MPEG-2 Layer III, mono, 24 kHz, CBR 64 kbit/s (~29 MB an
+  hour), after an ID3v2.4 tag (UTF-8: title `Daily Briefing <date>`, artist
+  Quaver, album Daily Briefing, date, genre Podcast).
+- **The encoder:** shine (`github.com/braheezy/shine-mp3`, a pure-Go port of
+  the fixed-point shine encoder, LGPL-2), so ffmpeg and lame aren't needed.
+  Shine's constructor fixes 128 kbit/s; `setBitrate` re-derives its frame
+  sizes for 64. Measured against LAME at the same rate, the SNR is 17.7 dB
+  against 19.2 dB, which is fine for speech.
+
+**Why MP3:** of the formats the task allows, it is the cheapest for Rockbox to
+decode on the player: libmad, with ARM assembly. Opus costs much more CPU, and
+Vorbis (Tremor) more than MP3. Every seek and resume path handles
+MP3. Constant bitrate makes the player's length and seek estimates exact
+without a Xing header.
+
+**Chapters** start where each section's audio starts. Section *i* starts after
+the lengths of the sections before it plus a 0.9 s pause for each
+(`voice.ChapterStarts`, the same arithmetic as `voice.Join`), and the first
+starts at 0. The encoder delay (~44 ms) falls in the 0.15 s of silence before
+each section's speech.
+
+**On the card:**
+
+```
+/Podcasts/Daily Briefing/cover.jpg                              drawn by voice.Cover (sunrise and sound waves), art_size, baseline
+/Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.mp3        the day it covers (Facts.Covers)
+/Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.chapters   B1-T61 format, one chapter a spoken section (title, else id)
+/Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.txt        B1-T59 format: "Daily Briefing", "<date> · <duration>", blank, Script.Notes
+```
+
+`state.json` records it as `briefing` (`device.BriefingState`):
+
+```json
+"briefing": {"path": "Podcasts/Daily Briefing/2026-12-17 Daily Briefing.mp3", "size": 2417331,
+  "covers": "2026-12-17", "made": "…", "sum": "…", "notes": "….txt", "chapters": "….chapters",
+  "cover": "Podcasts/Daily Briefing/cover.jpg", "engine": "kokoro", "voice": "af_heart"}
+```
+
+It is kept apart from `podcasts`, so the podcast plan never treats it as an
+episode of a feed to keep or remove.
+
+**Replacing a briefing:**
+
+- **The order:** the new audio is written to the session's `.quaver/tmp`
+  folder and renamed into place. Then its sidecars are written and it is
+  recorded. Only then are the previous briefing's files removed, so a failure
+  part-way leaves yesterday's.
+- **The same day:** the file has the same name and is replaced, unless `sum`
+  (a checksum of the engine, voice, rate, section titles and texts, and
+  notes) is unchanged. Then it isn't spoken again.
+- **Files Quaver didn't write:** a file there that isn't recorded as
+  Quaver's, the audio or `cover.jpg`, is never replaced. A `cover.jpg` that a
+  subscribed show's art wrote to the same folder is left to it.
+
+**Progress:** phase `briefing`. File is `writing…` while the facts are
+gathered and the script written, then `speaking…` with Done/Total over the
+sections. The CLI, the terminal UI and `quaver status` show it as
+`Briefing: writing…` / `Briefing: speaking… 2/5`. The player's USB screen
+shows "Daily Briefing".
+
+**Entry points:**
+
+- **At a sync:** `Session.makeBriefing` (DB-T01) sets `Env.Produce` to the
+  session's `produceBriefing`.
+- **Outside a sync:** `sync.MakeBriefing(ctx, mount, cfg, deps, env)` is for
+  the schedule (DB-T07). It locks the card as a sync does, reads its
+  `state.json`, gathers, writes and produces the briefing, saves the state,
+  and removes its tmp folder. A card whose state is damaged is refused: sync
+  it first.
+- **The TUI (DB-T04):** the hooks `briefing.NewVoice` (the configured voice
+  as a `briefing.Voice`, with no fallback, so a sample is of the voice
+  chosen) and `briefing.Voices` (the configured engine's voices, labelled)
+  are set in the voice package's `init`.
+
+**`quaver briefing setup`** runs every registered `briefingSetupStep{Name,
+Order, Run(ctx, w)}` (`cmd/quaver/briefing.go`), lowest `Order` first.
+
+- **The voice** is Order 10. It downloads the configured Kokoro or Piper
+  voice, or checks that `say` or `espeak-ng` is there.
+- **The writer** (DB-T02) is Order 20.
+- **A step that fails** doesn't stop the rest. A summary ends the output,
+  and the command fails if any step did.
+
+None of the voice's options is specific to one computer (`engine`, `id`,
+`rate`). The downloads live in the data folder, not the config, so the
+settings can go on the card (DB-T08) as they are.
+
+**CLI:**
+
+- `quaver briefing voices [--engine]`: each engine, whether it's ready, and
+  its voices.
+- `quaver briefing voice`: the voice used, and whether it is ready.
+- `quaver briefing voice setup [--engine kokoro|piper] [--voice ID] [--force]`.
+- `quaver briefing voice set ENGINE [ID] [--rate R]`.
+- `quaver briefing voice sample [ID] [--engine] [--out FILE.mp3|.wav]
+  [--text]`. It plays the sample with afplay, or on Linux with
+  paplay/pw-play/aplay/ffplay, or writes it to a file when there is no player.
+  A sample doesn't fall back to another voice.
+
+**Tests:**
+
+- `voice.Fake` is an engine that "says" each word as a tone of a set length.
+  The sync tests use it to check the files, the chapter times, the notes,
+  the progress, the next day replacing the previous, the fallback, a failure
+  leaving the card as it was, and other people's files.
+- The voice tests cover WAV reading, resampling, trimming, chapter timing,
+  the MP3's frame headers, the engine choice, parsing `say -v ?` and
+  `espeak-ng --voices`, and setup against archive fixtures (including unsafe
+  paths and links, a checksum mismatch, and no build for the platform).
+- `QUAVER_TEST_TTS=1` (with `QUAVER_TEST_TTS_DIR` for Kokoro and Piper) also
+  runs the real engines.

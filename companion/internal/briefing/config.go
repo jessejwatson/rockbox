@@ -3,6 +3,7 @@
 package briefing
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -205,6 +206,10 @@ type Env struct {
 	// Secrets has the url sections' header values (HeaderAccount); nil is
 	// the system's (keychain.Default).
 	Secrets SecretStore
+	// Produce, if set, makes the episode for this call (the sync sets it
+	// to its session's: speaking, the files, state.json, progress); it
+	// comes before the package's Produce.
+	Produce func(ctx context.Context, f Facts, s Script) error
 }
 
 // BaseURLs are the services' addresses (tests replace them).

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -57,6 +58,19 @@ var briefingHelp []string
 // into sc, and returns a check run after parsing (nil: none), which also
 // takes what's left in fs.Args().
 var briefingAddKinds = map[string]func(fs *flag.FlagSet, sc *briefing.SectionConfig) func() error{}
+
+// briefingSetupStep is one part's setup, which `quaver briefing setup` runs
+// (DB-T03: the voice, Order 10; DB-T02: the writer, Order 20). Run prints
+// what it does to w; an error is that part's, and the next steps still run.
+type briefingSetupStep struct {
+	Name  string // "voice", "writer"
+	Order int    // the steps run lowest first
+	Run   func(ctx context.Context, w io.Writer) error
+}
+
+// briefingSetupSteps are the registered setup steps: each part appends its
+// own in an init.
+var briefingSetupSteps []briefingSetupStep
 
 // briefingEnv is the sources' environment (tests point it at fakes).
 var briefingEnv = func() *briefing.Env { return &briefing.Env{} }

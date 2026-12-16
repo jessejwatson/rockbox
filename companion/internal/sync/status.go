@@ -208,6 +208,8 @@ func (st *Status) ProgressLine() string {
 		return "preparing (" + ph + ")"
 	case "download":
 		return fmt.Sprintf("download %d/%d  %s  %s", e.Done, e.Total, HumanBytes(e.Bytes), e.File)
+	case PhaseBriefing:
+		return BriefingLine(e)
 	}
 	return fmt.Sprintf("%s %d/%d %s", e.Phase, e.Done, e.Total, e.File)
 }
@@ -433,4 +435,13 @@ func (s *Session) PublishStage(stage, note string) {
 	if s.status != nil {
 		s.status.stage(stage, note, nil)
 	}
+}
+
+// BriefingLine is the briefing's progress: "Briefing: writing…", then
+// "Briefing: speaking… 2/5".
+func BriefingLine(e Event) string {
+	if e.Total > 0 {
+		return fmt.Sprintf("Briefing: %s %d/%d", e.File, e.Done, e.Total)
+	}
+	return "Briefing: " + e.File
 }

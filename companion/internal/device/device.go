@@ -298,6 +298,25 @@ type State struct {
 	// PodcastsPlayed are episodes removed because they were played (by
 	// key, when): not downloaded again while the feed still lists them.
 	PodcastsPlayed map[string]time.Time `json:"podcasts_played,omitempty"`
+	// Briefing is the Daily Briefing on the card (DB-T03), nil for none:
+	// one episode in /Podcasts/Daily Briefing, replaced by the next.
+	Briefing *BriefingState `json:"briefing,omitempty"`
+}
+
+// BriefingState is the Daily Briefing episode Quaver put on the card, and
+// the files beside it, each "" for none. Like an episode's, they're the
+// only files there Quaver changes.
+type BriefingState struct {
+	Path     string    `json:"path"`
+	Size     int64     `json:"size"`
+	Covers   string    `json:"covers"` // the day it's about, YYYY-MM-DD
+	Made     time.Time `json:"made"`
+	Sum      string    `json:"sum"` // of what was said and how (a briefing the same is not spoken again)
+	Notes    string    `json:"notes,omitempty"`
+	Chapters string    `json:"chapters,omitempty"`
+	Cover    string    `json:"cover,omitempty"`
+	Engine   string    `json:"engine,omitempty"`
+	Voice    string    `json:"voice,omitempty"`
 }
 
 // EpisodeState is one podcast episode on the card.

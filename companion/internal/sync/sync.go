@@ -20,6 +20,7 @@ import (
 
 	"quaver/internal/art"
 	"quaver/internal/briefing"
+	"quaver/internal/briefing/voice"
 	"quaver/internal/config"
 	"quaver/internal/device"
 	"quaver/internal/firmware"
@@ -76,6 +77,9 @@ type Deps struct {
 	// set, is its sources' environment (tests point it at fakes).
 	Briefing    *briefing.Config
 	BriefingEnv func() *briefing.Env
+	// BriefingVoices are the speech engines the briefing may use (DB-T03);
+	// nil: voice.Engines(voice.TTSDir()). Tests pass fakes.
+	BriefingVoices func() []voice.Engine
 }
 
 func (d *Deps) defaults() {
