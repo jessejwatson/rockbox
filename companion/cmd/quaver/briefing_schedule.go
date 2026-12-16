@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"time"
 
 	"quaver/internal/agent"
 	"quaver/internal/briefing"
 	"quaver/internal/config"
 	"quaver/internal/device"
+	"quaver/internal/usbstatus"
 )
 
 // The scheduled briefing (DB-T07): `quaver briefing schedule`, and the
@@ -46,6 +48,14 @@ func briefingScheduler(log *slog.Logger) *briefing.Scheduler {
 			}
 			return err
 		}}
+}
+
+// briefingOnCard has every USB status block say when the next scheduled
+// briefing is (DB-T09): the player's Battery Care charges to full before
+// it. Set once, as the program starts: syncs run side by side.
+func briefingOnCard() {
+	sch := briefingScheduler(nil)
+	usbstatus.NextBriefing = func(time.Time) time.Time { return sch.NextSeen() }
 }
 
 func briefingScheduleCmd(w io.Writer, args []string) error {

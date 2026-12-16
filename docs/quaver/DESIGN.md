@@ -1691,8 +1691,8 @@ limit a charge is at least 10 minutes, about 6% at 450 mA, so the battery can go
 **Before the briefing** the limit lifts, so the player is full when you take it: 90 minutes before, for 80% and 90%;
 120 for 70% and 150 for 60%, which have further to go. It comes back an hour after the briefing's time, unless a new
 time came. The time is the status block's field at 280, in seconds from the write, so the player's clock doesn't
-matter. The companion fills it in from `usbstatus.NextBriefing` (DB-T07); until that's set, it says nothing and the
-limit doesn't lift. The player only learns it when a sync writes the block, and forgets it when it restarts.
+matter. The companion fills it in from `usbstatus.NextBriefing`, which `briefingOnCard()` sets to DB-T07's schedule as the
+program starts. The player only learns it when a sync writes the block, and forgets it when it restarts.
 
 **The thread.** It runs only while the setting is on, looks every 5 s (every second while the charger is off), and
 answers USB's broadcast as every thread with a queue must. It never touches the card while the computer has it.

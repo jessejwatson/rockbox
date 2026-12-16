@@ -101,6 +101,7 @@ static int sample(const char *path)
     CHECK(!qvus_parse(c, &s));
     static const char *const at[][2] = {
         { "Synced. Safe to unplug. Briefing at 05:30", "05:30" },
+        { "Done: 3 added, 0 removed at 12:15. Briefing at 05:30", "05:30" },
         { "Briefing at 5:30 am", "5:30" }, { "a: b, at 123:45", "23:45" },
         { "Synced", "" }, { "", "" }, { ":", "" }, { "05:", "" }, { "5:99", "" },
     };

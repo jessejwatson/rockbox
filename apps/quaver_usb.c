@@ -142,6 +142,7 @@ static void qvus_briefing_at(const struct qvus *s, char out[6])
 {
     const char *m = s->message;
 
+    /* the last one: a summary may come before it */
     out[0] = '\0';
     for (const char *c = strchr(m, ':'); c; c = strchr(c + 1, ':'))
     {
@@ -152,7 +153,6 @@ static void qvus_briefing_at(const struct qvus *s, char out[6])
         {
             memcpy(out, p, c + 3 - p);
             out[c + 3 - p] = '\0';
-            return;
         }
     }
 }
