@@ -819,6 +819,78 @@ action and appends both infos, what plays and the playlist's order to `/.quaver/
 - `playlist <dir>\t<file>`: a playlist file;
 - `episode <path>`.
 
+## Resume cards (B1-T58)
+
+Music and Podcasts each start with a **resume card**, under the page's big title: Home's Now Playing card
+([Line Home](#line-home)) made shorter. It shows what that page played last, from B1-T57's resume state
+(`quaver_resume_music_get()` / `quaver_resume_podcast_get()` in `apps/quaver.h`, `struct quaver_resume_info`):
+the cover, the title, a second line (its `label`) and a thin progress line (`elapsed` of `length`, live while it
+plays: the card reads them again each time the list draws). For music the second line is where it played from (*Album · Artist*, *Playlist: Road
+Trip*, *Shuffle All*); for an episode, the show and the time left (*Test Show · 23 min left*). OK resumes it
+(`quaver_resume_music_play()`: the same song in the same list, from its place; `_podcast_play()`: the episode from
+its place) and the list returns what it gives: `GO_TO_WPS` opens Now Playing, `GO_TO_ROOT` (USB) goes Home, and
+`GO_TO_PREVIOUS` (it couldn't) reloads the page, whose card is then gone. Code in `apps/quaver_card.c`.
+
+| Line Dark | Line Light (green accent) | Orbit Dark | Orbit Light |
+|---|---|---|---|
+| ![](screenshots/resume-cards/line-dark-music.png) | ![](screenshots/resume-cards/line-light-green-music.png) | ![](screenshots/resume-cards/orbit-dark-music.png) | ![](screenshots/resume-cards/orbit-light-music.png) |
+| ![](screenshots/resume-cards/line-dark-podcasts.png) | ![](screenshots/resume-cards/line-light-green-podcasts.png) | ![](screenshots/resume-cards/orbit-dark-podcasts.png) | ![](screenshots/resume-cards/orbit-light-podcasts.png) |
+
+Line, one item down: the card above the selection, under the header (which shows the title):
+![](screenshots/resume-cards/line-dark-music-above.png)
+
+**An item, the first.** The card is the first item of the page's list, so the list behaves as before around it:
+the jump buttons, the middle-fixed selection (B1-T34), the big title scrolling away, BACK, hold BACK, MENU and both
+scrolling directions. Music: `load_root()` (`apps/tagtree.c`) puts it before the tagnavi rows at Music's own root,
+with custom action `QUAVER_CUSTOMACTION_RESUME`; OK goes through `quaver_tagtree_open()` (as Playlists and
+Favourites), and hold OK has no context menu. Podcasts: the shows list's item 0 (`show_card` in
+`apps/quaver_podcasts.c`). When there's nothing to resume (a new card, or the file is gone) there's no item and the
+page is as before. Each page opens with the card selected (`browser()` in `apps/root_menu.c` for Music at its root,
+`quaver_podcasts_screen()`), so one OK resumes; back from a show's episodes the selection stays on the show.
+
+**Skin tags** (all list tags; `lib/skin_parser/tag_table.c`, `apps/gui/skin_engine/skin_tokens.c`,
+`skin_render.c`):
+
+| Tag | Gives |
+|---|---|
+| `%Qc(offset)` | the item at offset (as `%LT`) is the card |
+| `%LT`, `%Qd` | on the card: the title, the second line |
+| `%Qa` | the card has a cover |
+| `%Qw` | draws the cover, corners rounded (5 px) on the viewport's background; without one, a tile in its foreground colour |
+| `%Qo` | draws a 2 px rounded border (10 px) in the foreground colour (Orbit) |
+| `%Qp` | draws the progress line: the track in the viewport's background colour, the part played in its foreground colour |
+
+The three drawing tags draw when the viewport's lines have been written (writing a line clears its row, which
+would wipe a drawing made before it), as album art is drawn after the text.
+
+**Line** (`tools/quaver-line-lists.py`): a 288 x 60 card with Home's 9-segment border (`framesel.bmp`, the accent,
+when selected; `frame.bmp` otherwise), a 44 px cover (or Now Playing's tile colour with the item's icon), the title
+in the 17 px font, the second line in the 15 px one, both in the text colours (selection is the border, not
+accent-coloured text), and a 3 px line in the accent on the divider colour. Where it is:
+
+- **selected:** under the big title, centred where a selected row is; the rows under it 12 px lower (the third one
+  goes);
+- **the item above the selected one:** under the header, where the big title would have moved up to (the header
+  shows the title in small capitals instead);
+- ***Jump to bottom* selected:** under the button, the next item under it;
+- two items up it is a row like the others: its title, with `%Qd` under it.
+
+**Orbit** (`tools/quaver-orbit-rings.py`): when selected, a 228 x 60 panel to the right of the selected node, in
+place of the label and hint: a rounded border in the accent (`%Qo`), the cover (or a tile in the surface colour),
+the title in the 23 px font, the second line in the 15 px one, and the progress in the accent on the ring's line
+colour. Its node has the item's icon (a note for music, the mast for podcasts; Line's tile shows the same icon without a cover). Away from the selection it is a
+neighbour on the ring like any other, named after the song or episode.
+
+**Covers** follow the album art's paths and limits (playback's `audio_load_albumart()`): the image file B1-T57 found
+next to it (`cover`: as stock's album art search finds one; an episode's show's `cover.jpg`) and the file's embedded
+JPEG (from `path`), in the order the *Album Art* setting prefers (none when it is off). Decoded with
+`FORMAT_RESIZE | FORMAT_KEEP_ASPECT` to fit 44 x 44 (a square cover fills the tile, another is centred on it), into
+a static buffer per card (3.9 KB each), and kept while the card's file stays the same. The decoder's buffer (the
+cover, plus `JPEG_DECODE_OVERHEAD`, as `bufopen()` gives the album art) is allocated only while nothing plays and
+freed at once: an allocation while music plays shrinks the audio buffer, which restarts playback (B1-T31). While
+something plays, a card for the playing song takes its cover from playback's album art (already decoded at a skin's
+size), averaged down to 44 px; another card shows the tile until playback stops and the page opens again.
+
 ## Files
 
 | File | Made by |

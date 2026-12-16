@@ -332,6 +332,13 @@ enum skin_token_type {
     SKIN_TOKEN_QUAVER_HOME,
     /* quaver (B1-T50): the playback speed, nothing at 1x */
     SKIN_TOKEN_QUAVER_SPEED,
+    /* quaver (B1-T58): the resume card (apps/quaver_card.c): the item is
+     * the card, it has a cover, and its cover, border and progress */
+    SKIN_TOKEN_QUAVER_CARD,
+    SKIN_TOKEN_QUAVER_CARD_HAS_COVER,
+    SKIN_TOKEN_QUAVER_CARD_COVER,
+    SKIN_TOKEN_QUAVER_CARD_BORDER,
+    SKIN_TOKEN_QUAVER_CARD_PROGRESS,
 };
 
 /*

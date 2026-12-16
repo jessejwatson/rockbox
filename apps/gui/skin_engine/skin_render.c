@@ -50,6 +50,9 @@
 #include "list.h"
 #include "wps.h"
 #include "strmemccpy.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver (B1-T58): the resume card */
+#endif
 
 #define MAX_LINE 1024
 
@@ -90,6 +93,9 @@ static bool full_refresh;
  * is skipped. */
 static bool skin_rendering;
 #define LIST_DRAW() (!skin_rendering)
+/* quaver (B1-T58): the resume card's drawings in this viewport, done
+ * after its lines are written (1 << QUAVER_CARD_DRAW_*) */
+static unsigned quaver_card_pending;
 #else
 #define LIST_DRAW() false
 #endif
@@ -210,6 +216,24 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
             if (do_refresh)
                 draw_peakmeters(gwps, info->line_number, &skin_vp->vp);
             break;
+#ifdef QUAVER
+        /* quaver (B1-T58): the resume card's cover, border and progress,
+         * in a list's item viewports (apps/quaver_card.c). Drawn when the
+         * viewport's lines are written, as album art is: writing a line
+         * clears its row. */
+        case SKIN_TOKEN_QUAVER_CARD_COVER:
+            if (do_refresh && LIST_DRAW())
+                quaver_card_pending |= 1 << QUAVER_CARD_DRAW_COVER;
+            break;
+        case SKIN_TOKEN_QUAVER_CARD_BORDER:
+            if (do_refresh && LIST_DRAW())
+                quaver_card_pending |= 1 << QUAVER_CARD_DRAW_BORDER;
+            break;
+        case SKIN_TOKEN_QUAVER_CARD_PROGRESS:
+            if (do_refresh && LIST_DRAW())
+                quaver_card_pending |= 1 << QUAVER_CARD_DRAW_PROGRESS;
+            break;
+#endif
         case SKIN_TOKEN_DRAWRECTANGLE:
             if (do_refresh)
             {
@@ -860,6 +884,15 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
             info.line_number++;
         line = SKINOFFSETTOPTR(skin_buffer, line->next);
     }
+#ifdef QUAVER
+    for (int what = 0; quaver_card_pending; what++)
+    {
+        if (quaver_card_pending & (1 << what))
+            quaver_card_draw(what, skinlist_current(), display,
+                             &skin_viewport->vp);
+        quaver_card_pending &= ~(1 << what);
+    }
+#endif
     wps_display_images(gwps, &skin_viewport->vp);
 }
 

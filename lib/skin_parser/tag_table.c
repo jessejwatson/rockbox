@@ -71,7 +71,7 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_VIEWPORT_ENABLE,        "Vd" , "S", SKIN_REFRESH_STATIC),
     TAG(SKIN_TOKEN_UIVIEWPORT_ENABLE,      "VI" , "S", SKIN_REFRESH_STATIC),
 
-    TAG(SKIN_TOKEN_VIEWPORT_CUSTOMLIST,    "Vp" , "IC", SKIN_REFRESH_DYNAMIC|NOBREAK),
+    TAG(SKIN_TOKEN_VIEWPORT_CUSTOMLIST,    "Vp" , "IC", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_VIEWPORT_FGCOLOUR,      "Vf" , "s", SKIN_REFRESH_STATIC|NOBREAK),
     TAG(SKIN_TOKEN_VIEWPORT_BGCOLOUR,      "Vb" , "s", SKIN_REFRESH_STATIC|NOBREAK),
     TAG(SKIN_TOKEN_VIEWPORT_TEXTSTYLE,     "Vs" , "S|s", SKIN_REFRESH_STATIC),
@@ -247,6 +247,15 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_QUAVER_HOME,              "Qh" , "", SKIN_REFRESH_DYNAMIC),
     /* quaver (B1-T50): %Qx, the playback speed ("1.5x"), empty at 1x */
     TAG(SKIN_TOKEN_QUAVER_SPEED,             "Qx" , "", SKIN_REFRESH_DYNAMIC),
+    /* quaver (B1-T58): the resume card at the top of Music and Podcasts:
+     * %Qc(offset) the item is the card (offset as %LT); %Qa it has a
+     * cover; %Qw draws the cover, %Qo a rounded border and %Qp the
+     * progress line's filled part, in the viewport's colours */
+    TAG(SKIN_TOKEN_QUAVER_CARD,              "Qc" , "|IS", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_QUAVER_CARD_HAS_COVER,    "Qa" , "", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_QUAVER_CARD_COVER,        "Qw" , "", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_QUAVER_CARD_BORDER,       "Qo" , "", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_QUAVER_CARD_PROGRESS,     "Qp" , "", SKIN_REFRESH_DYNAMIC),
 
     /* This uses the bar tag params also but the first item can be a string
      * and we don't allow no params. */

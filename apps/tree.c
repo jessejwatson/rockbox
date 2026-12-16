@@ -101,6 +101,15 @@ static int ft_play_dirname(char* name);
 static int ft_play_filename(char *dir, char *file, int attr);
 static void say_filetype(int attr);
 
+#if defined(HAVE_TAGCACHE) && defined(QUAVER)
+/* quaver (B1-T58): l is Music's own list, its first row the resume card */
+bool quaver_tree_card(const struct gui_synclist *l)
+{
+    return l == &tree_lists && tc.dirfilter && *tc.dirfilter == SHOW_ID3DB
+        && quaver_tagtree_card(&tc);
+}
+#endif
+
 struct entry* tree_get_entries(struct tree_context *t)
 {
     return core_get_data(t->cache.entries_handle);
@@ -195,6 +204,11 @@ static enum themable_icons tree_get_fileicon(int selected_item, void * data)
 #ifdef HAVE_TAGCACHE
     bool id3db = *(local_tc->dirfilter) == SHOW_ID3DB;
     if (id3db) {
+#ifdef QUAVER
+        /* quaver (B1-T58): Music's resume card */
+        if (selected_item == 0 && quaver_tagtree_card(local_tc))
+            return Icon_Audio;
+#endif
         return tagtree_get_icon(&tc);
     }
     else
@@ -809,7 +823,8 @@ static int dirbrowse(void)
 #if defined(HAVE_TAGCACHE) && defined(QUAVER)
                 /* quaver: Music → Playlists / Favourites open in place */
                 if (id3db && (customaction == QUAVER_CUSTOMACTION_PLAYLISTS
-                              || customaction == QUAVER_CUSTOMACTION_PLAYLIST))
+                              || customaction == QUAVER_CUSTOMACTION_PLAYLIST
+                              || customaction == QUAVER_CUSTOMACTION_RESUME))
                 {
                     int ret = quaver_tagtree_open(&tc);
                     if (ret == GO_TO_WPS || ret == GO_TO_ROOT)
@@ -939,9 +954,11 @@ static int dirbrowse(void)
                 if (tc.browse->flags & BROWSE_NO_CONTEXT_MENU)
                     break;
 #if defined(HAVE_TAGCACHE) && defined(QUAVER)
-                /* quaver: no context menu on Music → Playlists / Favourites */
+                /* quaver: no context menu on Music → Playlists / Favourites,
+                 * or the resume card (B1-T58) */
                 if (id3db && (customaction == QUAVER_CUSTOMACTION_PLAYLISTS
-                              || customaction == QUAVER_CUSTOMACTION_PLAYLIST))
+                              || customaction == QUAVER_CUSTOMACTION_PLAYLIST
+                              || customaction == QUAVER_CUSTOMACTION_RESUME))
                     break;
 #endif
 

@@ -290,6 +290,9 @@ enum themable_icons skinlist_get_item_icon(int offset, bool wrap);
  * (apps/quaver_podcasts.c); NULL / false in other lists */
 const char* skinlist_get_item_detail(int offset, bool wrap, char* buf, size_t buf_size);
 bool skinlist_get_item_played(int offset, bool wrap);
+/* quaver (B1-T58): %Qc, the item is the resume card; the list drawn */
+bool skinlist_get_item_card(int offset, bool wrap);
+const struct gui_synclist *skinlist_current(void);
 #endif
 bool skinlist_needs_scrollbar(enum screen_type screen);
 void skinlist_get_scrollbar(int* nb_item, int* first_shown, int* last_shown);

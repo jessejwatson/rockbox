@@ -43,7 +43,7 @@
 # Header, as on Now Playing: the list title in small capitals once the big
 # title has scrolled away (always on Home), the clock, the battery
 %V(16,8,200,17,2)%Vb(0F0F10)%Vf(9A9A94)
-%?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1)))<|%s%Lt>
+%?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1)))<|%s%Lt>
 %V(216,8,56,17,2)%Vb(0F0F10)%Vf(9A9A94)
 %ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
 %V(278,10,26,13,-)%Vb(0F0F10)
@@ -142,11 +142,56 @@
 %Vl(i,16,112,288,18,-)%Vb(0F0F10)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(fade)>
 #
+# The resume card (B1-T58): selected, above the selected item, and
+# under "Jump to bottom"
+%Vl(i,16,60,288,60,-)%Vb(0F0F10)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc)<%x9(G)>
+%Vl(i,24,68,44,44,-)%Vb(0F0F10)%Vf(2C2C2F)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc)<%Qw>
+%Vl(i,34,78,24,24,-)%Vb(2C2C2F)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc,%if(%Qa,<,1),%if(%Lt,!=,Podcasts))<%xd(T,1)>
+%Vl(i,34,78,24,24,-)%Vb(2C2C2F)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc,%if(%Qa,<,1),%if(%Lt,=,Podcasts))<%xd(T,29)>
+%Vl(i,80,67,212,20,4)%Vb(0F0F10)%Vf(F2F2EE)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc,%LT)<%LT>
+%Vl(i,80,88,212,17,5)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc,%Qd)<%Qd>
+%Vl(i,80,109,212,3,-)%Vb(2C2C2F)%Vf(FF7EB6)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc)<%Qp>
+%Vl(i,16,8,288,60,-)%Vb(0F0F10)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc(-1,nowrap))<%x9(F)>
+%Vl(i,24,16,44,44,-)%Vb(0F0F10)%Vf(2C2C2F)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc(-1,nowrap))<%Qw>
+%Vl(i,34,26,24,24,-)%Vb(2C2C2F)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc(-1,nowrap),%if(%Qa,<,1),%if(%Lt,!=,Podcasts))<%xd(T,1)>
+%Vl(i,34,26,24,24,-)%Vb(2C2C2F)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc(-1,nowrap),%if(%Qa,<,1),%if(%Lt,=,Podcasts))<%xd(T,29)>
+%Vl(i,80,15,212,20,4)%Vb(0F0F10)%Vf(F2F2EE)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc(-1,nowrap),%LT(-1,nowrap))<%LT(-1,nowrap)>
+%Vl(i,80,36,212,17,5)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc(-1,nowrap),%Qd(-1,nowrap))<%Qd(-1,nowrap)>
+%Vl(i,80,57,212,3,-)%Vb(2C2C2F)%Vf(FF7EB6)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qc(-1,nowrap))<%Qp>
+%Vl(i,16,110,288,60,-)%Vb(0F0F10)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qc)<%x9(F)>
+%Vl(i,24,118,44,44,-)%Vb(0F0F10)%Vf(2C2C2F)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qc)<%Qw>
+%Vl(i,34,128,24,24,-)%Vb(2C2C2F)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qc,%if(%Qa,<,1),%if(%Lt,!=,Podcasts))<%xd(T,1)>
+%Vl(i,34,128,24,24,-)%Vb(2C2C2F)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qc,%if(%Qa,<,1),%if(%Lt,=,Podcasts))<%xd(T,29)>
+%Vl(i,80,117,212,20,4)%Vb(0F0F10)%Vf(F2F2EE)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qc,%LT)<%LT>
+%Vl(i,80,138,212,17,5)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qc,%Qd)<%Qd>
+%Vl(i,80,159,212,3,-)%Vb(2C2C2F)%Vf(FF7EB6)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qc)<%Qp>
+#
 # Images: the title icon and the jump arrows
 %Vl(i,16,24,24,24,-)%Vb(0F0F10)
 %?and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1))))<%xd(T,%Li)>
 %Vl(i,16,8,24,24,-)%Vb(0F0F10)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1))<%xd(T,%Li)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1))<%xd(T,%Li)>
 %Vl(i,98,82,16,16,-)%Vb(0F0F10)
 %?and(%if(%Qj,=,2),%if(%Lt,!=,Quaver))<%xd(J,2)>
 %Vl(i,82,82,16,16,-)%Vb(0F0F10)
@@ -164,31 +209,45 @@
 %Vl(i,48,30,256,13,2)%Vb(0F0F10)%Vf(9A9A94)
 %?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd(-2,nowrap))<%Qd(-2,nowrap)>
 %Vl(i,16,47,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(-1,nowrap))<%ar%Qn(-1,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(-1,nowrap),%if(%Qc(-1,nowrap),<,1))<%ar%Qn(-1,nowrap)>
 %Vl(i,48,46,256,17,4)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%Qg(-1,nowrap),<,1))<%?Qn(-1,nowrap)<%Qm(-1,nowrap)|%LT(-1,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%Qc(-1,nowrap),<,1),%if(%Qg(-1,nowrap),<,1))<%?Qn(-1,nowrap)<%Qm(-1,nowrap)|%LT(-1,nowrap)>>
 %Vl(i,48,46,256,17,4)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%Qg(-1,nowrap))<%?Qn(-1,nowrap)<%Qm(-1,nowrap)|%LT(-1,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%Qc(-1,nowrap),<,1),%Qg(-1,nowrap))<%?Qn(-1,nowrap)<%Qm(-1,nowrap)|%LT(-1,nowrap)>>
 %Vl(i,48,64,256,13,2)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd(-1,nowrap))<%Qd(-1,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd(-1,nowrap),%if(%Qc(-1,nowrap),<,1))<%Qd(-1,nowrap)>
 %Vl(i,16,119,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(1,nowrap))<%ar%Qn(1,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(1,nowrap),%if(%Qc,<,1))<%ar%Qn(1,nowrap)>
 %Vl(i,48,118,256,17,4)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(1,nowrap),%if(%Qg(1,nowrap),<,1))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(1,nowrap),%if(%Qc,<,1),%if(%Qg(1,nowrap),<,1))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
 %Vl(i,48,118,256,17,4)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(1,nowrap),%Qg(1,nowrap))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(1,nowrap),%if(%Qc,<,1),%Qg(1,nowrap))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
 %Vl(i,48,136,256,13,2)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd(1,nowrap))<%Qd(1,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd(1,nowrap),%if(%Qc,<,1))<%Qd(1,nowrap)>
 %Vl(i,16,153,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(2,nowrap))<%ar%Qn(2,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(2,nowrap),%if(%Qc,<,1))<%ar%Qn(2,nowrap)>
 %Vl(i,48,152,256,17,4)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(2,nowrap))<%?Qn(2,nowrap)<%Qm(2,nowrap)|%LT(2,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(2,nowrap),%if(%Qc,<,1))<%?Qn(2,nowrap)<%Qm(2,nowrap)|%LT(2,nowrap)>>
 %Vl(i,48,170,256,13,2)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd(2,nowrap))<%Qd(2,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd(2,nowrap),%if(%Qc,<,1))<%Qd(2,nowrap)>
 %Vl(i,16,187,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(3,nowrap))<%ar%Qn(3,nowrap)>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(3,nowrap),%if(%Qc,<,1))<%ar%Qn(3,nowrap)>
 %Vl(i,48,186,256,17,4)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(3,nowrap))<%?Qn(3,nowrap)<%Qm(3,nowrap)|%LT(3,nowrap)>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(3,nowrap),%if(%Qc,<,1))<%?Qn(3,nowrap)<%Qm(3,nowrap)|%LT(3,nowrap)>>
+%Vl(i,16,131,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(1,nowrap),%Qc)<%ar%Qn(1,nowrap)>
+%Vl(i,48,130,256,17,4)%Vb(0F0F10)%Vf(F2F2EE)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(1,nowrap),%Qc,%if(%Qg(1,nowrap),<,1))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
+%Vl(i,48,130,256,17,4)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(1,nowrap),%Qc,%Qg(1,nowrap))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
+%Vl(i,48,148,256,13,2)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd(1,nowrap),%Qc)<%Qd(1,nowrap)>
+%Vl(i,16,165,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn(2,nowrap),%Qc)<%ar%Qn(2,nowrap)>
+%Vl(i,48,164,256,17,4)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(2,nowrap),%Qc)<%?Qn(2,nowrap)<%Qm(2,nowrap)|%LT(2,nowrap)>>
+%Vl(i,48,182,256,13,2)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd(2,nowrap),%Qc)<%Qd(2,nowrap)>
 #
 # Neighbours when "Jump to top" is selected
 %Vl(i,16,13,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
@@ -208,23 +267,31 @@
 #
 # Neighbours when "Jump to bottom" is selected
 %Vl(i,16,119,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qn)<%ar%Qn>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qn,%if(%Qc,<,1))<%ar%Qn>
 %Vl(i,48,118,256,17,4)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT,%if(%Qg,<,1))<%?Qn<%Qm|%LT>>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT,%if(%Qc,<,1),%if(%Qg,<,1))<%?Qn<%Qm|%LT>>
 %Vl(i,48,118,256,17,4)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT,%Qg)<%?Qn<%Qm|%LT>>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT,%if(%Qc,<,1),%Qg)<%?Qn<%Qm|%LT>>
 %Vl(i,48,136,256,13,2)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qd)<%Qd>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qd,%if(%Qc,<,1))<%Qd>
 %Vl(i,16,153,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qn(1,nowrap))<%ar%Qn(1,nowrap)>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qn(1,nowrap),%if(%Qc,<,1))<%ar%Qn(1,nowrap)>
 %Vl(i,48,152,256,17,4)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT(1,nowrap))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT(1,nowrap),%if(%Qc,<,1))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
 %Vl(i,48,170,256,13,2)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qd(1,nowrap))<%Qd(1,nowrap)>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qd(1,nowrap),%if(%Qc,<,1))<%Qd(1,nowrap)>
 %Vl(i,16,187,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qn(2,nowrap))<%ar%Qn(2,nowrap)>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qn(2,nowrap),%if(%Qc,<,1))<%ar%Qn(2,nowrap)>
 %Vl(i,48,186,256,17,4)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT(2,nowrap))<%?Qn(2,nowrap)<%Qm(2,nowrap)|%LT(2,nowrap)>>
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT(2,nowrap),%if(%Qc,<,1))<%?Qn(2,nowrap)<%Qm(2,nowrap)|%LT(2,nowrap)>>
+%Vl(i,16,177,26,15,5)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qn(1,nowrap),%Qc)<%ar%Qn(1,nowrap)>
+%Vl(i,48,176,256,17,4)%Vb(0F0F10)%Vf(F2F2EE)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT(1,nowrap),%Qc,%if(%Qg(1,nowrap),<,1))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
+%Vl(i,48,176,256,17,4)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%LT(1,nowrap),%Qc,%Qg(1,nowrap))<%?Qn(1,nowrap)<%Qm(1,nowrap)|%LT(1,nowrap)>>
+%Vl(i,48,194,256,13,2)%Vb(0F0F10)%Vf(9A9A94)
+%?and(%if(%Qj,=,3),%if(%Lt,!=,Quaver),%Qd(1,nowrap),%Qc)<%Qd(1,nowrap)>
 #
 # The jump buttons: selected in the middle, or "Jump to top"
 # under the last item
@@ -242,7 +309,7 @@
 %Vl(i,48,20,256,29,6)%Vb(0F0F10)%Vf(F2F2EE)
 %?and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1))))<%Lt>
 %Vl(i,48,4,256,29,6)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1))<%Lt>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1))<%Lt>
 #
 # Home (B1-T35): the card's text, by whether a song is loaded (%it, else the
 # file name; %?mp stopped), and its progress: Now Playing's segments cut to
@@ -260,7 +327,7 @@
 #
 # The selected item's podcast detail line (B1-T43)
 %Vl(i,48,102,256,13,2)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd)<%Qd>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qd,%if(%Qc,<,1))<%Qd>
 #
 # The selected item: bigger, in the accent, no bar. Last, because
 # only the last viewport can scroll: the list draws every viewport
@@ -268,6 +335,6 @@
 # apps/gui/bitmap/list-skinned.c), and a scrolling line keeps a
 # pointer to it, so it holds the last one.
 %Vl(i,16,83,26,17,4)%Vb(0F0F10)%Vf(9A9A94)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn)<%ar%Qn>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%Qn,%if(%Qc,<,1))<%ar%Qn>
 %Vl(i,48,78,256,23,3)%Vb(0F0F10)%Vf(FF7EB6)
-%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT)<%s%?Qn<%Qm|%LT>>
+%?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT,%if(%Qc,<,1))<%s%?Qn<%Qm|%LT>>

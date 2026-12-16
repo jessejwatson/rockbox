@@ -36,13 +36,31 @@
 %Vl(i,0,0,64,216,-)%Vb(080C10)
 %xd(A)
 #
-# Selected item: accent node, label, hint
+# The resume card (B1-T58), the first item of Music and Podcasts when
+# there is something to resume (apps/quaver_card.c), selected: a panel
+# right of the node with a rounded border in the accent (%Qo), the cover
+# (%Qw; without one, a tile in the surface colour), the title, a second
+# line (%Qd: "Album · Artist", "Show · 23 min left") and the progress
+# (%Qp, on a track in the viewport's background colour). Away from the selection it is a neighbour like any other
+# (its title). One-branch conditionals: a false one clears nothing.
+%Vl(i,84,78,228,60,-)%Vb(080C10)%Vf(FF696B)
+%?Qc<%Qo>
+%Vl(i,92,86,44,44,-)%Vb(080C10)%Vf(181C21)
+%?Qc<%Qw>
+%Vl(i,146,83,156,24,3)%Vb(080C10)%Vf(EFF3F7)
+%?Qc<%LT>
+%Vl(i,146,107,156,18,4)%Vb(080C10)%Vf(8C929C)
+%?and(%Qc,%Qd)<%Qd>
+%Vl(i,146,127,156,3,-)%Vb(292831)%Vf(FF696B)
+%?Qc<%Qp>
+#
+# Selected item: accent node, label, hint (not on the card)
 %Vl(i,36,88,40,40,-)%Vb(080C10)
 %xd(S,%LI,2)
 %Vl(i,90,84,222,24,3)%Vb(080C10)%Vf(EFF3F7)
-%s%LT
+%?if(%Qc,<,1)<%s%LT>
 %Vl(i,90,110,222,16,4)%Vb(080C10)%Vf(8C929C)
-%?Qd<%Qd|%LN · %?if(%Lt,=,Now Playing)<%?if(%LT,=,Like)<OK to like|%?if(%LT,=,Liked)<OK to unlike|%?if(%LI,=,17)<OK to change|OK to open>>>|OK to open>>
+%?if(%Qc,<,1)<%?Qd<%Qd|%LN · %?if(%Lt,=,Now Playing)<%?if(%LT,=,Like)<OK to like|%?if(%LT,=,Liked)<OK to unlike|%?if(%LI,=,17)<OK to change|OK to open>>>|OK to open>>>
 #
 # Neighbour -2
 %Vl(i,20,12,32,32,-)%Vb(080C10)
