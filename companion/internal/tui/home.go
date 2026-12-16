@@ -2,6 +2,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -38,6 +39,7 @@ type cardsMsg struct {
 	cards []cardInfo
 	notes []string
 	sig   string
+	hint  string // why there's no card (B1-T70); "" with one
 	err   error
 }
 
@@ -48,6 +50,7 @@ type home struct {
 	list
 	cards   []cardInfo
 	sig     string // the mounts as last scanned
+	hint    string // why no card is plugged in
 	polling bool
 	confirm string // the id of a card to remove, asked
 }
@@ -69,8 +72,27 @@ func signature(cs []device.Card) string {
 	return b.String()
 }
 
+// look mounts the cards nothing mounted (env.Mount), and finds them. With
+// none, the signature has the disks seen too: what Home says changes with
+// them (B1-T70).
+func look(env *Env) ([]device.Card, string) {
+	env.Mount.Scan(context.Background())
+	found := device.Detect(env.Roots())
+	sig := signature(found)
+	if len(found) == 0 && env.Mount != nil && env.Mount.M != nil {
+		ds, _ := env.Mount.M.Disks()
+		for _, d := range ds {
+			sig += fmt.Sprintf("disk %s|%s|%s\n", d.Dev, d.Mount, d.Why)
+		}
+	}
+	return found, sig
+}
+
 // probe looks at the mounts; Home rescans when they changed.
-func probe(env *Env) tea.Msg { return homeProbeMsg(signature(device.Detect(env.Roots()))) }
+func probe(env *Env) tea.Msg {
+	_, sig := look(env)
+	return homeProbeMsg(sig)
+}
 
 // poll probes again after env.Poll (while Home is on top).
 func (h *home) poll(m *Model) tea.Cmd {
@@ -92,7 +114,11 @@ func scanCards(m *Model, was []cardInfo) tea.Cmd {
 	}
 	return func() tea.Msg {
 		var out []cardInfo
-		found := device.Detect(env.Roots())
+		found, sig := look(env)
+		hint := ""
+		if len(found) == 0 {
+			hint = env.Mount.NoCards(env.Roots())
+		}
 		var mounts []string
 		for _, c := range found {
 			mounts = append(mounts, c.Mount)
@@ -142,7 +168,7 @@ func scanCards(m *Model, was []cardInfo) tea.Cmd {
 			ci.Pending = len(k.PlayerState().Pending)
 			out = append(out, ci)
 		}
-		return cardsMsg{cards: out, notes: notes, sig: signature(found), err: err}
+		return cardsMsg{cards: out, notes: notes, sig: sig, hint: hint, err: err}
 	}
 }
 
@@ -172,7 +198,7 @@ func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 		if h.cursor < len(h.cards) {
 			sel = h.key(h.cards[h.cursor])
 		}
-		h.cards, h.sig = msg.cards, msg.sig
+		h.cards, h.sig, h.hint = msg.cards, msg.sig, msg.hint
 		h.n = h.count()
 		// the cursor stays on its card, wherever it moved to
 		if i := slices.IndexFunc(h.cards, func(c cardInfo) bool { return h.key(c) == sel }); sel != "" && i >= 0 {
@@ -328,8 +354,10 @@ func (h *home) cardLine(m *Model, c cardInfo) string {
 func (h *home) view(m *Model) string {
 	var b strings.Builder
 	b.WriteString(sSection.Render("Devices") + "\n")
-	if len(h.cards) == 0 {
-		b.WriteString(sDim.Render("  No cards found. Plug in your player (in USB mode) or add watch_paths to the config.") + "\n")
+	if h.hint != "" { // no card plugged in: why (B1-T70)
+		for _, l := range strings.Split(h.hint, "\n") {
+			b.WriteString(sDim.Render("  "+l) + "\n")
+		}
 	}
 	for i, c := range h.cards {
 		b.WriteString(row(h.cursor == i, h.cardLine(m, c)))

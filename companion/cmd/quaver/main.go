@@ -123,8 +123,9 @@ func run(args []string) error {
 			return err
 		}
 		checkAgent(os.Stdout)
-		return tui.Run(&tui.Env{Cfg: cfg, Version: Version, SelfCheck: selfCheck(),
-			Deps: qsync.Deps{Podcasts: qsync.PodcastsFromConfig(cfg)}}) // B1-T40
+		// the podcasts (B1-T40); the card mounted if nothing did (B1-T70)
+		return tui.Run(&tui.Env{Cfg: cfg, Version: Version, SelfCheck: selfCheck(), Mount: localMount(cfg),
+			Deps: qsync.Deps{Podcasts: qsync.PodcastsFromConfig(cfg)}})
 	case "version", "--version", "-v":
 		ch := config.BuildChannel()
 		if cfg, err := config.Load(); err == nil {
@@ -171,7 +172,7 @@ func status() error {
 	if err != nil {
 		return err
 	}
-	cards := device.Detect(device.Roots(cfg.Agent.WatchPaths))
+	cards, roots, lm := findCards(cfg) // B1-T70: mounted if nothing did
 	var mounts []string
 	for _, c := range cards {
 		mounts = append(mounts, c.Mount)
@@ -181,7 +182,7 @@ func status() error {
 		fmt.Println(n)
 	}
 	if len(cards) == 0 {
-		fmt.Println("No cards found.")
+		fmt.Println(lm.NoCards(roots))
 	}
 	for _, c := range cards {
 		name, last := filepath.Base(c.Mount), "never"
@@ -240,15 +241,18 @@ func pickDevice(cfg *config.Config, path string) (string, error) {
 		return path, nil
 	}
 	var managed []string
-	for _, c := range device.Detect(device.Roots(cfg.Agent.WatchPaths)) {
+	found, roots, l := findCards(cfg) // B1-T70: mounted if nothing did
+	for _, c := range found {
 		if c.Managed {
 			managed = append(managed, c.Mount)
 		}
 	}
-	switch len(managed) {
-	case 0:
+	switch {
+	case len(found) == 0: // why (B1-T70)
+		return "", errors.New(l.NoCards(roots) + "\nOr pass --device PATH.")
+	case len(managed) == 0:
 		return "", errors.New("no Quaver card found; plug one in or pass --device PATH")
-	case 1:
+	case len(managed) == 1:
 		return managed[0], nil
 	}
 	return "", fmt.Errorf("several cards found (%s); choose one with --device", strings.Join(managed, ", "))

@@ -548,7 +548,11 @@ Home updates by itself: plug a card in or unplug it and Home shows it within
 about a second, without a key. (It looks at the mount folders, `/Volumes` on a
 Mac and `/run/media/<you>`, `/media/<you>` and `/media` on Linux, plus
 `watch_paths`, once a second while Home is showing; other screens are left
-alone, and Home catches up when you go back to it.)
+alone, and Home catches up when you go back to it.) On a Linux server, where
+nothing mounts the card, Home mounts it with udisks when the agent isn't
+running (the agent does it otherwise). With no card, Home says what it saw
+instead: no USB disk at all, or a disk it couldn't mount and the fix (install
+udisks2, add the polkit rule; see [INSTALL.md](INSTALL.md#linux-server-headless)).
 
 **Settings while a card is unplugged.** Select the card and press `e` for
 *Device settings* (what to sync, podcasts and the rest) or `p` for *Player
@@ -1233,8 +1237,11 @@ syncs works, the wait ends. To try again at once, sync from `quaver` or `quaver 
   it and restart the player. The log has a line for each sync, `usb status: block found` or `usb status: block
   skipped` with the reason, then one for each change of state, one a minute while it syncs, and any write error.
 - **Card not detected**: the companion looks in `/Volumes` (macOS) and
-  `/run/media/$USER`, `/media/$USER` and `/media` (Linux). Add other mount
-  folders to `watch_paths`, or pass `--device PATH`.
+  `/run/media/$USER`, `/media/$USER` and `/media` (Linux). On Linux, Home,
+  `quaver sync`, `quaver cards` and `quaver agent status` list the USB disks
+  seen and why each wasn't used (not mounted: udisks missing or polkit refused;
+  not FAT32; no Quaver on it), with the fix. Only a card mounted somewhere else
+  needs its folder in `watch_paths` (or `--device PATH`).
 - **"another sync is running on this card"**: another sync holds `.quaver/sync.lock`
   (usually the background agent). Open the card in `quaver` to watch it. A lock left by a
   process that's no longer running on this computer is ignored. A lock held by a running

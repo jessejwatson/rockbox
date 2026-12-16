@@ -1868,3 +1868,20 @@ nothing. `Env.Poll` sets the interval, and tests switch it off and probe by hand
 
 **Remove** (`d` on Home for an unplugged card, `quaver cards remove`) deletes the entry and its pending changes.
 It never touches the card, and the card is listed again the next time it's plugged in.
+
+## Companion: mounting the card on a Linux server (B1-T70)
+
+On a server nothing mounts the player: the agent does it with udisks (B1-T55). Someone following the install
+steps may run `quaver` before the agent is installed, so the terminal UI, `quaver sync` and `quaver cards` mount
+the card too (`device.LocalMount`, the agent's `Mounter`). They do it only when `agent.auto_mount` is on and the
+agent isn't running, so two mounters don't race. A race can still happen while the agent starts: a mount that gets
+udisks' `AlreadyMounted` uses the card where it is, and an unmount that gets `NotMounted` (another quaver looked at
+the same stick and unmounted it first) isn't an error. Home mounts when it looks for cards: at the start and once a
+second while it shows.
+
+When no card is found, `Mounter.Disks` lists the filesystems on USB and removable disks with why each isn't a card
+here, and the message gives the fix for that reason: udisksctl missing (install udisks2), polkit refusing (the
+`50-quaver.rules` one-liner, fetched from GitHub so it works without a checkout), a stick without Quaver on it
+(label it `QUAVER`), not FAT32, or auto-mount off. `watch_paths` is suggested only for a card mounted outside the
+folders quaver looks in. `quaver agent status` lists the same, mounting first when the agent isn't running so the
+reason is udisks' own.

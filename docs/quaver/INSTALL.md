@@ -64,7 +64,8 @@ without a desktop, and the companion handles each:
 
 - **Nothing mounts the card.** The agent mounts it with udisks when it's plugged in (the player by its USB id,
   `c502:0023`, or any FAT volume labelled `QUAVER`; another USB disk is mounted to look and unmounted again unless
-  it has `.rockbox/` or `.quaver/`). A card that something else already mounted is used where it is.
+  it has `.rockbox/` or `.quaver/`). When the agent isn't running, `quaver` (the terminal UI), `quaver sync` and
+  `quaver cards` mount it the same way. A card that something else already mounted is used where it is.
 - **There's no keyring** to keep the server password in. The companion stores it in
   `~/.config/quaver/credentials.json`, readable only by you (mode 0600), and says so once when you save the server.
   On a computer with a keyring nothing changes.
@@ -81,21 +82,26 @@ Over SSH, as the user that will run the agent (not root):
    or put a release's `quaver` binary in `~/.local/bin`.
 2. Install udisks: `sudo apt install udisks2` (Debian/Ubuntu) or `sudo dnf install udisks2` (Fedora).
 3. Let your user mount USB disks without a desktop session. udisks asks for the admin password otherwise, and the
-   agent can't type it. From a checkout of this repository (or the file from GitHub):
+   companion can't type it. This needs no checkout of the repository (it fetches the rule from GitHub):
 
    ```sh
-   sed "s/@USER@/$USER/" packaging/linux/50-quaver.rules | sudo tee /etc/polkit-1/rules.d/50-quaver.rules
+   curl -fsSL https://raw.githubusercontent.com/jessejwatson/rockbox/quaver-beta/packaging/linux/50-quaver.rules | sed "s/@USER@/$USER/" | sudo tee /etc/polkit-1/rules.d/50-quaver.rules
    ```
 
-   This allows mounting, unmounting and powering off **USB** drives for your user only.
-4. Run `quaver`, add your Navidrome server, and plug in the player (with *USB mode* on the player, or the card in a
-   reader). The card is mounted at `/media/<you>/QUAVER` (or `/run/media/<you>/QUAVER`) and shows on Home: set it up
-   as on a desktop. A card without Quaver on it yet (formatted, labelled `QUAVER`) shows once the firmware is on it:
-   `quaver install /media/<you>/QUAVER`.
-5. `quaver agent install`. It writes `~/.config/systemd/user/quaver-agent.service` (or uses brew services if
+   (From a checkout: `sed "s/@USER@/$USER/" packaging/linux/50-quaver.rules | sudo tee /etc/polkit-1/rules.d/50-quaver.rules`.)
+   This allows mounting, unmounting and powering off **USB** drives for your user only. polkit reads it at once.
+4. `quaver agent install`. It writes `~/.config/systemd/user/quaver-agent.service` (or uses brew services if
    quaver came from Homebrew), turns lingering on (`loginctl enable-linger`), starts the agent and checks that it's
    running. If it can't turn lingering on, it prints the `sudo loginctl enable-linger <you>` to run.
-6. `quaver agent status` shows the agent, the service, lingering, auto-mount and where the password is kept.
+5. Run `quaver`, add your Navidrome server, and plug in the player (with *USB mode* on the player, or the card in a
+   reader). The card is mounted at `/media/<you>/QUAVER` (or `/run/media/<you>/QUAVER`) and shows on Home: set it up
+   as on a desktop. A card without Quaver on it yet (formatted, labelled `QUAVER`) shows once the firmware is on it:
+   `quaver install /media/<you>/QUAVER`. If no card shows, Home says why under *Devices*: for example udisks isn't
+   installed (step 2) or polkit refused the mount (step 3).
+6. `quaver agent status` shows the agent, the service, lingering, auto-mount and where the password is kept, and the
+   USB disks plugged in, each with why it isn't used as a card and what to do.
+
+Steps 4 and 5 work in either order: when the agent isn't running, `quaver` mounts the card itself.
 
 To check it works, unplug the player, plug it in again and watch the log:
 `journalctl --user -u quaver-agent -f` (or `-u homebrew.quaver` with brew services), and the agent's log in
@@ -119,7 +125,8 @@ If you can't use udisks, a udev rule can mount the card at `/media/<you>/QUAVER`
 agent looks for it:
 
 ```sh
-sed -e "s/@USER@/$USER/g" -e "s/@UID@/$(id -u)/g" -e "s/@GID@/$(id -g)/g" packaging/linux/99-quaver-automount.rules |
+curl -fsSL https://raw.githubusercontent.com/jessejwatson/rockbox/quaver-beta/packaging/linux/99-quaver-automount.rules |
+  sed -e "s/@USER@/$USER/g" -e "s/@UID@/$(id -u)/g" -e "s/@GID@/$(id -g)/g" |
   sudo tee /etc/udev/rules.d/99-quaver-automount.rules
 sudo udevadm control --reload
 ```
@@ -129,7 +136,8 @@ Ejecting from the companion needs udisks; without it, `sudo umount /media/<you>/
 
 ### Troubleshooting
 
-- **The card isn't mounted.** `quaver agent status` says whether udisks is there. The log says
+- **The card isn't mounted.** `quaver agent status` lists the USB disks plugged in and why each isn't used, with
+  the fix (`quaver`'s Home, `quaver sync` and `quaver cards` say the same when they find no card). The agent's log says
   `udisks refused to mount the card` when the polkit rule is missing or names another user (step 3), and
   `udisksctl not found` without udisks2. `lsblk -o NAME,LABEL,FSTYPE,TRAN` should show the card as `vfat` on `usb`.
   A card that isn't FAT32 isn't mounted (see [1. Card](#1-card)). A blank card in a reader that isn't labelled `QUAVER`
