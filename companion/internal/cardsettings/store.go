@@ -33,6 +33,10 @@ type side struct {
 	Doc      *Doc                       `json:"doc"`
 	Seen     map[string]json.RawMessage `json:"seen"`
 	Last     map[string]Last            `json:"last,omitempty"` // by card id
+	// Removed are the servers removed on this computer, by item key. Others
+	// keep them, so they stay on the card; they come back here only when
+	// the user adds them again.
+	Removed map[string]bool `json:"removed,omitempty"`
 	// Noticed: the user was told once that settings travel (Notice).
 	Noticed bool `json:"noticed,omitempty"`
 }
@@ -107,6 +111,9 @@ func loadSide() (*side, error) {
 	if sd.Seen == nil {
 		sd.Seen = map[string]json.RawMessage{}
 	}
+	if sd.Removed == nil {
+		sd.Removed = map[string]bool{}
+	}
 	if sd.Last == nil {
 		sd.Last = map[string]Last{}
 	}
@@ -153,6 +160,10 @@ func (s *Store) stamp(sd *side, f *files) bool {
 		if skip(k) {
 			continue
 		}
+		if sd.Removed[k] { // added again
+			delete(sd.Removed, k)
+			changed = true
+		}
 		seen, was := sd.Seen[k]
 		old, had := sd.Doc.Items[k]
 		if was && had && bytes.Equal(seen, v) {
@@ -189,6 +200,10 @@ func (s *Store) stamp(sd *side, f *files) bool {
 		old, had := sd.Doc.Items[k]
 		if !f.there(k) || !had || old.Deleted {
 			continue // the file is gone: a new or reset computer deletes nothing
+		}
+		if strings.HasPrefix(k, keyServer) {
+			sd.Removed[k] = true
+			continue
 		}
 		it := Item{Deleted: true, UpdatedAt: at(k), UpdatedBy: sd.Computer, Created: old.Created}
 		if !it.UpdatedAt.After(old.UpdatedAt) {
@@ -360,6 +375,9 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 			}
 		}
 	}
+	for k := range sd.Removed { // the others' to keep on the card, not this one's to put back
+		delete(sd.Doc.Items, k)
+	}
 	cfgWas, briefWas := f.snapshot()
 	if how == modeMerge {
 		s.separate(sd, card, f)
@@ -372,7 +390,7 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 	before, _ := f.items()
 	old, _ := yaml.Marshal(f.brief)
 	okWas := f.briefingOK()
-	f.apply(sd.Doc, skip)
+	f.apply(sd.Doc, func(k string) bool { return skip(k) || sd.Removed[k] })
 	if err := f.briefingOK(); err != nil && okWas == nil {
 		// from a newer quaver, or edited by hand: the briefing here stays
 		// as it is until this version can read the card's
@@ -522,6 +540,9 @@ func (s *Store) override(sd *side, card *Doc, how mode, skip func(string) bool) 
 			continue
 		}
 		if !ok {
+			if strings.HasPrefix(k, keyServer) {
+				continue // neither way removes a server
+			}
 			it = Item{Deleted: true}
 		}
 		it.UpdatedAt, it.UpdatedBy = now, sd.Computer

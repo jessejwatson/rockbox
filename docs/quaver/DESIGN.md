@@ -1890,7 +1890,7 @@ and `briefing.yaml` stay what the rest of the companion reads and writes.
    "updated_by": "<computer id>",
    "created": "<computer id>@<time>"
   },
-  "setting/notify": {"deleted": true, "updated_at": "…", "updated_by": "…"}
+  "setting/channel": {"deleted": true, "updated_at": "…", "updated_by": "…"}
  },
  "computers": {"<computer id>": "<host name>"}
 }
@@ -1900,7 +1900,7 @@ and `briefing.yaml` stay what the rest of the companion reads and writes.
 | --- | --- |
 | `server/<url>\|<username>` | a server: name, URL, username |
 | `podcast/<feed URL>` | a subscription |
-| `setting/<name>` | `channel`, `auto_update_firmware`, `auto_sync`, `notify`, `update_check`, `podcasts.cache` |
+| `setting/<name>` | `channel`, `auto_update_firmware`, `update_check`, `podcasts.cache` |
 | `briefing-section/<id>` | a briefing section |
 | `briefing/order` | the sections' ids, in order; a section not in it goes last |
 | `briefing/<name>`, `briefing/<part>/<name>` | the rest of `briefing.yaml`, one field each (`briefing/profile/about`, `briefing/writer/model`) |
@@ -1944,13 +1944,19 @@ read from one:
   The rest of the item travels, with the names of the missing fields in `held`, so the other computer can ask.
   To let calendars' and Instapaper's links travel, set `privateLinks` in `private.go` to false. A `url` section's
   `headers` travel only as a list of names (their values are in the keychain);
-- this machine's: `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
+- this machine's: `auto_sync`, `notify` (a server and a laptop differ), `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
   `script`, `binary` and the like; outside sections also `url`, `endpoint`, `host`, `port` (the local Ollama);
 - `command` sections, whole.
 
 The names are a rule for new settings too: a private one needs one of those words in its name (and a test). Because
 the rule also covers what's read, a card can't bring a command to run, a firmware feed, or an address to send a
 briefing to. A merge keeps this computer's private fields of an item it takes from the card.
+
+**Servers are removed one computer at a time.** Signing out of a server, or removing it, makes no tombstone: the
+others keep it, so it stays on the card. The computer remembers it in `settings-sync.json` (`removed`) and doesn't
+take it back from a card, by a merge or a pull, until the user adds it again there. A server tombstone found on a
+card is ignored. A server's URL and username are its key, so changing either on one computer adds the new one to
+the others, which keep the old one too.
 
 **Two sections, one id.** Section ids are numbered (`news-2`), so two computers can each add a different section
 with the same id. `created` tells them apart: if they were made apart and read different URLs, the computer that

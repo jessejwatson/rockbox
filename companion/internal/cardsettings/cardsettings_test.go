@@ -274,16 +274,16 @@ func TestDeletes(t *testing.T) {
 	a, b, card := newComputer(t), newComputer(t), newCard(t)
 	a.edit(sub("One"))
 	a.edit(sub("Two"))
-	a.edit(func(c *config.Config) { c.Agent.Notify = false })
+	a.edit(func(c *config.Config) { c.AutoUpdateFirmware = true })
 	a.merge(card)
 	b.merge(card)
-	want(t, "notify", b.cfg().Agent.Notify, false)
+	want(t, "auto-update", b.cfg().AutoUpdateFirmware, true)
 	b.edit(unsub("One"))
-	b.edit(func(c *config.Config) { c.Agent.Notify = true }) // back to the default
+	b.edit(func(c *config.Config) { c.AutoUpdateFirmware = false }) // back to the default
 	b.merge(card)
 	r := a.merge(card)
 	want(t, "A after the delete", a.shows(), []string{"Two"})
-	want(t, "notify", a.cfg().Agent.Notify, true)
+	want(t, "auto-update", a.cfg().AutoUpdateFirmware, false)
 	if !slices.Contains(r.Received, "podcast One removed") {
 		t.Errorf("received: %v", r.Received)
 	}
@@ -413,7 +413,7 @@ func TestSecretsAndLocalStay(t *testing.T) {
 			{Name: "Bad", URL: "https://jesse:SECRET1@other.example", Username: "jesse"}}
 		c.UpdateFeed = "https://feed.example/LOCAL1"
 		c.Agent.WatchPaths = []string{"/LOCAL2"}
-		c.Agent.AutoMount = false
+		c.Agent.AutoMount, c.Agent.AutoSync, c.Agent.Notify = false, false, false
 		c.Podcasts.Subscribe("Open", "https://pods.example/open?format=mp3")
 		c.Podcasts.Subscribe("Paid", "https://pods.example/paid?auth=SECRET2")
 		c.Podcasts.Subscribe("Paid too", "https://me:SECRET3@pods.example/paid2")
@@ -437,7 +437,7 @@ sections:
 	a.edit(sub("Again")) // so there's a backup on the card too
 	a.merge(card)
 	onCard := readAll(t, card)
-	for _, bad := range []string{"SECRET", "LOCAL", "auto_mount", "watch"} {
+	for _, bad := range []string{"SECRET", "LOCAL", "auto_mount", "auto_sync", "notify", "watch"} {
 		if i := strings.Index(onCard, bad); i >= 0 {
 			t.Errorf("on the card: …%s…", onCard[max(0, i-80):min(len(onCard), i+20)])
 		}
@@ -476,7 +476,7 @@ sections:
 	want(t, "A's key", a.briefing()["writer"].(map[string]any)["api_key"], any("SECRET4"))
 	want(t, "A's servers", len(a.cfg().Servers), 2)
 	want(t, "A's watch paths", a.cfg().Agent.WatchPaths, []string{"/LOCAL2"})
-	want(t, "B's auto_mount", b.cfg().Agent.AutoMount, true)
+	want(t, "B's agent", b.cfg().Agent.AutoMount && b.cfg().Agent.AutoSync && b.cfg().Agent.Notify, true)
 }
 
 type hasAll struct{ keychain.Store }
@@ -528,7 +528,7 @@ func TestHostileCard(t *testing.T) {
 	}
 	slices.Sort(keys)
 	// unknown items are carried along for a newer quaver, and applied nowhere
-	want(t, "left on the card", keys, []string{"future/thing", "setting/update_feed"})
+	want(t, "left on the card", keys, []string{"future/thing", "setting/auto_sync", "setting/update_feed"})
 	want(t, "feed", b.cfg().UpdateFeed, config.DefaultUpdateFeed)
 }
 
@@ -759,6 +759,64 @@ func TestNewerBriefing(t *testing.T) {
 	if d, _ := readCard(card); d.Items["briefing/cutoff_hour"].Deleted {
 		t.Error("B deleted the option it can't read")
 	}
+}
+
+// Removing a server is this computer's own: the others keep it, and it
+// comes back here only when it's added again.
+func TestServerRemovedHereOnly(t *testing.T) {
+	a, b, card := newComputer(t), newComputer(t), newCard(t)
+	home := config.Server{Name: "Home", URL: "https://music.example", Username: "jesse"}
+	work := config.Server{Name: "Work", URL: "https://work.example", Username: "jesse"}
+	a.edit(func(c *config.Config) { c.Servers = []config.Server{home, work} })
+	a.merge(card)
+	b.merge(card)
+	a.edit(func(c *config.Config) { c.Servers = []config.Server{work} })
+	for range 2 {
+		a.merge(card)
+		b.merge(card)
+	}
+	b.edit(func(c *config.Config) { c.Servers[0].Name = "Home!" }) // changed there: still not here
+	b.merge(card)
+	if r := a.merge(card); len(r.Received)+len(r.Servers) > 0 {
+		t.Errorf("A received %+v", r)
+	}
+	want(t, "A", a.cfg().Servers, []config.Server{work})
+	want(t, "B", len(b.cfg().Servers), 2)
+	if st, err := a.store().Status(card); err != nil || len(st.Differ) > 0 || st.Here != 1 {
+		t.Errorf("status: %+v %v", st, err)
+	}
+	// explicit overrides remove no servers on the other side, nor bring it back
+	if _, err := a.store().Push(card); err != nil {
+		t.Fatal(err)
+	}
+	b.merge(card)
+	want(t, "B after A's push", len(b.cfg().Servers), 2)
+	if _, err := a.store().Pull(card); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "A after its pull", a.cfg().Servers, []config.Server{work})
+
+	// added again: it's shared again, with its changes
+	a.edit(func(c *config.Config) { c.Servers = append(c.Servers, home) })
+	a.merge(card)
+	b.merge(card)
+	b.edit(func(c *config.Config) { c.Servers[slices.Index(c.Servers, home)].Name = "Ours" })
+	b.merge(card)
+	a.merge(card)
+	want(t, "A again", a.cfg().Servers[1].Name, "Ours")
+
+	// a server tombstone on a card is ignored
+	d, _ := readCard(card)
+	for k, it := range d.Items {
+		if strings.HasPrefix(k, keyServer) {
+			it.Deleted, it.UpdatedAt = true, clock.Add(time.Hour)
+			d.Items[k] = it
+		}
+	}
+	raw, _ := json.Marshal(d)
+	os.WriteFile(Path(card), raw, 0o644)
+	b.merge(card)
+	want(t, "B after a tombstone", len(b.cfg().Servers), 2)
 }
 
 func TestNoticeOnce(t *testing.T) {

@@ -48,7 +48,7 @@ func (s *servers) update(m *Model, msg tea.Msg) tea.Cmd {
 			m.fail(m.env.SaveCfg())
 			m.status = "Signed out of " + srv.Name + " and removed its keychain entry."
 			if m.env.Cfg.SyncSettingsOn() { // DB-T08
-				m.status += " The card removes the server from your other computers too."
+				m.status += " Your other computers keep the server."
 			}
 			s.cursor = 0
 		}

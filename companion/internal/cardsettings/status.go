@@ -43,6 +43,9 @@ func (s *Store) Status(mount string) (*Status, error) {
 		return nil, err
 	}
 	s.stamp(sd, f) // in memory
+	for k := range sd.Removed {
+		delete(sd.Doc.Items, k)
+	}
 	card, err := readCard(mount)
 	if err != nil {
 		return nil, err
@@ -57,7 +60,7 @@ func (s *Store) Status(mount string) (*Status, error) {
 	for k, it := range merge(sd.Doc, card).Items {
 		a, inA := sd.Doc.Items[k]
 		b, inB := card.Items[k]
-		if skip(k) || (inA && inB && sameValue(a, b)) || (it.Deleted && (!inA || !inB)) {
+		if skip(k) || sd.Removed[k] || (inA && inB && sameValue(a, b)) || (it.Deleted && (!inA || !inB)) {
 			continue
 		}
 		old := a

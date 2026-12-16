@@ -1272,8 +1272,8 @@ both stay.
 | --- | --- |
 | podcast subscriptions and pre-download | passwords and API keys |
 | the briefing: sections, About me, writer and voice choices, after, schedule | calendar (ICS) links, the Instapaper feed, API keys and addresses in the briefing |
-| servers: name, URL and username | `watch_paths`, `auto_mount`, `update_feed`, file paths and caches |
-| `auto_sync`, `notify`, `channel`, `auto_update_firmware`, `update_check` | briefing sections that run a command |
+| servers: name, URL and username | `auto_sync`, `notify`, `watch_paths`, `auto_mount`, `update_feed`, file paths and caches |
+| `channel`, `auto_update_firmware`, `update_check` | briefing sections that run a command |
 
 On a new computer, run `quaver` and plug in the card. It asks for what doesn't
 travel: the password of each server (**Servers**, `e`) and the link of each
@@ -1281,9 +1281,13 @@ calendar. A podcast feed with a password or a token in its address
 (`https://you:password@…`, `…?auth=…`) also stays: subscribe to it on each
 computer.
 
-- **Removing travels too.** Unsubscribe or sign out of a server on one
-  computer, and it goes from the others when they next see the card (a saved
-  password stays in their keychain). A removal is remembered for 90 days.
+- **Removing travels too.** Unsubscribe from a podcast or remove a briefing
+  section on one computer, and it goes from the others when they next see the
+  card. A removal is remembered for 90 days.
+- **Except servers.** Signing out of a server affects only that computer. The
+  others keep it, and the card doesn't bring it back until you add it again
+  there. If you change a server's URL or username, the other computers get the
+  new one and keep the old one until you remove it there.
 - **Clocks.** "Newer" goes by the computers' clocks. Changing something you can
   see always counts as newer, even on a computer whose clock is behind.
 - **Older companions** ignore the settings on the card. What you change with
@@ -1311,7 +1315,7 @@ the card and this computer, which side is newer, and what the last merge did.
 `quaver settings pull` takes the card's settings even where this computer's are
 newer, and `quaver settings push` puts this computer's on the card even where
 the card's are newer. Both replace everything that travels, including removing what
-the other side doesn't have, and other computers follow.
+the other side doesn't have (except servers), and other computers follow.
 
 What a card syncs (libraries, playlists, which shows) is in the card's own
 `device.yaml` and has always gone with it.

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"quaver/internal/config"
@@ -181,6 +182,10 @@ func parse(b []byte) (*Doc, error) {
 			continue
 		}
 		if it.Deleted {
+			if strings.HasPrefix(k, keyServer) { // a card removes no servers
+				delete(d.Items, k)
+				continue
+			}
 			it.Value, it.Held = nil, nil
 			d.Items[k] = it
 			continue

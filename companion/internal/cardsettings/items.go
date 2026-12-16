@@ -30,17 +30,11 @@ const (
 	keyProfile = keyBrief + "profile/"
 )
 
-// pref is a yes-or-no option of config.yaml that travels.
-type pref struct {
-	def   bool
-	field func(*config.Config) *bool
-}
-
-var prefs = map[string]pref{
-	"auto_update_firmware": {false, func(c *config.Config) *bool { return &c.AutoUpdateFirmware }},
-	"auto_sync":            {true, func(c *config.Config) *bool { return &c.Agent.AutoSync }},
-	"notify":               {true, func(c *config.Config) *bool { return &c.Agent.Notify }},
-	"podcasts.cache":       {false, func(c *config.Config) *bool { return &c.Podcasts.Cache }},
+// prefs are the yes-or-no options of config.yaml that travel, off by
+// default. auto_sync and notify don't: a server and a laptop differ.
+var prefs = map[string]func(*config.Config) *bool{
+	"auto_update_firmware": func(c *config.Config) *bool { return &c.AutoUpdateFirmware },
+	"podcasts.cache":       func(c *config.Config) *bool { return &c.Podcasts.Cache },
 }
 
 type server struct {
@@ -90,7 +84,7 @@ func share(key string, v any) (out any, held []string, ok bool) {
 		switch {
 		case name == "channel":
 			return v, nil, v == config.ChannelStable || v == config.ChannelBeta
-		case name == "update_check" || prefs[name].field != nil:
+		case name == "update_check" || prefs[name] != nil:
 			return v, nil, isBool
 		}
 	case strings.HasPrefix(key, keySection):
@@ -231,9 +225,9 @@ func (f *files) items() (map[string]json.RawMessage, map[string][]string) {
 	for _, s := range f.cfg.Podcasts.Subscriptions {
 		add(keyPodcast+config.FeedKey(s.FeedURL), show{s.Title, s.FeedURL})
 	}
-	for name, p := range prefs {
-		if v := *p.field(f.cfg); v != p.def {
-			add(keySetting+name, v)
+	for name, field := range prefs {
+		if *field(f.cfg) {
+			add(keySetting+name, true)
 		}
 	}
 	if !f.cfg.UpdateCheckOn() {
@@ -310,10 +304,8 @@ func (f *files) apply(d *Doc, skip func(key string) bool) {
 			l := &f.cfg.Servers
 			i := slices.IndexFunc(*l, func(s config.Server) bool { return keyServer+config.ServerKey(s) == k })
 			var s server
-			if v != nil && as(v, &s) {
+			if v != nil && as(v, &s) { // removing one is each computer's own (side.Removed)
 				put(l, i, config.Server{Name: s.Name, URL: s.URL, Username: s.Username})
-			} else if i >= 0 {
-				*l = slices.Delete(*l, i, i+1)
 			}
 		case strings.HasPrefix(k, keyPodcast):
 			l := &f.cfg.Podcasts.Subscriptions
@@ -327,12 +319,9 @@ func (f *files) apply(d *Doc, skip func(key string) bool) {
 		case strings.HasPrefix(k, keySetting):
 			name := strings.TrimPrefix(k, keySetting)
 			b, isBool := v.(bool)
-			switch p := prefs[name]; {
-			case p.field != nil:
-				if !isBool {
-					b = p.def
-				}
-				*p.field(f.cfg) = b
+			switch field := prefs[name]; {
+			case field != nil:
+				*field(f.cfg) = b
 			case name == "update_check":
 				f.cfg.UpdateCheck = nil
 				if isBool && !b {
