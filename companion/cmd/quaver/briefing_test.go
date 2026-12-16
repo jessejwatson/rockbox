@@ -161,10 +161,17 @@ func TestBriefingPreview(t *testing.T) {
 	if j.Facts.Covers.Format("2006-01-02") != "2026-12-17" || !strings.Contains(j.Script.Sections[0].Text, "for today") || j.Script.Writer != "template" {
 		t.Fatalf("%+v", j)
 	}
-	// the AI writer isn't built in yet
+	// The AI writer (DB-T02) is built in. Without a model it falls back to
+	// the template and says why (its own tests cover a running model).
 	var buf bytes.Buffer
-	if err := briefingCmd(&buf, []string{"preview", "--writer", "ai"}); err == nil {
-		t.Fatal("no error")
+	if err := briefingCmd(&buf, []string{"preview", "--writer", "ai", "--json"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(buf.Bytes(), &j); err != nil {
+		t.Fatal(err, buf.String())
+	}
+	if !strings.HasPrefix(j.Script.Writer, "ai:") && !strings.HasPrefix(j.Script.Writer, "template (the AI writer failed") {
+		t.Fatalf("writer %q", j.Script.Writer)
 	}
 }
 

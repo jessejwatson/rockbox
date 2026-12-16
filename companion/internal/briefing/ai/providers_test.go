@@ -190,7 +190,7 @@ func TestAnthropic(t *testing.T) {
 		}
 		json.NewDecoder(r.Body).Decode(&body)
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-5",
+		io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"claude-haiku-5-5",
 			"content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"text","text":"{\"b\":2}"}],
 			"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":9}}`)
 	}))
@@ -211,8 +211,16 @@ func TestAnthropic(t *testing.T) {
 	if oc["effort"] != "low" || oc["format"] == nil {
 		t.Errorf("output_config %v", oc)
 	}
-	if body["fallbacks"] != "default" || !strings.Contains(headers.Get("Anthropic-Beta"), "server-side-fallback") {
-		t.Errorf("fallbacks %v, beta %q", body["fallbacks"], headers.Get("Anthropic-Beta"))
+	// Haiku has no server-side fallback; Sonnet does.
+	if body["fallbacks"] != nil || headers.Get("Anthropic-Beta") != "" {
+		t.Errorf("haiku: fallbacks %v, beta %q", body["fallbacks"], headers.Get("Anthropic-Beta"))
+	}
+	sonnet := &Anthropic{Key: "sk-ant-test", BaseURL: srv.URL, Model: BetterAnthropicModel}
+	if _, err := sonnet.Generate(context.Background(), Request{User: "u"}); err != nil {
+		t.Fatal(err)
+	}
+	if body["model"] != BetterAnthropicModel || body["fallbacks"] != "default" || !strings.Contains(headers.Get("Anthropic-Beta"), "server-side-fallback") {
+		t.Errorf("sonnet: fallbacks %v, beta %q", body["fallbacks"], headers.Get("Anthropic-Beta"))
 	}
 	if sys, _ := body["system"].([]any); len(sys) != 1 {
 		t.Errorf("system %v", body["system"])

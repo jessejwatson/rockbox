@@ -1377,7 +1377,7 @@ shows it with how long it took, and makes the AI writer the writer. Options:
 | `quaver briefing writer` | shows the writer in use |
 | `quaver briefing writer template` | the plain template writer (no AI) |
 | `quaver briefing writer local [--model M] [--url U]` | AI on this computer (Ollama) |
-| `quaver briefing writer cloud anthropic [--model M] [--key]` | Claude, through Anthropic's API (`claude-opus-5-5` unless `--model`; `claude-haiku-5-5` is cheaper) |
+| `quaver briefing writer cloud anthropic [--model M] [--key]` | Claude, through Anthropic's API: `claude-haiku-5-5` (cheap and fast) unless `--model`; `--model claude-sonnet-5-5` for better writing |
 | `quaver briefing writer cloud openai-compatible --url BASE --model M [--key]` | any OpenAI-style API: OpenAI, OpenRouter, Groq, or LM Studio and llama.cpp on your network |
 
 `quaver briefing preview --writer ai` writes today's briefing with the AI

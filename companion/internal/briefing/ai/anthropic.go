@@ -14,10 +14,23 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
-// DefaultAnthropicModel is Claude Opus 5.5. A briefing is a few thousand
-// tokens in and a few hundred out, so even Opus costs well under a cent a
-// day; `--model claude-haiku-5-5` is the cheaper choice.
-const DefaultAnthropicModel = "claude-opus-5-5"
+// DefaultAnthropicModel is Claude Haiku 5.5: cheap and fast, and plenty
+// for a briefing. BetterAnthropicModel, Claude Sonnet 5.5, is the
+// documented choice for better writing (`--model claude-sonnet-5-5`).
+const (
+	DefaultAnthropicModel = "claude-haiku-5-5"
+	BetterAnthropicModel  = "claude-sonnet-5-5"
+)
+
+// serverFallbackModels are the models that take the server-side refusal
+// fallback (fallbacks: "default"); Haiku has none.
+var serverFallbackModels = map[string]bool{
+	"claude-sonnet-5-5": true,
+	"claude-opus-5-5":   true,
+	"claude-opus-5":     true,
+	"claude-fable-5-1":  true,
+	"claude-fable-5-2":  true,
+}
 
 // Anthropic talks to Claude through the Messages API.
 type Anthropic struct {
@@ -67,10 +80,13 @@ func (a *Anthropic) Generate(ctx context.Context, r Request) (Result, error) {
 		// A briefing is a short, well-specified writing job: low effort
 		// keeps it quick and cheap without hurting it.
 		OutputConfig: anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortLow},
-		// If a safety classifier declines, let the API re-serve the request
-		// on its default fallback model rather than losing the briefing.
-		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
-		Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
+	}
+	if serverFallbackModels[a.model()] {
+		// If a safety classifier declines, let the API re-serve the
+		// request on its default fallback model rather than losing the
+		// briefing.
+		params.Betas = []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01}
+		params.Fallbacks = anthropic.BetaFallbacksParamOfDefault()
 	}
 	if r.System != "" {
 		params.System = []anthropic.BetaTextBlockParam{{Text: r.System}}

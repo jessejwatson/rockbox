@@ -2620,9 +2620,11 @@ fallback. Settings are the `writer:` map, decoded with `Settings.Decode` (`ai.Se
   compatible server has, so the prompt describes the shape. A loopback base URL isn't cloud.
 - `Anthropic`: the official Go SDK (`anthropic-sdk-go/v2`, which is why `go.mod` is `go 1.25`). It calls
   `Beta.Messages.New` with `output_config.format` set to the schema (structured outputs) and `effort: low`, since
-  a briefing is a short, well-specified job. It also sets the server-side refusal fallback (`fallbacks: "default"`,
-  beta `server-side-fallback-2026-07-01`), so a classifier false positive is re-served instead of losing the
-  briefing. The default model is `claude-opus-5-5`, and `claude-haiku-5-5` is the cheap option.
+  a briefing is a short, well-specified job. The default model is `claude-haiku-5-5` (cheap and fast), and
+  `claude-sonnet-5-5` is the documented "better writing" choice. On models that support it (Sonnet 5.5, Opus,
+  Fable; not Haiku), it also sets the server-side refusal fallback (`fallbacks: "default"`, beta
+  `server-side-fallback-2026-07-01`), so a classifier false positive is re-served instead of losing the briefing.
+  The OpenAI-compatible provider stays on plain `net/http`.
 
 A provider returns `ErrUnavailable` (wrapped, with the reason) when it can't be used at all: nothing listening,
 the model not pulled (Ollama's 404 *not found*), a missing or refused key, or a cloud provider without
