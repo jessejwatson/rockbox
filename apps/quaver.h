@@ -719,6 +719,22 @@ void quaver_card_draw(int what, const struct gui_synclist *l,
 bool quaver_tree_card(const struct gui_synclist *l);
 bool quaver_podcasts_card(const struct gui_synclist *l);
 
+/* B1-T68: the ESV audio Bible, apps/quaver_bible.c. The companion (B1-T67)
+ * writes /Bible/<NN> <Book>/<Book> <CCC>.mp3 (NN 01-66, canon order; CCC
+ * the chapter, zero-padded) and /Bible/about.txt. Positions, played marks
+ * and the last chapter played are in /.quaver/bible.state. */
+#define QUAVER_BIBLE_DIR "/Bible"
+/* true when /Bible holds at least one chapter file. Cheap: the answer is
+ * cached, and checked again only after a USB connection (or a boot), so
+ * Home can call it on every draw. */
+bool quaver_bible_available(void);
+/* opens the Bible page (the resume card, the books, a book's chapters) and
+ * returns when it's left: GO_TO_WPS when a chapter started playing,
+ * GO_TO_ROOT (USB or hold BACK to Home), otherwise GO_TO_PREVIOUS. Call it
+ * from the UI thread, as Home's other items are. */
+int quaver_bible_open(void);
+void quaver_bible_after_usb(void);  /* quaver.c: available() looks again */
+
 #endif /* QUAVER */
 
 #endif /* _QUAVER_H_ */

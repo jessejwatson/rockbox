@@ -932,6 +932,7 @@ void quaver_pending_settings_after_usb(void)
     quaver_liked_forget(); /* a sync may have changed Favourites */
     quaver_podcasts_prune(); /* B1-T43: episodes a sync removed */
     quaver_resume_after_usb(); /* B1-T57: songs or episodes a sync removed */
+    quaver_bible_after_usb(); /* B1-T68: a sync may add or remove /Bible */
 }
 
 static void pending_settings_tick(void)
