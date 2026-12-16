@@ -267,6 +267,9 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_QUAVER_SHOW_HAS_COVER,    "Qk" , "", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_QUAVER_SHOW_DESC_LINE,    "Qe" , "II", SKIN_REFRESH_DYNAMIC),
     TAG(SKIN_TOKEN_QUAVER_SHOW_COVER,        "Qv" , "", SKIN_REFRESH_DYNAMIC|NOBREAK),
+    /* quaver (B1-T62): the title of the podcast chapter playing, nothing
+     * for an episode without chapters or anything else */
+    TAG(SKIN_TOKEN_QUAVER_CHAPTER,           "Qy" , "", SKIN_REFRESH_DYNAMIC),
 
     /* This uses the bar tag params also but the first item can be a string
      * and we don't allow no params. */

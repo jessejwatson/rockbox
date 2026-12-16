@@ -668,7 +668,8 @@ def wps(mode, c, tiles):
            sleep=box(BOX_SLEEP), speed=box(BOX_SPEED), **c)
     s += """\
 #
-# Centre: art, track and play state, or the volume while it changes.
+# Centre: art, track and play state, or the volume while it changes. Under
+# the title, the artist, or the podcast chapter playing (%Qy, B1-T62).
 # The art viewport's %Vb is the surface colour: bands around non-square
 # art are a rounded card. No viewport that refreshes overlaps it.
 %?mv(2)<%Vd(v)|%Vd(c)%?C<%Vd(a)|%Vd(n)>>
@@ -681,7 +682,7 @@ def wps(mode, c, tiles):
 %Vl(c,{title},3)%Vb({bg})%Vf({fg})
 %ac%s%?it<%it|%fn>
 %Vl(c,{artist},4)%Vb({bg})%Vf({mute})
-%ac%s%?ia<%ia|%?iA<%iA|>>
+%ac%s%?Qy<%Qy|%?ia<%ia|%?iA<%iA|>>>
 %Vl(c,{time},2)%Vb({bg})%Vf({mute})
 %ac%pc / %pt
 # Hidden, the art viewport is cleared to its own %Vb (the surface): during

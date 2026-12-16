@@ -449,6 +449,36 @@ wheel scrolls one line a click (three when held), in `CONTEXT_TREE` so *Scrollin
 | Line Dark | ![](screenshots/podcasts/line-dark-cover-only.png) | ![](screenshots/podcasts/line-dark-description-only.png) |
 | Orbit Light | ![](screenshots/podcasts/orbit-light-cover-only.png) | ![](screenshots/podcasts/orbit-light-description-only.png) |
 
+## Podcast chapters (B1-T62)
+
+`apps/quaver_chapters.c` reads the playing episode's `.chapters` (the companion's, B1-T61: `<start_ms>\t<title>`
+lines, `.chapters` in place of the audio extension) once per episode, in the UI thread, the first time something
+asks: `%Qy` on Now Playing, or the Now Playing menu. It's kept in static tables: 500 starts, and the titles in a
+24 KB pool (each title at most 208 bytes; past the pool, a chapter keeps its place with no title). Nothing is allocated. Lines that don't parse, or that are out of order,
+are left out, and the first chapter starts at 0.
+
+- **Prev / Next** on Now Playing: `apps/gui/wps.c` asks `quaver_chapter_skip()` before its own skip (as stock does
+  for cuesheets). Prev more than 3 s into a chapter goes to its start, otherwise to the previous chapter. Next in the
+  last chapter, and both without chapters, fall through to stock. A seek is stock: `audio_pre_ff_rewind()` then
+  `audio_ff_rewind()`, as Prev's restart does, so the episode's saved place (B1-T43) and speed (B1-T52) work as for
+  any seek. Elapsed catches up a moment after a seek, so the target counts as the position for a second, and two
+  quick Nexts skip two chapters.
+- **`%Qy`**: the title of the chapter playing, or nothing. Line shows it at the bottom, in the place of *Next · …*
+  (an episode plays alone, so it has no next song). Orbit shows it under the title, in the place of the artist.
+- **Chapters** in the Now Playing menu, after *Show Notes*: a list in the theme's look (*12:34 Topic*, *1:02:03* past
+  an hour), opened on the chapter playing. That chapter has `%Qd` *Playing* (the podcast rows' detail line) and
+  Orbit's note icon; the others have the bookmark. OK seeks to it and goes to Now Playing.
+- **`%if` and list items:** Line's skin finds a missing row with `%if(%LT(n),<,1)`. `%if` read text starting with a
+  digit as a number, so *0:30 Topic* (or an album called *00 Hits*) counted as no item. A list item's text is now
+  always text there (`get_lif_token_value()`, under `QUAVER`).
+
+| | Now Playing (after Next) | The Now Playing menu | Chapters |
+|---|---|---|---|
+| Line Dark | ![](screenshots/chapters/line-dark-now-playing.png) | ![](screenshots/chapters/line-dark-menu.png) | ![](screenshots/chapters/line-dark-list.png) |
+| Line Light | ![](screenshots/chapters/line-light-now-playing.png) | ![](screenshots/chapters/line-light-menu.png) | ![](screenshots/chapters/line-light-list.png) |
+| Orbit Dark | ![](screenshots/chapters/orbit-dark-now-playing.png) | ![](screenshots/chapters/orbit-dark-menu.png) | ![](screenshots/chapters/orbit-dark-list.png) |
+| Orbit Light | ![](screenshots/chapters/orbit-light-now-playing.png) | ![](screenshots/chapters/orbit-light-menu.png) | ![](screenshots/chapters/orbit-light-list.png) |
+
 ## Icons
 
 `icons/quaver_line_{light,dark}.16x16.bmp` and the matching `quaver_line_viewers_{light,dark}` strips are generated
