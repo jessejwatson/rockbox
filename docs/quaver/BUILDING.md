@@ -115,4 +115,6 @@ tools/quaver-screenshots.sh build-sim
 
 The CLI prints a FAT32 warning for a folder that isn't on a FAT32 card. That's expected here.
 
+For the Daily Briefing, also run the simulator checks in [TESTING.md](TESTING.md#in-the-simulator-by-hand).
+
 Then run the device checklist in [USING.md](USING.md#device-checklist) on a real player.
