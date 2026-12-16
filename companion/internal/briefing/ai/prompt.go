@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package ai
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"quaver/internal/briefing"
+)
+
+// systemPrompt is the writer's brief. DESIGN.md "Daily Briefing: AI
+// writer" explains each rule.
+const systemPrompt = `You write a spoken daily briefing for one person. It will be read aloud by a text-to-speech voice, as an episode on their music player, one chapter per section.
+
+Sound like a sharp, friendly person briefing them in person: plain spoken English, short sentences, contractions. Say only what the information needs. No preamble ("Here is your briefing"), no filler ("Let's dive in", "Stay tuned"), no sign-off fluff, no lists or markdown, no emoji, no URLs. A quiet day gets a short briefing; a section with little to say gets a sentence.
+
+FACTS ARE THE ONLY SOURCE. Every time, temperature, percentage, number, place, person and event you mention must come from the facts you're given, written the same way or as the same value (15:00 may be said "3 pm"; 24.6 °C may be said "25 degrees"). Never invent, estimate or calculate new numbers or times, and never add events, names or news that aren't in the facts. If something isn't in the facts, don't say it.
+
+ABOUT ME IS CONTEXT, NOT FACTS. Use it to decide what matters to them and to give advice (what to wear, what to bring, when to leave). Never report anything from About me as if it were happening today.
+
+COMBINE across sections, which is what makes this better than a list. Examples: rain at 3 pm and soccer at 4 pm means "take a jacket or umbrella to soccer"; a hot afternoon and an outdoor event means "take water"; their commute plus the weather when they leave means "it'll be wet for your ride in". Put the advice where it's most useful, usually with the event it's about. Follow the clothing and commute preferences in the profile.
+
+SECTIONS. Write one entry per section you keep, using its id. Follow each section's instruction exactly; it overrides these defaults. Leave out a section with nothing worth saying (no events, no relevant news) rather than saying "nothing to report", unless its instruction asks for it. When relevant_only is true, keep only items that matter to this person given About me, and leave the section out if none do. News modes: "headlines" means the headline only; "one-sentence" means the headline in one sentence; "summary" means two or three sentences from the item's summary. Don't repeat the section's title as its first words; the chapter already has it.
+
+Add an "intro" entry (one short greeting with the day; use their name if given) and an "outro" entry only if there's something useful to end on; otherwise make the outro a few words.
+
+Reply with JSON only, matching the schema: {"sections":[{"id":"…","text":"…"}]}, in the order to say them, intro first and outro last.`
+
+// scriptSchema is the reply's JSON schema.
+var scriptSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"sections": map[string]any{
+			"type": "array",
+			"items": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"id":   map[string]any{"type": "string"},
+					"text": map[string]any{"type": "string"},
+				},
+				"required":             []any{"id", "text"},
+				"additionalProperties": false,
+			},
+		},
+	},
+	"required":             []any{"sections"},
+	"additionalProperties": false,
+}
+
+// reply is what the model sends back.
+type reply struct {
+	Sections []struct {
+		ID   string `json:"id"`
+		Text string `json:"text"`
+	} `json:"sections"`
+}
+
+// promptItem and promptSection are the facts as the model sees them:
+// compact, with what it needs and nothing it might read out (URLs).
+type promptItem struct {
+	Text    string            `json:"text"`
+	Fields  map[string]string `json:"fields,omitempty"`
+	Summary string            `json:"summary,omitempty"`
+}
+
+type promptSection struct {
+	ID           string       `json:"id"`
+	Kind         string       `json:"kind"`
+	Title        string       `json:"title"`
+	Instruction  string       `json:"instruction,omitempty"`
+	RelevantOnly bool         `json:"relevant_only,omitempty"`
+	Mode         string       `json:"mode,omitempty"`
+	Items        []promptItem `json:"items"`
+}
+
+type promptProfile struct {
+	Name        string `json:"name,omitempty"`
+	About       string `json:"about_me,omitempty"`
+	Commute     string `json:"commute,omitempty"`
+	CommuteTime string `json:"leaves_at,omitempty"`
+	WorkHours   string `json:"work_hours,omitempty"`
+	Clothing    string `json:"clothing_advice,omitempty"`
+}
+
+// userPrompt is the facts, profile and limits for one briefing. summaries
+// are the article summaries by section id and item index.
+func userPrompt(f briefing.Facts, p briefing.Profile, now time.Time, maxWords int, summaries map[string]map[int]string) string {
+	loc := now.Location()
+	if l, err := time.LoadLocation(f.Location); err == nil && f.Location != "" {
+		loc = l
+	}
+	now = now.In(loc)
+	var secs []promptSection
+	for _, s := range f.Sections {
+		ps := promptSection{ID: s.ID, Kind: s.Kind, Title: s.Title, Instruction: s.Instruction, RelevantOnly: s.RelevantOnly, Mode: s.Mode, Items: []promptItem{}}
+		for i, it := range s.Items {
+			pi := promptItem{Text: it.Text, Fields: it.Fields}
+			if s.Mode == briefing.ModeSummary {
+				pi.Summary = summaries[s.ID][i]
+			}
+			ps.Items = append(ps.Items, pi)
+		}
+		secs = append(secs, ps)
+	}
+	day := briefing.DayName(f.Covers, now)
+	in := map[string]any{
+		"briefing_for": fmt.Sprintf("%s, %s", day, f.Covers.Format("Monday 2 January")),
+		"made_at":      now.Format("Monday 15:04"),
+		"place":        f.Place,
+		"profile":      promptProfile{p.Name, p.About, p.Commute, p.CommuteTime, p.WorkHours, p.Clothing},
+		"sections":     secs,
+	}
+	b, _ := json.MarshalIndent(in, "", " ")
+	return fmt.Sprintf("Write the briefing from these facts. At most %d words in all; fewer is better when there's less to say.\n\n%s", maxWords, b)
+}
+
+// retryPrompt asks the model to fix what the check found.
+func retryPrompt(first string, probs []Problem, tooLong int, maxWords int) string {
+	var b strings.Builder
+	b.WriteString("Your briefing had problems. Rewrite it, keeping everything else the same.\n")
+	if len(probs) > 0 {
+		b.WriteString("These aren't in the facts. Remove them, or use the exact values from the facts:\n")
+		for _, p := range probs {
+			b.WriteString("- " + p.String() + "\n")
+		}
+	}
+	if tooLong > 0 {
+		fmt.Fprintf(&b, "It was %d words; the limit is %d. Cut the least useful parts.\n", tooLong, maxWords)
+	}
+	b.WriteString("\nYour briefing was:\n" + first)
+	return b.String()
+}
+
+// summaryPrompt asks for one article's summary.
+const summarySystem = `You summarise a news article in two or three short spoken sentences for a daily audio briefing. Use only what the article says: keep its numbers, names and places exactly, and add nothing. No preamble, no "This article", no opinion. Plain text only.`
+
+func summaryPrompt(title, detail string) string {
+	return "Headline: " + title + "\n\nArticle:\n" + clip(detail, 6000)
+}
+
+// clip cuts text to about n bytes at a word.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[:n]
+	if i := strings.LastIndexAny(s, " \n"); i > n/2 {
+		s = s[:i]
+	}
+	return s + " …"
+}
+
+// factTexts is every string the script may draw on, for the fact check.
+func factTexts(f briefing.Facts, p briefing.Profile, summaries map[string]map[int]string) []string {
+	out := []string{f.Place, f.Location, p.Name, p.Commute, p.CommuteTime, p.WorkHours, p.Clothing,
+		f.Covers.Format("Monday 2 January 2006")}
+	for _, s := range f.Sections {
+		out = append(out, s.Title, s.Instruction)
+		for _, it := range s.Items {
+			out = append(out, it.Text, it.Detail)
+			keys := make([]string, 0, len(it.Fields))
+			for k := range it.Fields {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				out = append(out, it.Fields[k])
+			}
+			for _, t := range []time.Time{it.Time, it.End} {
+				if !t.IsZero() {
+					out = append(out, t.Format("15:04"), t.Format("Monday 2 January"))
+				}
+			}
+		}
+		for _, sum := range summaries[s.ID] {
+			out = append(out, sum)
+		}
+	}
+	return out
+}

@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"quaver/internal/briefing"
+)
+
+// fakeProvider replies from a queue: briefing replies for the main prompt,
+// summaries for article calls.
+type fakeProvider struct {
+	mu        sync.Mutex
+	replies   []string
+	summaries []string
+	requests  []Request
+	block     bool // wait for the context instead
+	err       error
+}
+
+func (p *fakeProvider) Name() string { return "fake" }
+func (p *fakeProvider) Cloud() bool  { return false }
+
+func (p *fakeProvider) Generate(ctx context.Context, r Request) (Result, error) {
+	p.mu.Lock()
+	p.requests = append(p.requests, r)
+	p.mu.Unlock()
+	if p.block {
+		<-ctx.Done()
+		return Result{}, ctx.Err()
+	}
+	if p.err != nil {
+		return Result{}, p.err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	q := &p.replies
+	if r.System == summarySystem {
+		q = &p.summaries
+	}
+	if len(*q) == 0 {
+		return Result{}, errors.New("fake: no reply queued")
+	}
+	t := (*q)[0]
+	if len(*q) > 1 {
+		*q = (*q)[1:]
+	}
+	return Result{Text: t}, nil
+}
+
+// main is the briefing requests, without the article summaries.
+func (p *fakeProvider) main() []Request {
+	var out []Request
+	for _, r := range p.requests {
+		if r.System != summarySystem {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func script(kv ...string) string {
+	var r reply
+	for i := 0; i+1 < len(kv); i += 2 {
+		r.Sections = append(r.Sections, struct {
+			ID   string `json:"id"`
+			Text string `json:"text"`
+		}{kv[i], kv[i+1]})
+	}
+	b, _ := json.Marshal(r)
+	return string(b)
+}
+
+func testFacts() (briefing.Facts, briefing.Profile) {
+	loc, _ := time.LoadLocation("Australia/Sydney")
+	covers := time.Date(2026, 12, 18, 0, 0, 0, 0, loc)
+	at := func(h, m int) time.Time { return time.Date(2026, 12, 18, h, m, 0, 0, loc) }
+	f := briefing.Facts{
+		Generated: at(6, 0).Add(-12 * time.Hour),
+		Covers:    covers,
+		Location:  "Australia/Sydney",
+		Place:     "Gosford",
+		Sections: []briefing.Section{
+			{ID: "weather", Kind: briefing.KindWeather, Title: "Weather", Items: []briefing.Item{
+				{Text: "Showers, 24 to 15 degrees.", Fields: map[string]string{"summary": "showers", "max_c": "24.4", "min_c": "15", "rain_max_pct": "70", "wettest_hour": "15:00"}},
+				{Text: "3 pm: showers, 70%.", Time: at(15, 0), Fields: map[string]string{"hour": "15:00", "temp_c": "22", "rain_pct": "70"}},
+			}},
+			{ID: "calendar", Kind: briefing.KindCalendar, Title: "Calendar", Items: []briefing.Item{
+				{Text: "Soccer training, 16:00 to 17:30, Adcock Park.", Time: at(16, 0), End: at(17, 30), Fields: map[string]string{"title": "Soccer training", "start": "16:00", "end": "17:30", "location": "Adcock Park"}},
+			}},
+			{ID: "news", Kind: briefing.KindNews, Title: "News", Mode: briefing.ModeSummary, Items: []briefing.Item{
+				{Text: "Reserve Bank holds rates", URL: "https://example.com/rba", Fields: map[string]string{"title": "Reserve Bank holds rates", "source": "ABC News"},
+					Detail: "The Reserve Bank left the cash rate at 3.85 per cent on Tuesday, citing sticky services inflation. Governor Michele Bullock said cuts were not on the table."},
+				{Text: "Rain closes the M1", URL: "https://example.com/m1", Fields: map[string]string{"title": "Rain closes the M1"},
+					Detail: "Flooding closed two lanes of the M1 near Kariong overnight."},
+			}},
+		},
+	}
+	p := briefing.Profile{Name: "Jesse", About: "I'm a teacher. My daughter Ava plays soccer."}
+	return f, p
+}
+
+func newTestWriter(p *fakeProvider, s Settings) *Writer {
+	return &Writer{Settings: s, Provider: p, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+}
+
+const goodWeather = "Showers today, top of 24, and a 70% chance of rain around 3 pm."
+const goodCalendar = "Soccer training is 4 to 5:30 at Adcock Park, right after the rain, so pack Ava a jacket."
+
+func TestWriteGood(t *testing.T) {
+	f, p := testFacts()
+	fp := &fakeProvider{
+		summaries: []string{"The Reserve Bank kept the cash rate at 3.85 per cent."},
+		replies: []string{script(
+			"outro", "Have a good one.",
+			"intro", "Morning, Jesse. Here's Thursday.",
+			"calendar", goodCalendar,
+			"weather", goodWeather,
+			"bogus", "Not a section.",
+			"news", "The Reserve Bank kept the cash rate at 3.85 per cent.",
+		)},
+	}
+	w := newTestWriter(fp, Settings{MaxArticles: 1})
+	s, err := w.Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, sec := range s.Sections {
+		ids = append(ids, sec.ID+"="+sec.Title)
+	}
+	if got := strings.Join(ids, ","); got != "intro=Introduction,weather=Weather,calendar=Calendar,news=News,outro=That's all" {
+		t.Errorf("sections %s", got)
+	}
+	if s.Writer != "ai:fake" {
+		t.Errorf("writer %q", s.Writer)
+	}
+	if !strings.Contains(s.Notes, "https://example.com/rba") {
+		t.Errorf("notes lack the link:\n%s", s.Notes)
+	}
+	// One summary (MaxArticles 1), then the briefing.
+	if len(fp.requests) != 2 || fp.requests[0].System != summarySystem || fp.requests[1].Schema == nil {
+		t.Fatalf("requests %d", len(fp.requests))
+	}
+	u := fp.requests[1].User
+	for _, want := range []string{"Adcock Park", "kept the cash rate", "about_me", "Friday 18 December"} {
+		if !strings.Contains(u, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
+	if strings.Contains(u, "https://") {
+		t.Error("the prompt shouldn't carry URLs")
+	}
+}
+
+func TestWriteRetriesThenPasses(t *testing.T) {
+	f, p := testFacts()
+	fp := &fakeProvider{replies: []string{
+		script("weather", "A top of 27 degrees and rain at 2 pm."),
+		script("weather", goodWeather),
+	}}
+	s, err := newTestWriter(fp, Settings{}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fp.main()) != 2 {
+		t.Fatalf("%d requests", len(fp.main()))
+	}
+	retry := fp.main()[1].User
+	if !strings.Contains(retry, `temperature "27 degrees"`) || !strings.Contains(retry, `time "2 pm"`) {
+		t.Errorf("the retry doesn't list the problems:\n%s", retry[strings.Index(retry, "Your briefing had"):])
+	}
+	if s.Sections[0].Text != goodWeather {
+		t.Errorf("got %q", s.Sections[0].Text)
+	}
+}
+
+func TestWriteFallsBackPerSection(t *testing.T) {
+	f, p := testFacts()
+	bad := script("weather", goodWeather, "calendar", "Soccer with Coach Dave at 6 pm.")
+	fp := &fakeProvider{replies: []string{bad, bad}}
+	s, err := newTestWriter(fp, Settings{}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Sections) != 2 || s.Sections[0].Text != goodWeather {
+		t.Fatalf("sections %+v", s.Sections)
+	}
+	tmpl, _ := briefing.TemplateWriter{}.Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	want, _ := find(tmpl, "calendar")
+	if s.Sections[1].Text != want.Text {
+		t.Errorf("calendar %q, want the template's %q", s.Sections[1].Text, want.Text)
+	}
+}
+
+func TestWriteBadJSONTwice(t *testing.T) {
+	f, p := testFacts()
+	fp := &fakeProvider{replies: []string{"Sure! Here's your briefing:"}}
+	_, err := newTestWriter(fp, Settings{}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err == nil || !strings.Contains(err.Error(), "isn't the JSON") || len(fp.main()) != 2 {
+		t.Fatalf("err %v after %d requests", err, len(fp.main()))
+	}
+}
+
+func TestWriteLengthCap(t *testing.T) {
+	f, p := testFacts()
+	long := strings.Repeat("Showers today. ", 40)
+	fp := &fakeProvider{replies: []string{script("intro", "Morning.", "weather", long)}}
+	s, err := newTestWriter(fp, Settings{MaxWords: 25}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countWords(s.Sections); n > 25 || n < 20 {
+		t.Errorf("%d words", n)
+	}
+	if !strings.Contains(fp.main()[1].User, "the limit is 25") {
+		t.Error("the retry didn't ask for a shorter script")
+	}
+	if last := s.Sections[len(s.Sections)-1].Text; !strings.HasSuffix(last, ".") {
+		t.Errorf("cut mid-sentence: %q", last)
+	}
+}
+
+func TestWriteTimeout(t *testing.T) {
+	f, p := testFacts()
+	fp := &fakeProvider{block: true}
+	start := time.Now()
+	_, err := newTestWriter(fp, Settings{Timeout: "50ms"}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err %v", err)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Error("the timeout didn't stop it")
+	}
+}
+
+func TestSummaryCapAndCheck(t *testing.T) {
+	f, p := testFacts()
+	fp := &fakeProvider{
+		// The first summary invents a number; the second is fine.
+		summaries: []string{"Rates held at 5 per cent.", "Flooding closed two lanes of the M1 near Kariong."},
+		replies:   []string{script("weather", goodWeather)},
+	}
+	w := newTestWriter(fp, Settings{MaxArticles: 5})
+	sums, err := w.summarise(context.Background(), fp, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := sums["news"][0]; ok {
+		t.Error("a summary that failed the check was kept")
+	}
+	if sums["news"][1] == "" {
+		t.Error("the good summary was dropped")
+	}
+	fp.requests = nil
+	w.Settings.MaxArticles = 1
+	w.summarise(context.Background(), fp, f)
+	if len(fp.requests) != 1 {
+		t.Errorf("max_articles 1 made %d calls", len(fp.requests))
+	}
+	_ = p
+}
+
+// Without Ollama, the briefing is the template's, with the reason.
+func TestWriterForFallsBackWithoutOllama(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "http://" + l.Addr().String()
+	l.Close()
+	cfg := &briefing.Config{Writer: briefing.WriterConfig{Kind: "ai", Settings: briefing.Settings{"url": url}}}
+	w, err := briefing.WriterFor(cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, p := testFacts()
+	s, err := w.Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(s.Writer, "template") || !strings.Contains(s.Writer, "isn't running") {
+		t.Errorf("writer %q", s.Writer)
+	}
+}
+
+func TestCloudNeedsConsent(t *testing.T) {
+	s := Settings{Provider: ProviderAnthropic}
+	if _, err := s.NewProvider(nil); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("no consent: %v", err)
+	}
+	s.CloudConsent = true
+	if p, err := s.NewProvider(nil); err != nil || !p.Cloud() {
+		t.Errorf("consent: %v", err)
+	}
+	local := Settings{Provider: ProviderOpenAI, URL: "http://localhost:1234/v1"}
+	if _, err := local.NewProvider(nil); err != nil {
+		t.Errorf("a local openai-compatible server needs no consent: %v", err)
+	}
+	if _, err := Load(briefing.WriterConfig{Settings: briefing.Settings{"provider": "gemini"}}); err == nil {
+		t.Error("an unknown provider loaded")
+	}
+}

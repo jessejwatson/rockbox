@@ -1,0 +1,351 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"quaver/internal/briefing"
+	"quaver/internal/keychain"
+)
+
+func init() {
+	briefing.NewAIWriter = func(wc briefing.WriterConfig) (briefing.Writer, error) {
+		s, err := Load(wc)
+		if err != nil {
+			return nil, err
+		}
+		return &Writer{Settings: s, Keys: keychain.Default}, nil
+	}
+}
+
+// Writer is the AI writer: briefing.Writer with a language model.
+type Writer struct {
+	Settings Settings
+	Keys     keychain.Store
+	// Provider overrides the one Settings make (tests).
+	Provider Provider
+	Log      *slog.Logger
+	// Fallback writes the sections the model gets wrong twice
+	// (briefing.TemplateWriter when nil).
+	Fallback briefing.Writer
+}
+
+func (w *Writer) log() *slog.Logger {
+	if w.Log != nil {
+		return w.Log
+	}
+	return slog.Default()
+}
+
+func (w *Writer) fallback() briefing.Writer {
+	if w.Fallback != nil {
+		return w.Fallback
+	}
+	return briefing.TemplateWriter{}
+}
+
+// Write implements briefing.Writer. An error (the model isn't running or
+// installed, a timeout, unusable replies twice) means the caller should
+// use the template writer for the whole script, which
+// briefing.WriterFor's wrapper does. A section the model gets wrong twice
+// is replaced by the template's text for that section.
+func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile, o briefing.Options) (briefing.Script, error) {
+	prov := w.Provider
+	if prov == nil {
+		var err error
+		if prov, err = w.Settings.NewProvider(w.Keys); err != nil {
+			return briefing.Script{}, err
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, w.Settings.timeout())
+	defer cancel()
+	now := o.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	maxWords := w.Settings.maxWords()
+	if o.MaxWords > 0 && o.MaxWords < maxWords {
+		maxWords = o.MaxWords
+	}
+	start := time.Now()
+
+	summaries, err := w.summarise(ctx, prov, f)
+	if err != nil {
+		return briefing.Script{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return briefing.Script{}, fmt.Errorf("%s timed out summarising articles: %w", prov.Name(), err)
+	}
+	src := NewSources(factTexts(f, p, summaries), p.About)
+
+	req := Request{
+		System:    systemPrompt,
+		User:      userPrompt(f, p, now, maxWords, summaries),
+		Schema:    scriptSchema,
+		MaxTokens: maxWords*3 + 300, // words → tokens, plus the JSON around them
+	}
+	first, err := w.generate(ctx, prov, req, f)
+	if err != nil && !errors.Is(err, ErrUnavailable) && ctx.Err() == nil {
+		// Unusable JSON or a server error: once more.
+		w.log().Info("briefing: the AI writer failed; asking again", "model", prov.Name(), "err", err)
+		first, err = w.generate(ctx, prov, req, f)
+	}
+	if err != nil {
+		return briefing.Script{}, err
+	}
+	probs, words := check(src, first, maxWords)
+	final := first
+	if len(probs) > 0 || words > maxWords {
+		w.log().Info("briefing: the AI writer's script failed the check; asking again", "model", prov.Name(), "problems", fmt.Sprint(probs), "words", words)
+		raw, _ := json.Marshal(first)
+		retry := req
+		tooLong := 0
+		if words > maxWords {
+			tooLong = words
+		}
+		retry.User = req.User + "\n\n" + retryPrompt(string(raw), probs, tooLong, maxWords)
+		second, err := w.generate(ctx, prov, retry, f)
+		switch {
+		case err == nil:
+			final = second
+			probs, words = check(src, second, maxWords)
+		case ctx.Err() != nil:
+			return briefing.Script{}, err
+		default:
+			w.log().Warn("briefing: the AI writer's second try failed; keeping the first", "err", err)
+		}
+	}
+
+	// Sections still wrong: the template's text for them.
+	bad := map[string]bool{}
+	for _, p := range probs {
+		bad[p.Section] = true
+	}
+	var tmpl briefing.Script
+	if len(bad) > 0 {
+		w.log().Warn("briefing: using the template for sections that failed the fact check twice", "model", prov.Name(), "problems", fmt.Sprint(probs))
+		tmpl, err = w.fallback().Write(ctx, f, p, o)
+		if err != nil {
+			return briefing.Script{}, fmt.Errorf("the template writer: %w", err)
+		}
+	}
+	out := briefing.Script{Writer: "ai:" + prov.Name()}
+	for _, s := range final {
+		if bad[s.ID] {
+			t, ok := find(tmpl, s.ID)
+			if !ok {
+				continue
+			}
+			s.Text = t.Text
+		}
+		out.Sections = append(out.Sections, s)
+	}
+	if words > maxWords {
+		out.Sections = capWords(out.Sections, maxWords)
+		w.log().Warn("briefing: the AI writer's script was over the length cap; cut", "words", words, "max", maxWords)
+	}
+	out.Notes = notes(f, out)
+	w.log().Info("briefing: AI writer done", "model", prov.Name(), "took", time.Since(start).Round(100*time.Millisecond), "words", countWords(out.Sections), "template_sections", len(bad))
+	return out, nil
+}
+
+// generate asks once and parses the reply into sections, in the facts'
+// order, with the facts' titles.
+func (w *Writer) generate(ctx context.Context, prov Provider, req Request, f briefing.Facts) ([]briefing.ScriptSection, error) {
+	res, err := prov.Generate(ctx, req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("%s took longer than %s: %w", prov.Name(), w.Settings.timeout(), ctx.Err())
+		}
+		return nil, err
+	}
+	w.log().Debug("briefing: AI reply", "model", prov.Name(), "took", res.Elapsed, "tokens", res.Tokens)
+	return parseReply(res.Text, f)
+}
+
+// parseReply turns the model's JSON into script sections: known ids only,
+// each once, intro first, the facts' sections in the facts' order, outro
+// last.
+func parseReply(text string, f briefing.Facts) ([]briefing.ScriptSection, error) {
+	text = strings.TrimSpace(text)
+	// Some models wrap JSON in a code fence despite being asked not to.
+	text = strings.TrimPrefix(text, "```json")
+	text = strings.TrimPrefix(text, "```")
+	text = strings.TrimSuffix(text, "```")
+	var r reply
+	if err := json.Unmarshal([]byte(text), &r); err != nil {
+		return nil, fmt.Errorf("the AI writer's reply isn't the JSON asked for: %w", err)
+	}
+	texts := map[string]string{}
+	for _, s := range r.Sections {
+		t := strings.TrimSpace(s.Text)
+		if t == "" {
+			continue
+		}
+		if _, dup := texts[s.ID]; !dup {
+			texts[s.ID] = t
+		}
+	}
+	var out []briefing.ScriptSection
+	add := func(id, title string) {
+		if t, ok := texts[id]; ok {
+			out = append(out, briefing.ScriptSection{ID: id, Title: title, Text: t})
+		}
+	}
+	add(briefing.IntroID, "Introduction")
+	for _, s := range f.Sections {
+		add(s.ID, s.Title)
+	}
+	add(briefing.OutroID, "That's all")
+	if len(out) == 0 {
+		return nil, errors.New("the AI writer's reply had no sections")
+	}
+	return out, nil
+}
+
+// check fact-checks every section and counts the words.
+func check(src *Sources, secs []briefing.ScriptSection, maxWords int) ([]Problem, int) {
+	var probs []Problem
+	for _, s := range secs {
+		probs = append(probs, src.Check(s.ID, s.Text)...)
+	}
+	return probs, countWords(secs)
+}
+
+func countWords(secs []briefing.ScriptSection) int {
+	n := 0
+	for _, s := range secs {
+		n += len(strings.Fields(s.Text))
+	}
+	return n
+}
+
+// capWords cuts the script to max words at a sentence end, dropping what
+// follows (the outro is kept if it fits).
+func capWords(secs []briefing.ScriptSection, max int) []briefing.ScriptSection {
+	var out []briefing.ScriptSection
+	left := max
+	for _, s := range secs {
+		n := len(strings.Fields(s.Text))
+		if n <= left {
+			out = append(out, s)
+			left -= n
+			continue
+		}
+		if cut := cutSentences(s.Text, left); cut != "" {
+			s.Text = cut
+			out = append(out, s)
+		}
+		break
+	}
+	return out
+}
+
+// cutSentences is the longest run of whole sentences from t within n words.
+func cutSentences(t string, n int) string {
+	words := strings.Fields(t)
+	if n > len(words) {
+		n = len(words)
+	}
+	for i := n; i > 0; i-- {
+		w := words[i-1]
+		if strings.HasSuffix(w, ".") || strings.HasSuffix(w, "!") || strings.HasSuffix(w, "?") {
+			return strings.Join(words[:i], " ")
+		}
+	}
+	return ""
+}
+
+func find(s briefing.Script, id string) (briefing.ScriptSection, bool) {
+	for _, x := range s.Sections {
+		if x.ID == id {
+			return x, true
+		}
+	}
+	return briefing.ScriptSection{}, false
+}
+
+// notes are the show notes: what was said, with each section's links from
+// the facts (never links the model wrote).
+func notes(f briefing.Facts, s briefing.Script) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Briefing for %s\n", f.Covers.Format("Monday 2 January 2006"))
+	for _, sec := range s.Sections {
+		fmt.Fprintf(&b, "\n%s\n%s\n", sec.Title, sec.Text)
+		for _, fs := range f.Sections {
+			if fs.ID != sec.ID {
+				continue
+			}
+			for _, it := range fs.Items {
+				if it.URL != "" {
+					fmt.Fprintf(&b, "- %s %s\n", firstLine(it), it.URL)
+				}
+			}
+		}
+	}
+	return b.String()
+}
+
+func firstLine(it briefing.Item) string {
+	if t := it.Fields["title"]; t != "" {
+		return t
+	}
+	return it.Text
+}
+
+// summarise writes the article summaries for the summary-mode sections:
+// one model call each, at most maxArticles in all (the rest are read by
+// the main prompt from their item text). A summary that fails the fact
+// check against its own article is dropped. An unavailable model is an
+// error: there's no point trying the briefing.
+func (w *Writer) summarise(ctx context.Context, prov Provider, f briefing.Facts) (map[string]map[int]string, error) {
+	out := map[string]map[int]string{}
+	left := w.Settings.maxArticles()
+	for _, s := range f.Sections {
+		if s.Mode != briefing.ModeSummary {
+			continue
+		}
+		for i, it := range s.Items {
+			if it.Detail == "" {
+				continue
+			}
+			if left <= 0 || ctx.Err() != nil {
+				return out, nil
+			}
+			left--
+			title := it.Fields["title"]
+			if title == "" {
+				title = it.Text
+			}
+			res, err := prov.Generate(ctx, Request{System: summarySystem, User: summaryPrompt(title, it.Detail), MaxTokens: 200})
+			if errors.Is(err, ErrUnavailable) {
+				return nil, err
+			}
+			if err != nil {
+				w.log().Warn("briefing: article summary failed", "title", title, "err", err)
+				continue
+			}
+			sum := strings.TrimSpace(res.Text)
+			fields := make([]string, 0, len(it.Fields))
+			for _, v := range it.Fields {
+				fields = append(fields, v)
+			}
+			if probs := NewSources(append(fields, it.Text, it.Detail), "").Check(s.ID, sum); len(probs) > 0 {
+				w.log().Warn("briefing: article summary failed the fact check; using the item's text", "title", title, "problems", fmt.Sprint(probs))
+				continue
+			}
+			if out[s.ID] == nil {
+				out[s.ID] = map[int]string{}
+			}
+			out[s.ID][i] = sum
+		}
+	}
+	return out, nil
+}
