@@ -807,8 +807,10 @@ long gui_wps_show(void)
 
         /* Exit if audio has stopped playing. This happens e.g. at end of
            playlist or if using the sleep timer. */
+        /* quaver: DB-T10, unless the after-briefing playlist starts now
+           (quaver_briefing_continue()): then Now Playing stays open */
         if (!(audio_status() & AUDIO_STATUS_PLAY) &&
-            !quaver_briefing_continue()) /* DB-T10: on after the briefing */
+            !quaver_briefing_continue())
             exit = true;
 #ifdef HAVE_TOUCHSCREEN
         if (button == ACTION_TOUCHSCREEN)
