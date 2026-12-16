@@ -2603,3 +2603,74 @@ unchanged.
   voice throughout keeps the chapters consistent, rather than switching
   voices mid-episode.
 - *Other engines:* they keep DB-T03's system fallback.
+
+## Companion: Daily Briefing AI writer (DB-T02)
+
+`internal/briefing/ai` implements `briefing.Writer` with a language model. Its `init` sets `briefing.NewAIWriter`,
+so `briefing.WriterFor(cfg, "ai")` (and `quaver briefing preview --writer ai`) gets it wrapped in the template
+fallback. Settings are the `writer:` map, decoded with `Settings.Decode` (`ai.Settings`).
+
+**Providers** (`ai.Provider`: `Generate(ctx, Request) (Result, error)`, `Cloud()`):
+
+- `Ollama`: `POST /api/chat`, `stream: false`. `format` is the reply's JSON schema (Ollama ≥ 0.5 constrains the
+  output to it), and the options are `num_ctx` 8192, `num_predict`, `temperature` 0.3 and `keep_alive` 5m. The
+  keep-alive stops the article summaries and the briefing from reloading the model between calls. Setup uses
+  `/api/version`, `/api/tags` and `/api/pull` (streamed progress).
+- `OpenAICompatible`: `POST {base}/chat/completions` with `response_format: json_object`. That's the mode every
+  compatible server has, so the prompt describes the shape. A loopback base URL isn't cloud.
+- `Anthropic`: the official Go SDK (`anthropic-sdk-go/v2`, which is why `go.mod` is `go 1.25`). It calls
+  `Beta.Messages.New` with `output_config.format` set to the schema (structured outputs) and `effort: low`, since
+  a briefing is a short, well-specified job. It also sets the server-side refusal fallback (`fallbacks: "default"`,
+  beta `server-side-fallback-2026-07-01`), so a classifier false positive is re-served instead of losing the
+  briefing. The default model is `claude-opus-5-5`, and `claude-haiku-5-5` is the cheap option.
+
+A provider returns `ErrUnavailable` (wrapped, with the reason) when it can't be used at all: nothing listening,
+the model not pulled (Ollama's 404 *not found*), a missing or refused key, or a cloud provider without
+`cloud_consent`. `Write` returns that error, and the `WriterFor` wrapper uses the template with
+`Script.Writer = "template (the AI writer failed: …)"`, the one-line warning. A timeout (`timeout`, 3 min local
+and 90 s cloud, over the whole briefing) does the same.
+
+**The prompt** (`prompt.go`). The system prompt sets the voice: spoken, no preamble, filler or sign-off fluff,
+and only as long as the information takes. Then come the rules, in capitals so a 3B model keeps them:
+- **Facts are the only source:** no invented, estimated or calculated numbers, times, names or events.
+- **About me is context, not facts:** it's used for relevance and advice, and never reported as news.
+- **Combine across sections:** the weather with events (rain before soccer means a jacket), the commute with the
+  weather when they leave, and clothing from the profile.
+- **Sections:** follow each section's instruction, drop a section with nothing worth saying, honour
+  `relevant_only`, and the news modes (headlines, one sentence, or a summary from the item's summary).
+
+The user message is JSON: the day, `made_at`, the place, the profile (About me, name, commute, leave time, work
+hours, clothing rule) and the sections (id, kind, title, instruction, relevant_only, mode, and items with text,
+fields and summary). It never includes URLs, so the model can't read one out. The show notes add the facts' links
+afterwards. The reply is `{"sections":[{"id","text"}]}`. Only ids from the facts, plus `intro` and `outro`, are
+kept, in the facts' order, with the facts' titles, so the chapters line up.
+
+**Article summaries.** Each item with `Detail` in a `summary`-mode section gets its own call, with a summary
+prompt and 200 tokens, up to `max_articles` per briefing (3 local, 8 cloud). Each summary is fact-checked against
+its own article, and one that fails is dropped. The briefing then gets the summary in place of the article, so
+the prompt stays small on a CPU.
+
+**The fact check** (`factcheck.go`). `Sources` indexes every fact string: the items' text, fields and detail,
+their times as `15:04`, the section titles and instructions, the place, the date, the profile, and About me.
+`Check` extracts these from each section's text:
+
+| Kind | Matches |
+|------|---------|
+| time | `3 pm`, `3pm`, `3:30 p.m.`, `15:00`, a bare hour after *at/from/until/by/before/after/around*, and the first hour of a range (`4 to 5:30`), as minutes since midnight. A time with no am/pm matches either half of the day. ISO stamps in the facts count. |
+| temperature | `18°`, `18 °C`, `18 degrees` |
+| percent | `40%`, `40 percent`, `40 per cent` |
+| number | any other number. Rounding is allowed (24.6 → 25, 24.4 → 24), as is a 0.05 difference. |
+| name | runs of capitalised words that don't start a sentence. Each word must be in the sources (case-insensitive, `'s` dropped). Days, months, *I* and *today/tomorrow* are exempt. |
+
+Spans are claimed in that order, so a time's digits aren't checked again as a number. If anything fails, or the
+script is over `max_words`, the model is asked once more. The retry adds the problems ("time "2 pm" isn't in the
+facts (in weather)"), the length and its first reply to the same prompt. Sections still failing take the template
+writer's text for that section. A script still too long is cut at the last whole sentence under the cap. An
+unparseable reply is retried once and is then an error. The log records each step and how long it took.
+
+**CLI** (`cmd/quaver/briefing_ai.go`):
+- `quaver briefing setup`: Ollama's version, or the install steps for the OS. Then the model (pulled with
+  progress), a test briefing of `ai.SampleFacts` with its timing, and the config is saved.
+- `quaver briefing writer …`: sets `writer:` (`setWriter` encodes `ai.Settings`). The cloud choices print
+  `ai.PrivacyNotice` and ask y/N (or `--yes`), then set `cloud_consent`. The key goes in `keychain.Default` as
+  `briefing@<url>`, read without echo on a terminal.
