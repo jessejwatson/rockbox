@@ -1,0 +1,72 @@
+# Testing the Daily Briefing end to end
+
+The Daily Briefing is built in parts by several tasks (DB-T01 to DB-T10). One automated test checks that they work together. A short
+manual check in the simulator then covers what only the player shows.
+
+## The automated test (DB-T11)
+
+`companion/internal/sync/briefing_e2e_test.go` runs in `go test ./...` and so in CI. It needs no network and takes a few seconds.
+
+```sh
+(cd companion && go test ./internal/sync -run EndToEnd -v)
+```
+
+It uses these fakes:
+
+- **Services:** Open-Meteo (geocoding and forecast), an ICS calendar, a news feed, an Instapaper feed, and a JSON address with a
+  `?token=` in it. It also has a feed that answers HTTP 500 and a `command` section (`echo`).
+- **Speech:** a speech engine that says each word as a tone of a known length, so the chapters' times can be checked.
+- **Music:** the Navidrome fake the other sync tests use.
+
+The briefing is saved to `briefing.yaml` and loaded back, as `quaver briefing` does. It then goes through a real sync into a
+temporary card folder.
+
+| Test | What it checks |
+|------|----------------|
+| `TestBriefingEndToEnd` | **The files:** the episode, its `.chapters`, its `.txt` notes and `cover.jpg` are in `Podcasts/Daily Briefing/`.<br>**state.json:** it records them, with the right size.<br>**Every source is spoken:** the weather place, the calendar event, a headline, the Instapaper item, the JSON value, the command's output and an album new on the card.<br>**The chapters:** one for each part spoken, with the sections' titles, in order, each start within 40 ms of where that part begins in the audio.<br>**The failing feed:** it's left out with a warning and has no chapter.<br>**settings.json:** after the settings merge, the card has the briefing, but no ICS link, Instapaper link, token or command section.<br>**The 18:00 rule:** a sync at 06:30 covers that day. One at 18:30 covers the next day (its forecast and its calendar) and replaces the day before's files. |
+| `TestBriefingEndToEndDegrades` | **The writer fails:** with `writer: ai` and no AI writer or no Ollama, the template writer's script is spoken.<br>**The voice isn't installed:** the system voice speaks it.<br>**The voice fails while speaking:** the sync still finishes, and the card keeps the briefing it had.<br>**The briefing is turned off:** nothing is spoken, and the card's briefing stays. |
+| `TestBriefingEndToEndOutsideASync` | `sync.MakeBriefing`, which DB-T07's schedule runs, puts the same files on the card and replaces the one before. |
+| `TestBriefingEndToEndAI` | Build tag `briefing_ai`, until DB-T02 (#125) is merged. Uses a fake Ollama. **The prompt:** it holds the facts and About me. **The AI script:** it is the one spoken. **Ollama stops:** the template's script is spoken the next day. |
+| `TestBriefingEndToEndAfter` | Build tag `briefing_after`, until DB-T05 (#128) is merged. **The list:** `/.quaver/briefing-next.m3u8` starts with `#QUAVER-KIND:music`, and lists only files on the card and never the briefing. **The notes:** they say *Up next*. **The briefing is turned off:** the list is removed. |
+| `TestBriefingEndToEndScheduled` | Skipped until DB-T07 (#127) is merged. Then it should check that a scheduled briefing is delivered to a held card, or at that day's sync. |
+
+To run the tagged ones on a branch that has those parts:
+
+```sh
+(cd companion && go test -tags briefing_ai,briefing_after ./internal/sync -run EndToEnd -v)
+```
+
+When each part is merged, remove its tag, or its `t.Skip`.
+
+## In the simulator (by hand)
+
+Build the simulator first ([BUILDING.md](BUILDING.md#4-simulator)). In it:
+
+- Left and right are Prev and Next.
+- Enter is Play.
+- Insert (or the keypad's `.`) is MENU.
+- Backspace is BACK.
+
+1. **Make a card with a briefing.** Its speech is a tone, half a second a word, so each chapter lasts several seconds:
+
+   ```sh
+   (cd companion && QUAVER_E2E_CARD=/tmp/briefing-card go test ./internal/sync -run TestBriefingSimCard -v)
+   cp -r "/tmp/briefing-card/Podcasts" build-sim/simdisk/
+   ```
+
+   `/tmp/briefing-card` must not exist yet.
+2. **Find it.** Start `./rockboxui` in `build-sim`, then go to Home → *Podcasts*. *Daily Briefing* is there, with its cover. Open
+   it: the episode for *2026-12-17* is listed. The `.txt` and `.chapters` files aren't listed.
+3. **Play it.** Now Playing shows *Introduction*, the first chapter.
+4. **Skip the chapters.** Press Next: *The weather*, at about 0:06. Each further Next goes to the following chapter, in the order
+   in the `.chapters` file: *Your day*, *Headlines*, *Reading list*, *Home*, *Printer*, *New on the card*, *That's all*. Prev
+   more than 3 seconds into a chapter goes back to its start.
+5. **Open the chapters.** MENU → *Chapters* lists all nine, with their times, on the one playing. OK on *Home* plays from there.
+6. **Open the notes.** MENU → *Show Notes* opens the notes: *Daily Briefing*, *2026-12-17 · 1 MIN*, then each section's facts,
+   with the news items' links. BACK returns to the menu.
+7. **After DB-T10 (Pam's firmware) is merged: what plays next.** Use a card that a real `quaver sync` filled. Its songs must be
+   real audio, which the test card's aren't. Set it up with `quaver briefing after music --rules --length "1 album"`, sync it,
+   then copy its `Podcasts/Daily Briefing/` and its `.quaver/briefing-next.m3u8` to `simdisk/`. Play the briefing at podcast
+   speed 1.5x to its end: the first song in the list plays next, at the
+   music's speed (1x), not the podcast's. With `quaver briefing after none`, the list goes at the
+   next sync, and nothing plays after the briefing.
