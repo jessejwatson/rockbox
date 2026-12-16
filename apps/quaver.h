@@ -527,7 +527,14 @@ const struct bitmap *quaver_podcasts_cover(void);
  * surface) if it isn't square */
 struct viewport;
 struct screen;
-void quaver_podcasts_cover_mark(const struct viewport *vp);
+/* B1-T65: rounds the w x h box at the top left of the current viewport:
+ * the part outside a rounded rectangle of radius r_x8 (1/8 px, up to
+ * QUAVER_CORNER_R_MAX px) is filled with colour, its edge anti-aliased
+ * over what's drawn there (apps/quaver_card.c) */
+#define QUAVER_CORNER_R_MAX 15
+void quaver_round_corners(struct screen *display, unsigned colour,
+                          int w, int h, int r_x8);
+void quaver_podcasts_cover_mark(const struct viewport *vp, int radius);
 void quaver_podcasts_cover_draw(struct screen *display, struct viewport *vp);
 const char *quaver_podcasts_desc_line(int line, int lines, int width,
                                       int font, char *buf, size_t size);

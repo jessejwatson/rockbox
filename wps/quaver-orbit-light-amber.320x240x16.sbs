@@ -6,11 +6,6 @@
 %Fl(3,23-InterDisplay-SemiBold.fnt)
 %Fl(4,15-Inter.fnt)
 %xl(A,/.rockbox/wps/quaver-orbit-light/arc.bmp,0,0)
-# A show page's cover's rounded corners (B1-T64): album art's (ART = COVER)
-%xl(cvtl,/.rockbox/wps/quaver-orbit-light/artc-tl.bmp,0,0)
-%xl(cvtr,/.rockbox/wps/quaver-orbit-light/artc-tr.bmp,52,0)
-%xl(cvbl,/.rockbox/wps/quaver-orbit-light/artc-bl.bmp,0,52)
-%xl(cvbr,/.rockbox/wps/quaver-orbit-light/artc-br.bmp,52,52)
 %xl(S,nodesel.bmp,0,0,45)
 %xl(Nm2,/.rockbox/wps/quaver-orbit-light/nodem2.bmp,0,0,45)
 %xl(Nm1,/.rockbox/wps/quaver-orbit-light/nodem1.bmp,0,0,45)
@@ -93,10 +88,11 @@
 #
 # A show page's header (B1-T60): the cover, and the description
 # beside it or (no cover) across
-# (B1-T64: corners rounded by album art's corner images, the art
-# surface around a cover that isn't square)
+# (its corners rounded by %Qv(radius), album art's radius, anti-
+# aliased over it, B1-T65; the art surface around a cover that
+# isn't square, B1-T64)
 %Vl(i,84,8,64,64,-)%Vb(EFEFEF)%Vf(DEE3E7)
-%?and(%if(%Qi,>,0),%Qk)<%Qv%xd(cvtl)%xd(cvtr)%xd(cvbl)%xd(cvbr)>
+%?and(%if(%Qi,>,0),%Qk)<%Qv(12)>
 %Vl(i,158,8,154,15,4)%Vb(EFEFEF)%Vf(5A616B)
 %?and(%if(%Qi,>,0),%Qk,%Qe(1,4))<%Qe(1,4)>
 %Vl(i,158,24,154,15,4)%Vb(EFEFEF)%Vf(5A616B)

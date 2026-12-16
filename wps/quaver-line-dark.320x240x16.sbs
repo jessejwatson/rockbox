@@ -33,11 +33,6 @@
 %xl(row3,row.bmp,0,-30)
 %xl(icon3,titles.bmp,0,-21,32)
 %xl(fade,fade.bmp,0,0)
-# A show page's cover's rounded corners (B1-T64)
-%xl(cvtl,artc-tl.bmp,0,0)
-%xl(cvtr,artc-tr.bmp,57,0)
-%xl(cvbl,artc-bl.bmp,0,57)
-%xl(cvbr,artc-br.bmp,57,57)
 #
 # Lists: one item fills the list area, so the selection stays in the middle
 # and %LT(offset) draws its neighbours (tools/quaver-line-lists.py says why
@@ -206,9 +201,9 @@
 %Vl(i,113,184,16,16,-)%Vb(0F0F10)
 %?and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%LT(1,nowrap),%if(%LT(2),<,1))<%xd(J,1)>
 #
-# A show page's cover (B1-T60), with rounded corners (B1-T64)
+# A show page's cover (B1-T60), with rounded corners (B1-T64, B1-T65)
 %Vl(i,16,6,64,64,-)%Vb(0F0F10)%Vf(2C2C2F)
-%?and(%if(%Qi,>,0),%Qk)<%Qv%xd(cvtl)%xd(cvtr)%xd(cvbl)%xd(cvbr)>
+%?and(%if(%Qi,>,0),%Qk)<%Qv(8)>
 #
 # Neighbours when an item is selected
 %Vl(i,16,13,26,15,5)%Vb(0F0F10)%Vf(9A9A94)

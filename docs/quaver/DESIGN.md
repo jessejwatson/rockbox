@@ -407,7 +407,7 @@ of the audio extension) open from hold OK's *Show Notes* and the Now Playing men
 |---|---|
 | `%Qi` | 1 when the description item is selected, 2 when the newest episode is (the header shows in both), else nothing (also on the jump buttons) |
 | `%Qk` | the show has a cover |
-| `%Qv` | draws the cover (64 × 64 at most, aspect kept), centred in the viewport on its `%Vf` colour if it isn't square; after the viewport's text, as `%Cd` (B1-T64) |
+| `%Qv(r)` | draws the cover (64 × 64 at most, aspect kept), centred in the viewport on its `%Vf` colour if it isn't square; after the viewport's text, as `%Cd` (B1-T64); its corners rounded to *r* px (0–15), anti-aliased over it in the viewport's `%Vb` (B1-T65) |
 | `%Qe(n,lines)` | line *n* of the description, wrapped in C to the viewport's width in its font; line *lines* ends in "…" if there's more |
 
 The wrapping is the firmware's (`quaver_wrap_line()`, at spaces, or inside a word longer than the line), as the
@@ -419,14 +419,22 @@ skin language can't measure text. In `%Qi` states the big list title and the row
 - **Orbit:** the neighbours above the selection show the bare arc; the cover at 84, 32 (screen), the description
   beside it at x 158 or from x 84 without a cover, in `15-Inter`.
 
-**Cover (B1-T64).** Rounded as the album art is ([Rounded album art](#rounded-album-art)): the cover's viewport is
-`%Qv%xd(cvtl)%xd(cvtr)%xd(cvbl)%xd(cvbr)`, the four corner images that round each theme's album art (Line's
-`artc-*.bmp`, radius 7; Orbit's, radius 12, made for its 64 px art box), loaded at the cover box's corners. They
-were made for the same page colour as the lists', so no new images; accent variants load the base theme's. `%Vf` is
-the art surface (Line `div`, Orbit `surf`), so a wide or tall cover sits centred on a rounded card, as album art does
-with `%Cl(…,c,c)`. The companion scales a feed's cover to fit `art_size` with its aspect kept (it doesn't crop), and
-the firmware scales that to fit 64 × 64 (`FORMAT_RESIZE | FORMAT_KEEP_ASPECT`, up or down), so the whole cover is
-always shown.
+**Cover (B1-T64, B1-T65).** `%Qv(r)` rounds the cover itself: after drawing it, it fills the part of the box outside a
+rounded rectangle of radius *r* with the page colour (the viewport's `%Vb`), with 4 × 4 supersampled alpha
+(`lcd_alpha_bitmap_part`), so each edge pixel is the page colour blended over the cover pixel that's actually there.
+It is the resume card's corner code (`fill_corners()` in `apps/quaver_card.c`, B1-T58), shared as
+`quaver_round_corners()`. Line uses `%Qv(8)` (about the resume card's 5 px at 44 px, at 64 px), Orbit `%Qv(12)`,
+its album art's radius for the same 64 px box. `%Vf` is the art surface (Line `div`, Orbit `surf`), so a wide or tall
+cover sits centred on a rounded card, as album art does with `%Cl(…,c,c)`. The companion scales a feed's cover to fit
+`art_size` with its aspect kept (it doesn't crop), and the firmware scales that to fit 64 × 64
+(`FORMAT_RESIZE | FORMAT_KEEP_ASPECT`, up or down), so the whole cover is always shown.
+
+*Why B1-T64's corners looked cut off.* B1-T64 put album art's corner images over the cover. Those can't blend with
+the art (see [Rounded album art](#rounded-album-art)): a pixel at least half inside the curve is magenta, so the cover
+shows at full strength, and one outside is the page colour mixed towards the art *surface*, not towards the cover. On
+a cover the edge was therefore a hard step, and at a 7 px radius the step is 4, 2, 1, 1 px: a diagonal notch, not a
+curve (Orbit's 12 px gave a longer staircase). Blending over the real pixels makes the same radius read as round.
+The resume cards always blended this way, so they weren't affected.
 
 *Why the top was sometimes cut off.* `%Qv` used to draw the bitmap while its viewport's tags were being rendered,
 before the viewport's text. The skin engine then wrote the viewport's first line, which clears the line's height (in

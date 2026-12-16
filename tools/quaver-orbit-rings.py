@@ -164,18 +164,19 @@ HINT_LINE = '%?Qd<%Qd|%LN · {hint}>'.format(hint=HINT)
 NO_HEADER = '%if(%Qi,<,1)'
 HEADER = '%if(%Qi,>,0)'
 HDR_X, HDR_Y = 84, 8         # list area coordinates
-COVER = 64                   # = ART: album art's corner images fit it (B1-T64)
+COVER = 64
 DESC_LINES, DESC_PITCH, DESC_H = 4, 16, 15
 
 
 def show_header(c):
     s = ('#\n# A show page\'s header (B1-T60): the cover, and the description\n'
          '# beside it or (no cover) across\n'
-         '# (B1-T64: corners rounded by album art\'s corner images, the art\n'
-         '# surface around a cover that isn\'t square)\n'
+         '# (its corners rounded by %%Qv(radius), album art\'s radius, anti-\n'
+         '# aliased over it, B1-T65; the art surface around a cover that\n'
+         '# isn\'t square, B1-T64)\n'
          '%%Vl(i,%d,%d,%d,%d,-)%%Vb(%s)%%Vf(%s)\n'
-         '%%?and(%s,%%Qk)<%%Qv%%xd(cvtl)%%xd(cvtr)%%xd(cvbl)%%xd(cvbr)>\n'
-         % (HDR_X, HDR_Y, COVER, COVER, c['bg'], c['surf'], HEADER))
+         '%%?and(%s,%%Qk)<%%Qv(%d)>\n'
+         % (HDR_X, HDR_Y, COVER, COVER, c['bg'], c['surf'], HEADER, ART_R))
     for cover, x in ((True, HDR_X + COVER + 10), (False, HDR_X)):
         for i in range(DESC_LINES):
             tag = '%%Qe(%d,%d)' % (i + 1, DESC_LINES)
@@ -532,11 +533,6 @@ def sbs(mode, c):
 %Fl(3,{disp})
 %Fl(4,{text})
 %xl(A,arc.bmp,0,0)
-# A show page's cover's rounded corners (B1-T64): album art's (ART = COVER)
-%xl(cvtl,artc-tl.bmp,0,0)
-%xl(cvtr,artc-tr.bmp,{co},0)
-%xl(cvbl,artc-bl.bmp,0,{co})
-%xl(cvbr,artc-br.bmp,{co},{co})
 {nodes}#
 # Lists: one item fills the list area, so the selection stays on the
 # ring at 9 o'clock and %LT/%LI(offset) draw its neighbours around it.
@@ -549,7 +545,7 @@ def sbs(mode, c):
 %s%?Lt<%Lt|>
 %V(214,5,64,15,2)%Vb({bg})%Vf({fg})
 %ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
-""".format(mono=FONT_MONO, disp=FONT_DISP, text=FONT_TEXT, uiy=UI_Y, co=COVER - ART_R,
+""".format(mono=FONT_MONO, disp=FONT_DISP, text=FONT_TEXT, uiy=UI_Y,
            nodes=''.join('%%xl(%s,%s,0,0,%d)\n' % (lab, f, len(ICONS) + 2)
                          for lab, f, _, _, _, _ in node_spots()), **c)
     s += battery(c)
