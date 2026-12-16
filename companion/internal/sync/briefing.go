@@ -15,10 +15,14 @@ import (
 // sync: a failure is a warning. Once per sync, even after a pause.
 func (s *Session) makeBriefing(ctx context.Context) error {
 	cfg := s.Deps.Briefing
-	if cfg == nil || !cfg.Enabled || s.briefingDone {
+	if s.briefingDone {
 		return nil
 	}
-	if s.deliverReady(cfg) {
+	if cfg == nil || !cfg.Enabled {
+		s.clearBriefingNext() // DB-T05: no briefing, nothing after it
+		return nil
+	}
+	if s.deliverReady(ctx, cfg) {
 		s.briefingDone = true
 		return nil
 	}
@@ -33,6 +37,7 @@ func (s *Session) makeBriefing(ctx context.Context) error {
 		}
 	}
 	s.Progress(Event{Phase: PhaseBriefing, File: BriefingWriting})
+	env.AfterWrite = s.afterWrite(cfg) // DB-T05
 	err := briefing.Run(ctx, cfg, env, s.Mount, s.Now())
 	if ctx.Err() != nil {
 		return ctx.Err() // paused or stopped: made again after a resume
@@ -47,7 +52,7 @@ func (s *Session) makeBriefing(ctx context.Context) error {
 // deliverReady puts the briefing prepared ahead of time for the day this
 // one would cover on the card (Deps.BriefingReady, DB-T07), and is true if
 // it did. If it can't be, one is made as at any sync.
-func (s *Session) deliverReady(cfg *briefing.Config) bool {
+func (s *Session) deliverReady(ctx context.Context, cfg *briefing.Config) bool {
 	if s.Deps.BriefingReady == nil {
 		return false
 	}
@@ -64,6 +69,7 @@ func (s *Session) deliverReady(cfg *briefing.Config) bool {
 		s.Log.Warn("briefing: the prepared one wasn't put on the card; made now instead", "dir", dir, "err", err)
 		return false
 	}
+	s.afterDelivered(ctx, cfg) // DB-T05
 	return true
 }
 

@@ -1421,6 +1421,55 @@ Each news or Instapaper article in *summary* mode is summarised with its own
 call, up to `max_articles` per briefing (each one takes a few seconds on a
 CPU). Articles past the cap are read as their headline.
 
+#### After the briefing
+
+The briefing can go straight on to some music, a podcast episode or a
+playlist when it ends. It does this only when the briefing plays to the end,
+not when you skip or stop it.
+
+| Command | After the briefing |
+|---------|--------------------|
+| `quaver briefing after` | shows the setting |
+| `quaver briefing after none` | nothing (the default) |
+| `quaver briefing after music [--length L] [--rules TEXT]` | music from the card |
+| `quaver briefing after podcast` | the newest podcast episode you haven't finished (`--pick ai` lets the AI choose) |
+| `quaver briefing after playlist NAME` | a playlist on the card |
+
+`--length` is `one album` (the default), `2 albums`, `12 songs` or
+`45 minutes`. With a length, a playlist is cut to it, and a podcast in
+minutes gets as many episodes as fill it.
+
+**Who picks.** With the AI writer set up (`quaver briefing writer`), its
+model picks the music. It goes by your rules, your About me and the day: the
+weekday, the weather and what's in your calendar. Rules are plain English,
+for example "upbeat on weekdays; prefer albums I haven't played lately;
+never Christmas music outside December". Without the AI, or if its answer
+can't be used, simple rules pick instead:
+- **Music:** the album you've played least lately, never-played ones first.
+  Christmas music is only picked in December. With a length in songs, the
+  songs are shuffled from those albums, leaving out any played this week.
+- **Podcast:** the newest episode you haven't finished. The Daily Briefing
+  itself is never picked.
+
+`--pick rules` never asks the AI.
+
+**Only what's on the card.** The pick is made at each sync, after the
+briefing is written, and only from what's on the card then. That means the
+songs Quaver synced (with the server's play history), the episodes, and the
+playlists in `/Playlists`, without entries whose files are missing. It's
+written to `/.quaver/briefing-next.m3u8` on the card, and the briefing's
+show notes end with "Up next: …". With the briefing or the pick turned off,
+the sync removes the file.
+
+```yaml
+after:
+  mode: music              # none | music | podcast | playlist
+  rules: upbeat on weekdays
+  length: one album
+  playlist: Morning        # for mode: playlist
+  pick: ai                 # ai | rules
+```
+
 ### Background sync
 
 `brew services start quaver-beta` (or `quaver`) runs `quaver agent`. It watches for the card and

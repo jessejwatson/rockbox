@@ -41,6 +41,11 @@ type Song struct {
 	BitRate     int       `json:"bitRate"`
 	Created     time.Time `json:"created"`
 	Starred     string    `json:"starred,omitempty"`
+	Genre       string    `json:"genre,omitempty"`
+	// PlayCount and Played (last played) are OpenSubsonic's (Navidrome
+	// sends them); zero when the server doesn't.
+	PlayCount int64     `json:"playCount,omitempty"`
+	Played    time.Time `json:"played,omitempty"`
 }
 
 // Album is an album with songs (getAlbum) or a list entry (getAlbumList2).
@@ -51,6 +56,10 @@ type Album struct {
 	Year      int       `json:"year"`
 	Created   time.Time `json:"created"`
 	SongCount int       `json:"songCount"`
+	Genre     string    `json:"genre,omitempty"`
+	Duration  int       `json:"duration,omitempty"`
+	PlayCount int64     `json:"playCount,omitempty"`
+	Played    time.Time `json:"played,omitempty"` // last played (OpenSubsonic)
 	Song      []Song    `json:"song"`
 }
 
