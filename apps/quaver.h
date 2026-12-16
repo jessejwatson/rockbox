@@ -539,6 +539,22 @@ bool quaver_podcasts_show_notes(const char *path);
 bool quaver_text_viewer(const char *title, const char *meta,
                         const char *text);
 bool quaver_text_viewer_open(void);    /* one is showing (no nesting) */
+
+/* B1-T62, apps/quaver_chapters.c: the playing episode's chapters (the
+ * companion's "<file>.chapters", ".chapters" in place of the audio
+ * extension: "<start_ms>\t<title>" lines), read once per episode in the
+ * UI thread. quaver_chapters(): how many (0: none, or not an episode);
+ * the one playing (-1 none) and a title; Prev / Next on Now Playing
+ * (dir -1 / 1): true if a chapter skip did it, false to do as without
+ * chapters; the Now Playing menu's Chapters list (true for USB; OK seeks
+ * and asks for Now Playing, quaver_hold_back_request()); its rows' %Qd
+ * ("Playing" on the chapter playing, NULL in other lists) */
+int quaver_chapters(void);
+int quaver_chapter_current(void);
+const char *quaver_chapter_title(int i);
+bool quaver_chapter_skip(int dir);
+bool quaver_chapters_screen(void);
+const char *quaver_chapters_detail(const struct gui_synclist *l, int item);
 /* One line of s wrapped to width px in font: its length in *len (a new
  * line ends it; it breaks at a space, or in a word longer than the line);
  * returns where the next starts */

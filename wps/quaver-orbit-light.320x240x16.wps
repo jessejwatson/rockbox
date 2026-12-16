@@ -157,7 +157,8 @@
 %V(256,190,56,14,2)%Vb(EFEFEF)%Vf(087D6B)
 %ar%Qx
 #
-# Centre: art, track and play state, or the volume while it changes.
+# Centre: art, track and play state, or the volume while it changes. Under
+# the title, the artist, or the podcast chapter playing (%Qy, B1-T62).
 # The art viewport's %Vb is the surface colour: bands around non-square
 # art are a rounded card. No viewport that refreshes overlaps it.
 %?mv(2)<%Vd(v)|%Vd(c)%?C<%Vd(a)|%Vd(n)>>
@@ -170,7 +171,7 @@
 %Vl(c,92,122,136,24,3)%Vb(EFEFEF)%Vf(101418)
 %ac%s%?it<%it|%fn>
 %Vl(c,90,148,140,16,4)%Vb(EFEFEF)%Vf(5A616B)
-%ac%s%?ia<%ia|%?iA<%iA|>>
+%ac%s%?Qy<%Qy|%?ia<%ia|%?iA<%iA|>>>
 %Vl(c,96,167,128,14,2)%Vb(EFEFEF)%Vf(5A616B)
 %ac%pc / %pt
 # Hidden, the art viewport is cleared to its own %Vb (the surface): during

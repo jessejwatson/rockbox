@@ -943,6 +943,11 @@ long gui_wps_show(void)
                 /* prev / restart */
             case ACTION_WPS_SKIPPREV:
                 last_left = current_tick;
+#ifdef QUAVER
+                /* quaver (B1-T62): an episode's chapters, if it has them */
+                if (quaver_chapter_skip(-1))
+                    break;
+#endif
 
                 /* if we're in A/B repeat mode and the current position
                    is past the A marker, jump back to the A marker... */
@@ -959,6 +964,10 @@ long gui_wps_show(void)
                    OR if skip length set, hop by predetermined amount. */
             case ACTION_WPS_SKIPNEXT:
                 last_right = current_tick;
+#ifdef QUAVER
+                if (quaver_chapter_skip(1))     /* B1-T62, as above */
+                    break;
+#endif
 
                 /* if we're in A/B repeat mode and the current position is
                    before the A marker, jump to the A marker... */

@@ -120,7 +120,7 @@ The same in every theme, from the designs:
 | Hold MENU | **Home** | Home |
 | BACK | Up one level, to the item you opened | Back to the screen you opened it from (see [BACK](#back)) |
 | Hold BACK | **Jumps to Now Playing** (resumes the last song if nothing is playing; with nothing to resume, opens Music) | |
-| Prev / Next | | Previous / next song; hold to seek |
+| Prev / Next | | Previous / next song; hold to seek. In a podcast episode with chapters: previous / next chapter (see [Podcasts](#podcasts)) |
 | Volume keys | Volume | Volume |
 | POWER | See [Power button](#power-button) | |
 | Hold POWER | Turns the player off | Stops the song, then turns the player off |
@@ -159,6 +159,7 @@ style:
 | **Sleep Timer: Off / 30s … 12h** | Opens the sleep timer picker (below) |
 | **Playing Next** | The queue. BACK returns to the menu; OK on a song plays it and closes the menu, back to Now Playing; hold BACK goes to Now Playing too |
 | **Show Notes** | Only while a podcast episode with notes plays: its notes in the [text viewer](#podcasts). BACK returns to the menu |
+| **Chapters** | Only while a podcast episode with chapters plays: its chapters (*12:34 Topic*), on the one playing (marked *Playing*). OK plays from that chapter and goes to Now Playing; BACK returns to the menu |
 
 - The values change in place and the menu stays open, so you can press OK again for the next value.
 - BACK or MENU closes it, back on the screen and item you were on. Hold MENU goes Home, hold BACK goes to Now Playing.
@@ -314,7 +315,13 @@ app*. Podcasts aren't in Music's database, so episodes never show up in Songs, A
 - **The text viewer** fills the screen: the title large, the episode's date and length under it, then the text.
   The wheel scrolls it (as lists do, following *Scrolling*), and the volume buttons still work. BACK (or OK) returns
   to where you were, hold BACK goes to Now Playing, MENU opens the Now Playing menu and hold MENU goes Home.
-- Only audio files are listed: a show's `cover.jpg` and `show.txt`, the episodes' notes (`.txt`), other files,
+- **Chapters:** an episode with chapters shows the one playing on Now Playing (Line: at the bottom, where a song
+  shows *Next · …*; Orbit: under the title, in place of the artist). Prev and Next skip to the previous and next
+  chapter instead of another episode: Prev more than 3 seconds into a chapter goes back to its start, as it does for
+  songs. Next in the last chapter does what it does without chapters. Holding them still seeks. *Chapters* in the
+  Now Playing menu lists them. The episode's place and speed work as for any seek.
+- Only audio files are listed: a show's `cover.jpg` and `show.txt`, the episodes' notes (`.txt`) and chapters
+  (`.chapters`), other files,
   hidden files (such as the `._` files a Mac leaves) and unfinished downloads (`.part`) aren't. An episode the
   feed gave no date shows none and comes last.
 - BACK, hold BACK, MENU, the wheel and the jump buttons work as in the other lists.
@@ -338,9 +345,10 @@ paragraphs):
 ```
 Podcasts/<Show>/show.txt                   the show's title, its author, a blank line, the description
 Podcasts/<Show>/<YYYY-MM-DD> <Title>.txt   an episode's title, "YYYY-MM-DD · duration", a blank line, the notes
+Podcasts/<Show>/<YYYY-MM-DD> <Title>.chapters   one "<start in ms><tab><title>" a line, in order, the first at 0
 ```
 
-The player reads up to 4000 bytes of a description and 16000 of an episode's notes.
+The player reads up to 4000 bytes of a description and 16000 of an episode's notes, and up to 500 chapters.
 
 ### Play history and scrobbles
 
@@ -421,6 +429,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 33 | Podcasts | Make `/Podcasts/<Show>/2026-03-01 First.mp3` and `2026-03-02 Second.mp3` by hand (any songs, renamed), boot. Home → *Podcasts*: the show with *2 new*; open it: *Second* above *First*, each *New*. Play *Second* for a minute, then play an album: back in *Podcasts* it says *… min left*; OK resumes it where you stopped. Turn the player off and on, play music, then *Second* again: same place. Let an episode end (or skip to its last 30 s and stop): *Played*, greyed, and it doesn't repeat. Hold OK: *Mark as unplayed* makes it *New*. Check `/.quaver/podcasts.state` on the card: one line per episode, `path⇥position_ms⇥length_ms⇥played`. In Line and Orbit, Light and Dark. | |
 | 34 | Speed | Play a podcast episode. MENU: *Speed: 1x* below *Repeat*. OK: the speed picker, full screen in the theme, *1x* large with *PODCAST SPEED* under it (Orbit: a ring of ticks; Line: segments). Turn the wheel clockwise: 1.25x, 1.5x …, stopping at 2.5x (ring or bar full); anticlockwise stops at 0.5x. Volume buttons change the volume. Pick 1.5x and press OK: back in the menu, *Speed: 1.5x*, and the voice is faster at the same pitch, with no gap or restart. BACK: *1.5x* in the accent left of shuffle (Line) or above shuffle and repeat (Orbit). Now play a song from *Music*: it plays at 1x from its first second, nothing shows by shuffle, and MENU → Speed says *1x* with *MUSIC SPEED* in the picker. Set music to 0.75x. Play the episode again: 1.5x at once; the song again: 0.75x at once; no gap either way. Open the picker, turn, press BACK (and again with MENU): unchanged. Open it, hold OK: that kind is 1x, the other unchanged. Open it, hold MENU: Home. Do it in Line and Orbit, Light and Dark, and with another colour. With the episode playing at 1.5x, turn the player off and on: with nothing playing yet, MENU → Speed says 1.5x (*PODCAST SPEED*); resume: the episode plays at 1.5x where it was. Do the same with a song at 0.75x. After updating from a version with one speed: that speed is the music speed, podcasts 1x. *Settings → Advanced → Sound Settings → Timestretch* off: Speed shows 1x; OK on Speed while playing: *Please reboot to enable*; after a restart Speed works again. | |
 | 35 | Show page and notes | Next to the show of row 33 put a `cover.jpg`, a `show.txt` (`My Show`, `Me`, a blank line, then a description of a few long paragraphs) and `2026-03-02 Second.txt` (`Second`, `2026-03-02 · 12 min`, a blank line, then several paragraphs of notes, one long link without spaces). Open the show: the cover and four lines of the description ending in *…* above *Second*, which is selected. Turn back one click: *About this show* selected (*OK to read it all*); OK: the whole description, the wheel scrolls it; BACK: *About this show* again. Hold OK on *Second*: *Show Notes* under *Mark as played*; OK: the notes, under the title and *2026-03-02 · 12 MIN*, the link broken across lines; BACK: the menu; hold BACK in the notes: Now Playing. Hold OK on *First*: no *Show Notes*. Play *Second*, MENU: *Show Notes* at the end; OK, then hold MENU: Home. Play a song, MENU: no *Show Notes*. Remove `show.txt`: only the cover, no *About this show*; put it back and remove `cover.jpg`: the description across the page. No `.txt` file shows as an episode. *Scrolling* Natural and Standard; Line and Orbit, Light and Dark, and one other colour. Play a song throughout: opening the show and the notes doesn't stutter or restart it. | |
+| 36 | Chapters | Next to `2026-03-02 Second.mp3` (row 33; at least 4 minutes long) put `2026-03-02 Second.chapters` with four lines, a tab between the numbers and the titles: `0 Intro`, `60000 Part one`, `120000 Part two with a long title that scrolls`, `180000 Wrap-up`. Play *Second*: *Intro* at the bottom of Now Playing (Orbit: under the title). Next: 1:00 and *Part one*; Next, then Prev at once: *Part one* again; wait 5 s, Prev: 1:00 again. Hold Next: seeks, as before. MENU: *Chapters* after *Show Notes*; OK: the four chapters as *0:00 Intro*, *1:00 Part one*…, on the one playing, marked *Playing*; OK on *Wrap-up*: Now Playing at 3:00. Next there: as without chapters. Pause at 3:10, play an album, then *Second* again: it resumes at 3:10, at the podcast speed. Play *First* (no chapters): Prev and Next as before, no *Chapters* in the menu, nothing at the bottom. No `.chapters` file shows as an episode. Line and Orbit, Light and Dark. | |
 
 ## Companion
 

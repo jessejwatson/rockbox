@@ -60,6 +60,7 @@ enum np_item {
     NP_SLEEP,
     NP_NEXT,
     NP_NOTES,       /* B1-T60: a podcast episode with notes */
+    NP_CHAPTERS,    /* B1-T62: a podcast episode with chapters */
     NP_COUNT
 };
 
@@ -290,6 +291,8 @@ static void np_build(struct np_menu *m)
         if (i == NP_NOTES && (quaver_text_viewer_open() || !playing ||
             !quaver_podcasts_has_notes(audio_current_track()->path)))
             continue;
+        if (i == NP_CHAPTERS && !(playing && quaver_chapters()))
+            continue;
 #ifndef HAVE_PITCHCONTROL
         if (i == NP_SPEED)
             continue;
@@ -350,6 +353,8 @@ static const char *np_get_name(int i, void *data, char *buf, size_t len)
             return str(LANG_QUAVER_PLAYING_NEXT);
         case NP_NOTES:
             return "Show Notes";
+        case NP_CHAPTERS:
+            return "Chapters";
     }
     return "";
 }
@@ -374,6 +379,8 @@ static enum themable_icons np_get_icon(int i, void *data)
             return Icon_Playlist;
         case NP_NOTES:
             return Icon_Questionmark;
+        case NP_CHAPTERS:
+            return Icon_Bookmark;
     }
     return Icon_NOICON;
 }
@@ -889,6 +896,10 @@ int quaver_now_playing_menu(void)
                     goto usb;
                 break;
             }
+            case NP_CHAPTERS:   /* B1-T62: OK on one goes to Now Playing */
+                if (quaver_chapters_screen())
+                    goto usb;
+                break;
             case NP_NEXT:
             {
                 quaver_np_viewer_open = true;

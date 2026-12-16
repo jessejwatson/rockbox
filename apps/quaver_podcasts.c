@@ -1013,6 +1013,9 @@ const char *quaver_podcasts_detail(const struct gui_synclist *l, int item,
 {
     if (!l || item < 0 || item >= l->nb_items)
         return NULL;
+    const char *chapter = quaver_chapters_detail(l, item);  /* B1-T62 */
+    if (chapter)
+        return chapter;
     if (l->callback_get_item_name == ep_get_name)
     {
         if (item < hdr)     /* the description (B1-T60) */

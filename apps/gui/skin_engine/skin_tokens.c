@@ -955,6 +955,13 @@ static const char* NOINLINE get_lif_token_value(struct gui_wps *gwps,
             break;
         }
         case INTEGER:
+#ifdef QUAVER
+            /* quaver (B1-T62): a list item's text is text, set or not
+             * (Line's %if(%LT(n),<,1) "no item there"): "0:30 Topic", or
+             * an album "00 Hits", isn't the number 0 */
+            if (liftoken->type == SKIN_TOKEN_LIST_ITEM_TEXT)
+                number_set = true;
+#endif
             if (!number_set && out_text && ((*out_text >= '0' && *out_text <= '9') || (*out_text == '-' && out_text[1] >= '0' && out_text[1] <= '9')))
                 a = atoi(out_text);
             /* fall through */
@@ -1533,6 +1540,9 @@ const char *get_token_value(struct gui_wps *gwps,
                                              vp->width, vp->font,
                                              buf, buf_size);
         }
+        /* quaver (B1-T62): the podcast chapter playing */
+        case SKIN_TOKEN_QUAVER_CHAPTER:
+            return quaver_chapter_title(quaver_chapter_current());
         /* quaver (B1-T50): the playback speed, NULL at 1x */
         case SKIN_TOKEN_QUAVER_SPEED:
         {
