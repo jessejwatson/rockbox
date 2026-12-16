@@ -105,16 +105,18 @@ func (s Schedule) clock() (h, m int, err error) {
 
 func dayIndex(d string) int {
 	d = strings.ToLower(strings.TrimSpace(d))
-	if len(d) > 3 {
-		d = d[:3]
+	if len(d) < 3 {
+		return -1
 	}
-	for i, n := range dayNames {
-		if n == d {
+	for i, n := range fullDayNames { // mon, tues, thur, thursday; not monkey
+		if strings.HasPrefix(n, d) {
 			return i
 		}
 	}
 	return -1
 }
+
+var fullDayNames = []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}
 
 // on reports whether the schedule runs on a weekday.
 func (s Schedule) on(wd time.Weekday) bool {

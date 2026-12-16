@@ -28,14 +28,14 @@ func sydAt(s string) time.Time {
 func TestParseDays(t *testing.T) {
 	for in, want := range map[string]string{
 		"mon-fri": "mon,tue,wed,thu,fri", "weekdays": "mon,tue,wed,thu,fri", "Sat-Sun": "sat,sun", "fri-mon": "mon,fri,sat,sun",
-		"mon,wed,friday": "mon,wed,fri", "": "", "mon-sun": "", "all": "",
+		"mon,wed,friday": "mon,wed,fri", "": "", "mon-sun": "", "all": "", "tues,thur": "tue,thu",
 	} {
 		got, err := ParseDays(in)
 		if err != nil || strings.Join(got, ",") != want {
 			t.Errorf("%q: %v %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"funday", "mon-xyz", ","} {
+	for _, bad := range []string{"funday", "mon-xyz", ",", "monkey", "sat,sunsomeday", "mo"} {
 		if _, err := ParseDays(bad); err == nil {
 			t.Errorf("%q: no error", bad)
 		}
