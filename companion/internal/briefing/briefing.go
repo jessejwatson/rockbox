@@ -47,7 +47,7 @@ type Section struct {
 	// ID is the section's id in the config (stable: "weather", "news-2").
 	ID string `json:"id"`
 	// Kind is the source: KindWeather, KindCalendar, KindNews,
-	// KindInstapaper, KindNewOnCard.
+	// KindInstapaper, KindNewOnCard, KindURL, KindCommand.
 	Kind string `json:"kind"`
 	// Title is the heading, spoken and the chapter's name ("Weather").
 	Title string `json:"title"`
@@ -96,10 +96,12 @@ const (
 	KindNews       = "news"
 	KindInstapaper = "instapaper"
 	KindNewOnCard  = "new-on-card"
+	KindURL        = "url"     // any JSON or RSS address (DB-T06)
+	KindCommand    = "command" // a program of the user's, this computer only (DB-T06)
 )
 
 // Kinds are the section kinds, in the order `quaver briefing add` lists them.
-var Kinds = []string{KindWeather, KindCalendar, KindNews, KindInstapaper, KindNewOnCard}
+var Kinds = []string{KindWeather, KindCalendar, KindNews, KindInstapaper, KindNewOnCard, KindURL, KindCommand}
 
 // How much of each news or Instapaper item is said (Section.Mode).
 const (

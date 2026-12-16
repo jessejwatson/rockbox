@@ -172,6 +172,7 @@ func TestBriefingPreview(t *testing.T) {
 func TestBriefingRegistered(t *testing.T) {
 	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
 	briefingCommands["hello"] = func(w io.Writer, args []string) error { fmt.Fprintln(w, "hi", args); return nil }
+	help := briefingHelp
 	briefingHelp = append(briefingHelp, "  quaver briefing hello")
 	briefingAddKinds["thing"] = func(fs *flag.FlagSet, sc *briefing.SectionConfig) func() error {
 		fs.StringVar(&sc.URL, "where", "", "")
@@ -185,7 +186,7 @@ func TestBriefingRegistered(t *testing.T) {
 	defer func() {
 		delete(briefingCommands, "hello")
 		delete(briefingAddKinds, "thing")
-		briefingHelp = nil
+		briefingHelp = help
 	}()
 	if out := runBriefing(t, "hello", "x"); out != "hi [x]\n" {
 		t.Fatal(out)

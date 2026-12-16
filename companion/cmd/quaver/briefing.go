@@ -31,7 +31,7 @@ const briefingUsage = `quaver briefing: the Daily Briefing, a spoken episode mad
   quaver briefing set ID FIELD VALUE...
                                   change a section: instruction, title, enabled,
                                   place, lat, lon, calendars, url, mode, max_items,
-                                  skip, relevant_only, episodes, albums
+                                  skip, relevant_only, episodes, albums, timeout
                                   e.g. quaver briefing set weather instruction "only mention rain over 40%"
   quaver briefing set profile FIELD VALUE
                                   name, commute, commute_time, work_hours, clothing
@@ -54,7 +54,8 @@ var briefingHelp []string
 
 // briefingAddKinds are `add KIND`'s flags for kinds added from other files
 // (DB-T06: url, command): register sets the kind's flags on fs, writing
-// into sc, and returns a check run after parsing (nil: none).
+// into sc, and returns a check run after parsing (nil: none), which also
+// takes what's left in fs.Args().
 var briefingAddKinds = map[string]func(fs *flag.FlagSet, sc *briefing.SectionConfig) func() error{}
 
 // briefingEnv is the sources' environment (tests point it at fakes).
@@ -101,6 +102,12 @@ func briefingCmd(w io.Writer, args []string) error {
 			return err
 		}
 		cfg.Sections = append(cfg.Sections, *sc)
+		if err := cfg.Validate(); err != nil {
+			return err
+		}
+		if err := setHeaders(w, briefingIn, *sc, sc.Headers); err != nil { // url (DB-T06)
+			return err
+		}
 		if pos > 0 {
 			moveSection(cfg, sc.ID, pos)
 		}
@@ -112,6 +119,7 @@ func briefingCmd(w io.Writer, args []string) error {
 		if cfg.Section(args[0]) == nil {
 			return noSection(cfg, args[0])
 		}
+		gone := *cfg.Section(args[0])
 		var kept []briefing.SectionConfig
 		for _, s := range cfg.Sections {
 			if s.ID != args[0] {
@@ -119,7 +127,11 @@ func briefingCmd(w io.Writer, args []string) error {
 			}
 		}
 		cfg.Sections = kept
-		return save("Removed %s.", args[0])
+		if err := save("Removed %s.", args[0]); err != nil {
+			return err
+		}
+		briefing.ForgetHeaders(gone, briefingSecrets)
+		return nil
 	case "move", "mv":
 		if len(args) != 2 {
 			return errors.New("usage: quaver briefing move ID POSITION")
@@ -239,6 +251,8 @@ func sectionSummary(s briefing.SectionConfig) string {
 		if s.RelevantOnly {
 			p = append(p, "only if relevant")
 		}
+	case briefing.KindURL, briefing.KindCommand:
+		p = append(p, genericSummary(s)...)
 	}
 	return strings.Join(p, "; ")
 }
@@ -294,7 +308,7 @@ func briefingAddFlags(w io.Writer, cfg *briefing.Config, args []string) (*briefi
 		}
 		return nil, 0, err
 	}
-	if fs.NArg() > 0 {
+	if fs.NArg() > 0 && check == nil {
 		return nil, 0, fmt.Errorf("unexpected %q (flags go after the kind: quaver briefing add %s -h)", fs.Arg(0), kind)
 	}
 	fs.Visit(func(f *flag.Flag) {
@@ -314,7 +328,7 @@ func briefingAddFlags(w io.Writer, cfg *briefing.Config, args []string) (*briefi
 		}
 	}
 	sc.Calendars = lines(cals.String())
-	sc.Skip = splitList(skip.String())
+	sc.Skip = append(sc.Skip, splitList(skip.String())...)
 	sc.Enabled = !*off
 	sc.ID = *id
 	if sc.ID == "" {
@@ -348,6 +362,9 @@ func addHint(sc *briefing.SectionConfig) string {
 		return "Add a calendar: quaver briefing set " + sc.ID + " calendars ICS-URL"
 	case (sc.Kind == briefing.KindNews || sc.Kind == briefing.KindInstapaper) && sc.URL == "":
 		return "Set its feed: quaver briefing set " + sc.ID + " url FEED-URL"
+	}
+	if sc.Kind == briefing.KindURL || sc.Kind == briefing.KindCommand {
+		return "Try it: quaver briefing test " + sc.ID
 	}
 	return "Try it: quaver briefing preview"
 }
@@ -450,6 +467,8 @@ func briefingSet(cfg *briefing.Config, args []string) error {
 		sc.Mode = v
 	case "max_items", "max":
 		sc.MaxItems, err = strconv.Atoi(v)
+	case "timeout": // url, command (DB-T06)
+		sc.Timeout, err = time.ParseDuration(v)
 	case "skip":
 		sc.Skip = splitList(strings.Join(vals, ","))
 	case "relevant_only", "relevant":

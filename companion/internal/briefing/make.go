@@ -51,6 +51,8 @@ var Sources = map[string]Source{
 	KindNews:       News{},
 	KindInstapaper: News{},
 	KindNewOnCard:  NewOnCardSource{},
+	KindURL:        URLSource{},
+	KindCommand:    CommandSource{},
 }
 
 // SourceTimeout is the longest one source may take.
@@ -105,7 +107,7 @@ func Gather(ctx context.Context, cfg *Config, env *Env, now time.Time) (Facts, e
 					res[i].err = fmt.Errorf("source failed: %v", r)
 				}
 			}()
-			sctx, cancel := context.WithTimeout(ctx, SourceTimeout)
+			sctx, cancel := context.WithTimeout(ctx, max(SourceTimeout, sc.Timeout+5*time.Second)) // a section's own timeout ends it first
 			defer cancel()
 			res[i].sec, res[i].err = src.Fetch(sctx, sc, env, covers)
 		}(i, sc)
