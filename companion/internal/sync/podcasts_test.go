@@ -119,6 +119,8 @@ const (
 	pB3 = "Podcasts/Show B/2024-05-03 Episode 3.mp3"
 	cA  = "Podcasts/Show A/cover.jpg"
 	cB  = "Podcasts/Show B/cover.jpg"
+	tA  = "Podcasts/Show A/show.txt" // B1-T59
+	tB  = "Podcasts/Show B/show.txt"
 )
 
 func eq(a, b []string) bool { return strings.Join(a, "\n") == strings.Join(b, "\n") }
@@ -135,7 +137,7 @@ func TestPodcastsNewestKeepAndCovers(t *testing.T) {
 	if r.Episodes != 4 || r.Failed != 0 || r.Tip != CacheTip {
 		t.Fatalf("%+v", r)
 	}
-	want := []string{"Podcasts/Mine/x.mp3", pA4, pA5, cA, "Podcasts/Show A/notes.txt", pB2, pB3, cB}
+	want := []string{"Podcasts/Mine/x.mp3", pA4, pA5, cA, "Podcasts/Show A/notes.txt", tA, pB2, pB3, cB, tB}
 	if got := e.podFiles(); !eq(got, want) {
 		t.Fatalf("files:\n%s", strings.Join(got, "\n"))
 	}
@@ -177,7 +179,7 @@ func TestPodcastsNewestKeepAndCovers(t *testing.T) {
 	e.dev.Podcasts.Keep = 1
 	e.save()
 	_, r = e.mustSync()
-	if want := []string{"Podcasts/Mine/x.mp3", "Podcasts/Show A/2024-05-06 Episode 6.mp3", cA, "Podcasts/Show A/notes.txt", pB3, cB}; !eq(e.podFiles(), want) {
+	if want := []string{"Podcasts/Mine/x.mp3", "Podcasts/Show A/2024-05-06 Episode 6.mp3", cA, "Podcasts/Show A/notes.txt", tA, pB3, cB, tB}; !eq(e.podFiles(), want) {
 		t.Fatalf("keep 1: %v", e.podFiles())
 	}
 
@@ -185,7 +187,7 @@ func TestPodcastsNewestKeepAndCovers(t *testing.T) {
 	e.dev.Podcasts.Shows, e.dev.Podcasts.Selected = "selected", []string{e.pods.FeedURL("b")}
 	e.save()
 	e.mustSync()
-	if want := []string{"Podcasts/Mine/x.mp3", "Podcasts/Show A/notes.txt", pB3, cB}; !eq(e.podFiles(), want) {
+	if want := []string{"Podcasts/Mine/x.mp3", "Podcasts/Show A/notes.txt", pB3, cB, tB}; !eq(e.podFiles(), want) {
 		t.Fatalf("selected: %v", e.podFiles())
 	}
 

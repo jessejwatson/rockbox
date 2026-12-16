@@ -236,7 +236,7 @@ func (s *Session) fetchFeed(ctx context.Context, feedURL string) (*podcast.Feed,
 // planPodcasts collects the wanted episodes into p.Episodes. A feed that
 // fails is a warning: its show is skipped (its episodes on the card stay).
 func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
-	p.Episodes, p.EpisodesKept, p.ShowArt = map[string]*Item{}, map[string]bool{}, map[string]string{}
+	p.Episodes, p.EpisodesKept, p.ShowArt, p.ShowText = map[string]*Item{}, map[string]bool{}, map[string]string{}, map[string]string{}
 	marks, err := podcast.ReadState(s.Mount)
 	if err != nil {
 		s.Log.Warn("podcasts: can't read the player's state; nothing counts as played", "err", err)
@@ -309,6 +309,9 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 		if f.Image != "" {
 			p.ShowArt[path.Join(PodcastDir, dir)] = f.Image
 		}
+		ft := *f
+		ft.Title = show
+		p.ShowText[path.Join(PodcastDir, dir)] = podcast.ShowText(&ft)
 		for _, e := range f.Newest(pc.Keep) {
 			key := podcast.Key(sub.FeedURL, e.GUID)
 			old, had := s.State.Podcasts[key]
@@ -509,9 +512,14 @@ func (s *Session) recordEpisode(it *Item, size int64) {
 	old, had := s.State.Podcasts[ref.Key]
 	if had && old.Path != it.Path {
 		os.Remove(s.abs(old.Path))
+		if old.Notes != "" {
+			os.Remove(s.abs(old.Notes))
+		}
+		old.Notes, old.NotesSum = "", ""
 	}
 	s.State.Podcasts[ref.Key] = device.EpisodeState{Path: it.Path, Size: size, Show: ref.Show, FeedURL: ref.FeedURL,
-		GUID: ref.Episode.GUID, Title: ref.Episode.Title, Published: ref.Episode.Published}
+		GUID: ref.Episode.GUID, Title: ref.Episode.Title, Published: ref.Episode.Published,
+		Notes: old.Notes, NotesSum: old.NotesSum}
 	s.Result.Episodes++
 }
 
@@ -531,8 +539,13 @@ func (s *Session) removeEpisode(key string) {
 	if !ok {
 		return
 	}
-	if err := os.Remove(s.abs(st.Path)); err != nil && !os.IsNotExist(err) {
-		s.Log.Warn("remove", "path", st.Path, "err", err)
+	for _, p := range []string{st.Path, st.Notes} {
+		if p == "" {
+			continue
+		}
+		if err := os.Remove(s.abs(p)); err != nil && !os.IsNotExist(err) {
+			s.Log.Warn("remove", "path", p, "err", err)
+		}
 	}
 	if s.podMarks != nil && s.podMarks.Played("/"+st.Path) {
 		s.State.PodcastsPlayed[key] = s.Now().UTC()
@@ -565,6 +578,12 @@ func (s *Session) finishPodcasts() error {
 		if !live[dir] {
 			os.Remove(s.abs(a.Path))
 			delete(s.State.PodcastArt, dir)
+		}
+	}
+	for dir, f := range s.State.PodcastText {
+		if !live[dir] {
+			os.Remove(s.abs(f.Path))
+			delete(s.State.PodcastText, dir)
 		}
 	}
 	for _, p := range s.removedEpisodes {

@@ -34,6 +34,11 @@ type Feed struct {
 	Image    string // the show's artwork URL (itunes:image, else image/url)
 	Episodes []Episode
 
+	// Description is the show's description as the feed has it (HTML or
+	// plain text): the longest of itunes:summary, description and
+	// content:encoded (Atom: subtitle). PlainText converts it (B1-T59).
+	Description string
+
 	Link       string // the show's web page (the channel's <link>)
 	NewFeedURL string // itunes:new-feed-url: the address the show says it has moved to
 	// Warnings are the problems the parse got past: a feed that breaks off
@@ -50,6 +55,11 @@ type Episode struct {
 	Length    int64  // bytes, as the feed says (often 0 or wrong)
 	Type      string // the enclosure's MIME type
 	Duration  time.Duration
+	// Notes are the episode's show notes as the feed has them (HTML or
+	// plain text): the longest of content:encoded, description and
+	// itunes:summary (Atom: content, summary). PlainText converts them
+	// (B1-T59).
+	Notes string
 }
 
 // Key is the episode's stable id: its feed and guid (the enclosure URL
@@ -237,6 +247,7 @@ type parser struct {
 
 	f                 *Feed
 	author, itAuthor  string
+	descs             []string // the show's description sources, by preference
 	itImage, rssImage string
 	logo, icon, self  string
 	items             []item
@@ -245,6 +256,7 @@ type parser struct {
 type item struct {
 	title, itTitle, guid, date, altDate, duration string
 	encs, media                                   []enclosure
+	content, desc, summary                        string // the show notes' sources
 }
 
 // or fills it's empty fields from d's.
@@ -253,7 +265,8 @@ func (it *item) or(d item) {
 		dst *string
 		src string
 	}{{&it.title, d.title}, {&it.itTitle, d.itTitle},
-		{&it.guid, d.guid}, {&it.date, d.date}, {&it.altDate, d.altDate}, {&it.duration, d.duration}} {
+		{&it.guid, d.guid}, {&it.date, d.date}, {&it.altDate, d.altDate}, {&it.duration, d.duration},
+		{&it.content, d.content}, {&it.desc, d.desc}, {&it.summary, d.summary}} {
 		if *f.dst == "" {
 			*f.dst = f.src
 		}
@@ -463,10 +476,27 @@ func (p *parser) showField(se xml.StartElement) bool {
 		p.logo = strings.TrimSpace(p.text(se))
 	case p.atom && p.plain(n, "icon"):
 		p.icon = strings.TrimSpace(p.text(se))
+	case p.is(n, itunesNS, "summary"):
+		p.desc(0, se)
+	case !p.atom && p.plain(n, "description"), p.atom && p.plain(n, "subtitle"):
+		p.desc(1, se)
+	case p.is(n, contentNS, "encoded"):
+		p.desc(2, se)
 	default:
 		return false
 	}
 	return true
+}
+
+// desc keeps one of the show's description sources (rank: its preference,
+// for a tie), the first of each.
+func (p *parser) desc(rank int, se xml.StartElement) {
+	for len(p.descs) <= rank {
+		p.descs = append(p.descs, "")
+	}
+	if s := p.markup(se); p.descs[rank] == "" {
+		p.descs[rank] = s
+	}
 }
 
 // item reads an item, up to its end or the next item's start (an item
@@ -543,13 +573,59 @@ func (p *parser) itemField(it *item, se xml.StartElement) bool {
 		}
 	case p.is(n, mediaNS, "content"):
 		it.media = append(it.media, enclosure{attr(se, "url"), attr(se, "type"), attr(se, "fileSize")})
-	case p.plain(n, "description"), p.plain(n, "summary"), p.plain(n, "content"), p.is(n, contentNS, "encoded"),
-		p.is(n, itunesNS, "summary"), p.is(n, itunesNS, "subtitle"), p.is(n, mediaNS, "description"):
+	// the show notes: HTML, read whole whatever its tags (B1-T59)
+	case p.is(n, contentNS, "encoded"), p.atom && p.plain(n, "content"):
+		first2(&it.content, p.markup(se))
+	case !p.atom && p.plain(n, "description"), p.atom && p.plain(n, "summary"):
+		first2(&it.desc, p.markup(se))
+	case p.is(n, itunesNS, "summary"):
+		first2(&it.summary, p.markup(se))
+	case p.plain(n, "summary"), p.plain(n, "content"), p.is(n, itunesNS, "subtitle"), p.is(n, mediaNS, "description"):
 		p.text(se) // HTML: passed over whole, whatever its tags
 	default:
 		return false // gone into by the caller
 	}
 	return true
+}
+
+func first2(dst *string, s string) {
+	if *dst == "" {
+		*dst = s
+	}
+}
+
+// markup reads an element's content as text, as text does, but with the
+// tags of the HTML elements in it written back (as <name> and </name>,
+// without attributes): a feed that puts its HTML in as elements, not
+// escaped or in CDATA, then reads the same as one that escapes it.
+// PlainText turns either into text.
+func (p *parser) markup(start xml.StartElement) string {
+	var b strings.Builder
+	for {
+		t, ok := p.next()
+		if !ok {
+			return b.String()
+		}
+		switch t := t.(type) {
+		case xml.CharData:
+			b.Write(t)
+		case xml.StartElement:
+			if p.isItem(t.Name) || p.isOuter(t.Name) {
+				p.back = t
+				return b.String()
+			}
+			b.WriteString("<" + t.Name.Local + ">")
+		case xml.EndElement:
+			if t.Name == start.Name {
+				return b.String()
+			}
+			if p.isItem(t.Name) {
+				p.back = t
+				return b.String()
+			}
+			b.WriteString("</" + t.Name.Local + ">")
+		}
+	}
 }
 
 // text reads an element's text, its children's included, up to its end
@@ -624,6 +700,7 @@ func (p *parser) feed(feedURL string, tags int) (*Feed, error) {
 		}
 	}
 	f.Author = firstOf(p.itAuthor, p.author)
+	f.Description = longest(p.descs...)
 	f.Image = firstOf(p.itImage, p.rssImage, p.logo, p.icon)
 	base := baseURL(feedURL, p.self, f.Link)
 	if f.NewFeedURL != "" {
@@ -670,6 +747,7 @@ func (p *parser) feed(feedURL string, tags int) (*Feed, error) {
 			e.Published = ParseDate(it.altDate)
 		}
 		e.Duration = ParseDuration(it.duration)
+		e.Notes = longest(it.content, it.desc, it.summary)
 		cands = append(cands, cand{e: e, guid: e.GUID, title: e.Title})
 	}
 

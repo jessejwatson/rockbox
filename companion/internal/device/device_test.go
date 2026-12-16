@@ -93,6 +93,51 @@ func TestStateRoundTrip(t *testing.T) {
 	}
 }
 
+// A state.json from before B1-T59 (no podcast_text, no notes on its
+// episodes) still loads, and gains the new fields empty; saved again, an
+// episode without notes doesn't write them (omitempty).
+func TestOldStateLoads(t *testing.T) {
+	m := t.TempDir()
+	old := `{"version":1,"device_id":"d","server":"s","last_sync":"2026-12-01T10:00:00Z","transcode_profile":"",
+"songs":{},"albums_art":{},"playlists":{},"favourites_base":[],
+"podcasts":{"k1":{"path":"Podcasts/S/2026-11-30 E.mp3","size":10,"show":"S","feed_url":"https://x.example/f.xml",
+"guid":"g","title":"E","published":"2026-11-30T00:00:00Z"}},
+"podcast_art":{"Podcasts/S":{"path":"Podcasts/S/cover.jpg","image":"https://x.example/a.jpg"}}}`
+	os.MkdirAll(filepath.Join(m, ".quaver"), 0o755)
+	if err := os.WriteFile(StatePath(m), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadState(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ep := s.Podcasts["k1"]; ep.Path != "Podcasts/S/2026-11-30 E.mp3" || ep.Notes != "" || ep.NotesSum != "" {
+		t.Fatalf("episode %+v", ep)
+	}
+	if s.PodcastText == nil || len(s.PodcastText) != 0 || s.PodcastArt["Podcasts/S"].Path != "Podcasts/S/cover.jpg" {
+		t.Fatalf("podcast_text %v, art %v", s.PodcastText, s.PodcastArt)
+	}
+	if err := s.Save(m); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(StatePath(m))
+	if strings.Contains(string(b), "notes") || strings.Contains(string(b), "podcast_text") {
+		t.Fatalf("empty new fields written: %s", b)
+	}
+	s.PodcastText["Podcasts/S"] = TextFile{Path: "Podcasts/S/show.txt", Sum: "abc"}
+	ep := s.Podcasts["k1"]
+	ep.Notes, ep.NotesSum = "Podcasts/S/2026-11-30 E.txt", "def"
+	s.Podcasts["k1"] = ep
+	if err := s.Save(m); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := LoadState(m)
+	if err != nil || s2.PodcastText["Podcasts/S"].Sum != "abc" || s2.Podcasts["k1"].Notes != "Podcasts/S/2026-11-30 E.txt" ||
+		s2.Podcasts["k1"].NotesSum != "def" {
+		t.Fatalf("round trip: %+v %+v %v", s2.PodcastText, s2.Podcasts["k1"], err)
+	}
+}
+
 func TestEjectCommands(t *testing.T) {
 	if c := EjectCommands("darwin", "/Volumes/H2"); c[0][0] != "diskutil" {
 		t.Fatal(c)

@@ -26,6 +26,9 @@ type Show struct {
 	Author   string
 	Episodes []Episode // oldest first
 	NoImage  bool
+	// Description is the channel's <description> (HTML, escaped into the
+	// feed), "" for none (B1-T59)
+	Description string
 }
 
 // Episode is one fake episode.
@@ -34,6 +37,9 @@ type Episode struct {
 	Title     string
 	Published time.Time
 	Data      []byte
+	// Notes are the item's content:encoded (HTML, in CDATA), "" for none
+	// (B1-T59)
+	Notes string
 }
 
 // Server serves the shows.
@@ -91,6 +97,19 @@ func (s *Server) Publish(slug string) Episode {
 		Data: []byte(strings.Repeat(fmt.Sprintf("%s episode %d audio ", slug, i), 50))}
 	sh.Episodes = append(sh.Episodes, e)
 	return e
+}
+
+// Describe sets a show's description and its episodes' notes (by GUID).
+func (s *Server) Describe(slug, desc string, notes map[string]string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sh := s.shows[slug]
+	sh.Description = desc
+	for i := range sh.Episodes {
+		if n, ok := notes[sh.Episodes[i].GUID]; ok {
+			sh.Episodes[i].Notes = n
+		}
+	}
 }
 
 // FeedURL is a show's feed address.
@@ -178,18 +197,26 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 func (s *Server) feed(sh *Show) []byte {
 	var b bytes.Buffer
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
-	b.WriteString(`<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom"><channel>` + "\n")
+	b.WriteString(`<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:atom="http://www.w3.org/2005/Atom" ` +
+		`xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>` + "\n")
 	// <link>s before the items, as real feeds have them (B1-T45)
 	fmt.Fprintf(&b, "<atom:link href=\"%s/feed/%s\" rel=\"self\" type=\"application/rss+xml\"/>\n", s.URL, sh.Slug)
 	fmt.Fprintf(&b, "<title>%s</title>\n<link>%s/</link>\n<itunes:author>%s</itunes:author>\n", html.EscapeString(sh.Title), s.URL, html.EscapeString(sh.Author))
+	if sh.Description != "" {
+		fmt.Fprintf(&b, "<description>%s</description>\n", html.EscapeString(sh.Description))
+	}
 	if !sh.NoImage {
 		fmt.Fprintf(&b, "<itunes:image href=\"%s/art/%s.png\"/>\n", s.URL, sh.Slug)
 	}
 	for i := len(sh.Episodes) - 1; i >= 0; i-- { // newest first, as feeds are
 		e := sh.Episodes[i]
 		fmt.Fprintf(&b, "<item><title>%s</title><link>%s/</link><guid isPermaLink=\"false\">%s</guid><pubDate>%s</pubDate>"+
-			"<enclosure url=\"%s/ep/%s/%s.mp3\" length=\"%d\" type=\"audio/mpeg\"/><itunes:duration>1:02:03</itunes:duration></item>\n",
+			"<enclosure url=\"%s/ep/%s/%s.mp3\" length=\"%d\" type=\"audio/mpeg\"/><itunes:duration>1:02:03</itunes:duration>",
 			html.EscapeString(e.Title), s.URL, e.GUID, e.Published.Format(time.RFC1123Z), s.URL, sh.Slug, e.GUID, len(e.Data))
+		if e.Notes != "" {
+			fmt.Fprintf(&b, "<content:encoded><![CDATA[%s]]></content:encoded>", e.Notes)
+		}
+		b.WriteString("</item>\n")
 	}
 	b.WriteString("</channel></rss>\n")
 	return b.Bytes()

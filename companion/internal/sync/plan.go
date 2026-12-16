@@ -45,10 +45,11 @@ type Plan struct {
 	Reasons     map[string]int // Add/Replace counts by Item.Reason
 	// Podcasts (B1-T40): the wanted episodes by key, the ones kept though
 	// not wanted (their feed failed this time), each show folder's artwork
-	// URL, and how many episodes Add and Remove hold
+	// URL and show.txt (B1-T59), and how many episodes Add and Remove hold
 	Episodes                    map[string]*Item
 	EpisodesKept                map[string]bool
 	ShowArt                     map[string]string
+	ShowText                    map[string]string
 	EpisodesAdd, EpisodesRemove int
 	// PodcastNote says why no episodes were planned despite subscriptions
 	// (B1-T45); "" otherwise.
