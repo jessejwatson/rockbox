@@ -368,7 +368,10 @@ When the companion syncs, the screen follows the sync:
 - **Paused**: for example while a sync waits for a firmware update to install.
 - **Sync complete** with a check mark. The companion ejects the card when it's done (*Eject when done* in **Device
   settings**, on by default), and once the computer has ejected it the line under it says *Safe to unplug*. Until
-  then (*Eject when done* off, or the eject failed) it says *Eject on your computer, then unplug*.
+  then (*Eject when done* off, or the eject failed) it says *Eject on your computer, then unplug*. Ejecting
+  unmounts the card and ejects its media, as Finder does; the player stays connected on this screen until you unplug
+  it. On Linux the companion does the same (`udisksctl unmount`, then udisks' eject) and doesn't power the drive
+  off: powering off looks to the player like the cable coming out, and it would go back to Home.
 - **Sync stopped** with a **!**: the companion's reason, for example that it can't reach the music server.
 
 Ejected without a sync result to show (for example in Finder), the screen says **Ejected**, *Safe to unplug*.
@@ -833,6 +836,10 @@ at sync*. Save with `w` or ctrl+s, as for the other settings.
 syncs once each time it's plugged in (if `auto_sync` is on), then notifies you
 and ejects the card if you asked it to. Turn it off with
 `brew services stop quaver-beta` (or `quaver`).
+
+`quaver eject [--device PATH | --card NAME]` ejects a card by hand, as a sync does: the player says *Safe to
+unplug*. Not while a sync is running on it. On Linux, `--power-off` also powers the drive off (as a desktop's
+"Safely remove" does): the player then leaves its USB screen as if unplugged.
 
 #### One program runs the syncs
 

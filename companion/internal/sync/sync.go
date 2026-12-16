@@ -1097,8 +1097,16 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 		defer release()
 		s.unlock()
 		s.unlock = func() {}
-		if e := s.Eject(s.Mount); e != nil {
+		// the USB status block says "finished" (finishStatus, above:
+		// written, flushed and closed) before the card goes; the player
+		// stays on its USB screen, safe to unplug (B1-T72)
+		switch e := s.Eject(s.Mount); {
+		case errors.Is(e, device.ErrNotEjected):
+			s.Log.Warn("card unmounted, but not ejected: the player asks to eject it on the computer, though it's safe to unplug", "err", e)
+		case e != nil:
 			s.Log.Warn("eject failed", "err", e)
+		default:
+			s.Log.Info("card ejected: the player stays on its USB screen, safe to unplug", "mount", s.Mount)
 		}
 	}
 }

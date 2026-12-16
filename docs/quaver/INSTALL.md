@@ -74,6 +74,11 @@ without a desktop, and the companion handles each:
 
 Notifications are skipped without a desktop. The agent's log has everything.
 
+When a sync is done (and *Eject when done* is on, the default) the companion unmounts the card and ejects it
+(`udisksctl unmount`, then udisks' `Drive.Eject` with `busctl`, part of systemd), as `diskutil eject` does on a Mac.
+The drive isn't powered off: the player stays on its USB screen, *Sync complete*, *Safe to unplug*, until you unplug
+it. `quaver eject --power-off` powers it off too, if you want that; the player then goes back to Home.
+
 ### Steps
 
 Over SSH, as the user that will run the agent (not root):
@@ -89,7 +94,8 @@ Over SSH, as the user that will run the agent (not root):
    ```
 
    (From a checkout: `sed "s/@USER@/$USER/" packaging/linux/50-quaver.rules | sudo tee /etc/polkit-1/rules.d/50-quaver.rules`.)
-   This allows mounting, unmounting and powering off **USB** drives for your user only. polkit reads it at once.
+   This allows mounting, unmounting, ejecting and powering off **USB** drives for your user only (a sync unmounts
+   and ejects; only `quaver eject --power-off` powers off). polkit reads it at once.
 4. `quaver agent install`. It writes `~/.config/systemd/user/quaver-agent.service` (or uses brew services if
    quaver came from Homebrew), turns lingering on (`loginctl enable-linger`), starts the agent and checks that it's
    running. If it can't turn lingering on, it prints the `sudo loginctl enable-linger <you>` to run.
@@ -132,7 +138,8 @@ sudo udevadm control --reload
 ```
 
 Then turn the agent's own mounting off: `auto_mount: false` under `agent:` in `~/.config/quaver/config.yaml`.
-Ejecting from the companion needs udisks; without it, `sudo umount /media/<you>/QUAVER`.
+Ejecting from the companion needs udisks; without it, `sudo umount /media/<you>/QUAVER`, and the player says
+*Eject on your computer, then unplug* (it's safe to unplug all the same).
 
 ### Troubleshooting
 
