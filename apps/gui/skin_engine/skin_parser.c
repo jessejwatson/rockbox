@@ -587,6 +587,19 @@ static int parse_quaver_desc_line(struct skin_element *element,
     token->value.i = line | (lines << 8);
     return 0;
 }
+
+/* %Qv(radius) (B1-T65): the cover's corner radius, px (0 to 15) */
+static int parse_quaver_show_cover(struct skin_element *element,
+                                   struct wps_token *token,
+                                   struct wps_data *wps_data)
+{
+    (void)wps_data;
+    int r = element->params_count > 0 ? get_param(element, 0)->data.number : 0;
+    if (r < 0 || r > 15)        /* QUAVER_CORNER_R_MAX, apps/quaver.h */
+        return WPS_ERROR_INVALID_PARAM;
+    token->value.i = r;
+    return 0;
+}
 #endif
 
 static int parse_listitemviewport(struct skin_element *element,
@@ -2508,6 +2521,9 @@ static int skin_element_callback(struct skin_element* element, void* data)
 #ifdef QUAVER
                 case SKIN_TOKEN_QUAVER_SHOW_DESC_LINE: /* quaver (B1-T60) */
                     function = parse_quaver_desc_line;
+                    break;
+                case SKIN_TOKEN_QUAVER_SHOW_COVER: /* quaver (B1-T65) */
+                    function = parse_quaver_show_cover;
                     break;
 #endif
                 case SKIN_TOKEN_DISABLE_THEME:

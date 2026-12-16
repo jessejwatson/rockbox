@@ -955,10 +955,12 @@ const struct bitmap *quaver_podcasts_cover(void)
 
 /* the viewport whose %Qv asked for the cover, until it's drawn */
 static const struct viewport *cover_vp;
+static int cover_r;             /* its %Qv(radius), px */
 
-void quaver_podcasts_cover_mark(const struct viewport *vp)
+void quaver_podcasts_cover_mark(const struct viewport *vp, int radius)
 {
     cover_vp = cover_ok ? vp : NULL;
+    cover_r = radius;
 }
 
 void quaver_podcasts_cover_draw(struct screen *display, struct viewport *vp)
@@ -981,6 +983,11 @@ void quaver_podcasts_cover_draw(struct screen *display, struct viewport *vp)
                          STRIDE(display->screen_type, cover_bm.width,
                                 cover_bm.height),
                          (w - cw) / 2, (h - ch) / 2, cw, ch);
+    /* B1-T65: rounded by blending the page colour over the cover's
+     * corners, as the resume card's (not by corner images: they can't
+     * blend with the cover, so their edge was a hard step) */
+    if (cover_r > 0)
+        quaver_round_corners(display, vp->bg_pattern, w, h, cover_r * 8);
 }
 
 const char *quaver_podcasts_desc_line(int line, int lines, int width,

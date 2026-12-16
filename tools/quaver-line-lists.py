@@ -381,25 +381,19 @@ DESC_LINES, DESC_PITCH, DESC_FONT, DESC_H = 4, 16, 5, 15
 HEADER = '%if(%Qi,>,0)'
 
 
-# Its corners are rounded as Now Playing's album art is (B1-T64): the same
-# corner images (artc-*.bmp, radius ART_R, made for this page colour by
-# tools/quaver-art-corners.py) over it, and %Vf the art surface for a cover
-# that isn't square (centred on it, like %Cl(...,c,c)).
-ART_R = 7
-
-
-def cover_images():
-    o = COVER - ART_R
-    return ''.join('%%xl(%s,artc-%s.bmp,%d,%d)\n' % (l, f, x, y) for l, f, x, y in (
-        ('cvtl', 'tl', 0, 0), ('cvtr', 'tr', o, 0),
-        ('cvbl', 'bl', 0, o), ('cvbr', 'br', o, o)))
+# Its corners are rounded to COVER_R px by %Qv(radius) itself, which blends
+# the page colour over the cover's corners (B1-T65; B1-T64's corner images
+# couldn't blend with the cover, so the curve was a hard step that looked
+# cut off); %Vf is the art surface for a cover that isn't square (centred
+# on it, like %Cl(...,c,c)).
+COVER_R = 8
 
 
 def show_cover(c):
-    return ('#\n# A show page\'s cover (B1-T60), with rounded corners (B1-T64)\n'
+    return ('#\n# A show page\'s cover (B1-T60), with rounded corners (B1-T64, B1-T65)\n'
             '%%Vl(i,%d,%d,%d,%d,-)%%Vb(%s)%%Vf(%s)\n'
-            '%%?and(%s,%%Qk)<%%Qv%%xd(cvtl)%%xd(cvtr)%%xd(cvbl)%%xd(cvbr)>\n'
-            % (X, HDR_Y - LIST_Y, COVER, COVER, c['bg'], c['div'], HEADER))
+            '%%?and(%s,%%Qk)<%%Qv(%d)>\n'
+            % (X, HDR_Y - LIST_Y, COVER, COVER, c['bg'], c['div'], HEADER, COVER_R))
 
 
 def show_header(c):
@@ -444,12 +438,11 @@ def sbs(mode):
 %xl(O,segoff.bmp,0,0)
 # Home's slide to Settings (B1-T51): a row and its icon cut off at the
 # card's edge in each frame, and the fade under the card
-%s# A show page's cover's rounded corners (B1-T64)
-%c#
+%s#
 # Lists: one item fills the list area, so the selection stays in the middle
 # and %LT(offset) draws its neighbours (tools/quaver-line-lists.py says why
 # every viewport below is a one-branch conditional)
-''').replace('%s#', home_images() + '#').replace('%c#', cover_images() + '#'))
+''').replace('%s#', home_images() + '#'))
     out.append('%%Vi(-,0,%d,320,%d,1)\n%%Lb(i,320,%d)\n' % (LIST_Y, 240 - LIST_Y, 240 - LIST_Y))
     title_big = 'and(%s,%%or(%s,%%and(%s,%s,%s)))' % (
         NOT_HOME, qj(QJ_BOTTOM, False), qj(QJ_ITEM, False), empty(lt(-1)), NO_HEADER)

@@ -455,6 +455,15 @@ static void fill_corners(struct screen *display, unsigned colour, int mode,
     lcd_set_drawmode(DRMODE_SOLID);
 }
 
+void quaver_round_corners(struct screen *display, unsigned colour,
+                          int w, int h, int r_x8)
+{
+    unsigned fg = display->get_foreground();
+    fill_corners(display, colour, FILL_OUTSIDE, w, h,
+                 MIN(r_x8, QUAVER_CORNER_R_MAX * 8), 0);
+    display->set_foreground(fg);
+}
+
 void quaver_card_draw(int what, const struct gui_synclist *l,
                       struct screen *display, struct viewport *vp)
 {
