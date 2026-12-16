@@ -200,6 +200,17 @@ func classify(err error, w Where, name string) *Problem {
 	if errors.As(err, &ae) {
 		return apiProblem(ae, name)
 	}
+	// B1-T71: the card's own files, damaged (a card unplugged mid-write).
+	// A damaged state.json is rebuilt (see recover.go): this is only for a
+	// caller that can't
+	if errors.Is(err, device.ErrStateDamaged) {
+		return &Problem{Cause: CauseCard, Message: "the card's record of what Quaver put on it (.quaver/state.json) is damaged",
+			Detail: err.Error(), Next: "Sync the card: the sync rebuilds it from the files on it.", key: "card|state"}
+	}
+	if errors.Is(err, config.ErrDamagedDevice) {
+		return &Problem{Cause: CauseCard, Message: "the card's settings (.quaver/device.yaml) can't be read", Detail: err.Error(),
+			Next: "Fix the file if you edited it by hand; else delete it and set the card up again in quaver (its music stays on it).", key: "card|device"}
+	}
 	if errors.Is(err, ErrNoSpace) {
 		return &Problem{Cause: CauseCard, Message: "the card is full", Detail: strings.TrimPrefix(err.Error(), ErrNoSpace.Error()+": "),
 			Next: "Deselect some music, or lower the reserve.", key: "card|full"}

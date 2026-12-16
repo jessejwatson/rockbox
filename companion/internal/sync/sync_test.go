@@ -289,6 +289,7 @@ func TestFillRotation(t *testing.T) {
 	e.free = 1<<20 + 12000 + 100
 	os.RemoveAll(filepath.Join(e.card, "Music"))
 	os.Remove(device.StatePath(e.card))
+	os.Remove(config.BackupPath(device.StatePath(e.card))) // B1-T71: else read from it
 	r := e.mustSync()
 	if r.Added != 3 {
 		t.Fatalf("%+v", r)

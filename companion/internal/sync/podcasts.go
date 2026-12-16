@@ -315,6 +315,13 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 		for _, e := range f.Newest(pc.Keep) {
 			key := podcast.Key(sub.FeedURL, e.GUID)
 			old, had := s.State.Podcasts[key]
+			if !had && s.rebuild { // B1-T71: already on the card?
+				probe := &Item{Path: EpisodePath(dir, e), Episode: &EpisodeRef{Key: key, FeedURL: sub.FeedURL, Show: show, Episode: e}}
+				if s.adoptEpisode(probe, marks) {
+					old, had = s.State.Podcasts[key], true
+					used[strings.ToLower(old.Path)] = true
+				}
+			}
 			if pc.RemovePlayed && (had && played(old) || !had && !s.State.PodcastsPlayed[key].IsZero()) {
 				n.played++
 				continue // finished on the player: removed, and not downloaded again

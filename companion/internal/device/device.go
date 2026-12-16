@@ -350,18 +350,89 @@ type PlaylistBase struct {
 // StatePath is .quaver/state.json.
 func StatePath(mount string) string { return filepath.Join(mount, ".quaver", "state.json") }
 
-// LoadState reads state.json; a missing file yields an empty state.
+// LoadState reads state.json; a missing file yields an empty state. A
+// damaged one (B1-T71) is read from state.json.bak; with both damaged it's
+// ErrStateDamaged.
 func LoadState(mount string) (*State, error) {
-	s := &State{Version: 1}
-	b, err := os.ReadFile(StatePath(mount))
-	if err != nil && !os.IsNotExist(err) {
-		return nil, err
+	s, _, err := LoadStateFrom(mount)
+	return s, err
+}
+
+// ErrStateDamaged is state.json and its backup both damaged: the sync
+// rebuilds it from the files on the card.
+var ErrStateDamaged = errors.New("state.json is damaged (cut short or garbled, as when a card is unplugged without ejecting it)")
+
+// StateLoad is how LoadStateFrom read the state.
+type StateLoad struct {
+	// From is the file read: StatePath, its backup, or "" (neither is
+	// there: a card not synced yet, or both damaged).
+	From string
+	// Damaged is state.json's problem when it couldn't be used, and
+	// BackupDamaged the backup's.
+	Damaged, BackupDamaged error
+}
+
+// LoadStateFrom reads state.json, or its backup (state.json.bak, the copy
+// before the last save) when state.json is damaged or missing: a save that
+// stopped between its two renames leaves only the backup. With both
+// damaged, the state is empty and the error ErrStateDamaged; other errors
+// (the card can't be read) are returned as they are.
+func LoadStateFrom(mount string) (*State, StateLoad, error) {
+	p := StatePath(mount)
+	var ld StateLoad
+	s, err := readState(p)
+	switch {
+	case err == nil:
+		ld.From = p
+		return s, ld, nil
+	case !os.IsNotExist(err) && !errors.Is(err, errBadState):
+		return nil, ld, err
+	case !os.IsNotExist(err):
+		ld.Damaged = err
 	}
-	if err == nil {
-		if err := json.Unmarshal(b, s); err != nil {
-			return nil, fmt.Errorf("state.json: %w", err)
+	bs, berr := readState(config.BackupPath(p))
+	switch {
+	case berr == nil:
+		ld.From = config.BackupPath(p)
+		return bs, ld, nil
+	case !os.IsNotExist(berr) && !errors.Is(berr, errBadState):
+		return nil, ld, berr
+	case !os.IsNotExist(berr):
+		ld.BackupDamaged = berr
+	}
+	if ld.Damaged == nil && ld.BackupDamaged == nil {
+		return newState(&State{Version: 1}), ld, nil // a card not synced yet
+	}
+	return newState(&State{Version: 1}), ld, fmt.Errorf("%w: %v", ErrStateDamaged, firstErr(ld.Damaged, ld.BackupDamaged))
+}
+
+func firstErr(errs ...error) error {
+	for _, e := range errs {
+		if e != nil {
+			return e
 		}
 	}
+	return nil
+}
+
+// errBadState is a state file that isn't one: empty, cut short, garbled.
+var errBadState = errors.New("not a state file")
+
+// readState reads one state file.
+func readState(p string) (*State, error) {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	s := &State{Version: 1}
+	if err := json.Unmarshal(b, s); err != nil {
+		return nil, fmt.Errorf("%w: %s: %v", errBadState, filepath.Base(p), err)
+	}
+	return newState(s), nil
+}
+
+// newState fills the maps a state file may not have.
+func newState(s *State) *State {
 	if s.Songs == nil {
 		s.Songs = map[string]SongState{}
 	}
@@ -386,16 +457,40 @@ func LoadState(mount string) (*State, error) {
 	if s.PodcastsPlayed == nil {
 		s.PodcastsPlayed = map[string]time.Time{}
 	}
-	return s, nil
+	return s
 }
 
-// Save writes state.json atomically.
+// Save writes state.json atomically, keeping the copy before as
+// state.json.bak (B1-T71). The state.json there is good: the sync loaded
+// it, or moved a damaged one aside (MoveDamagedState) before its first
+// save, so it isn't read again to check (it can be megabytes).
 func (s *State) Save(mount string) error {
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	return config.WriteAtomic(StatePath(mount), b, 0o644)
+	return config.WriteBackup(StatePath(mount), b, 0o644, nil)
+}
+
+// MoveDamagedState moves the damaged state files of a load aside
+// (state.json.broken-<time>), so a save never keeps one as the backup, and
+// returns their new names.
+func MoveDamagedState(mount string, ld StateLoad, now time.Time) ([]string, error) {
+	var moved []string
+	for _, f := range []struct {
+		p   string
+		bad error
+	}{{StatePath(mount), ld.Damaged}, {config.BackupPath(StatePath(mount)), ld.BackupDamaged}} {
+		if f.bad == nil {
+			continue
+		}
+		to, err := config.MoveAside(f.p, now)
+		if err != nil {
+			return moved, err
+		}
+		moved = append(moved, to)
+	}
+	return moved, nil
 }
 
 // ---- notify / eject ----

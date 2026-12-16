@@ -1149,8 +1149,8 @@ anything itself.
 | --- | --- |
 | Computer settings | `~/.config/quaver/config.yaml` |
 | Passwords and API keys | OS keychain, service `quaver` |
-| Card settings | `.quaver/device.yaml` on the card |
-| Sync state | `.quaver/state.json` on the card |
+| Card settings | `.quaver/device.yaml` on the card (the copy before the last save: `device.yaml.bak`) |
+| Sync state | `.quaver/state.json` on the card (the copy before the last save: `state.json.bak`) |
 | Player settings waiting to be applied | `.quaver/pending-settings.cfg` on the card |
 | What the player did with them | `.quaver/settings-applied.json` on the card |
 | Saved copies of player settings | `~/.config/quaver/profiles/<device id>.cfg` |
@@ -1236,6 +1236,16 @@ syncs works, the wait ends. To try again at once, sync from `quaver` or `quaver 
   no status file, or the file isn't 4096 bytes, the firmware on the card doesn't have the USB status screen: update
   it and restart the player. The log has a line for each sync, `usb status: block found` or `usb status: block
   skipped` with the reason, then one for each change of state, one a minute while it syncs, and any write error.
+- **"Player card problem: the card's record of what Quaver put on it (.quaver/state.json) was damaged"**: the
+  player was unplugged without ejecting it, and the card's filesystem was repaired (Linux logs `FAT-fs ... error`
+  and mounts it read-only until `fsck.vfat` fixes it). Nothing to do: the sync carried on. It reads
+  `state.json.bak`, the copy before the last save, when `state.json` is cut short or garbled. With both damaged it
+  rebuilds the record from what's on the card: songs at the path and size the sync would give them, episodes at
+  their path, and the player's `podcasts.state` for which episodes were played, so nothing already there is
+  downloaded again. Playlists and favourites start afresh, as on a first sync: nothing missing from the player's
+  files is taken as removed. The damaged files are kept as `.quaver/state.json.broken-<time>`; delete them when you
+  like. A damaged `device.yaml` is read from `device.yaml.bak` the same way. Eject the player before unplugging it:
+  the companion flushes every file it writes to the card, but a card pulled mid-write can still lose the last one.
 - **Card not detected**: the companion looks in `/Volumes` (macOS) and
   `/run/media/$USER`, `/media/$USER` and `/media` (Linux). On Linux, Home,
   `quaver sync`, `quaver cards` and `quaver agent status` list the USB disks

@@ -5,6 +5,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -377,21 +379,60 @@ func NewDevice(name string) *Device {
 // DevicePath is the device.yaml path on a mounted card.
 func DevicePath(mount string) string { return filepath.Join(mount, ".quaver", "device.yaml") }
 
-// LoadDevice reads .quaver/device.yaml from a mount.
+// LoadDevice reads .quaver/device.yaml from a mount. A damaged one (B1-T71:
+// empty, cut short or garbled when the card was unplugged mid-write) is
+// read from its backup, device.yaml.bak, if that's good.
 func LoadDevice(mount string) (*Device, error) {
-	b, err := os.ReadFile(DevicePath(mount))
-	if err != nil {
-		return nil, err
+	d, _, err := LoadDeviceFrom(mount)
+	return d, err
+}
+
+// LoadDeviceFrom is LoadDevice that says which copy it read: DevicePath,
+// or its BackupPath when device.yaml is damaged.
+func LoadDeviceFrom(mount string) (*Device, string, error) {
+	p := DevicePath(mount)
+	b, err := os.ReadFile(p)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, p, err
+	}
+	d, perr := parseDevice(b)
+	if err == nil && perr == nil && d.ID != "" {
+		return d, p, d.Validate()
+	}
+	// missing (between the two renames of a save), damaged, or without
+	// its id (every device.yaml Quaver writes has one, so the backup is
+	// better, if there is one): the backup
+	if bb, berr := os.ReadFile(BackupPath(p)); berr == nil {
+		if bd, err := parseDevice(bb); err == nil && bd.ID != "" {
+			return bd, BackupPath(p), bd.Validate()
+		}
+	}
+	switch {
+	case err != nil:
+		return nil, p, err // missing: not set up
+	case perr != nil:
+		return nil, p, perr
+	}
+	d.ID = NewID() // written by hand
+	return d, p, d.Validate()
+}
+
+// ErrDamagedDevice is a device.yaml that can't be read: empty (or only
+// NULs: FAT's clusters of a file cut short), or not YAML (garbled, or a
+// mistake made editing it by hand).
+var ErrDamagedDevice = errors.New("device.yaml is damaged (empty, cut short or not valid YAML)")
+
+// parseDevice reads a device.yaml's bytes (ID "" if it has none).
+func parseDevice(b []byte) (*Device, error) {
+	if len(bytes.Trim(b, "\x00 \t\r\n")) == 0 {
+		return nil, ErrDamagedDevice
 	}
 	d := NewDevice("")
 	d.ID = ""
 	if err := yaml.Unmarshal(b, d); err != nil {
-		return nil, fmt.Errorf("device.yaml: %w", err)
+		return nil, fmt.Errorf("%w: %v", ErrDamagedDevice, err)
 	}
-	if d.ID == "" {
-		d.ID = NewID()
-	}
-	return d, d.Validate()
+	return d, nil
 }
 
 // Validate checks enumerated values.
@@ -427,8 +468,15 @@ func (d *Device) Validate() error {
 	return nil
 }
 
-// SaveDevice writes .quaver/device.yaml on a mount.
-func (d *Device) Save(mount string) error { return writeYAML(DevicePath(mount), d) }
+// SaveDevice writes .quaver/device.yaml on a mount, keeping the copy
+// before as device.yaml.bak (B1-T71) unless that one is damaged.
+func (d *Device) Save(mount string) error {
+	b, err := yaml.Marshal(d)
+	if err != nil {
+		return err
+	}
+	return WriteBackup(DevicePath(mount), b, 0o644, func(old []byte) bool { o, err := parseDevice(old); return err == nil && o.ID != "" })
+}
 
 func writeYAML(path string, v any) error {
 	b, err := yaml.Marshal(v)
@@ -438,7 +486,9 @@ func writeYAML(path string, v any) error {
 	return WriteAtomic(path, b, 0o644)
 }
 
-// WriteAtomic writes data to a temp file, fsyncs it and renames it into place.
+// WriteAtomic writes data to a temp file, fsyncs it and renames it into
+// place, then fsyncs the folder so the rename is on the disk too (B1-T71: a
+// card unplugged without ejecting kept a half-written state.json).
 func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -450,7 +500,7 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	tmp := f.Name()
 	_, err = f.Write(data)
 	if err == nil {
-		err = f.Sync()
+		err = SyncFile(f)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
@@ -464,8 +514,69 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	}
 	if err != nil {
 		os.Remove(tmp)
+		return err
 	}
-	return err
+	SyncDir(filepath.Dir(path))
+	return nil
+}
+
+// SyncFile flushes a file to the disk: fsync (F_FULLFSYNC on macOS, which
+// Go's Sync uses there: a plain fsync leaves it in the drive's cache).
+// Tests replace it to see the calls.
+var SyncFile = func(f *os.File) error { return f.Sync() }
+
+// SyncDir flushes a folder's entries (a rename, a new file) to the disk,
+// where the OS can: Linux (vfat implements fsync on folders) and macOS do.
+// Windows can't open a folder to flush it, and some drivers (FUSE, exFAT
+// on older kernels) answer EINVAL or ENOTSUP: the file itself is already
+// flushed, so that's no reason to fail a write that succeeded. Tests
+// replace it to see the calls.
+var SyncDir = func(dir string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return
+	}
+	_ = d.Sync()
+	d.Close()
+}
+
+// BackupPath is where WriteBackup keeps a file's previous copy.
+func BackupPath(path string) string { return path + ".bak" }
+
+// WriteBackup is WriteAtomic that first keeps the file's current copy as
+// path.bak (B1-T71), replacing the one before: a reader finds a good copy
+// in one or the other whenever the write stops. good, if set, says whether
+// the current copy is worth keeping: a damaged one doesn't replace the
+// backup. Without it the caller knows the file is good (it loaded it, or
+// moved a damaged one aside).
+func WriteBackup(path string, data []byte, perm os.FileMode, good func([]byte) bool) error {
+	if _, err := os.Stat(path); err == nil {
+		keep := true
+		if good != nil {
+			b, err := os.ReadFile(path)
+			keep = err == nil && good(b)
+		}
+		if keep {
+			if err := RenameReplace(path, BackupPath(path)); err != nil {
+				return err
+			}
+		}
+	}
+	return WriteAtomic(path, data, perm)
+}
+
+// MoveAside renames a damaged file to path.broken-<time>, keeping it for a
+// look but out of the way, and returns its new name.
+func MoveAside(path string, now time.Time) (string, error) {
+	to := path + ".broken-" + now.UTC().Format("20060102T150405Z")
+	if err := RenameReplace(path, to); err != nil {
+		return "", err
+	}
+	SyncDir(filepath.Dir(path))
+	return to, nil
 }
 
 // RenameReplace renames oldpath to newpath, replacing newpath if it exists.

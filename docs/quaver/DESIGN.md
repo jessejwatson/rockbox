@@ -1885,3 +1885,35 @@ here, and the message gives the fix for that reason: udisksctl missing (install 
 (label it `QUAVER`), not FAT32, or auto-mount off. `watch_paths` is suggested only for a card mounted outside the
 folders quaver looks in. `quaver agent status` lists the same, mounting first when the agent isn't running so the
 reason is udisks' own.
+
+## Companion: a damaged state.json (B1-T71)
+
+A card unplugged without ejecting can lose the last write: on Linux the kernel reports a broken FAT cluster
+chain and remounts read-only, and after `fsck.vfat` the file Quaver was writing is cut short. For `state.json`
+that stopped every sync ("unexpected end of JSON input", reported as a Quaver bug).
+
+- **Durable writes.** `config.WriteAtomic` writes a temp file beside the target, flushes it (`fsync`; Go uses
+  `F_FULLFSYNC` on macOS, which a plain fsync isn't), renames it into place, then flushes the folder so the rename
+  reaches the card too. Linux's vfat implements fsync on folders. A folder that can't be flushed (Windows,
+  some FUSE or older exFAT drivers) doesn't fail a write that succeeded: the file itself is already flushed.
+- **A backup.** `state.json` and `device.yaml` keep the copy before each save as `.bak` (`config.WriteBackup`:
+  the current file is renamed to `.bak`, then the new one written). Whenever the write stops, one of the two is
+  whole. `device.yaml` is only kept as the backup when it parses and has its id. `state.json` isn't read
+  again at each save (it can be megabytes): the sync loaded it, or moved a damaged one aside first.
+- **Loading.** `device.LoadStateFrom` reads `state.json`, else the backup (also when `state.json` is missing: a
+  save stopped between its two renames). `config.LoadDeviceFrom` does the same for `device.yaml`, where empty,
+  NUL-filled, not YAML, or without an id (every file Quaver writes has one) counts as damaged. The sync moves
+  a damaged file aside as `<name>.broken-<time>` (never in a dry run) and writes `device.yaml` back from its
+  backup.
+- **Rebuild.** With both state files damaged, the sync starts from an empty state and adopts the card's files
+  instead of downloading them again: each wanted song at its planned path (the server's size for an original;
+  any size for a transcode, whose planned extension is the transcode's), with its `.lrc` and the album's
+  `cover.jpg`; each wanted episode at its planned path. The firmware's `podcasts.state` gives which were played
+  (`played=1`), including those a sync removed, which are remembered so they aren't downloaded again. Songs are
+  adopted before the playlist and favourites merges, which map card paths to songs. The plays are uploaded
+  after the plan, once the episodes are adopted, because the state is what tells a podcast's play from a song's.
+  Playlists and favourites have no base, as on the first sync after B1-T13. The result warns of a *Player
+  card problem*. `Classify` gives that cause to a damaged state or `device.yaml` wherever else it surfaces.
+- **The USB status block** (`usb-status.bin`) needs none of this. The firmware creates it, and the companion
+  writes the 4096 bytes in place and flushes them. A garbled block (bad magic or version) is overwritten by the
+  next write, and a file of another size is skipped. A sync never fails on it.
