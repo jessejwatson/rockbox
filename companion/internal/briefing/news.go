@@ -28,6 +28,22 @@ import (
 type News struct{}
 
 func (News) Fetch(ctx context.Context, sc SectionConfig, env *Env, covers time.Time) (Section, error) {
+	sec := Section{ID: sc.ID, Kind: sc.Kind, Title: sc.TitleOr()}
+	if sc.URL == "" {
+		return sec, errors.New("no feed: set its URL (quaver briefing set " + sc.ID + " url URL)")
+	}
+	b, err := get(ctx, env, sc.URL, 8<<20)
+	if err != nil {
+		return sec, err
+	}
+	return FeedSection(ctx, sc, env, b)
+}
+
+// FeedSection is a news-like section from a fetched feed's bytes (RSS or
+// Atom): sc's Mode (default headlines; one sentence for Instapaper), Skip
+// and MaxItems applied, and in ModeSummary each article fetched and its
+// text extracted into Detail. Other sources that read feeds use it.
+func FeedSection(ctx context.Context, sc SectionConfig, env *Env, b []byte) (Section, error) {
 	mode := sc.Mode
 	if mode == "" {
 		mode = ModeHeadlines
@@ -36,13 +52,6 @@ func (News) Fetch(ctx context.Context, sc SectionConfig, env *Env, covers time.T
 		}
 	}
 	sec := Section{ID: sc.ID, Kind: sc.Kind, Title: sc.TitleOr(), Instruction: sc.Instruction, RelevantOnly: sc.RelevantOnly, Mode: mode}
-	if sc.URL == "" {
-		return sec, errors.New("no feed: set its URL (quaver briefing set " + sc.ID + " url URL)")
-	}
-	b, err := get(ctx, env, sc.URL, 8<<20)
-	if err != nil {
-		return sec, err
-	}
 	feed, err := ParseFeed(b)
 	if err != nil {
 		return sec, err
@@ -162,7 +171,6 @@ func ParseFeed(b []byte) (*Feed, error) {
 	}
 	d := xml.NewDecoder(strings.NewReader(string(b)))
 	d.Strict = false
-	d.AutoClose = xml.HTMLAutoClose
 	d.Entity = xml.HTMLEntity
 	d.CharsetReader = charsetReader
 	if err := d.Decode(&doc); err != nil {
@@ -260,7 +268,7 @@ func FirstSentence(s string) string {
 		if (s[i] == '.' || s[i] == '!' || s[i] == '?') && (i+1 == len(s) || s[i+1] == ' ') {
 			// not "Mr." or "U.S." : a short word before the stop
 			w := s[strings.LastIndexByte(s[:i], ' ')+1 : i]
-			if len(w) <= 2 && i+1 < len(s) && strings.ToUpper(w) == w && w != "" {
+			if strings.Contains(w, ".") || len(w) <= 2 && i+1 < len(s) && strings.ToUpper(w) == w && w != "" {
 				continue
 			}
 			if w == "Mr" || w == "Mrs" || w == "Dr" || w == "St" || w == "Ms" {
