@@ -82,7 +82,39 @@ type SectionConfig struct {
 	// (both when neither is set).
 	Episodes *bool `yaml:"episodes,omitempty"`
 	Albums   *bool `yaml:"albums,omitempty"`
+
+	// url (DB-T06): URL above is a JSON document, whose Fields to say are
+	// chosen, or a feed, used as news is (Mode, MaxItems, Skip). Headers
+	// are the names of the request headers sent; their values are secrets,
+	// kept in the keychain (HeaderAccount), never in this file.
+	Fields  []FieldConfig `yaml:"fields,omitempty"`
+	Headers []string      `yaml:"headers,omitempty"`
+
+	// command (DB-T06): the program and its arguments, run as they are;
+	// with Shell, a line for /bin/sh. LocalOnly sections: never on a card.
+	Command []string `yaml:"command,omitempty"`
+	Shell   bool     `yaml:"shell,omitempty"`
+
+	// url and command: the longest it may take ("20s"; 0: the default,
+	// DefaultURLTimeout or DefaultCommandTimeout).
+	Timeout time.Duration `yaml:"timeout,omitempty"`
 }
+
+// FieldConfig is a value a url section takes from its JSON: where it is
+// (parsePath: "current.temp", "items[].title") and what to call it ("" to
+// say the value alone).
+type FieldConfig struct {
+	Label string `yaml:"label,omitempty"`
+	Path  string `yaml:"path"`
+}
+
+// MaxTimeout is the longest Timeout a section may have.
+const MaxTimeout = 5 * time.Minute
+
+// LocalOnly reports whether the section belongs to this computer alone.
+// A command section is never written to a card, and one found on a card
+// must never be taken from it: a card could then run programs here (DB-T8).
+func (sc SectionConfig) LocalOnly() bool { return sc.Kind == KindCommand }
 
 // DefaultMaxItems is a news or Instapaper section's items when not set.
 const DefaultMaxItems = 5
@@ -100,6 +132,10 @@ func DefaultTitle(kind string) string {
 		return "From your reading list"
 	case KindNewOnCard:
 		return "New on your player"
+	case KindURL:
+		return "Update"
+	case KindCommand:
+		return "From your computer"
 	}
 	return kind
 }
@@ -166,6 +202,9 @@ type Env struct {
 	// Geocode, weather and the rest default to the real services; tests
 	// point them at fakes (BaseURLs).
 	URLs BaseURLs
+	// Secrets has the url sections' header values (HeaderAccount); nil is
+	// the system's (keychain.Default).
+	Secrets SecretStore
 }
 
 // BaseURLs are the services' addresses (tests replace them).
@@ -297,6 +336,9 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("briefing.yaml: section %s: kind must be one of %s", s.ID, strings.Join(Kinds, ", "))
 		}
 		seen[s.ID] = true
+		if s.Timeout < 0 || s.Timeout > MaxTimeout {
+			return fmt.Errorf("briefing.yaml: section %s: timeout must be at most %s", s.ID, MaxTimeout)
+		}
 		switch s.Mode {
 		case "", ModeHeadlines, ModeOneSentence, ModeSummary:
 		default:

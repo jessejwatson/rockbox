@@ -227,6 +227,13 @@ func (a *Auto) Get(account string) (Secret, error) {
 	if s, ok, err := FromEnv(a.getenv); ok || err != nil {
 		return s, err
 	}
+	return a.Stored(account)
+}
+
+// Stored is Get without the environment's credential, which is the music
+// server's: for any other secret (a briefing section's token), which must
+// not be answered with the server's password (DB-T06).
+func (a *Auto) Stored(account string) (Secret, error) {
 	s, err := a.keyring().Get(account)
 	if err == nil {
 		return s, nil

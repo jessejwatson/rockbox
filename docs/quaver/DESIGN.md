@@ -2046,3 +2046,23 @@ never fails the sync.
 - `about` (`$VISUAL`/`$EDITOR`, with `#` lines removed).
 - `preview [--writer] [--at] [--json]`, which prints the facts, the script and
   the notes, and writes nothing.
+
+## Companion: the Daily Briefing's `url` and `command` sections (DB-T06)
+
+- **`url`** (`source_url.go`): the body decides. One that starts with `<` is a feed and goes to `FeedSection`;
+  anything else must be JSON, whose values `pickItems` (`jsonpath.go`) takes. 15 s and 8 MB at most by default.
+- **Paths:** fields are grouped by the innermost list (`[]`) in their path, one item per element. A field whose list
+  is an outer one of that list joins its items; fields in no list make an item of their own. Numbers are kept as the
+  source wrote them (`json.Number`), so `Item.Fields` matches what's said.
+- **Header values are secrets.** `briefing.yaml` has the header names; the values are in the keychain under
+  `briefing:ID:HEADER@ORIGIN` (`HeaderAccount`). The origin is in the account so that a section pointed at another host,
+  by an edit or by settings from a card (DB-T8), can't send it the token. Redirects to another origin drop the headers
+  (`net/http` only drops `Authorization` and cookies). Values are read with `keychain.Auto.Stored`, not `Get`: `Get`
+  answers every account with `QUAVER_PASSWORD` when it's set, which would send the music server's password.
+- **Errors name the host only,** never the address: it may have a key in its query.
+- **`command`** (`source_command.go`): argv as given, or `/bin/sh -c` with `shell: true`, in the home folder and its own
+  process group, which a timeout kills. stdout is capped at 1 MB. `QUAVER_PASSWORD` and `QUAVER_PASSWORD_FILE` are taken
+  out of its environment.
+- **Command sections are local only** (`SectionConfig.LocalOnly`). They mustn't be written to a card, nor taken from
+  one: whoever edits the card could then run programs on the computer.
+- `Gather` gives a section its own `timeout` when that's longer than `SourceTimeout`.

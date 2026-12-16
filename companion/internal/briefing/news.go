@@ -87,29 +87,32 @@ func FeedSection(ctx context.Context, sc SectionConfig, env *Env, b []byte) (Sec
 			}
 		case ModeSummary:
 			item.Detail = it.Description
-			if it.Link != "" {
-				wg.Add(1)
-				go func(i int, link string) {
-					defer wg.Done()
-					sem <- struct{}{}
-					defer func() { <-sem }()
-					page, err := get(ctx, env, link, 4<<20)
-					if err != nil {
-						if env.Log != nil {
-							env.Log.Info("briefing: article not read; its description is used", "url", link, "err", err)
-						}
-						return
-					}
-					if t := ExtractText(string(page)); len(t) > len(sec.Items[i].Detail) {
-						sec.Items[i].Detail = t
-					}
-				}(i, it.Link)
-			}
 		}
 		sec.Items[i] = item
 	}
+	for i, it := range items { // once every item is stored: these write to them
+		if mode != ModeSummary || it.Link == "" {
+			continue
+		}
+		wg.Add(1)
+		go func(i int, link string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			page, err := get(ctx, env, link, 4<<20)
+			if err != nil {
+				if env.Log != nil {
+					env.Log.Info("briefing: article not read; its description is used", "url", link, "err", err)
+				}
+				return
+			}
+			if t := ExtractText(string(page)); len(t) > len(sec.Items[i].Detail) {
+				sec.Items[i].Detail = t
+			}
+		}(i, it.Link)
+	}
 	wg.Wait()
-	if sc.Kind == KindNews && feed.Title != "" && sc.Title == "" {
+	if sc.Kind != KindInstapaper && feed.Title != "" && sc.Title == "" {
 		sec.Title = feed.Title
 	}
 	return sec, nil

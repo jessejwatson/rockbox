@@ -105,7 +105,7 @@ func sectionText(sec Section, day string) string {
 		for _, it := range sec.Items {
 			b.WriteString(it.Text + " ")
 		}
-	case KindNews, KindInstapaper:
+	case KindNews, KindInstapaper, KindURL:
 		for i, it := range sec.Items {
 			if i > 0 {
 				b.WriteString(" ")

@@ -864,6 +864,8 @@ cutoff_hour 17`. Times are in your computer's time zone; to use another, run
 | `news` | A feed's newest items (RSS or Atom) | `url`, `mode`, `max_items` (5), `skip`, `relevant_only` |
 | `instapaper` | Your Instapaper unread list | As for news. `url` is your unread list's RSS link (Instapaper: *Settings → Export → RSS*). `mode` defaults to `one-sentence` |
 | `new-on-card` | The episodes and albums this sync added (left out when there are none) | `episodes`, `albums` (both on by default) |
+| `url` | Values from any JSON address, or any feed's newest items | [Below](#briefing-sections-from-any-address-or-program) |
+| `command` | What a program of yours prints | [Below](#briefing-sections-from-any-address-or-program) |
 
 `mode` is how much of each news item is said:
 
@@ -940,6 +942,132 @@ profile:
   commute: bike
 writer:
   kind: template
+#### Briefing sections from any address or program
+
+Besides its own sources, the Daily Briefing can say values from any JSON
+address, the newest items of any RSS or Atom feed, or whatever a program of
+yours prints. The sections are kept in `briefing.yaml`, and:
+
+```
+quaver briefing add url URL ...          a JSON address or a feed
+quaver briefing add command PROGRAM ...  a program on this computer
+quaver briefing header ID NAME           set a url section's header value here
+quaver briefing test ID                  fetch one section now, print its facts
+```
+
+A section that fails (no network, a wrong path, a script that exits with an
+error) is left out of that briefing with a warning. The rest of the briefing
+is made as usual. `test` shows the reason.
+
+Both kinds of `add` take the flags the others do, with `--max` (the most items
+to say) and `--timeout` (like `20s`, at most `5m`). In `add command` they go
+before the program: everything after the program is its own. To change the
+fields, headers or command of a section later, edit `briefing.yaml`.
+
+**A JSON address.** Choose the values with `--field "LABEL=PATH"`, or
+`--field PATH` to say the value alone. For example, a sports API that answers
+
+```json
+{"round": 9, "games": [{"home": {"name": "Sydney"}, "score": "3-1"},
+                       {"home": {"name": "Perth"}, "score": "0-0"}]}
+```
+
+```
+quaver briefing add url https://api.example.com/scores --id scores --title "Scores" \
+    --field "Home=games[].home.name" --field "Score=games[].score"
+quaver briefing test scores
+```
+
+says "Home: Sydney, Score: 3-1. Home: Perth, Score: 0-0."
+
+| Path | Is |
+|------|----|
+| `current.temp` | a key inside another |
+| `games[].score` | every element of a list: one item each |
+| `games[0].score` | one element, counted from 0; `[-1]` is the last |
+| `["odd.key"].x` | a key with dots, spaces or brackets in its name |
+
+Fields in the same list are said together, one item per element. A field of an
+outer list joins the items inside it: `leagues[].name` with
+`leagues[].games[].score`. Fields that are in no list make one item. If
+nothing is found, `test` says what the JSON has at its top.
+
+**A feed.** Leave out `--field`. `--mode` and `--skip` work as they do for news.
+
+**Headers and tokens.** `--header Authorization` asks for the header's value
+(`Bearer ...`, all of it) and keeps it in the keychain, or where there's no
+keyring, in the same private file as the server's password. It's never in
+`briefing.yaml`. The value is only sent to the host it was given for: not to
+another one the address redirects to, and if you change the section's `url` to
+another host, set it again with `quaver briefing header ID NAME`. Do the same
+on each computer. A key that's part of the address itself (`?key=...`) is in
+`briefing.yaml` as you typed it, so prefer a header where the service has one.
+
+Answers over 8 MB are refused, and the timeout is 15 seconds unless set.
+
+**A program.** It's run directly, with its arguments exactly as given. For
+pipes and variables, use `--shell` and one quoted line, run by `/bin/sh`. It
+runs in your home folder, for at most 30 seconds unless set, and then it and
+what it started are ended. It gets these variables:
+
+| Variable | Is |
+|----------|----|
+| `QUAVER_BRIEFING_DATE` | the day the briefing is about, `2026-12-18` |
+| `QUAVER_BRIEFING_TIMEZONE` | its time zone, `Australia/Sydney` |
+| `QUAVER_BRIEFING_SECTION` | the section's id |
+
+What it prints is said, one item per line (at most 20 unless set). For
+example, a home server's status, in `~/bin/server-status`:
+
+```sh
+#!/bin/sh
+df -h / | awk 'NR==2 {print "The disk is " $5 " full"}'
+systemctl is-active --quiet jellyfin || echo "Jellyfin is down"
+```
+
+```
+chmod +x ~/bin/server-status
+quaver briefing add command --title "Home server" ~/bin/server-status
+```
+
+Or it can print one JSON object, for a title, times and exact values:
+
+```json
+{"title": "Home server",
+ "items": [{"text": "The backup finished", "time": "02:10", "fields": {"size_gb": 41}}]}
+```
+
+Only `items` and each one's `text` are needed. `time` is `15:04` on the day
+covered, or a full `2026-12-18T02:10:00+11:00`. `fields` are the values the
+AI writer's script is checked against. Printing nothing is fine (there's
+nothing to say); an exit code other than 0 leaves the section out, and the
+last line of its error output is in the warning.
+
+Program sections belong to this computer only. They're never put on a card.
+
+In `briefing.yaml`, the two kinds look like this:
+
+```yaml
+sections:
+  - id: scores
+    kind: url
+    enabled: true
+    title: Scores
+    url: https://api.example.com/scores
+    headers: [Authorization]        # names only; values are in the keychain
+    fields:
+      - {label: Home, path: "games[].home.name"}
+      - {label: Score, path: "games[].score"}
+    max_items: 5
+    timeout: 20s
+  - id: server
+    kind: command
+    enabled: true
+    title: Home server
+    command: [/home/me/bin/server-status, --short]
+    # or, for /bin/sh:
+    # shell: true
+    # command: ["uptime | cut -d, -f1"]
 ```
 
 ### Background sync
