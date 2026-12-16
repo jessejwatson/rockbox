@@ -6,6 +6,11 @@
 %Fl(3,23-InterDisplay-SemiBold.fnt)
 %Fl(4,15-Inter.fnt)
 %xl(A,arc.bmp,0,0)
+# A show page's cover's rounded corners (B1-T64): album art's (ART = COVER)
+%xl(cvtl,artc-tl.bmp,0,0)
+%xl(cvtr,artc-tr.bmp,52,0)
+%xl(cvbl,artc-bl.bmp,0,52)
+%xl(cvbr,artc-br.bmp,52,52)
 %xl(S,nodesel.bmp,0,0,45)
 %xl(Nm2,nodem2.bmp,0,0,45)
 %xl(Nm1,nodem1.bmp,0,0,45)
@@ -88,8 +93,10 @@
 #
 # A show page's header (B1-T60): the cover, and the description
 # beside it or (no cover) across
-%Vl(i,84,8,64,64,-)%Vb(080C10)
-%?and(%if(%Qi,>,0),%Qk)<%Qv>
+# (B1-T64: corners rounded by album art's corner images, the art
+# surface around a cover that isn't square)
+%Vl(i,84,8,64,64,-)%Vb(080C10)%Vf(181C21)
+%?and(%if(%Qi,>,0),%Qk)<%Qv%xd(cvtl)%xd(cvtr)%xd(cvbl)%xd(cvbr)>
 %Vl(i,158,8,154,15,4)%Vb(080C10)%Vf(8C929C)
 %?and(%if(%Qi,>,0),%Qk,%Qe(1,4))<%Qe(1,4)>
 %Vl(i,158,24,154,15,4)%Vb(080C10)%Vf(8C929C)

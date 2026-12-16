@@ -71,6 +71,7 @@
 #include "root_menu.h"
 #include "gui/list.h"
 #include "lcd.h"
+#include "screen_access.h"
 #include "font.h"
 #include "plugin.h"     /* plugin_get_buffer(): the cover's decode space */
 #include "bmp.h"
@@ -950,6 +951,36 @@ int quaver_podcasts_header(const struct gui_synclist *l)
 const struct bitmap *quaver_podcasts_cover(void)
 {
     return cover_ok ? &cover_bm : NULL;
+}
+
+/* the viewport whose %Qv asked for the cover, until it's drawn */
+static const struct viewport *cover_vp;
+
+void quaver_podcasts_cover_mark(const struct viewport *vp)
+{
+    cover_vp = cover_ok ? vp : NULL;
+}
+
+void quaver_podcasts_cover_draw(struct screen *display, struct viewport *vp)
+{
+    if (!cover_vp || cover_vp != vp)
+        return;
+    cover_vp = NULL;
+    if (!cover_ok)
+        return;
+    int w = vp->width, h = vp->height;
+    int cw = MIN(cover_bm.width, w), ch = MIN(cover_bm.height, h);
+    display->set_drawmode(DRMODE_SOLID);
+    if (cw < w || ch < h)   /* not square: on the art surface, as album art */
+    {
+        unsigned fg = vp->fg_pattern;
+        display->set_foreground(fg);
+        display->fillrect(0, 0, w, h);
+    }
+    display->bitmap_part((const fb_data *)cover_bm.data, 0, 0,
+                         STRIDE(display->screen_type, cover_bm.width,
+                                cover_bm.height),
+                         (w - cw) / 2, (h - ch) / 2, cw, ch);
 }
 
 const char *quaver_podcasts_desc_line(int line, int lines, int width,
