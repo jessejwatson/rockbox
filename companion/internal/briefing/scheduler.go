@@ -84,9 +84,10 @@ type Scheduler struct {
 
 	mu sync.Mutex
 
-	qmu   sync.Mutex
-	quiet map[string]string // device id → mount: mounted again for a delivery
-	next  time.Time         // the next run, as the last Tick saw it
+	qmu    sync.Mutex
+	quiet  map[string]string // device id → mount: mounted again for a delivery
+	next   time.Time         // the next run, as the last Tick (or NextSeen) saw it
+	seenAt time.Time         // when (wall clock)
 }
 
 var stateMu sync.Mutex // the state file, between a Tick and a sync
@@ -181,12 +182,17 @@ func (s *Scheduler) Next() time.Time {
 	return sched.Next(s.Now(), loc)
 }
 
-// NextSeen is the next run as the last Tick saw it, without reading
-// anything (for the USB status block, DB-T09); zero: none, or no Tick
-// yet.
+// NextSeen is the next run, for the USB status block (DB-T09's
+// usbstatus.NextBriefing, called at every block write): as the last Tick
+// saw it, or read from briefing.yaml at most once a minute when no Tick
+// ran lately (a quaver sync without the agent). Zero: none.
 func (s *Scheduler) NextSeen() time.Time {
 	s.qmu.Lock()
 	defer s.qmu.Unlock()
+	now := time.Now()
+	if s.seenAt.IsZero() || now.Sub(s.seenAt) > time.Minute {
+		s.next, s.seenAt = s.Next(), now
+	}
 	return s.next
 }
 
@@ -286,7 +292,7 @@ func (s *Scheduler) Tick(ctx context.Context, idle []string) {
 		next = sched.Next(now, loc)
 	}
 	s.qmu.Lock()
-	s.next = next
+	s.next, s.seenAt = next, time.Now()
 	s.qmu.Unlock()
 	if r := st.Ready; r != nil && s.current(r, now, loc) && Deliver != nil {
 		for _, h := range st.Held {

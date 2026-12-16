@@ -303,7 +303,7 @@ func TestScheduledReadyForAndOff(t *testing.T) {
 	cfg, _ := f.s.Load()
 	cfg.SetSchedule(Schedule{})
 	f.tick("2026-12-18 05:30", f.card)
-	if len(f.delivered) != 0 || !f.s.Next().IsZero() || !f.s.NextSeen().IsZero() {
+	if len(f.delivered) != 0 || !f.s.Next().IsZero() {
 		t.Fatal("still scheduled")
 	}
 	cfg.SetSchedule(Schedule{At: "05:30"})
@@ -383,5 +383,21 @@ func TestScheduledHeldCardRetries(t *testing.T) {
 	f.tick("2026-12-18 09:00")
 	if len(f.s.state().Held) != 0 {
 		t.Fatal("not forgotten")
+	}
+}
+
+// NextSeen without a Tick (a quaver sync, no agent) reads the schedule
+// itself, rather than saying none.
+func TestNextSeenWithoutATick(t *testing.T) {
+	f := newSchedFixture(t, "05:30")
+	f.now = sydAt("2026-12-17 21:00")
+	if n := f.s.NextSeen(); !n.Equal(sydAt("2026-12-18 05:30")) {
+		t.Fatal(n)
+	}
+	cfg, _ := f.s.Load()
+	cfg.SetSchedule(Schedule{})
+	f.tick("2026-12-17 21:01")
+	if n := f.s.NextSeen(); !n.IsZero() {
+		t.Fatal("still", n) // a Tick updates it at once
 	}
 }
