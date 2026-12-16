@@ -161,9 +161,8 @@ became *Music* and *Podcasts* moved out of it to Home in B1-T51), in a list titl
   in the divider colour, and nothing else changes. Both are 9-segment images (`%x9`, 36 × 36, radius 12,
   `framesel.bmp` and `frame.bmp`), stretched to the card's or row's viewport.
 - **Icons:** frames of `titles.bmp`, the list titles' 24 px strip (Line's icons in the text colour).
-- **Art:** the cover with its corners rounded by `artmask.bmp`, the four corners of Now Playing's
-  art in one 78 × 78 image, magenta inside (`tools/quaver-art-corners.py`). Without art, Now Playing's tile
-  (`noart.bmp`).
+- **Art:** the cover with its corners rounded by `%Cd%Qu(7)` (B1-T66; it was `artmask.bmp`, see
+  [Rounded album art](#rounded-album-art)). Without art, Now Playing's tile (`noart.bmp`).
 - **Nothing playing** (playback stopped: a new card, a cleared or finished playlist, or a restart with *Resume on
   Power On* off): the tile, "Nothing playing", "Pick something in / Music or Podcasts", and the segments empty.
   *Player* still does what it did: it resumes the last playlist if there is one, else opens Music
@@ -256,7 +255,7 @@ at Home. After: one push each time, with everything drawn, and a new song at Hom
 | `.sbs` parse tree | 59,648 B | 88,272 B |
 | `.sbs` images | 48,845 B | 96,503 B |
 
-The six new handles are `frame.bmp`, `framesel.bmp`, `artmask.bmp`, `noart.bmp`, `segon.bmp` and `segoff.bmp`. The
+The six new handles are `frame.bmp`, `framesel.bmp`, `artmask.bmp` (gone since B1-T66: `%Qu` rounds the art), `noart.bmp`, `segon.bmp` and `segoff.bmp`. The
 status bar loads its own copies; the `.wps` has the same files. The album art buffer is the status bar's own
 slot (`%Cl`). The first try, with whole-size border bitmaps and the four corner images, cost 43 handles and
 300 KB of images.
@@ -346,38 +345,37 @@ The design (left, 260 px) and the simulator (right, 320×240):
 
 ## Rounded album art
 
-Line and Orbit round their album art. Orbit's comes from its own generator, `tools/quaver-orbit-rings.py`, which loads `tools/quaver-art-corners.py` as a module (see [Orbit](#orbit)).
+Line and Orbit round their album art, and every other rounded image uses the same anti-aliased corner fill
+(B1-T66): Now Playing's art (`%Cd%Qu(r)`), Line's Home card art (`%Cd%Qu(r)`), a podcast show's cover (`%Qv(r)`,
+B1-T65) and the resume cards' covers (`%Qw`, B1-T58).
 
-**Why corner images.** Rockbox draws album art (`%Cd`) as a plain rectangle and has no clip or mask. A skin image
-with an alpha channel blends with the viewport's background colour (`lcd_alpha_bitmap_part_mix`, `DRMODE_SOLID`),
-not with the art already on screen, so an anti-aliased PNG-style mask can't work. But an image *without* alpha is
-drawn by `lcd_bitmap_transparent_part`, which skips magenta (`#FF00FF`) pixels. So:
+**How.** Rockbox draws album art (`%Cd`) as a plain rectangle and has no clip or mask, and a skin image with an
+alpha channel blends with the viewport's background colour, not with the art already on screen. So the firmware
+rounds the art itself, after drawing it: `quaver_round_corners()` (`apps/quaver_card.c`, the resume card's
+`fill_corners()`) fills the part of the box outside a rounded rectangle with the page colour, with 4 × 4 supersampled
+alpha (`lcd_alpha_bitmap_part`), so each edge pixel is the page colour blended over the art pixel that's really there.
 
-- four r×r 24-bit BMPs, one per corner: the **page colour outside** the rounded corner and **magenta inside**;
-- in the art viewport, `%Cd` first, then the four corners over it: `%Cd%xd(W)%xd(X)%xd(Y)%xd(Z)`, with the corners
-  loaded at `(0,0)`, `(size−r,0)`, `(0,size−r)`, `(size−r,size−r)`;
-- the edge: a pixel can't blend with art it doesn't know, so a pixel at least half inside the curve is magenta (the
-  art shows) and one less than half inside is the page colour mixed towards the art viewport's surface colour by its
-  coverage (8×8 supersampling). That keeps the curve smooth without a fringe of any one colour.
-- the art viewport's `%Vb` is the theme's surface colour (Line: divider `#DADAD4`/`#2C2C2F`), so non-square art (centred, `%Cl(…,c,c)`) sits on a neutral rounded card, not a hole.
-- every colour goes through `m565()` (as in `tools/quaver-theme-bitmaps.sh`), so the corner's page colour lands on
-  exactly the same RGB565 value as the skin's `%Vb` and doesn't show as a box.
-- no art: `%?C<%Vd(a)|%Vd(n)>` shows a second viewport with a rounded placeholder image instead.
+- `%Cd%Qu(radius)` in the art viewport: `%Qu` marks the viewport, and `wps_display_images()` rounds right after
+  `draw_album_art()` draws the art, each time it does (so a partial redraw that doesn't redraw the art doesn't
+  touch the corners either; nothing extra is redrawn). The page colour is the viewport's `%Vf` (an art viewport has
+  no text).
+- if the viewport's `%Vb` is another colour (Now Playing's surface: Line's divider `#DADAD4`/`#2C2C2F`, Orbit's
+  `surf`), non-square art (centred, `%Cl(…,c,c)`) sits on that surface and the whole box is rounded: a neutral
+  rounded card. If `%Vb` is the page colour (Line's Home card), the art itself is rounded, wherever it was drawn.
+- radii: Line 7 px (78 px art, Now Playing and Home), Orbit 12 px (64 px); show covers Line 8, Orbit 12 (64 px);
+  resume cards 5 (44 px). 0–15 px, at most half the art's short side.
+- no art: `%?C<%Vd(a)|%Vd(n)>` shows a second viewport with a rounded placeholder image instead (Line's `noart.bmp`,
+  Orbit's `artnone.bmp` from `tools/quaver-art-corners.py`, anti-aliased against the page colour it's made for).
+- nothing is allocated (one 128-byte static alpha buffer).
 
-Image labels are single letters (`W X Y Z`): `%xd(Ka)` would mean image `K`, subimage `a`.
+**Before B1-T66** the corners were 24-bit corner images (`artc-*.bmp`, Line's Home `artmask.bmp`): page colour outside
+the curve, magenta (skipped, so the art shows) inside. They couldn't blend with art they didn't know, so a pixel was
+either the art or the page (mixed towards the surface): a hard 4-2-1-1 px step at a 7 px radius, which looked cut off
+rather than round (B1-T65). Removing them also saves 5 image handles on Line's Now Playing and Home and 4 on Orbit's.
 
-**The generator**, `tools/quaver-art-corners.py` (pure Python, no dependencies, re-runs byte-identically):
-
-- with no arguments it writes Line's corners, light and dark (`artc-{tl,tr,bl,br}.bmp`), from the table at the top of
-  the script;
-- for another skin: `tools/quaver-art-corners.py --out wps/quaver-orbit-dark --size 96 --radius 12 --bg 080C10
-  [--surface RRGGBB] [--accent RRGGBB]` writes the four corners for that art box and page colour (`--accent` adds a
-  placeholder).
-
-**Limits.** The corners are fixed to one page colour and one art box size, so the art viewport must sit on a plain
-background of that colour, and a skin whose background is an image (not a flat `%Vb`) would need corners cut from
-that image instead. Viewports that refresh (a clock, the time) must not overlap the art viewport, or their clear
-wipes the corners until the next full redraw: Line's art ends at y 112, above the time.
+**Limits.** The page colour is one flat colour (`%Vf`), so the art viewport must sit on a plain background of that
+colour. Viewports that refresh (a clock, the time) must not overlap the art viewport, or their clear wipes the art
+until the next full redraw: Line's art ends at y 112, above the time.
 
 | | Square, long tags | Non-square | No art | An hour in |
 |---|---|---|---|---|
@@ -429,7 +427,7 @@ cover sits centred on a rounded card, as album art does with `%Cl(…,c,c)`. The
 `art_size` with its aspect kept (it doesn't crop), and the firmware scales that to fit 64 × 64
 (`FORMAT_RESIZE | FORMAT_KEEP_ASPECT`, up or down), so the whole cover is always shown.
 
-*Why B1-T64's corners looked cut off.* B1-T64 put album art's corner images over the cover. Those can't blend with
+*Why B1-T64's corners looked cut off.* B1-T64 put album art's corner images (since removed, B1-T66) over the cover. Those can't blend with
 the art (see [Rounded album art](#rounded-album-art)): a pixel at least half inside the curve is magenta, so the cover
 shows at full strength, and one outside is the page colour mixed towards the art *surface*, not towards the cover. On
 a cover the edge was therefore a hard step, and at a 7 px radius the step is 4, 2, 1, 1 px: a diagonal notch, not a
@@ -1064,7 +1062,7 @@ size), averaged down to 44 px; another card shows the tile until playback stops 
 | `wps/quaver-line-dark.320x240x16.wps` | `tools/quaver-skins.sh` (colour swap of the light file) |
 | `wps/quaver-line-<mode>.320x240x16.sbs` | `tools/quaver-line-lists.py` (both modes) |
 | `wps/quaver-line-<mode>/*.bmp` | `tools/quaver-theme-bitmaps.sh` (needs `rsvg-convert`) |
-| `wps/quaver-line-<mode>/artc-*.bmp` | `tools/quaver-art-corners.py` (Orbit's are made by `tools/quaver-orbit-rings.py`, which calls it) |
+| `wps/quaver-orbit-<mode>/artnone.bmp` | `tools/quaver-orbit-rings.py`, through `tools/quaver-art-corners.py` (the corner images it used to write are gone since B1-T66) |
 | `wps/quaver-orbit-<mode>.320x240x16.{wps,sbs}`, `wps/quaver-orbit-<mode>/*.bmp` | `tools/quaver-orbit-rings.py` (both modes) |
 | `fonts/14-JetBrainsMono-Medium.fnt`, `fonts/23-InterDisplay-SemiBold.fnt`, `fonts/58-InterDisplay-Medium.fnt`, `icons/quaver_orbit_*` | `tools/quaver-orbit-rings.sh` (also runs the `.py`) |
 | `wps/WPSLIST` (four `quaver-<style>-<mode>` entries) | by hand, becomes `themes/quaver-*.cfg` |

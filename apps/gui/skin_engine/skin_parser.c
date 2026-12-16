@@ -588,7 +588,8 @@ static int parse_quaver_desc_line(struct skin_element *element,
     return 0;
 }
 
-/* %Qv(radius) (B1-T65): the cover's corner radius, px (0 to 15) */
+/* %Qv(radius) (B1-T65), %Qu(radius) (B1-T66): a corner radius, px
+ * (0 to 15) */
 static int parse_quaver_show_cover(struct skin_element *element,
                                    struct wps_token *token,
                                    struct wps_data *wps_data)
@@ -2523,6 +2524,7 @@ static int skin_element_callback(struct skin_element* element, void* data)
                     function = parse_quaver_desc_line;
                     break;
                 case SKIN_TOKEN_QUAVER_SHOW_COVER: /* quaver (B1-T65) */
+                case SKIN_TOKEN_QUAVER_ART_ROUND:  /* quaver (B1-T66) */
                     function = parse_quaver_show_cover;
                     break;
 #endif

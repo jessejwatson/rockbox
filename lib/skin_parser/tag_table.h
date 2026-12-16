@@ -347,6 +347,7 @@ enum skin_token_type {
     SKIN_TOKEN_QUAVER_SHOW_COVER,
     /* quaver (B1-T62): the podcast chapter playing */
     SKIN_TOKEN_QUAVER_CHAPTER,
+    SKIN_TOKEN_QUAVER_ART_ROUND,
 };
 
 /*

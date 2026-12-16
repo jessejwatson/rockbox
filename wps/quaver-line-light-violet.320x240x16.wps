@@ -21,11 +21,6 @@
 %xl(L,like.bmp,0,0,2)
 %xl(H,shuffle.bmp,0,0,2)
 %xl(R,repeat.bmp,0,0,5)
-# Rounded art: corners drawn over the art (tools/quaver-art-corners.py)
-%xl(W,/.rockbox/wps/quaver-line-light/artc-tl.bmp,0,0)
-%xl(X,/.rockbox/wps/quaver-line-light/artc-tr.bmp,71,0)
-%xl(Y,/.rockbox/wps/quaver-line-light/artc-bl.bmp,0,71)
-%xl(Z,/.rockbox/wps/quaver-line-light/artc-br.bmp,71,71)
 %Cl(0,0,78,78,c,c)
 #
 # Background
@@ -48,15 +43,15 @@ now playing · %pp/%pe
 %V(281,13,16,7,-)%Vb(F4F4F1)%Vf(66665F)
 %bl(0,0,16,7,-,noborder)
 #
-# Album art or the fallback tile. The art is drawn first, then the four
-# corner images over it: page colour outside the curve, magenta (skipped)
-# inside (docs/quaver/DESIGN.md, "Rounded album art"). The viewport is the
+# Album art or the fallback tile. %Qu(7) rounds the art each time it's
+# drawn: the page colour (the viewport's %Vf) blended over its corners
+# (docs/quaver/DESIGN.md, "Rounded album art"). The viewport is the
 # divider colour, so the bands around non-square art are a rounded card. It
 # ends above the time (y 116): the time's refresh every second would clear
 # an overlapping viewport.
 %?C<%Vd(a)|%Vd(n)>
-%Vl(a,16,34,78,78,-)%Vb(DADAD4)
-%Cd%xd(W)%xd(X)%xd(Y)%xd(Z)
+%Vl(a,16,34,78,78,-)%Vb(DADAD4)%Vf(F4F4F1)
+%Cd%Qu(7)
 %Vl(n,16,34,78,78,-)%Vb(F4F4F1)
 %xd(N)
 #

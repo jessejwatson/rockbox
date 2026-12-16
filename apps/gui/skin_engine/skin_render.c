@@ -361,6 +361,12 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
          * is, after the viewport's text (whose line clear would wipe its
          * top) and before its images (the rounded corners): by
          * wps_display_images() */
+        /* quaver (B1-T66): round the album art (%Cd) in this viewport,
+         * by wps_display_images() right after it draws it */
+        case SKIN_TOKEN_QUAVER_ART_ROUND:
+            quaver_art_round_mark(*gwps->display->current_viewport,
+                                  token->value.i);
+            break;
         case SKIN_TOKEN_QUAVER_SHOW_COVER:
             quaver_podcasts_cover_mark(*gwps->display->current_viewport,
                                        token->value.i);

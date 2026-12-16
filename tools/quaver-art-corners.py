@@ -1,34 +1,19 @@
 #!/usr/bin/env python3
-# Quaver: rounded corners for album art, and the no-art placeholder.
+# Quaver: the no-art placeholder for rounded album art.
 #
-# Rockbox draws album art (%Cd) as a rectangle, first in its viewport, then
-# the viewport's images (%xd) over it. A skin image with an alpha channel
-# blends with the viewport's colour, not with the art under it, so it can't
-# round the art. An image without alpha is drawn with magenta (FF00FF) as
-# "transparent": those pixels are skipped and the art shows. So each corner
-# is a small 24-bit BMP: the page colour outside the rounded corner, magenta
-# inside. Edge pixels can't blend with the (unknown) art: a pixel less than
-# half inside the curve is the page colour mixed towards the art box's
-# surface colour by its coverage, one more than half inside is magenta.
-# The art viewport's %Vb is that surface colour, so letterbox bands around
-# non-square art are a neutral card with the same rounded corners.
-# See docs/quaver/DESIGN.md, "Rounded album art".
-#
-# Writes, for each theme and mode in THEMES, into wps/quaver-<theme>-<mode>/:
-#   artc-tl.bmp, artc-tr.bmp, artc-bl.bmp, artc-br.bmp   r x r corners
-#   artmask.bmp   the four corners in one size x size image, magenta between
-#                 (Line's Home card, B1-T35: one image, one handle)
-# (the corners don't depend on the accent: variants load the base theme's).
-# With --accent, also artnone.bmp, the no-art placeholder: an accent-tinted
-# rounded tile with a note in the accent colour (Orbit's, through
-# tools/quaver-orbit-rings.py, which loads this file as a module).
+# Album art itself is rounded by the firmware since B1-T66 (%Cd%Qu(radius):
+# the page colour blended over the art's corners, anti-aliased against the
+# real pixels; docs/quaver/DESIGN.md, "Rounded album art"). This script used
+# to write corner images (artc-*.bmp, artmask.bmp) for that; they could only
+# step between the art and the page colour, so their curve looked cut off.
+# What's left is artnone.bmp: an accent-tinted rounded tile with a note in
+# the accent colour, on a known page colour, so it is anti-aliased here.
+# Orbit's comes through tools/quaver-orbit-rings.py, which loads this file
+# as a module; Line's no-art tile is noart.bmp (tools/quaver-theme-bitmaps.sh).
 # Pure Python, no dependencies, so a re-run is byte-identical.
 #
-# Usage: tools/quaver-art-corners.py         all the themes in THEMES below
-#        tools/quaver-art-corners.py --out DIR --size N --radius N \
-#            --bg RRGGBB --surface RRGGBB [--accent RRGGBB]
-#                                            one art box, e.g. for Orbit;
-#                                            --accent adds artnone.bmp
+# Usage: tools/quaver-art-corners.py --out DIR --size N --radius N \
+#            --bg RRGGBB --accent RRGGBB        writes DIR/artnone.bmp
 # SPDX-License-Identifier: GPL-2.0-or-later
 import argparse
 import os
@@ -36,18 +21,6 @@ import struct
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SS = 8  # supersampling per axis
-MAGENTA = (255, 0, 255)
-
-# theme: art box size, corner radius, and per mode the page colour (the
-# skin's %Vb), the art box surface (the art viewport's %Vb), the accent
-THEMES = {
-    # Line: 78 px art on Now Playing (B1-T28),
-    # radius 7 like its noart.bmp (quaver-theme-bitmaps.sh)
-    "line": {"size": 78, "radius": 7,
-             "light": ("F4F4F1", "DADAD4", "FF6A2B"),
-             "dark": ("0F0F10", "2C2C2F", "FF6A2B")},
-}
-
 
 def rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -107,17 +80,6 @@ def in_round_rect(w, h, r):
     return f
 
 
-def corners(d, size, r, page, surface):
-    """The four corners of a size x size box with radius r."""
-    inside = in_round_rect(size, size, r)
-    page, surface = m565(page), m565(surface)
-    for name, ox, oy in (("tl", 0, 0), ("tr", size - r, 0), ("bl", 0, size - r), ("br", size - r, size - r)):
-        def px(x, y, ox=ox, oy=oy):
-            c = coverage(inside, ox + x, oy + y)
-            return MAGENTA if c >= 0.5 else mix(page, surface, c)
-        write_bmp(os.path.join(d, "artc-%s.bmp" % name), r, r, px)
-
-
 def note(px, py, s):
     """A quaver (eighth note) in a s x s box: head, stem, flag."""
     hx, hy, hr = 0.40 * s, 0.70 * s, 0.12 * s
@@ -150,46 +112,17 @@ def placeholder(d, size, r, page, accent):
     write_bmp(os.path.join(d, "artnone.bmp"), size, size, px)
 
 
-def mask(d, size, r, page):
-    """The whole size x size box as one image, the corners as in corners()
-    and magenta inside: Line's Home card (B1-T35) uses one image, not four,
-    to spend one buflib handle. Its art sits on the page, so the edge pixels
-    mix with the page colour only."""
-    inside = in_round_rect(size, size, r)
-    page = m565(page)
-
-    def px(x, y):
-        if r <= x < size - r or r <= y < size - r:
-            return MAGENTA
-        c = coverage(inside, x, y)
-        return MAGENTA if c >= 0.5 else page
-    write_bmp(os.path.join(d, "artmask.bmp"), size, size, px)
-
-
 def main():
-    ap = argparse.ArgumentParser(description="Rounded album art corners for a Rockbox skin")
-    ap.add_argument("--out", help="output directory (one art box; else all THEMES)")
-    ap.add_argument("--size", type=int, help="art box size in px (square)")
-    ap.add_argument("--radius", type=int, help="corner radius in px")
-    ap.add_argument("--bg", help="page colour around the art: the skin's %%Vb, RRGGBB")
-    ap.add_argument("--surface", help="art viewport's %%Vb (letterbox bands), RRGGBB; default --bg")
-    ap.add_argument("--accent", help="also write artnone.bmp tinted with this, RRGGBB")
+    ap = argparse.ArgumentParser(description="The rounded no-art placeholder for a Rockbox skin")
+    ap.add_argument("--out", required=True, help="output directory")
+    ap.add_argument("--size", type=int, required=True, help="art box size in px (square)")
+    ap.add_argument("--radius", type=int, required=True, help="corner radius in px")
+    ap.add_argument("--bg", required=True, help="page colour around the tile, RRGGBB")
+    ap.add_argument("--accent", required=True, help="tint and note colour, RRGGBB")
     a = ap.parse_args()
-    if a.out:
-        if not (a.size and a.radius and a.bg) or not 0 < a.radius <= a.size // 2:
-            ap.error("--out needs --size, --radius (1 to size/2) and --bg")
-        page = rgb(a.bg.lstrip("#"))
-        corners(a.out, a.size, a.radius, page, rgb((a.surface or a.bg).lstrip("#")))
-        if a.accent:
-            placeholder(a.out, a.size, a.radius, page, rgb(a.accent.lstrip("#")))
-        return
-    for theme, t in THEMES.items():
-        for mode in ("light", "dark"):
-            page, surface, _ = (rgb(h) for h in t[mode])
-            d = os.path.join(ROOT, "wps", "quaver-%s-%s" % (theme, mode))
-            corners(d, t["size"], t["radius"], page, surface)
-            mask(d, t["size"], t["radius"], page)
-            print("wps/quaver-%s-%s: artc-{tl,tr,bl,br}.bmp, artmask.bmp" % (theme, mode))
+    if not 0 < a.radius <= a.size // 2:
+        ap.error("--radius must be 1 to size/2")
+    placeholder(a.out, a.size, a.radius, rgb(a.bg.lstrip("#")), rgb(a.accent.lstrip("#")))
 
 
 if __name__ == "__main__":

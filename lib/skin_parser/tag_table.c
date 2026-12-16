@@ -272,6 +272,11 @@ static const struct tag_info legal_tags[] =
     /* quaver (B1-T62): the title of the podcast chapter playing, nothing
      * for an episode without chapters or anything else */
     TAG(SKIN_TOKEN_QUAVER_CHAPTER,           "Qy" , "", SKIN_REFRESH_DYNAMIC),
+    /* quaver (B1-T66): %Cd%Qu(radius) rounds the album art drawn in this
+     * viewport, each time it's drawn: the part of the viewport outside a
+     * rounded rectangle of `radius` px is filled with the viewport's
+     * foreground colour (the page), anti-aliased over the art (as %Qv) */
+    TAG(SKIN_TOKEN_QUAVER_ART_ROUND,         "Qu" , "I", SKIN_REFRESH_STATIC|NOBREAK),
 
     /* This uses the bar tag params also but the first item can be a string
      * and we don't allow no params. */

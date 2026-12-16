@@ -31,8 +31,8 @@
 # wrapped %if fell back to the start of the track while %?px was right).
 #
 # Album art sits at the top of the ring's centre (the design has no art
-# slot), rounded by corner images from tools/quaver-art-corners.py (UTL-T10,
-# loaded as a module), with its no-art placeholder: artc-*.bmp, artnone.bmp.
+# slot), rounded by %Qu (B1-T66), with its no-art placeholder, artnone.bmp,
+# from tools/quaver-art-corners.py (UTL-T10, loaded as a module).
 #
 # Python 3 standard library only, plus ImageMagick (convert or magick) to
 # read the Line icon strips. Usage: tools/quaver-orbit-rings.py
@@ -621,16 +621,12 @@ def wps(mode, c, tiles):
 %xl(L,like.bmp,0,0,2)
 %xl(S,shuffle.bmp,0,0,2)
 %xl(R,repeat.bmp,0,0,5)
-# Album art, rounded by four corner images (tools/quaver-art-corners.py,
-# docs/quaver/DESIGN.md "Rounded album art"), or the placeholder
-%xl(W,artc-tl.bmp,0,0)
-%xl(X,artc-tr.bmp,{o},0)
-%xl(Y,artc-bl.bmp,0,{o})
-%xl(Z,artc-br.bmp,{o},{o})
+# Album art (rounded by %Qu, docs/quaver/DESIGN.md "Rounded album art"),
+# or the placeholder
 %xl(N,artnone.bmp,0,0)
 %Cl(0,0,{a},{a},c,c)
 """.format(mono=FONT_MONO, disp=FONT_DISP, text=FONT_TEXT, big=FONT_BIG,
-           a=ART, o=ART - ART_R)
+           a=ART)
     ox, oy = int(CX - 112), int(CY - 112)
     for n, (rect, frames, pth, vth) in enumerate(tiles):
         s += '%%xl(T%02d,ring%02d.bmp,%d,%d,%d)\n' % (
@@ -675,10 +671,12 @@ def wps(mode, c, tiles):
 # Centre: art, track and play state, or the volume while it changes. Under
 # the title, the artist, or the podcast chapter playing (%Qy, B1-T62).
 # The art viewport's %Vb is the surface colour: bands around non-square
-# art are a rounded card. No viewport that refreshes overlaps it.
+# art are a rounded card; %Qu rounds the art each time it's drawn, the page
+# colour (%Vf) blended over its corners (B1-T66). No viewport that
+# refreshes overlaps it.
 %?mv(2)<%Vd(v)|%Vd(c)%?C<%Vd(a)|%Vd(n)>>
-%Vl(a,{art},-)%Vb({surf})
-%Cd%xd(W)%xd(X)%xd(Y)%xd(Z)
+%Vl(a,{art},-)%Vb({surf})%Vf({bg})
+%Cd%Qu({art_r})
 %Vl(n,{art},-)%Vb({bg})
 %xd(N)
 %Vl(c,{hub},-)%Vb({bg})
@@ -698,7 +696,8 @@ def wps(mode, c, tiles):
 %Vl(v,{vollbl},2)%Vb({bg})%Vf({mute})
 %acVOLUME dB
 """.format(art=box(BOX_ART), hub=box(BOX_HUB), title=box(BOX_TITLE), artist=box(BOX_ARTIST),
-           time=box(BOX_TIME), vol=box(BOX_VOL), vollbl=box(BOX_VOLLBL), **c)
+           time=box(BOX_TIME), vol=box(BOX_VOL), vollbl=box(BOX_VOLLBL),
+           art_r=ART_R, **c)
     return s
 
 
@@ -901,7 +900,6 @@ def build(mode, accent, c, rects):
     write_bmp(os.path.join(d, 'hub.bmp'), HUB, hub_strip(c))
     for f, frames in indicator_strips(c).items():
         write_bmp(os.path.join(d, f), IND, frames)
-    ART_CORNERS.corners(d, ART, ART_R, cc['bg'], cc['surf'])
     ART_CORNERS.placeholder(d, ART, ART_R, cc['bg'], cc['acc'])
     tiles = []
     for n, rect in enumerate(rects):
