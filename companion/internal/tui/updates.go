@@ -131,9 +131,9 @@ func (u *updates) keys() string {
 
 func (u *updates) init(m *Model) tea.Cmd {
 	u.busy = "Checking for the latest release…"
-	env := m.env
+	hc, feed, channel := m.env.HTTP, m.env.Cfg.UpdateFeed, m.env.Cfg.EffectiveChannel()
 	return func() tea.Msg {
-		rel, err := firmware.ForChannel(context.Background(), env.HTTP, env.Cfg.UpdateFeed, env.Cfg.EffectiveChannel())
+		rel, err := firmware.ForChannel(context.Background(), hc, feed, channel)
 		return latestMsg{rel, err}
 	}
 }

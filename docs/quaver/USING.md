@@ -504,10 +504,14 @@ quaver settings [--device PATH | --card NAME] [list|get|set|discard|...]
                             the player's own settings (quaver settings help; see
                             "Settings from your Mac"), also for a card that
                             isn't plugged in
+quaver settings status|pull|push [--device PATH | --card NAME]
+                            the companion's settings on the card, shared with
+                            your other computers (see "Several computers")
 quaver config [list | get NAME | set NAME VALUE]
                             the companion's options on this computer:
                             auto_update_firmware, channel, auto_sync, notify,
-                            update_check, podcasts.cache
+                            update_check, podcasts.cache,
+                            sync_settings_to_card, sync_about_to_card
 quaver podcast search TERMS | add FEED-URL | import FILE.opml | list
                | remove NAME-OR-URL
                             find and subscribe to podcasts (see "Podcasts")
@@ -1256,6 +1260,62 @@ this computer's copy, with that change pending. `discard`, `import` and `restore
 `discard` only drops changes saved on this computer (a card's own `pending-settings.cfg` waits for the card). See
 [Cards on this computer](#cards-on-this-computer).
 
+### Several computers
+
+The companion's settings travel on the card. Subscribe to a podcast or change
+the briefing on one computer, plug the card into another, and it has the change
+before that sync starts. There's nothing to set up. Each setting is merged on its
+own, and the newer change wins: edits to different things on two computers
+both stay.
+
+| Travels | Stays on each computer |
+| --- | --- |
+| podcast subscriptions and pre-download | passwords and API keys |
+| the briefing: sections, About me, writer and voice choices, after, schedule | calendar (ICS) links, the Instapaper feed, API keys and addresses in the briefing |
+| servers: name, URL and username | `watch_paths`, `auto_mount`, `update_feed`, file paths and caches |
+| `auto_sync`, `notify`, `channel`, `auto_update_firmware`, `update_check` | briefing sections that run a command |
+
+On a new computer, run `quaver` and plug in the card. It asks for what doesn't
+travel: the password of each server (**Servers**, `e`) and the link of each
+calendar. A podcast feed with a password or a token in its address
+(`https://you:password@…`, `…?auth=…`) also stays: subscribe to it on each
+computer.
+
+- **Removing travels too.** Unsubscribe or sign out of a server on one
+  computer, and it goes from the others when they next see the card (a saved
+  password stays in their keychain). A removal is remembered for 90 days.
+- **Clocks.** "Newer" goes by the computers' clocks. Changing something you can
+  see always counts as newer, even on a computer whose clock is behind.
+- **Older companions** ignore the settings on the card. What you change with
+  one, or by editing the files, travels once a companion that knows about this
+  runs on that computer; it counts from when the file was last saved.
+
+**Who can read it.** Anyone holding the card can read
+`.quaver/settings.json`: your servers' addresses and usernames, your podcasts,
+and About me. The terminal UI says so once. To keep some or all of it off:
+
+```
+quaver settings push --no-about                 # About me stays here, from now on
+quaver config set sync_about_to_card off        # the same, at the next sync
+quaver config set sync_settings_to_card off     # nothing travels to or from here
+```
+
+`--no-about` takes this computer's About me off the card, its backup copy
+included. A computer that already has it keeps it, and puts it back on the card:
+turn it off on each. Turning `sync_settings_to_card`
+off leaves what's on the card; delete `.quaver/settings.json` and
+`.quaver/settings.json.bak` to remove it.
+
+**Looking and overriding.** `quaver settings status` lists what differs between
+the card and this computer, which side is newer, and what the last merge did.
+`quaver settings pull` takes the card's settings even where this computer's are
+newer, and `quaver settings push` puts this computer's on the card even where
+the card's are newer. Both replace everything that travels, including removing what
+the other side doesn't have, and other computers follow.
+
+What a card syncs (libraries, playlists, which shows) is in the card's own
+`device.yaml` and has always gone with it.
+
 ### Card format
 
 Rockbox needs the card formatted as FAT32. If the card is exFAT or NTFS, the
@@ -1269,6 +1329,8 @@ anything itself.
 | Computer settings | `~/.config/quaver/config.yaml` |
 | Passwords and API keys | OS keychain, service `quaver` |
 | Card settings | `.quaver/device.yaml` on the card (the copy before the last save: `device.yaml.bak`) |
+| Settings shared between your computers | `.quaver/settings.json` on the card (the copy before the last save: `settings.json.bak`) |
+| This computer's copy of them, with when each changed | `~/.config/quaver/settings-sync.json` |
 | Sync state | `.quaver/state.json` on the card (the copy before the last save: `state.json.bak`) |
 | Player settings waiting to be applied | `.quaver/pending-settings.cfg` on the card |
 | What the player did with them | `.quaver/settings-applied.json` on the card |
@@ -1289,6 +1351,8 @@ servers:
     username: jesse
 auto_update_firmware: false   # see Automatic firmware updates
 # update_check: false         # turns off the new-version notice
+# sync_settings_to_card: false  # settings don't travel (see Several computers)
+# sync_about_to_card: false     # About me doesn't
 agent:
   auto_sync: true
   notify: true

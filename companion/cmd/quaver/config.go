@@ -28,6 +28,10 @@ const configUsage = `Usage: quaver config [list | get NAME | set NAME VALUE]
   podcasts.cache on|off        the agent downloads new podcast episodes to this
                                computer in the background, so syncs copy them
                                (default off; quaver podcast help)
+  sync_settings_to_card on|off these settings travel on the card to your other
+                               computers (default on; quaver settings status)
+  sync_about_to_card on|off    the briefing's About me travels with them
+                               (default on: anyone with the card can read it)
 
 The agent reads the options at each sync.
 `
@@ -74,23 +78,30 @@ var options = []option{
 	boolOption("auto_sync", func(c *config.Config) *bool { return &c.Agent.AutoSync }),
 	boolOption("podcasts.cache", func(c *config.Config) *bool { return &c.Podcasts.Cache }), // B1-T39
 	boolOption("notify", func(c *config.Config) *bool { return &c.Agent.Notify }),
-	{
-		name: "update_check",
-		get:  func(c *config.Config) string { return onOff(c.UpdateCheckOn()) },
+	onOption("update_check", (*config.Config).UpdateCheckOn, func(c *config.Config) **bool { return &c.UpdateCheck }),
+	// DB-T08
+	onOption("sync_settings_to_card", (*config.Config).SyncSettingsOn, func(c *config.Config) **bool { return &c.SyncSettings }),
+	onOption("sync_about_to_card", (*config.Config).SyncAboutOn, func(c *config.Config) **bool { return &c.SyncAbout }),
+}
+
+// onOption is an option that's on unless the file says off.
+func onOption(name string, get func(*config.Config) bool, field func(*config.Config) **bool) option {
+	return option{
+		name: name,
+		get:  func(c *config.Config) string { return onOff(get(c)) },
 		set: func(c *config.Config, v string) error {
 			var on bool
-			o := boolOption("update_check", func(*config.Config) *bool { return &on })
-			if err := o.set(c, v); err != nil {
+			if err := boolOption(name, func(*config.Config) *bool { return &on }).set(c, v); err != nil {
 				return err
 			}
 			if on {
-				c.UpdateCheck = nil // the default
+				*field(c) = nil // the default
 			} else {
-				c.UpdateCheck = &on
+				*field(c) = &on
 			}
 			return nil
 		},
-	},
+	}
 }
 
 func onOff(b bool) string {

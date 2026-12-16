@@ -1869,6 +1869,94 @@ nothing. `Env.Poll` sets the interval, and tests switch it off and probe by hand
 **Remove** (`d` on Home for an unplugged card, `quaver cards remove`) deletes the entry and its pending changes.
 It never touches the card, and the card is listed again the next time it's plugged in.
 
+## Companion: settings on the card (DB-T08)
+
+The companion's settings travel on the card, so a change made on one computer reaches the others without a
+network (`companion/internal/cardsettings`). Each setting is an item of its own with the time of its last change.
+When a computer and a card meet, the newer change of each item wins, and both get the result.
+
+**Files.** `.quaver/settings.json` on the card (written as `state.json` is: flushed, atomic, the copy before as
+`.bak`), and `settings-sync.json` in the config folder (mode 0600), which has this computer's id, its copy of the
+document, its settings as they were when last looked at (`seen`), and the last merge with each card. `config.yaml`
+and `briefing.yaml` stay what the rest of the companion reads and writes.
+
+```json
+{
+ "version": 1,
+ "items": {
+  "podcast/https://example.com/feed.xml": {
+   "value": {"feed_url": "https://example.com/feed.xml", "title": "Example"},
+   "updated_at": "2026-12-17T05:30:00.123Z",
+   "updated_by": "<computer id>",
+   "created": "<computer id>@<time>"
+  },
+  "setting/notify": {"deleted": true, "updated_at": "…", "updated_by": "…"}
+ },
+ "computers": {"<computer id>": "<host name>"}
+}
+```
+
+| Key | Item |
+| --- | --- |
+| `server/<url>\|<username>` | a server: name, URL, username |
+| `podcast/<feed URL>` | a subscription |
+| `setting/<name>` | `channel`, `auto_update_firmware`, `auto_sync`, `notify`, `update_check`, `podcasts.cache` |
+| `briefing-section/<id>` | a briefing section |
+| `briefing/order` | the sections' ids, in order; a section not in it goes last |
+| `briefing/<name>`, `briefing/<part>/<name>` | the rest of `briefing.yaml`, one field each (`briefing/profile/about`, `briefing/writer/model`) |
+
+An item that isn't there is the setting's default. Putting a setting back to its default is therefore a delete, and
+deletes are tombstones, kept for 90 days. A computer or card that stays away longer can bring a deleted item back.
+
+**Merge rules** (`doc.go`; the order of merges makes no difference):
+- the later `updated_at` wins; at the same time, the higher computer id; from one id, the greater value;
+- a change always gets a time after the one the item had, even if this computer's clock is behind, so an edit of
+  something you've seen wins over it. The bump is per item: a computer with its clock in 2099 doesn't drag every
+  other item there. Times more than 5 minutes ahead are logged;
+- an item of a kind this version doesn't know is carried along. A file with a higher `version` is left alone.
+  A briefing section of an unknown kind waits on the card for an upgrade, and a briefing that wouldn't pass
+  `briefing.Config.Validate` isn't written here.
+
+**When a change gets its time.** `config.Save` calls `config.OnSave`, which compares the files with `seen` and
+stamps what differs. An edit nothing stamped (an older companion, an editor) is stamped when a new companion next
+looks, with the time its file was last saved. That is closer to the truth than "now", which would make a
+week-old edit beat yesterday's on another computer. If the file was saved again since for something else, the edit gets that later
+time. A file that's missing or blank deletes nothing: the computer is new, or was reset. A file that can't be
+parsed stops the merge before anything is written. Code that writes `briefing.yaml` calls `config.Saved()`
+afterwards.
+
+**When it merges.** Before every sync, ahead of the server's client and the plan, so the sync uses the result
+(`ownerConfig.Open`, the terminal UI's `connect`, `quaver sync`); when the agent sees a card; and every couple of
+seconds while the terminal UI is open, for each card that isn't being synced. A dry run doesn't merge. Nothing is
+written when nothing changed. This computer's files are written first, then the card: a merge that stops halfway
+is finished by the next one. A failure never stops a sync; it's in the log.
+
+**Several programs, one file.** The terminal UI may have loaded `config.yaml` an hour before a card changed it.
+Saving that old copy would undo the card's changes and stamp the undoing as new. So `config.Save` writes only what
+changed since the load onto the file as it is now, under a lock (`settings.lock`), and the terminal UI reloads
+(`config.Reload`), except under a form or a question, which are about a list's index.
+
+**What stays on the computer** (`private.go`), checked by `share` on everything written to a card *and* everything
+read from one:
+- passwords and API keys: they're in the keychain, never in these files. In `briefing.yaml`, any field with a word
+  such as `key`, `token`, `secret`, `password`, `auth` or `headers` in its name, at any depth;
+- private links: URLs with a user, password or token-like parameter in them, calendars' (ICS) URLs, and Instapaper's feed.
+  The rest of the item travels, with the names of the missing fields in `held`, so the other computer can ask;
+- this machine's: `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
+  `script`, `binary` and the like; outside sections also `url`, `endpoint`, `host`, `port` (the local Ollama);
+- `command` sections, whole.
+
+The names are a rule for new settings too: a private one needs one of those words in its name (and a test). Because
+the rule also covers what's read, a card can't bring a command to run, a firmware feed, or an address to send a
+briefing to. A merge keeps this computer's private fields of an item it takes from the card.
+
+**Two sections, one id.** Section ids are numbered (`news-2`), so two computers can each add a different section
+with the same id. `created` tells them apart: if they were made apart and read different URLs, the computer that
+meets the card second renames its own.
+
+**Card settings.** `device.yaml` is already on the card, and edits to an unplugged card wait in `cards.yaml` (see
+above). Those stay as they are.
+
 ## Companion: mounting the card on a Linux server (B1-T70)
 
 On a server nothing mounts the player: the agent does it with udisks (B1-T55). Someone following the install

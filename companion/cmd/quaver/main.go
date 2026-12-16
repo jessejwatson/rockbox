@@ -64,6 +64,9 @@ Usage:
                               the player's own settings (quaver settings help);
                               for a card that isn't plugged in, changes are
                               saved here and written at its next sync
+  quaver settings status|pull|push [--device PATH | --card NAME]
+                              the companion's settings on the card, shared with
+                              your other computers (never passwords)
   quaver update-check         check now for a newer quaver (CLI commands say so
                               by themselves: at most once a day, in the background)
   quaver podcast search TERMS | add FEED-URL | import FILE.opml | list
@@ -132,7 +135,7 @@ func run(args []string) error {
 		checkAgent(os.Stdout)
 		// the podcasts (B1-T40); the card mounted if nothing did (B1-T70)
 		return tui.Run(&tui.Env{Cfg: cfg, Version: Version, SelfCheck: selfCheck(), Mount: localMount(cfg),
-			Deps: qsync.Deps{Podcasts: qsync.PodcastsFromConfig(cfg), Briefing: briefingForSync()}})
+			Deps: qsync.Deps{Podcasts: qsync.PodcastsFromDisk(), Briefing: briefingForSync()}}) // the card may bring subscriptions (DB-T08)
 	case "version", "--version", "-v":
 		ch := config.BuildChannel()
 		if cfg, err := config.Load(); err == nil {
@@ -302,6 +305,10 @@ func syncCmd(args []string) error {
 		return err
 	}
 	defer closeLog()
+	if !*dry { // DB-T08; a dry run writes nothing
+		printNotes(os.Stdout, mergeSettings(mount, log))
+		cfg = cfg.Current()
+	}
 	ctx, stop := signalCtx()
 	defer stop()
 	var res *qsync.Result
@@ -734,6 +741,7 @@ func agentCmd() error {
 		for _, n := range reg.Observe([]string{mount}, log) {
 			log.Info(n)
 		}
+		mergeSettings(mount, log) // DB-T08
 	}
 	// B1-T42: the podcast cache, at the start and hourly (while podcasts.cache is on)
 	a.Podcasts = (&qsync.PodcastCacheCheck{Log: log}).Run
