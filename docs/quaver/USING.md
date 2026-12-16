@@ -74,7 +74,7 @@ back to Home); the update carries on.
 | Menu | Has |
 |------|-----|
 | **Appearance** | *Light / Dark* (with *Light from* and *Dark from* when it's Scheduled), *Colours*, *Theme* (see below) |
-| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Date & Time*, *Scrolling*, *List Wraparound*, *Jump Letter*, *Power Button* (see [Controls](#controls)) |
+| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Date & Time*, *Scrolling*, *List Wraparound*, *Jump Letter*, *Power Button* (see [Controls](#controls)), *Battery Care* (see [Battery care](#battery-care)) |
 | **Sound** | *Volume Limit*, *EQ Preset*, *Balance*, *ReplayGain* (Track, Album, Track Gain if Shuffling (the default) or Off), *Crossfade* |
 | **About** | Quaver and Rockbox versions, the model, storage used and free, battery |
 | **Advanced** | The complete Rockbox Settings menu, unchanged (Sound, Playback, General and Theme Settings, Time & Date, Main Menu, Manage Settings), then the *Files* browser, *Plugins*, *Recent Bookmarks*, **Shortcuts** and *System* |
@@ -89,6 +89,23 @@ Preset*) if you've tuned them.
 
 **Shortcuts** (in *Advanced*) starts with *Favourites*, *Playlists folder* and *Music folder*. Hold OK on an item to
 add your own.
+
+### Battery care
+
+*Settings → Behaviour → Battery Care → Charge Limit* stops charging at **60%**, **70%**, **80%** or **90%** while the
+player stays plugged in, which is easier on the battery than sitting at 100% every night. It's **Off** by default.
+
+- It's new and hasn't been measured on a real player yet. Try it with the [device checklist](#device-checklist) first.
+- The battery moves around the limit: charging starts again 5% under it, and can go a few percent over.
+- A player plugged in above the limit stays where it is. It isn't discharged.
+- Under 30% it always charges.
+- With a scheduled briefing, it charges to full from about 90 minutes before.
+- The USB screen says *Battery care: holding at 80%* while it holds.
+- **Status** shows what it's doing: the charger on or off, the charge current, the battery's voltage and percentage.
+- Turning it off, unplugging, or restarting the player turns charging back on. If the player ever doesn't charge while
+  it's off, turn it on once.
+
+From your computer: `quaver settings set battery-care 80` (`off`, `60`, `70`, `80`, `90`).
 
 ### Appearance
 
@@ -434,6 +451,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 35 | Show page and notes | Next to the show of row 33 put a `cover.jpg`, a `show.txt` (`My Show`, `Me`, a blank line, then a description of a few long paragraphs) and `2026-03-02 Second.txt` (`Second`, `2026-03-02 · 12 min`, a blank line, then several paragraphs of notes, one long link without spaces). Open the show: the cover and four lines of the description ending in *…* above *Second*, which is selected. Turn back one click: *About this show* selected (*OK to read it all*); OK: the whole description, the wheel scrolls it; BACK: *About this show* again. Hold OK on *Second*: *Show Notes* under *Mark as played*; OK: the notes, under the title and *2026-03-02 · 12 MIN*, the link broken across lines; BACK: the menu; hold BACK in the notes: Now Playing. Hold OK on *First*: no *Show Notes*. Play *Second*, MENU: *Show Notes* at the end; OK, then hold MENU: Home. Play a song, MENU: no *Show Notes*. Remove `show.txt`: only the cover, no *About this show*; put it back and remove `cover.jpg`: the description across the page. No `.txt` file shows as an episode. *Scrolling* Natural and Standard; Line and Orbit, Light and Dark, and one other colour. Play a song throughout: opening the show and the notes doesn't stutter or restart it. | |
 | 36 | Chapters | Next to `2026-03-02 Second.mp3` (row 33; at least 4 minutes long) put `2026-03-02 Second.chapters` with four lines, a tab between the numbers and the titles: `0 Intro`, `60000 Part one`, `120000 Part two with a long title that scrolls`, `180000 Wrap-up`. Play *Second*: *Intro* at the bottom of Now Playing (Orbit: under the title). Next: 1:00 and *Part one*; Next, then Prev at once: *Part one* again; wait 5 s, Prev: 1:00 again. Hold Next: seeks, as before. MENU: *Chapters* after *Show Notes*; OK: the four chapters as *0:00 Intro*, *1:00 Part one*…, on the one playing, marked *Playing*; OK on *Wrap-up*: Now Playing at 3:00. Next there: as without chapters. Pause at 3:10, play an album, then *Second* again: it resumes at 3:10, at the podcast speed. Play *First* (no chapters): Prev and Next as before, no *Chapters* in the menu, nothing at the bottom. No `.chapters` file shows as an episode. Line and Orbit, Light and Dark. | |
 | 37 | Show page cover | Give three shows a `cover.jpg` of different shapes: square, wide (16:9) and tall (1:2), one of them tiny (40 px) and one huge (3000 px). Open each show: the whole cover, rounded corners with no box around them, the wide and tall ones centred on a rounded tile; the top of the cover is never cut off. Same after turning back to *About this show* and forward, after closing the description (BACK), and after playing an episode and coming back from Now Playing. Line and Orbit, Light and Dark, and one other colour. | |
+| 38 | Battery care | With the battery over 65%, note *Settings → Behaviour → Battery Care → Status*'s PMU. Plug into a **wall charger**: *Charger bit: on*, and a charge current on an AXP192. Set *Charge Limit* to 60% and open *Status*: within 10 s *Paused to measure*, *Charger bit: off*, *Charge current* near 0 mA (AXP192), *not charging*. After 10 minutes, *Holding*. Unplug for 10 s and plug in with *Charge Limit* Off: it charges. Hold again, then turn the player off while plugged in, and on: *Charger bit: on* at first. Over USB, with the limit on and over it: *Battery care: holding at 60%*. `/.quaver/battery-care.log` has the switches. | |
 
 ## Companion
 

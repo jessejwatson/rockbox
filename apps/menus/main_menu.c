@@ -595,6 +595,17 @@ MENUITEM_FUNCTION(quaver_scrolling_item, 0, ID2P(LANG_QUAVER_SCROLLING),
                   quaver_scrolling_screen, NULL, Icon_NOICON);
 /* quaver: power button (USA-T09): what a short press of POWER does */
 MENUITEM_SETTING(quaver_power_button_item, &global_settings.quaver_power_button, NULL);
+/* quaver: Battery Care (DB-T09), the charge limit while plugged in */
+MENUITEM_SETTING(quaver_charge_limit_item, &global_settings.quaver_battery_care, NULL);
+static int quaver_battery_status_screen(void)
+{
+    return quaver_battery_status() ? MENU_ATTACHED_USB : 0;
+}
+MENUITEM_FUNCTION(quaver_battery_status_item, MENU_FUNC_CHECK_RETVAL,
+                  ID2P(LANG_QUAVER_BATTERY_STATUS), quaver_battery_status_screen,
+                  NULL, Icon_NOICON);
+MAKE_MENU(quaver_battery_care_menu, ID2P(LANG_QUAVER_BATTERY_CARE), NULL, Icon_NOICON,
+          &quaver_charge_limit_item, &quaver_battery_status_item);
 #if CONFIG_RTC
 MENUITEM_FUNCTION(quaver_timedate_item, MENU_FUNC_CHECK_RETVAL,
                   ID2P(LANG_QUAVER_DATE_TIME), time_screen, NULL, Icon_Menu_setting);
@@ -611,7 +622,8 @@ MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
           &quaver_timedate_item,
 #endif
           &quaver_scrolling_item, &quaver_wraparound_item, &quaver_jump_letter_item,
-          &quaver_power_button_item /* quaver: power button (USA-T09) */);
+          &quaver_power_button_item /* quaver: power button (USA-T09) */,
+          &quaver_battery_care_menu /* quaver: DB-T09 */);
 
 /* --- About: version, model, storage, battery --- */
 static int quaver_about(void)

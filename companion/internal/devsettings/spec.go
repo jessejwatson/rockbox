@@ -104,6 +104,10 @@ var Items = []Item{
 	{Key: "power-button", Name: "power button", Section: "Behaviour", Label: "Power Button", Quaver: true,
 		Default: "screen off and lock", Choices: []Choice{{"lock", "Lock Buttons"}, {"screen off", "Turn Off Screen"},
 			{"screen off and lock", "Screen Off and Lock"}}},
+	// DB-T09: the charge limit while plugged in (apps/quaver_battery.c);
+	// on the player it's Battery Care > Charge Limit
+	{Key: "battery-care", Name: "battery care", Section: "Behaviour", Label: "Battery Care", Quaver: true, Default: "off",
+		Choices: []Choice{{"off", "Off"}, {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"}}},
 
 	// volume units and range: firmware/export/eros_qn_codec.h, audiohw.h
 	{Key: "volume-limit", Name: "volume limit", Section: "Sound", Label: "Volume Limit", Min: -74, Max: -2, Step: 2, Unit: "dB", Default: "-2"},

@@ -402,6 +402,7 @@ static void quaver_action_update(unsigned short id, void *data)
     resume_tick();
     quaver_appearance_tick();
     pending_settings_tick();
+    quaver_battery_check(); /* DB-T09: the setting may have been turned on */
 }
 
 void quaver_init(void)
@@ -414,6 +415,7 @@ void quaver_init(void)
     quaver_speed_init();    /* B1-T50: the saved playback speed */
     /* the USB status block: there, and no old sync shown (UTL-T13) */
     quaver_usb_status_reset();
+    quaver_battery_check(); /* DB-T09 */
     /* The Sleep Timer setting (Behaviour, the Now Playing menu) shows the
      * timer, which doesn't survive a restart: Off, or the startup timer if
      * one was started */

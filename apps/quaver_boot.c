@@ -184,6 +184,7 @@ void quaver_boot_show(void)
     unsigned old_fg = lcd_get_foreground(), old_bg = lcd_get_background();
     int font_h;
 
+    quaver_battery_boot(); /* DB-T09: charging on, whatever was left */
     get_look(&look);
     get_version(version, sizeof version);
     font_getstringsize("Ag", NULL, &font_h, FONT_SYSFIXED);
