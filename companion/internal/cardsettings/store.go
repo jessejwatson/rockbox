@@ -333,11 +333,6 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 		return nil, err
 	}
 	defer unlock()
-	// the player's Kids Mode edits (KM-T03) first, so they travel now: the
-	// sync removes kids-edits.txt once kids.cfg has them
-	if _, err := kids.MergeEdits(mount, s.log()); err != nil {
-		s.log().Warn("kids: the player's Kids Mode edits weren't read", "mount", mount, "err", err)
-	}
 	f, err := readFiles()
 	if err != nil {
 		return nil, err

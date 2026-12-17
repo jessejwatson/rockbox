@@ -350,7 +350,7 @@ func kidsStatus(w io.Writer, mount string) error {
 	} else {
 		pin := "set"
 		if s.PIN == nil {
-			pin = "not set (quaver kids pin set): Kids Mode can't be left without one"
+			pin = "No PIN: Kids Mode can't be turned on (quaver kids pin set)"
 		}
 		fmt.Fprintf(w, "PIN:           %s\n", pin)
 		fmt.Fprintf(w, "Allowed:       %d (quaver kids list)\n", len(s.Allowed))

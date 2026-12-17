@@ -26,8 +26,14 @@ const (
 	CfgFile   = "kids.cfg"       // the settings, written by the companion
 	EditsFile = "kids-edits.txt" // the player's edits, until a sync merges them
 	StateFile = "kids.state"     // the player's state: on or off, used today
+	// GenFile is the companion's own: when each generation of kids.cfg
+	// was written, so an edit made on one can be weighed against the
+	// computers' changes since. The player doesn't read it.
+	GenFile = "kids-generations.txt"
 	// CfgVersion is kids.cfg's format: its first line is "quaver-kids 1".
 	CfgVersion = 1
+	// keepGens is how many generations GenFile remembers.
+	keepGens = 100
 )
 
 func cardPath(mount, name string) string { return filepath.Join(mount, ".quaver", name) }
@@ -41,6 +47,9 @@ func EditsPath(mount string) string { return cardPath(mount, EditsFile) }
 // StatePath is kids.state on the card at mount.
 func StatePath(mount string) string { return cardPath(mount, StateFile) }
 
+// GenPath is kids-generations.txt on the card at mount.
+func GenPath(mount string) string { return cardPath(mount, GenFile) }
+
 // The player keeps up to MaxItems allowed items and MaxNames bytes of
 // their names (KM-T01); kids.cfg has no more.
 const (
@@ -48,16 +57,17 @@ const (
 	MaxNames = 48 << 10
 )
 
-// Cfg is kids.cfg's contents (KM-T01): "quaver-kids 1", then a line per
-// setting and per allowed item. Items not on the card (onCard; nil for
-// all) are left out, not removed: they come back when a sync puts them on
-// the card. left is how many were left out because the player keeps no
-// more (MaxItems, MaxNames).
-func (s *Settings) Cfg(onCard func(Item) bool) (b []byte, left int) {
+// Cfg is kids.cfg's contents (KM-T01): "quaver-kids 1", its generation,
+// then a line per setting and per allowed item. Items not on the card
+// (onCard; nil for all) are left out, not removed: they come back when a
+// sync puts them on the card. left is how many were left out because the
+// player keeps no more (MaxItems, MaxNames).
+func (s *Settings) Cfg(gen int, onCard func(Item) bool) (b []byte, left int) {
 	var w bytes.Buffer
 	fmt.Fprintf(&w, "quaver-kids %d\n", CfgVersion)
 	w.WriteString("# Kids Mode, written by quaver at each sync: change it with quaver kids\n")
 	w.WriteString("# or in quaver's Kids Mode screen. Edits here are lost.\n")
+	fmt.Fprintf(&w, "generation %d\n", gen)
 	if p := s.PIN; p != nil && p.Valid() {
 		fmt.Fprintf(&w, "pin %s %s\n", p.Salt, p.Hash)
 	}
@@ -96,9 +106,10 @@ func OnCard(avail []Item) func(Item) bool {
 	return func(it Item) bool { return there[it.Key()] }
 }
 
-// Edit is one of the player's edits: an item added or removed, and when.
+// Edit is one of the player's edits: an item added or removed, with the
+// generation of kids.cfg the player had then.
 type Edit struct {
-	At   time.Time
+	Gen  int // -1: not said (an older player)
 	Add  bool
 	Item Item
 }
@@ -106,10 +117,12 @@ type Edit struct {
 // ParseEdits reads kids-edits.txt (KM-T01): a line an edit, appended by
 // the player, in order,
 //
-//	<seconds> + allow <kind> <name>      allowed
-//	<seconds> - allow <kind> <name>      taken out
+//	<seconds> <generation> + allow <kind> <name>      allowed
+//	<seconds> <generation> - allow <kind> <name>      taken out
 //
-// the seconds being the player's clock, which is local wall-clock time. A
+// The seconds are the player's clock, which may be anything: they're not
+// used. The generation is the one of the kids.cfg the player had loaded
+// (0 for none). A line without it is read too, its generation unknown. A
 // line of another kind is left out, as is one it can't read (cut short as
 // the player was switched off): bad counts those.
 func ParseEdits(r io.Reader) (edits []Edit, bad int, err error) {
@@ -131,63 +144,85 @@ func ParseEdits(r io.Reader) (edits []Edit, bad int, err error) {
 }
 
 func parseEdit(line string) (Edit, bool) {
-	f := strings.SplitN(line, " ", 5)
-	if len(f) != 5 || f[2] != "allow" {
+	secs, rest, _ := strings.Cut(line, " ")
+	if n, err := strconv.ParseInt(secs, 10, 64); err != nil || n < 0 {
 		return Edit{}, false
 	}
-	secs, err := strconv.ParseInt(f[0], 10, 64)
-	if err != nil || secs < 0 {
+	e := Edit{Gen: -1}
+	if g, r, ok := strings.Cut(rest, " "); ok {
+		if n, err := strconv.Atoi(g); err == nil {
+			if n < 0 {
+				return Edit{}, false
+			}
+			e.Gen, rest = n, r
+		}
+	}
+	f := strings.SplitN(rest, " ", 4)
+	if len(f) != 4 || f[1] != "allow" {
 		return Edit{}, false
 	}
-	var e Edit
-	switch f[1] {
+	switch f[0] {
 	case "+":
 		e.Add = true
 	case "-":
 	default:
 		return Edit{}, false
 	}
-	k, err := ParseKind(f[3])
+	k, err := ParseKind(f[2])
 	if err != nil {
 		return Edit{}, false
 	}
-	it, ok := Item{Kind: k, Name: f[4]}.Clean()
+	it, ok := Item{Kind: k, Name: f[3]}.Clean()
 	if !ok {
 		return Edit{}, false
 	}
 	e.Item = it
-	// the player's seconds are the local time's: the same wall clock here
-	t := time.Unix(secs, 0).UTC()
-	e.At = time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.Local)
 	return e, true
 }
 
-// earliest is the first time a player's clock can say: before it, the
-// clock wasn't set (a player with a flat clock battery says 1970 or 2000).
-var earliest = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
-
-// ApplyEdits merges the player's edits into s, in their order: each one
-// wins if it's later than the item's last change here (one before them).
-// An edit from a player whose clock wasn't set, or is ahead of this
-// computer's, counts as made at now (the sync). The same edits applied
-// again change nothing. It reports whether s changed.
-func (s *Settings) ApplyEdits(edits []Edit, now time.Time) bool {
-	mine := map[string]bool{} // items these edits changed: the next one wins
-	changed := false
+// ApplyEdits merges the player's edits into s, in their order. written is
+// when a generation of kids.cfg was written (ok false if that isn't
+// known). An edit wins unless its item was changed on a computer after
+// the kids.cfg the player had then was written: the player didn't know of
+// that change, and the computer's wins. Of the edits that win, the later
+// ones of an item win over the earlier. An applied edit counts as made
+// when its generation was written (the player's clock isn't used: it may
+// be years off), so the same edits merged again change nothing, and a
+// change made on a computer since still wins over them. It reports
+// whether s changed.
+func (s *Settings) ApplyEdits(edits []Edit, written func(gen int) (time.Time, bool), now time.Time) bool {
+	type win struct {
+		e  Edit
+		at time.Time
+	}
+	final := map[string]win{} // each item's last edit that wins
+	var order []string
 	for _, e := range edits {
-		it, at := e.Item, e.At
-		if at.Before(earliest) || at.After(now) {
-			at = now
+		key := e.Item.Key()
+		last := s.changedAt(key) // before these edits: s isn't changed yet
+		at, ok := written(e.Gen)
+		if e.Gen == 0 { // the player had no kids.cfg: it knew of no change here
+			at, ok = time.Time{}, true
 		}
-		it.At = stamp(at)
-		if s.Allows(it.Kind, it.Name) == e.Add {
-			continue // already so: the time it was made stays
+		if !last.IsZero() && (!ok || last.After(at)) {
+			continue // changed on a computer since the player last heard
 		}
-		if last := s.changedAt(it.Key()); !mine[it.Key()] && !last.IsZero() && !it.At.After(last) {
-			continue // changed here since
+		if at.IsZero() {
+			at = now // a new item: now is as good as any
 		}
-		if s.set(it.Kind, it.Name, e.Add, it.At) == nil {
-			mine[it.Key()], changed = true, true
+		if _, seen := final[key]; !seen {
+			order = append(order, key)
+		}
+		final[key] = win{e, at}
+	}
+	changed := false
+	for _, key := range order {
+		w := final[key]
+		if s.Allows(w.e.Item.Kind, w.e.Item.Name) == w.e.Add {
+			continue // so already: its time stays
+		}
+		if s.set(w.e.Item.Kind, w.e.Item.Name, w.e.Add, w.at) == nil {
+			changed = true
 		}
 	}
 	return changed
@@ -206,10 +241,80 @@ func ReadEdits(mount string) ([]Edit, int, error) {
 	return ParseEdits(io.LimitReader(f, maxFileSize))
 }
 
+// Generations is when each generation of kids.cfg on a card was written
+// (the computer's clock), from its kids-generations.txt.
+type Generations map[int]time.Time
+
+// ReadGenerations reads the card's kids-generations.txt: "<generation>
+// <RFC 3339 time>" lines. None if it isn't there; a line it can't read is
+// left out.
+func ReadGenerations(mount string) (Generations, error) {
+	g := Generations{}
+	b, err := os.ReadFile(GenPath(mount))
+	if errors.Is(err, os.ErrNotExist) {
+		return g, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for l := range strings.Lines(string(b)) {
+		n, t, _ := strings.Cut(strings.TrimSpace(l), " ")
+		gen, err1 := strconv.Atoi(n)
+		at, err2 := time.Parse(time.RFC3339Nano, t)
+		if err1 == nil && err2 == nil && gen > 0 {
+			g[gen] = at
+		}
+	}
+	return g, nil
+}
+
+// Last is the latest generation; 0 for none.
+func (g Generations) Last() int {
+	n := 0
+	for k := range g {
+		n = max(n, k)
+	}
+	return n
+}
+
+// Written is ApplyEdits' written.
+func (g Generations) Written(gen int) (time.Time, bool) { t, ok := g[gen]; return t, ok }
+
+func (g Generations) bytes() []byte {
+	gens := make([]int, 0, len(g))
+	for k := range g {
+		gens = append(gens, k)
+	}
+	slices.Sort(gens)
+	if len(gens) > keepGens {
+		gens = gens[len(gens)-keepGens:]
+	}
+	var b bytes.Buffer
+	for _, k := range gens {
+		fmt.Fprintf(&b, "%d %s\n", k, g[k].UTC().Format(time.RFC3339Nano))
+	}
+	return b.Bytes()
+}
+
+// cardGen is the generation in the card's kids.cfg; 0 for none.
+func cardGen(mount string) int {
+	b, err := os.ReadFile(CfgPath(mount))
+	if err != nil {
+		return 0
+	}
+	for l := range strings.Lines(string(b)) {
+		if n, ok := strings.CutPrefix(strings.TrimSpace(l), "generation "); ok {
+			g, _ := strconv.Atoi(n)
+			return max(g, 0)
+		}
+	}
+	return 0
+}
+
 // MergeEdits merges the card's kids-edits.txt into kids.yaml, the caller
-// holding config.Lock (cardsettings, so that they travel at once). The
-// edits file stays: WriteCard removes it. It does nothing where Kids Mode
-// isn't set up (see Sync), and reports whether kids.yaml changed.
+// holding config.Lock. The edits file stays: WriteCard removes it. It does
+// nothing where Kids Mode isn't set up (see Sync), and reports whether
+// kids.yaml changed.
 func MergeEdits(mount string, log *slog.Logger) (bool, error) {
 	if !There() {
 		return false, nil
@@ -221,22 +326,35 @@ func MergeEdits(mount string, log *slog.Logger) (bool, error) {
 	if bad > 0 && log != nil {
 		log.Warn("kids: lines of kids-edits.txt that couldn't be read were left out", "lines", bad)
 	}
+	gens, err := ReadGenerations(mount)
+	if err != nil {
+		return false, err
+	}
 	s, err := Load()
 	if err != nil {
 		return false, err
 	}
-	if !s.ApplyEdits(edits, Now()) {
+	if !s.ApplyEdits(edits, gens.Written, Now()) {
 		return false, nil
 	}
 	return true, s.SaveLocked()
 }
 
-// Sync is Kids Mode's part of a sync to the card at mount: the player's
-// edits are merged into the settings, kids.cfg is written (atomically)
-// with the items in avail (what's on the card: Available), and only then is
-// kids-edits.txt removed. A computer where Kids Mode isn't set up leaves
-// the card's alone: another computer may have set it up there.
-func Sync(mount string, avail []Item, log *slog.Logger) error {
+// Sync is Kids Mode's part of a sync to the card at mount:
+//  1. the player's edits are merged into the settings;
+//  2. share, if not nil, exchanges the settings with the card's
+//     settings.json (cardsettings), so the edits travel before the edits
+//     file goes, and another computer's changes arrive;
+//  3. kids.cfg is written (atomically) with the items in avail (what's on
+//     the card: Available), in a new generation if it changed;
+//  4. only then is kids-edits.txt removed.
+//
+// The edits are merged here only, once a sync: merged again (the sync
+// stopped before 4), they change nothing. A computer where Kids Mode isn't
+// set up leaves the card's alone: another computer may have set it up
+// there (the sync's first merge with the card's settings.json brings it
+// here if that one shares it).
+func Sync(mount string, avail []Item, share func() error, log *slog.Logger) error {
 	if !There() {
 		return nil
 	}
@@ -251,6 +369,11 @@ func Sync(mount string, avail []Item, log *slog.Logger) error {
 	}
 	if changed {
 		config.Saved() // the player's edits get their time, for the card
+	}
+	if share != nil {
+		if err := share(); err != nil && log != nil {
+			log.Warn("kids: Kids Mode's settings weren't exchanged with the card's", "err", err)
+		}
 	}
 	s, err := Load()
 	if err != nil {
@@ -270,12 +393,24 @@ func Sync(mount string, avail []Item, log *slog.Logger) error {
 }
 
 // WriteCard writes kids.cfg to the card at mount if it isn't what's there,
-// then removes kids-edits.txt, whose edits are in it now. left is how many
-// items the player keeps no room for.
+// in the next generation, then removes kids-edits.txt, whose edits are in
+// it now. The generation's time is written first: an edit made on it can
+// always be weighed. left is how many items the player keeps no room for.
 func WriteCard(mount string, s *Settings, avail []Item) (wrote bool, left int, err error) {
-	b, left := s.Cfg(OnCard(avail))
+	gens, err := ReadGenerations(mount)
+	if err != nil {
+		return false, 0, err
+	}
+	gen := max(cardGen(mount), gens.Last())
+	b, left := s.Cfg(gen, OnCard(avail))
 	p := CfgPath(mount)
-	if old, err := os.ReadFile(p); err != nil || !bytes.Equal(old, b) {
+	if old, err := os.ReadFile(p); err != nil || gen == 0 || !bytes.Equal(old, b) {
+		gen++
+		b, _ = s.Cfg(gen, OnCard(avail))
+		gens[gen] = Now().UTC()
+		if err := config.WriteAtomic(GenPath(mount), gens.bytes(), 0o644); err != nil {
+			return false, left, fmt.Errorf("kids-generations.txt wasn't written: %w", err)
+		}
 		if err := config.WriteAtomic(p, b, 0o644); err != nil {
 			return false, left, fmt.Errorf("kids.cfg wasn't written: %w", err)
 		}
