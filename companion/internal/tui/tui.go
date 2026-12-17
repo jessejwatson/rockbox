@@ -163,7 +163,11 @@ func (e *Env) connect() (*control.Conn, error) {
 	e.mu.Unlock()
 	return control.Connect(control.Options{Version: e.Version, Kind: "tui", Owner: control.Config{
 		Open: func(ctx context.Context, mount string) (*qsync.Session, error) {
-			if _, err := (&cardsettings.Store{Log: deps.Log}).Merge(mount); err != nil && deps.Log != nil { // DB-T08
+			st := &cardsettings.Store{Log: deps.Log}
+			if k, ok := e.Keys.(cardsettings.Keys); ok {
+				st.Keys = k
+			}
+			if _, err := st.Merge(mount); err != nil && deps.Log != nil { // DB-T08
 				deps.Log.Warn("couldn't merge the card's settings", "mount", mount, "err", err)
 			}
 			dev, err := config.LoadDevice(mount)
@@ -251,6 +255,11 @@ type Model struct {
 	err    string
 	// update is "quaver X is available: brew upgrade …" (B1-T22), or "".
 	update string
+	// cards are the ones plugged in, as of the last look at their settings
+	// (shared.go), and notNow the ones whose passphrase the user won't enter
+	// until quaver is opened again (SET-T03).
+	cards  []pluggedIn
+	notNow map[string]bool
 }
 
 // updateNoticeMsg is a background update check's notice.
@@ -329,6 +338,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case sharedMsg:
 		return m, m.shared(msg)
+	case playerMsg: // SET-T03: for a screen that may be under a prompt
+		return m, msg.s.update(m, msg)
+	case passphraseMsg:
+		return m, msg.s.update(m, msg)
+	case repairedMsg:
+		return m, msg.s.update(m, msg)
+	case removedMsg:
+		return m, msg.s.update(m, msg)
 	case briefingRemadeMsg:
 		return m, msg.s.update(m, msg.result)
 	case homeProbeMsg, cardsMsg:

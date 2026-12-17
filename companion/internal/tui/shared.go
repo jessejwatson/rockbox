@@ -9,9 +9,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"quaver/internal/cardsettings"
 	"quaver/internal/config"
 	"quaver/internal/device"
+	"quaver/internal/vault"
 )
 
 // DB-T08: the companion's settings on the card. While the terminal UI is
@@ -21,7 +21,10 @@ import (
 // changes show at once.
 
 // sharedMsg is a look at the cards' settings done.
-type sharedMsg struct{ notes []string }
+type sharedMsg struct {
+	notes []string
+	cards []pluggedIn
+}
 
 // shareSettings merges with each card plugged in, after a wait.
 func shareSettings(env *Env, after time.Duration) tea.Cmd {
@@ -33,10 +36,15 @@ func shareSettings(env *Env, after time.Duration) tea.Cmd {
 
 func mergeCards(env *Env) sharedMsg {
 	var msg sharedMsg
-	st := &cardsettings.Store{Log: env.logger()}
+	st := env.store()
 	for _, c := range device.Detect(env.Roots()) {
-		if _, err := os.Stat(config.DevicePath(c.Mount)); err != nil || device.ReadLock(c.Mount) != nil {
-			continue // not set up, or a sync has it (and merges itself)
+		if _, err := os.Stat(config.DevicePath(c.Mount)); err != nil {
+			continue // not set up
+		}
+		p := pluggedIn{mount: c.Mount, name: cardName(c.Mount), busy: true}
+		if device.ReadLock(c.Mount) != nil {
+			msg.cards = append(msg.cards, p)
+			continue // a sync has it (and merges itself)
 		}
 		r, err := st.Merge(c.Mount)
 		if err != nil {
@@ -44,9 +52,13 @@ func mergeCards(env *Env) sharedMsg {
 				st.Log.Warn("couldn't merge the card's settings", "mount", c.Mount, "err", err)
 			}
 			env.shareErr = err.Error()
+			msg.cards = append(msg.cards, p)
 			continue
 		}
 		env.shareErr = ""
+		p.busy, p.off, p.vault, p.leftOff = false, r.Off, r.Vault, len(r.LeftOff)
+		p.others, _ = st.Computers()
+		msg.cards = append(msg.cards, p)
 		if r.Off {
 			continue
 		}
@@ -85,8 +97,25 @@ func (m *Model) shared(msg sharedMsg) tea.Cmd {
 			k.reload(m)
 		}
 	}
-	if len(msg.notes) > 0 {
-		m.status = strings.Join(msg.notes, "\n")
+	for i, c := range msg.cards {
+		for _, was := range m.cards {
+			if c.busy && was.mount == c.mount { // not looked at: as it was
+				msg.cards[i] = was
+			}
+		}
+		if !c.busy && c.vault == vault.Open {
+			delete(m.notNow, c.mount) // a later change of passphrase is news
+		}
 	}
-	return shareSettings(m.env, 2*m.env.Poll)
+	m.cards = msg.cards
+	look := []tea.Cmd{shareSettings(m.env, 2*m.env.Poll)}
+	for _, s := range m.stack {
+		if p, ok := s.(*playerScreen); ok {
+			look = append(look, p.shared(m))
+		}
+	}
+	if len(msg.notes) > 0 {
+		m.status = inTUI(strings.Join(msg.notes, "\n"))
+	}
+	return tea.Batch(look...)
 }

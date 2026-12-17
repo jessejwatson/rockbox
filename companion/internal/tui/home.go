@@ -11,12 +11,14 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"quaver/internal/cardsettings"
 	"quaver/internal/config"
 	"quaver/internal/control"
 	"quaver/internal/device"
 	"quaver/internal/devsettings"
 	"quaver/internal/known"
 	qsync "quaver/internal/sync"
+	"quaver/internal/vault"
 )
 
 // cardInfo is one card on Home: plugged in (Connected), or one this
@@ -60,7 +62,7 @@ func newHome(m *Model) *home { return &home{} }
 func (h *home) title() string { return "Home" }
 func (h *home) keys() string {
 	return "↑/↓ move · enter sync or set up · e device settings · p player settings · d remove an unplugged card · " +
-		"u updates · s servers · o podcasts · b daily briefing · m Kids Mode · n sounds · r refresh"
+		"u updates · v sync to player · s servers · o podcasts · b daily briefing · m Kids Mode · n sounds · r refresh"
 }
 
 // signature is the mounted cards, cheaply: what Home shows changes with it.
@@ -178,8 +180,66 @@ func (h *home) refresh(m *Model) tea.Cmd {
 }
 
 // count: the cards, then Servers, Podcasts, Daily Briefing, Kids Mode,
-// Sounds and Updates.
-func (h *home) count() int { return len(h.cards) + 6 }
+// Sounds, Updates and Sync to player.
+func (h *home) count() int { return len(h.cards) + 7 }
+
+// locked is the card plugged in at mount, if its passwords can't be used
+// here until the passphrase is entered (SET-T03).
+func locked(m *Model, mount string) *pluggedIn {
+	for i, c := range m.cards {
+		if c.mount == mount && !c.off && c.vault == vault.Locked && !m.notNow[mount] {
+			return &m.cards[i]
+		}
+	}
+	return nil
+}
+
+// openPlayer is Sync to player, for the card the cursor's on. With a
+// locked one the passphrase is asked for at once.
+func (h *home) openPlayer(m *Model, card *cardInfo) tea.Cmd {
+	mount := ""
+	if card != nil && card.Connected {
+		mount = card.Mount
+	}
+	var ask *pluggedIn
+	if ask = locked(m, mount); ask == nil {
+		for _, c := range h.cards {
+			if x := locked(m, c.Mount); x != nil && mount == "" && c.Connected {
+				ask, mount = x, c.Mount
+				break
+			}
+		}
+	}
+	s := newPlayerScreen(m, mount)
+	cmd := m.push(s)
+	if ask == nil {
+		return cmd
+	}
+	s.p = &playerState{mount: ask.mount, name: ask.name, vault: cardsettings.VaultStatus{State: vault.Locked}}
+	s.actions(m)
+	return tea.Batch(cmd, m.push(s.unlock()))
+}
+
+// playerLine is Home's line for it.
+func playerLine(m *Model) string {
+	l := "Sync to player"
+	for _, c := range m.cards {
+		switch {
+		case c.off:
+			return l + ": off"
+		case c.vault == vault.Locked:
+			return l + ": passphrase needed for passwords and private links"
+		case c.vault == vault.None:
+			l += ": everything but passwords and private links"
+		case c.vault == vault.Open:
+			l += ": everything"
+		default:
+			return l + ": passwords and private links can't be read"
+		}
+		return l
+	}
+	return l
+}
 
 func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
@@ -238,6 +298,16 @@ func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 		switch msg.String() {
 		case "r":
 			return scanCards(m, h.cards)
+		case "v":
+			return h.openPlayer(m, card)
+		case "x":
+			if card != nil && card.Connected && locked(m, card.Mount) != nil {
+				if m.notNow == nil {
+					m.notNow = map[string]bool{}
+				}
+				m.notNow[card.Mount] = true
+				m.status = "Not now, then. It's in Sync to player (v) when you want it."
+			}
 		case "s":
 			return m.push(newServers(m))
 		case "o":
@@ -296,6 +366,8 @@ func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 				return m.push(newKids(m))
 			case h.cursor == len(h.cards)+4:
 				return m.push(newSounds(m, ""))
+			case h.cursor == len(h.cards)+6:
+				return h.openPlayer(m, nil)
 			default:
 				return m.push(newUpdates(m, ""))
 			}
@@ -382,6 +454,9 @@ func (h *home) view(m *Model) string {
 			b.WriteString(sAccent.Render(fmt.Sprintf("    Remove %s from this computer? Its settings saved here go too; "+
 				"the card isn't changed. y remove · any other key keep", c.Name)) + "\n")
 		}
+		if c.Connected && locked(m, c.Mount) != nil {
+			b.WriteString(sAccent.Render("    Your passwords and private links are on it, encrypted: v enter the passphrase · x not now") + "\n")
+		}
 	}
 	b.WriteString(sSection.Render("Computer") + "\n")
 	var names []string
@@ -406,6 +481,7 @@ func (h *home) view(m *Model) string {
 	}
 	b.WriteString(row(h.cursor == len(h.cards)+4, soundsLine(h.cards)))
 	b.WriteString(row(h.cursor == len(h.cards)+5, upd))
+	b.WriteString(row(h.cursor == len(h.cards)+6, playerLine(m)))
 	if m.update != "" { // B1-T22
 		b.WriteString(sAccent.Render("  "+m.update) + "\n")
 	}
