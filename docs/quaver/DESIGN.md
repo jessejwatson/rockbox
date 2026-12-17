@@ -2045,6 +2045,12 @@ pixel-identically to KM-T06's skin (compared in the sim: 0 pixels differ in the 
   draw drew the whole frame just before), and its scrolling lines are stopped, or they went on drawing the old
   title over the frames and the small card's. Outside a slide (playback stopping or starting while the card is
   small, `c` ↔ `e`), the stock clear applies.
+- **Back on Home** (KM-T08): until Home's list has drawn, `%Qh` is 0 (the last list drawn was the screen left, such
+  as Settings), so the control line shows no card group then. It used to show the whole card's (`h`, for `%Qh` below
+  3, 0 included). Coming back to a small card, that first render laid out `h`'s viewports, the list then drew the
+  small card, and the next render hid `h`. The stock clear wiped its rectangles over the small card's edge and the
+  first row (a box towards the top right, until a scroll redrew the list). With `%Qh` 0 no group shows, and the list
+  draw that follows sets the right one before the screen is updated, so the first frame back is whole.
 
 **Frame time.** Each frame is one list draw (the list area cleared and its viewports drawn, the firmware's layer
 among them) and the status bar's update that pushes it to the screen, as a wheel step already did. What the slide

@@ -394,9 +394,12 @@ def sbs(mode):
 %%bl(0,0,16,7,-,noborder)
 #
 # Home (B1-T35): its viewports, the whole card's text or (KM-T07) the
-# small card's
+# small card's. KM-T08: none until Home's list has drawn (%%Qh 0, as on
+# the way back to Home): showing the whole card's for that render and
+# hiding it after the list drew the small card cleared its rectangles
+# over the rows
 %%V(319,0,1,1,-)%%Vb(%(bg)s)
-%%?%(home)s<%%?if(%%Qh,=,4)<%%?mp<%%Vd(e)|%%Vd(c)>|%%?if(%%Qh,<,3)<%%Vd(h)>>>
+%%?%(home)s<%%?if(%%Qh,=,4)<%%?mp<%%Vd(e)|%%Vd(c)>|%%?and(%%if(%%Qh,>,0),%%if(%%Qh,<,3))<%%Vd(h)>>>
 ''' % dict(home=HOME[1:], big=title_big, up=title_up, **c))
 
     # Images first: hiding one clears its rectangle. Home's first of all: they
