@@ -43,9 +43,12 @@
 %bl(0,0,16,7,-,noborder)
 #
 # Home (B1-T35): its viewports, the whole card's text or (KM-T07) the
-# small card's
+# small card's. KM-T08: none until Home's list has drawn (%Qh 0, as on
+# the way back to Home): showing the whole card's for that render and
+# hiding it after the list drew the small card cleared its rectangles
+# over the rows
 %V(319,0,1,1,-)%Vb(F4F4F1)
-%?if(%Lt,=,Quaver)<%?if(%Qh,=,4)<%?mp<%Vd(e)|%Vd(c)>|%?if(%Qh,<,3)<%Vd(h)>>>
+%?if(%Lt,=,Quaver)<%?if(%Qh,=,4)<%?mp<%Vd(e)|%Vd(c)>|%?and(%if(%Qh,>,0),%if(%Qh,<,3))<%Vd(h)>>>
 #
 # Home (B1-T35, KM-T07): the card's border and art, the rows and the
 # fade, drawn by the firmware in these colours: the muted text, the
