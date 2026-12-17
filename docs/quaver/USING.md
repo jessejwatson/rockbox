@@ -2478,6 +2478,15 @@ syncs works, the wait ends. To try again at once, sync from `quaver` or `quaver 
 
 ### Troubleshooting
 
+- **Music stopped by itself and the player went to Home** (for example just after turning it on, or soon after a
+  sync): the player was updating its music library with songs a sync added, and that took the memory music plays
+  from. It now carries on by itself where it stopped, as soon as the update is done. In Now Playing, it shows
+  *Committing database* until then (BACK to browse meanwhile). Each time it happens, the player adds a line to
+  `.quaver/playback-stops.log` on the card. Connect the player to a computer and open the file in a text editor
+  (in the `.quaver` folder on the card; on a Mac, press Cmd-Shift-. in Finder to see it). A line looks like
+  `2026-12-18 10:14:29 up 35s: stopped, playback's memory taken (…): /Music/…/Song.mp3 at 48880 ms; resumed when
+  it's free`: when, how long after power on, and the song and position. If music stops by itself and there's no new
+  line, it was something else: please tell us when it happened.
 - **Firmware doesn't update to the newest beta**: run `quaver install /Volumes/<card>` and read the first lines.
   - `Companion:` should be the Homebrew binary (`…/Cellar/quaver-beta/…` or `/opt/homebrew/bin/quaver`). An
     older `quaver` earlier in `PATH` (check `which -a quaver`) runs older code.

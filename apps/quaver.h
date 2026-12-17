@@ -577,8 +577,10 @@ int quaver_open_root_screen(int screen);
 bool quaver_playlist_resume_oom(void);
 bool quaver_resume_wait(void);
 bool quaver_resume_retrying(void);
-/* B1-T74: Now Playing closed as a database commit took the playing track's
- * memory: the same wait, then true once it plays again */
+/* B1-T74, B1-T78: Now Playing closed because playback's memory was taken
+ * (a database commit after new files: stopped, and its buffer freed): the
+ * same wait, then true once it plays again. A stop like that anywhere else
+ * is resumed in the background, and logged to /.quaver/playback-stops.log */
 bool quaver_resume_after_commit(void);
 /* (UTL-T29) BACK left the wait: the resume finishes in the background
  * (Player then returns to Home) */
