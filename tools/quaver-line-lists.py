@@ -231,25 +231,40 @@ REDRAW = '%ss(0,0,%Lt)'
 
 # Home (B1-T51): %Qh, what it shows (QUAVER_HOME_* in apps/quaver.h): the
 # card, Music or Podcasts selected (1-3), the slide's frames (4-6), Settings
-# selected (7)
+# selected (7). DB-T14, with Daily Briefing above Settings: it selected (8),
+# Settings selected (9), and that slide's frames (10-12)
 QH_CARD, QH_MUSIC, QH_PODCASTS, QH_SETTINGS = 1, 2, 3, 7
 QH_SLIDE = (4, 5, 6)
+QH_BRIEFING, QH_BRIEFING_SETTINGS = 8, 9
+QH_SLIDE2 = (10, 11, 12)
 SLIDE = 48            # Music and Podcasts move up one row (pitch 48)
+SLIDE2 = 96           # with Daily Briefing: two rows, both under the card
 CARD_END = 142        # the card's lower edge: the slide is cut off there
 FADE_H = 18           # fade.bmp
 ROW1, ROW2 = 148, 196  # the rows' tops
+SCREEN_H = 240
 # Line's icons (titles.bmp, 1-based frames): the note (Icon_Audio), the
-# broadcast mast (Icon_Radio_screen), the gear (Icon_System_menu)
-ICON_MUSIC, ICON_PODCASTS, ICON_SETTINGS = 1, 29, 25
+# broadcast mast (Icon_Radio_screen), the gear (Icon_System_menu), the
+# speaking face (Icon_Voice, Daily Briefing's Home item)
+ICON_MUSIC, ICON_PODCASTS, ICON_SETTINGS, ICON_BRIEFING = 1, 29, 25, 23
 
 
 def qh(op, v):
     return '%%if(%%Qh,%s,%d)' % (op, v)
 
 
-def frame_d(i):
+def frame_d(i, slide=SLIDE):
     """The slide's frame i (0-based): how far the rows have moved up."""
-    return SLIDE * (i + 1) // (len(QH_SLIDE) + 1)
+    return slide * (i + 1) // (len(QH_SLIDE) + 1)
+
+
+def cut_label(top):
+    """The frame number of the row.bmp / titles.bmp labels (home_images())
+    that cut off a row whose top is at top at the card's edge."""
+    for i in range(len(QH_SLIDE)):
+        if ROW1 - frame_d(i) == top:
+            return i + 1
+    raise ValueError('no cut images for a row at %d' % top)
 
 
 def home_list(c):
@@ -279,6 +294,10 @@ def home_list(c):
     out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n%%?and(%s,%%or(%s,%s))<%%?%s<%%x9(G)|%%x9(F)>>\n'
                % (ROW1 - LIST_Y, c['bg'], HOME, qh('<', QH_SLIDE[0]),
                   qh('=', QH_SETTINGS), qh('=', QH_MUSIC)[1:]))
+    # or Daily Briefing, slid up with it (DB-T14)
+    out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n%%?and(%s,%%or(%s,%s))<%%?%s<%%x9(G)|%%x9(F)>>\n'
+               % (ROW1 - LIST_Y, c['bg'], HOME, qh('=', QH_BRIEFING),
+                  qh('=', QH_BRIEFING_SETTINGS), qh('=', QH_BRIEFING)[1:]))
     # row 2: Podcasts; nothing once slid up (Settings has no border)
     out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n%%?and(%s,%s)<%%?%s<%%x9(G)|%%x9(F)>>\n'
                % (ROW2 - LIST_Y, c['bg'], HOME, qh('<', QH_SLIDE[0]),
@@ -307,6 +326,14 @@ def home_list(c):
     out.append(name(ROW2 + 10, 'Podcasts', c['fg'], a_cond))
     out.append(name(ROW1 + 10, 'Podcasts', c['fg'], b_cond))
     out.append(name(ROW2 + 10, 'Settings', ACC, b_cond))
+    # DB-T14: (slid up) Daily Briefing and Settings, Settings's name in the
+    # accent when it's selected
+    c_cond = '%%or(%s,%s)' % (qh('=', QH_BRIEFING), qh('=', QH_BRIEFING_SETTINGS))
+    out.append(icon(ROW1 + 9, ICON_BRIEFING, c_cond))
+    out.append(icon(ROW2 + 9, ICON_SETTINGS, c_cond))
+    out.append(name(ROW1 + 10, 'Daily Briefing', c['fg'], c_cond))
+    out.append(name(ROW2 + 10, 'Settings', c['fg'], qh('=', QH_BRIEFING)))
+    out.append(name(ROW2 + 10, 'Settings', ACC, qh('=', QH_BRIEFING_SETTINGS)))
 
     out.append('#\n# The slide\'s frames (%Qh 4-6): Settings, then the rows over it,\n'
                '# moved up by d, Music cut off at the card\'s edge; the fade on top\n')
@@ -330,6 +357,47 @@ def home_list(c):
             out.append(icon(CARD_END, ICON_MUSIC, f, 'icon%d' % (i + 1), iy + 24 - CARD_END))
         if top + 10 >= CARD_END:    # a name can't be cut: only whole
             out.append(name(top + 10, 'Music', c['fg'], f))
+        out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(fade)>\n'
+                   % (CARD_END - LIST_Y, FADE_H, c['bg'], HOME, f))
+
+    out.append('#\n# DB-T14: the slide\'s frames with Daily Briefing (%Qh 10-12): the\n'
+               '# four rows move up together by d, Music and Podcasts under the\n'
+               '# card (cut off at its edge, the fade on top), Daily Briefing and\n'
+               '# Settings in from the bottom of the screen (cut off there)\n')
+
+    def moving(top, label, frame, f, border=True):
+        # a row that moves: cut off at the card's edge (or gone under it),
+        # whole, or cut off at the bottom of the screen (or not there yet).
+        # A name is drawn only whole.
+        if top + 42 <= CARD_END or top >= SCREEN_H:
+            return
+        if top < CARD_END:
+            k = cut_label(top)
+            if border:
+                out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(row%d)>\n'
+                           % (CARD_END - LIST_Y, top + 42 - CARD_END, c['bg'], HOME, f, k))
+            if top + 9 + 24 > CARD_END:
+                out.append(icon(CARD_END, frame, f, 'icon%d' % k, top + 9 + 24 - CARD_END))
+            if top + 10 >= CARD_END:
+                out.append(name(top + 10, label, c['fg'], f))
+            return
+        h = min(42, SCREEN_H - top)
+        if border:
+            out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(row)>\n'
+                       % (top - LIST_Y, h, c['bg'], HOME, f))
+        if top + 9 < SCREEN_H:
+            out.append(icon(top + 9, frame, f, h=min(24, SCREEN_H - top - 9)))
+        if top + 10 + 23 <= SCREEN_H:
+            out.append(name(top + 10, label, c['fg'], f))
+
+    for i, v in enumerate(QH_SLIDE2):
+        d = frame_d(i, SLIDE2)
+        f = qh('=', v)
+        out.append('# %d px\n' % d)
+        moving(ROW1 - d, 'Music', ICON_MUSIC, f)
+        moving(ROW2 - d, 'Podcasts', ICON_PODCASTS, f)
+        moving(ROW2 + SLIDE - d, 'Daily Briefing', ICON_BRIEFING, f)
+        moving(ROW2 + 2 * SLIDE - d, 'Settings', ICON_SETTINGS, f, border=False)
         out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(fade)>\n'
                    % (CARD_END - LIST_Y, FADE_H, c['bg'], HOME, f))
     return ''.join(out)

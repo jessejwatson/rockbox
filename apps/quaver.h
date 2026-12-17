@@ -82,14 +82,17 @@
     ((dark) ? LCD_RGBPACK(0x9a, 0x9a, 0x94) : LCD_RGBPACK(0x66, 0x66, 0x5f))
 
 /* Home (root menu, B1-T51): Player (Line's Now Playing card), Music (the
- * database), Podcasts (apps/quaver_podcasts.c), Settings. Playlists and
+ * database), Podcasts (apps/quaver_podcasts.c), Settings. DB-T14: Daily
+ * Briefing above Settings, only when one is on the card
+ * (apps/quaver_briefing_next.c); "briefing" is GO_TO_QUAVER_BRIEFING. Playlists and
  * Favourites are in Music (apps/quaver-tagnavi.config); Files, Plugins,
  * System and Shortcuts live in Settings > Advanced. "podcasts" is
  * root_menu.c's own menu_table entry, GO_TO_QUAVER_PODCASTS. */
-#define QUAVER_ROOT_MENU "wps, database, podcasts, settings"
+#define QUAVER_ROOT_MENU "wps, database, podcasts, briefing, settings"
 #define QUAVER_PLAYER_NAME   "Player"
 #define QUAVER_MUSIC_NAME    "Music"
 #define QUAVER_PODCASTS_NAME "Podcasts"
+#define QUAVER_BRIEFING_NAME "Daily Briefing"
 
 /* Music rows that aren't database views (apps/quaver-tagnavi.config):
  *   "Playlists"  %playlists            the playlist catalogue (/Playlists)
@@ -416,6 +419,12 @@ bool quaver_list_home_shown(void);
 #define QUAVER_HOME_PODCASTS 3  /* Podcasts selected */
 #define QUAVER_HOME_SLIDE    4  /* 4, 5, 6: the slide's frames, 12 px each */
 #define QUAVER_HOME_SETTINGS 7  /* slid up: Podcasts, and Settings selected */
+/* DB-T14: with Daily Briefing (a fifth item, above Settings), the slide
+ * moves Music and Podcasts both under the card, uncovering Daily Briefing
+ * and Settings, and selects Daily Briefing */
+#define QUAVER_HOME_BRIEFING 8  /* slid up: Daily Briefing selected */
+#define QUAVER_HOME_BRIEFING_SETTINGS 9 /* slid up: Settings selected */
+#define QUAVER_HOME_SLIDE2   10 /* 10, 11, 12: that slide's frames, 24 px */
 #define QUAVER_HOME_FRAMES   3
 #define QUAVER_HOME_FRAME_TICKS (HZ / 30)  /* a frame's time on screen */
 int quaver_home_layout(void);
@@ -527,8 +536,14 @@ long quaver_podcasts_resume_pos(const char *path);
  * in /Podcasts/Daily Briefing/) plays to its end, the tracks of the
  * companion's /.quaver/briefing-next.m3u8 play next. track_finish: from
  * quaver.c's track-finish event (audio thread); tick: each action update.
- * quaver_speed_kind_of(): the speed kind of a track (1 podcast, 0 music):
- * the file's #QUAVER-KIND for its tracks, else by folder (B1-T52). */
+ * quaver_speed_kind_of(): the speed kind of a track (QUAVER_SPEED_*): the
+ * file's #QUAVER-KIND for its tracks, else by folder (B1-T52; DB-T14: the
+ * briefing's own). */
+#define QUAVER_SPEED_MUSIC    0
+#define QUAVER_SPEED_PODCAST  1
+#define QUAVER_SPEED_BRIEFING 2
+#define QUAVER_SPEED_KINDS    3
+#define QUAVER_BRIEFING_SHOW  "Daily Briefing"  /* its folder in /Podcasts */
 struct track_event;
 bool quaver_is_briefing(const char *path);
 void quaver_briefing_track_finish(const struct track_event *ev);
@@ -537,6 +552,14 @@ void quaver_briefing_tick(void);
  * play (it stays open) */
 bool quaver_briefing_continue(void);
 int quaver_speed_kind_of(const char *path);
+/* DB-T14: Home's Daily Briefing, the hidden row above Settings. available:
+ * a briefing is on the card (the folder is read once, and again after USB
+ * or quaver_briefing_forget()); play: the latest plays alone, from its
+ * saved position, as an episode picked in Podcasts does: GO_TO_WPS, or
+ * GO_TO_ROOT if it couldn't (gone, or the playlist kept). */
+bool quaver_briefing_available(void);
+void quaver_briefing_forget(void);
+int quaver_briefing_play(void);
 /* %Qd / %Qg: a podcast list row's detail line ("2026-03-01 · 23 min
  * left", "3 new") and whether the episode is played; NULL / false in any
  * other list */

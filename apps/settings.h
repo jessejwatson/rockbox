@@ -346,9 +346,11 @@ struct system_status
     int32_t resume_speed;
 #ifdef QUAVER
     /* quaver (B1-T52): the podcast speed (resume_speed is music's), and
-     * which played last, 1 a podcast episode */
+     * which played last, 1 a podcast episode (DB-T14: 2 the briefing,
+     * QUAVER_SPEED_*), and the Daily Briefing's speed (DB-T14) */
     int32_t quaver_podcast_speed;
     int quaver_speed_podcast;
+    int32_t quaver_briefing_speed;
 #endif
 #endif
     int runtime;       /* current runtime since last charge */

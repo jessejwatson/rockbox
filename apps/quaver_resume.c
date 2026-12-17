@@ -241,7 +241,8 @@ static void episode_load(void)
     int fd = open(LAST_EPISODE, O_RDONLY);
     if (fd < 0)
         return;
-    if (read_line(fd, line, sizeof(line)) > 0)
+    /* DB-T14: not the briefing, which an older version kept here */
+    if (read_line(fd, line, sizeof(line)) > 0 && !quaver_is_briefing(line))
         strmemccpy(episode, line, sizeof(episode));
     close(fd);
 }

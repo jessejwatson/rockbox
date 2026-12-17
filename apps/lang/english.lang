@@ -18521,6 +18521,23 @@
   </voice>
 </phrase>
 <phrase>
+  id: LANG_QUAVER_BRIEFING_SPEED
+  desc: quaver: the speed picker's caption, editing the Daily Briefing's speed (DB-T14)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Briefing Speed"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Briefing Speed"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Briefing Speed"
+  </voice>
+</phrase>
+<phrase>
   id: LANG_QUAVER_BATTERY_CARE
   desc: quaver: Settings > Behaviour > Battery Care, the charge limit while plugged in (DB-T09)
   user: core

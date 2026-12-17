@@ -419,17 +419,22 @@ static void np_repeat(void)
  * stock's global_status.resume_speed ("speed:", so a saved speed from
  * before stays music's), the podcast one Quaver's quaver_podcast_speed
  * ("podcast speed:"). dsp_set_timestretch() writes resume_speed whatever
- * it sets, so speed[] holds both and resume_speed is put back after each
+ * it sets, so speed[] holds them all and resume_speed is put back after each
  * call. The kind is applied as the player moves to a track, before its
  * audio is decoded where stock events allow (see
- * quaver_speed_playback_start() below). */
+ * quaver_speed_playback_start() below).
+ *
+ * A third (DB-T14): the Daily Briefing's (/Podcasts/Daily Briefing/),
+ * "briefing speed:" in .resume.cfg, 1x until it's set. The kinds are
+ * QUAVER_SPEED_* (quaver.h); quaver_speed_podcast ("speed podcast:"), the
+ * kind that played last, holds one of them (0 and 1 as before). */
 
 #define SPEED_STEP  (25L * PITCH_SPEED_PRECISION)   /* 0.25x */
 #define SPEED_MIN   (50L * PITCH_SPEED_PRECISION)   /* 0.5x */
 #define SPEED_MAX   (250L * PITCH_SPEED_PRECISION)  /* 2.5x */
 
 #ifdef HAVE_PITCHCONTROL
-static int32_t speed[2];    /* [0] music, [1] podcasts */
+static int32_t speed[QUAVER_SPEED_KINDS];   /* by QUAVER_SPEED_* */
 static int speed_applied = -1;  /* the kind last set in the DSP */
 #endif
 
@@ -458,19 +463,32 @@ void quaver_speed_format(char *buf, size_t size, int32_t speed)
 }
 
 #ifdef HAVE_PITCHCONTROL
-/* Sets kind's speed in the DSP (1 podcasts, 0 music) and remembers which
- * kind played last. Called from the audio thread (the events) and the UI
+/* Sets kind's speed in the DSP (QUAVER_SPEED_*) and remembers which kind
+ * played last. Called from the audio thread (the events) and the UI
  * (the picker); stock's pitch screen calls dsp_set_timestretch() from the
  * UI while music plays too. */
-static void speed_apply(int podcast)
+static void speed_save(void)
 {
-    speed_applied = podcast;
-    global_status.quaver_speed_podcast = podcast;
+    global_status.resume_speed = speed[QUAVER_SPEED_MUSIC];
+    global_status.quaver_podcast_speed = speed[QUAVER_SPEED_PODCAST];
+    global_status.quaver_briefing_speed = speed[QUAVER_SPEED_BRIEFING];
+}
+
+static void speed_apply(int kind)
+{
+    speed_applied = kind;
+    global_status.quaver_speed_podcast = kind;
     if (dsp_timestretch_available())
-        dsp_set_timestretch(speed[podcast]);
+        dsp_set_timestretch(speed[kind]);
     /* dsp_set_timestretch() wrote resume_speed: music's again */
-    global_status.resume_speed = speed[0];
-    global_status.quaver_podcast_speed = speed[1];
+    speed_save();
+}
+
+/* the kind that played last, as saved (a bad value: music) */
+static int speed_kind_saved(void)
+{
+    int kind = global_status.quaver_speed_podcast;
+    return kind >= 0 && kind < QUAVER_SPEED_KINDS ? kind : QUAVER_SPEED_MUSIC;
 }
 
 /* the kind that plays now, or played last with nothing playing */
@@ -479,7 +497,7 @@ static int speed_kind(void)
     struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
     if (id3)
         return quaver_speed_kind_of(id3->path);
-    return global_status.quaver_speed_podcast ? 1 : 0;
+    return speed_kind_saved();
 }
 
 /* The track steps on in the playlist, about to play (see below) */
@@ -527,9 +545,9 @@ void quaver_speed_tick(void)
     struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
     if (id3 && id3->path[0])
     {
-        int podcast = quaver_speed_kind_of(id3->path); /* DB-T10 */
-        if (podcast != speed_applied)
-            speed_apply(podcast);
+        int kind = quaver_speed_kind_of(id3->path); /* DB-T10 */
+        if (kind != speed_applied)
+            speed_apply(kind);
     }
 #endif
 }
@@ -541,11 +559,13 @@ void quaver_speed_tick(void)
 void quaver_speed_init(void)
 {
 #ifdef HAVE_PITCHCONTROL
-    speed[0] = global_status.resume_speed > 0 ? global_status.resume_speed
-                                              : PITCH_SPEED_100;
-    speed[1] = global_status.quaver_podcast_speed > 0 ?
+    speed[QUAVER_SPEED_MUSIC] = global_status.resume_speed > 0 ?
+               global_status.resume_speed : PITCH_SPEED_100;
+    speed[QUAVER_SPEED_PODCAST] = global_status.quaver_podcast_speed > 0 ?
                global_status.quaver_podcast_speed : PITCH_SPEED_100;
-    speed_apply(global_status.quaver_speed_podcast ? 1 : 0);
+    speed[QUAVER_SPEED_BRIEFING] = global_status.quaver_briefing_speed > 0 ?
+               global_status.quaver_briefing_speed : PITCH_SPEED_100;
+    speed_apply(speed_kind_saved());
 #endif
 }
 
@@ -569,8 +589,8 @@ static const char *speed_pick_format(int idx, char *buf, size_t size)
 }
 
 /* OK on Speed: the picker (apps/quaver_sleep.c, the Sleep Timer's), 0.5x
- * to 2.5x, for what plays now (or played last): MUSIC SPEED or PODCAST
- * SPEED. dsp_set_timestretch() takes effect at the DSP's next format
+ * to 2.5x, for what plays now (or played last): MUSIC SPEED, PODCAST
+ * SPEED or BRIEFING SPEED (DB-T14). dsp_set_timestretch() takes effect at the DSP's next format
  * update, mid-song: the overlap buffer starts again, with no rebuffering.
  * Returns true if USB was plugged in. */
 static bool np_speed(void)
@@ -595,7 +615,9 @@ static bool np_speed(void)
      * a speed between them) */
     int32_t now = MAX(SPEED_MIN, MIN(speed[kind], SPEED_MAX));
     struct quaver_picker p = {
-        .lang = kind ? LANG_QUAVER_PODCAST_SPEED : LANG_QUAVER_MUSIC_SPEED,
+        .lang = kind == QUAVER_SPEED_BRIEFING ? LANG_QUAVER_BRIEFING_SPEED :
+                kind == QUAVER_SPEED_PODCAST ? LANG_QUAVER_PODCAST_SPEED :
+                LANG_QUAVER_MUSIC_SPEED,
         .count = SPEED_STEPS,
         .idx = (now - SPEED_MIN + SPEED_STEP / 2) / SPEED_STEP,
         .format = speed_pick_format,
@@ -619,10 +641,7 @@ static bool np_speed(void)
     if (kind == speed_kind())
         speed_apply(kind);
     else
-    {
-        global_status.resume_speed = speed[0];
-        global_status.quaver_podcast_speed = speed[1];
-    }
+        speed_save();
     return false;
 }
 #endif

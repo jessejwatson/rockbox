@@ -60,6 +60,8 @@
 %?if(%Lt,=,Quaver)<%?if(%Qh,=,1)<%x9(G)|%x9(F)>>
 %Vl(i,16,118,288,42,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%or(%if(%Qh,<,4),%if(%Qh,=,7)))<%?if(%Qh,=,2)<%x9(G)|%x9(F)>>
+%Vl(i,16,118,288,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%or(%if(%Qh,=,8),%if(%Qh,=,9)))<%?if(%Qh,=,8)<%x9(G)|%x9(F)>>
 %Vl(i,16,166,288,42,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<%?if(%Qh,=,3)<%x9(G)|%x9(F)>>
 %Vl(i,29,8,78,78,-)%Vb(F4F4F1)%Vf(F4F4F1)
@@ -83,6 +85,16 @@
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<Podcasts>
 %Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(C0267A)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<Settings>
+%Vl(i,30,127,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%or(%if(%Qh,=,8),%if(%Qh,=,9)))<%xd(T,23)>
+%Vl(i,30,175,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%or(%if(%Qh,=,8),%if(%Qh,=,9)))<%xd(T,25)>
+%Vl(i,66,128,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%or(%if(%Qh,=,8),%if(%Qh,=,9)))<Daily Briefing>
+%Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,8))<Settings>
+%Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(C0267A)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,9))<Settings>
 #
 # The slide's frames (%Qh 4-6): Settings, then the rows over it,
 # moved up by d, Music cut off at the card's edge; the fade on top
@@ -139,6 +151,58 @@
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(icon3,1)>
 %Vl(i,16,112,288,18,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(fade)>
+#
+# DB-T14: the slide's frames with Daily Briefing (%Qh 10-12): the
+# four rows move up together by d, Music and Podcasts under the
+# card (cut off at its edge, the fade on top), Daily Briefing and
+# Settings in from the bottom of the screen (cut off there)
+# 24 px
+%Vl(i,16,112,288,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(row2)>
+%Vl(i,30,112,24,15,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(icon2,1)>
+%Vl(i,16,142,288,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(row)>
+%Vl(i,30,151,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(T,29)>
+%Vl(i,66,152,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<Podcasts>
+%Vl(i,16,190,288,20,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(row)>
+%Vl(i,30,199,24,11,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(T,23)>
+%Vl(i,16,112,288,18,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(fade)>
+# 48 px
+%Vl(i,16,118,288,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<%xd(row)>
+%Vl(i,30,127,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<%xd(T,29)>
+%Vl(i,66,128,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<Podcasts>
+%Vl(i,16,166,288,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<%xd(row)>
+%Vl(i,30,175,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<%xd(T,23)>
+%Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<Daily Briefing>
+%Vl(i,16,112,288,18,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<%xd(fade)>
+# 72 px
+%Vl(i,16,112,288,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(row2)>
+%Vl(i,30,112,24,15,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(icon2,29)>
+%Vl(i,16,142,288,42,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(row)>
+%Vl(i,30,151,24,24,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(T,23)>
+%Vl(i,66,152,220,23,3)%Vb(F4F4F1)%Vf(121212)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<Daily Briefing>
+%Vl(i,30,199,24,11,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(T,25)>
+%Vl(i,16,112,288,18,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(fade)>
 #
 # The resume card (B1-T58): selected, above the selected item, and
 # under "Jump to bottom"

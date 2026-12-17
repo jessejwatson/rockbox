@@ -32,6 +32,15 @@
  * allocated: the line buffer and the list of the playlist's paths (for the
  * kind's speed) are static.
  *
+ * Home's Daily Briefing (DB-T14): a Home item of its own, in Line's hidden
+ * part above Settings, shown when the folder has a briefing. OK plays the
+ * latest (the file whose name sorts last: the companion names them by
+ * date, "2026-12-17 Daily Briefing.mp3") alone, from its saved position,
+ * and opens Now Playing. The folder is read once and again after USB (a
+ * sync is the only thing that changes it) or when a play finds the file
+ * gone. Podcasts doesn't list the show (apps/quaver_podcasts.c), and the
+ * briefing has its own speed (QUAVER_SPEED_BRIEFING).
+ *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 2
@@ -56,10 +65,14 @@
 #include "playback.h"
 #include "playlist.h"
 #include "status.h"
+#include "dir.h"
+#include "filetypes.h"
+#include "root_menu.h"
 #include "quaver.h"
 
 #define NEXT_FILE       "/.quaver/briefing-next.m3u8"
-#define BRIEFING_DIR    "/Podcasts/Daily Briefing/"
+#define BRIEFING_FOLDER "/Podcasts/" QUAVER_BRIEFING_SHOW
+#define BRIEFING_DIR    BRIEFING_FOLDER "/"
 #define KIND_TAG        "#QUAVER-KIND:"
 #define MAX_TRACKS      200     /* the most taken from the file */
 
@@ -116,12 +129,15 @@ static bool in_list(const char *path)
 }
 
 /* The speed's kind for a track (B1-T52): the file's #QUAVER-KIND for its
- * tracks, else podcasts by folder. Audio thread and UI. */
+ * tracks, else by folder: the briefing's own (DB-T14), podcasts, music.
+ * Audio thread and UI. */
 int quaver_speed_kind_of(const char *path)
 {
     if (in_list(path))
         return list_kind;
-    return quaver_is_episode(path) ? 1 : 0;
+    if (quaver_is_briefing(path))
+        return QUAVER_SPEED_BRIEFING;
+    return quaver_is_episode(path) ? QUAVER_SPEED_PODCAST : QUAVER_SPEED_MUSIC;
 }
 
 /* a line's path: trimmed (spaces, CR, a UTF-8 BOM), "" for a comment */
@@ -158,9 +174,9 @@ static bool play_next(void)
         {
             const char *k = p + sizeof(KIND_TAG) - 1;
             if (!strcasecmp(k, "music"))
-                kind = 0;
+                kind = QUAVER_SPEED_MUSIC;
             else if (!strcasecmp(k, "podcast"))
-                kind = 1;
+                kind = QUAVER_SPEED_PODCAST;
         }
         first_line = false;
         if (*p != '/' || !file_exists(p))
@@ -227,4 +243,57 @@ void quaver_briefing_tick(void)
     /* elsewhere than Now Playing (and with Repeat, which starts the
      * briefing again: replaced here) */
     quaver_briefing_continue();
+}
+
+/* --- Home's Daily Briefing (DB-T14) ------------------------------------- */
+
+static int latest_known = -1;       /* -1 not read yet, 0 none, 1 latest */
+static char latest[MAX_PATH];       /* the latest briefing's path */
+
+/* The folder's latest audio file, by name (the date it starts with) */
+static void latest_find(void)
+{
+    static char name[MAX_PATH];
+
+    latest_known = 0;
+    name[0] = '\0';
+    DIR *d = opendir(BRIEFING_FOLDER);
+    if (!d)
+        return;
+    struct dirent *e;
+    while ((e = readdir(d)))
+    {
+        if (e->d_name[0] == '.' || (dir_get_info(d, e).attribute & ATTR_DIRECTORY)
+            || (filetype_get_attr(e->d_name) & FILE_ATTR_MASK) != FILE_ATTR_AUDIO
+            || sizeof(BRIEFING_DIR) + strlen(e->d_name) > sizeof(latest))
+            continue;
+        if (!name[0] || strcmp(e->d_name, name) > 0)
+            strmemccpy(name, e->d_name, sizeof(name));
+    }
+    closedir(d);
+    if (name[0])
+    {
+        snprintf(latest, sizeof(latest), BRIEFING_DIR "%s", name);
+        latest_known = 1;
+    }
+}
+
+bool quaver_briefing_available(void)
+{
+    if (latest_known < 0)
+        latest_find();
+    return latest_known > 0;
+}
+
+void quaver_briefing_forget(void)
+{
+    latest_known = -1;
+}
+
+int quaver_briefing_play(void)
+{
+    quaver_briefing_forget();   /* read again: Files may have deleted it */
+    if (!quaver_briefing_available())
+        return GO_TO_ROOT;
+    return quaver_podcasts_play(latest) ? GO_TO_WPS : GO_TO_ROOT;
 }

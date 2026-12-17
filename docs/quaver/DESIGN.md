@@ -1301,6 +1301,7 @@ steps). Stock Rockbox throughout; the DSP and playback code are unchanged.
   after each call. The picker edits the kind playing (else the one that played last) and says which: *MUSIC SPEED*
   or *PODCAST SPEED* (`LANG_QUAVER_MUSIC_SPEED`, `_PODCAST_SPEED`); the row shows that kind's speed, and `%Qx` the
   speed in effect.
+- **A third, the briefing's** (DB-T14): see [the Daily Briefing on Home](#player-the-daily-briefing-on-home-and-its-speed-db-t14).
 - **Switching at the track, before it's decoded.** The DSP speed applies to audio as it's decoded, and the PCM
   buffer holds about 2 s ahead, so setting it when a track starts to be heard (`TRACK_CHANGE`) would play its first
   seconds at the other kind's speed. Stock events say earlier, without a hook in the playback core: at a cold start
@@ -2541,6 +2542,76 @@ is allocated: the line buffer and the 200 checksums are static.
 `apps/gui/wps.c` gets the one-line check above.
 
 **Not done:** an "Up next" toast (optional in the task).
+
+
+## Player: the Daily Briefing on Home, and its speed (DB-T14)
+
+The briefing is out of *Podcasts* and has a Home item of its own. The card is unchanged: the companion still writes
+`/Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.mp3` (DB-T03), so there's no contract change, and the firmware
+skips that folder where it lists shows. The music database doesn't see it either: its scan paths are
+`/Music:/Playlists`.
+
+**The Home item.** `QUAVER_ROOT_MENU` is `wps, database, podcasts, briefing, settings`. `briefing` is a new
+`menu_table` entry in `apps/root_menu.c`, `GO_TO_QUAVER_BRIEFING` (after `GO_TO_QUAVER_PODCASTS`, so stock's screen
+numbers don't move), named *Daily Briefing* with stock's `Icon_Voice` (Line's 24 px strip has a speaking face there;
+no new art). The root menu's `item_callback` hides it (`ACTION_EXIT_MENUITEM`) unless `quaver_briefing_available()`,
+as stock hides Recent Bookmarks. A saved root menu order (only written when someone changed it) wouldn't have it;
+Quaver's default isn't written.
+
+- **Cheap and cached** (`apps/quaver_briefing_next.c`): the folder is read once (one `opendir`, audio files only)
+  and the latest kept: the file whose name sorts last, since the companion names them by date (the same order as
+  Podcasts' newest first). It's read again after USB (`quaver_pending_settings_after_usb()`: a sync is the only thing
+  that changes the folder) and at each OK.
+- **No list.** OK runs `briefing_screen()`: `quaver_briefing_play()` plays the latest alone with
+  `quaver_podcasts_play()` (as OK on an episode in Podcasts: from its saved position in `podcasts.state`, from the
+  start if it's played or new, not restarted if it's already playing; the music it replaces is kept for Music's
+  resume card), and returns `GO_TO_WPS`. If the file is gone (deleted in Files) it returns `GO_TO_ROOT`, and the item
+  is gone too. BACK on Now Playing (`GO_TO_PREVIOUS_BROWSER` with `wps_from == GO_TO_QUAVER_BRIEFING`) goes Home with
+  *Daily Briefing* selected: there's no list to go back to.
+- **Everything else as before:** the briefing is still an episode to `quaver_is_episode()`, so its position is saved,
+  and chapters, Show Notes and the after-briefing (DB-T10) work as they did.
+
+**Line's Home** (`apps/quaver_list.c`, `tools/quaver-line-lists.py`). Home has 4 items, or 5 with the briefing; the
+hidden part is everything after Podcasts. With 5, the slide moves Music and Podcasts both under the card (96 px,
+two rows) and brings up Daily Briefing and Settings together, selecting Daily Briefing: it's "the same slide" that
+reveals Settings, and both hidden items fit on the page. The wheel then moves between the two without moving the page;
+one step back from Daily Briefing slides down to Podcasts. New `%Qh` values:
+
+| `%Qh` | Shows |
+|-------|-------|
+| 8 | slid up with the briefing: Daily Briefing (accent border) and Settings (text colour) |
+| 9 | the same, Settings selected: Daily Briefing with the divider border, Settings's name in the accent |
+| 10–12 | that slide's frames, 24 px apart |
+
+Without a briefing, 1–7 are unchanged. Line's slide (4–6) keeps Settings still and slides the rows off it; with two
+rows to reveal, Daily Briefing would have to sit still under Music and Podcasts, and its name showed through the
+6 px gap between them. So frames 10–12 scroll all four rows together: Music and Podcasts go under the card (cut at its
+edge with the existing `row2` / `icon2` images, the fade on top), Daily Briefing and Settings come up from the bottom
+of the screen (cut by their viewports' height). A name is drawn only whole, as before. The skins grow by about 60
+viewports (one-branch conditionals, so a false one draws nothing).
+
+**Orbit's Home** is its ring list: the item is on the ring between Podcasts and Settings, with no skin change.
+
+**Out of Podcasts** (`apps/quaver_podcasts.c`, `apps/quaver_resume.c`):
+
+- `load_shows()` skips the folder (`QUAVER_BRIEFING_SHOW`, case-insensitive).
+- The podcast resume card's last episode (`/.quaver/last-episode`) isn't set when the briefing starts, and a briefing
+  an older version saved there is ignored, so the card shows the last real episode.
+- Music's resume card already ignores episodes, the briefing included. Home's player card shows what plays (the
+  briefing too, while it plays), as for any track.
+
+**Its own speed.** A third kind beside music and podcasts: `QUAVER_SPEED_MUSIC` 0, `_PODCAST` 1, `_BRIEFING` 2
+(`apps/quaver.h`). `quaver_speed_kind_of()` returns `_BRIEFING` for a path in the folder (after the after-briefing
+list's own kind, which never holds the briefing). The speed is `briefing speed:` in `.resume.cfg`
+(`global_status.quaver_briefing_speed`, default 1x), and `speed podcast:` (`quaver_speed_podcast`, which kind played
+last) can now be 2; a value out of range is music. The Now Playing menu's Speed row edits it while a briefing plays
+(or after one, with nothing playing), captioned *BRIEFING SPEED* (`LANG_QUAVER_BRIEFING_SPEED`). There's no speed menu
+in Settings to add a row to: all three speeds are set from Now Playing, each for what plays. The companion doesn't
+send speeds (`/.quaver/pending-settings.cfg` has none), so it's firmware only.
+
+**Constraints.** Quaver-side code only; the marked touches to `apps/root_menu.c`, `apps/root_menu.h`,
+`apps/settings.h` and `apps/settings_list.c` are in [UPSTREAM-CHANGES.md](UPSTREAM-CHANGES.md). Nothing is allocated:
+the path is a static buffer, and the folder is read only from the UI thread (Home's menu and OK).
 
 
 ## Companion: the scheduled briefing (DB-T07)
