@@ -339,6 +339,10 @@ type BriefingState struct {
 	Cover    string    `json:"cover,omitempty"`
 	Engine   string    `json:"engine,omitempty"`
 	Voice    string    `json:"voice,omitempty"`
+	// After is a checksum of the settings what plays after it was picked
+	// with (DB-T17): other settings, and a sync that keeps the briefing
+	// picks again.
+	After string `json:"after,omitempty"`
 }
 
 // EpisodeState is one podcast episode on the card.

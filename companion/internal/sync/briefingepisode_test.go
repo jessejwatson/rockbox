@@ -131,7 +131,8 @@ func TestBriefingEpisode(t *testing.T) {
 	}
 
 	// the same day again (nothing new on the card now: another script):
-	// that day's is replaced in place
+	// that day's is replaced in place, with once per day off (DB-T17)
+	b.cfg.SetOnce(false)
 	said := len(b.engine.Said)
 	b.now = b.now.Add(time.Hour)
 	b.sync()
@@ -252,7 +253,7 @@ func TestMakeBriefingOutsideSync(t *testing.T) {
 	d.BriefingVoices = func() []voice.Engine { return []voice.Engine{b.engine, b.fb} }
 	var events []Event
 	d.Progress = func(e Event) { events = append(events, e) }
-	if err := MakeBriefing(context.Background(), b.card, b.cfg, d, nil); err != nil {
+	if err := MakeBriefing(context.Background(), b.card, b.cfg, d, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	st := b.state().Briefing
@@ -275,7 +276,7 @@ func TestMakeBriefingOutsideSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
-	if err := MakeBriefing(context.Background(), b.card, b.cfg, d, nil); !errors.Is(err, device.ErrLocked) {
+	if err := MakeBriefing(context.Background(), b.card, b.cfg, d, nil, false); !errors.Is(err, device.ErrLocked) {
 		t.Fatalf("err %v", err)
 	}
 }

@@ -76,7 +76,7 @@ func briefingScheduleCmd(w io.Writer, args []string) error {
 		if err := cfg.Save(); err != nil {
 			return err
 		}
-		fmt.Fprintln(w, "No scheduled briefing: one is made at each sync only.")
+		fmt.Fprintln(w, "No scheduled briefing: one is made only when syncing.")
 		return nil
 	}
 	fs := flag.NewFlagSet("briefing schedule", flag.ContinueOnError)

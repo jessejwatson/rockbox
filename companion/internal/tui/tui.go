@@ -329,6 +329,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case sharedMsg:
 		return m, m.shared(msg)
+	case briefingRemadeMsg:
+		return m, msg.s.update(m, msg.result)
 	case homeProbeMsg, cardsMsg:
 		// Home's, even under another screen (B1-T54: live plug and unplug)
 		return m, m.stack[0].update(m, msg)

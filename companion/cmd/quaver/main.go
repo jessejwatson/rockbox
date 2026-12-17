@@ -73,9 +73,9 @@ Usage:
                  | remove NAME-OR-URL
                               podcasts: find and subscribe to shows
                               (quaver podcast help)
-  quaver briefing [enable|disable|add|remove|move|set|about|preview|list]
-                              the Daily Briefing: a spoken episode made at each
-                              sync (quaver briefing help)
+  quaver briefing [enable|disable|add|remove|move|set|about|preview|make|list]
+                              the Daily Briefing: a spoken episode made once a
+                              day, when syncing (quaver briefing help)
   quaver kids [status|list|available|allow|remove|volume|daily|bedtime|pin set]
                               Kids Mode: what a child may play on the player, the
                               limits and the PIN (quaver kids help)

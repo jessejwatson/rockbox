@@ -443,7 +443,9 @@ func (s *Scheduler) deliver(ctx context.Context, cfg *Config, mount string) bool
 	if slices.Contains(r.Delivered, id) {
 		return true
 	}
-	if err := Deliver(ctx, mount, r.Dir, cfg, s.Log); err != nil {
+	err := Deliver(ctx, mount, r.Dir, cfg, s.Log)
+	had := errors.Is(err, ErrMade) // another computer's, say: it stays (DB-T17)
+	if err != nil && !had {
 		if !errors.Is(err, device.ErrLocked) { // a sync has it: next time
 			s.Log.Warn("briefing: scheduled briefing not delivered", "mount", mount, "err", err)
 		}
@@ -454,10 +456,17 @@ func (s *Scheduler) deliver(ctx context.Context, cfg *Config, mount string) bool
 			st.Ready.Delivered = append(st.Ready.Delivered, id)
 		}
 	})
-	s.Log.Info("briefing: scheduled briefing delivered", "mount", mount, "covers", r.Covers)
+	if had {
+		s.Log.Info("briefing: the card has that day's briefing already; the scheduled one isn't put on it", "mount", mount, "covers", r.Covers)
+	} else {
+		s.Log.Info("briefing: scheduled briefing delivered", "mount", mount, "covers", r.Covers)
+	}
 	if b, _, _, err := usbstatus.Read(usbstatus.Path(mount)); err == nil {
 		b.State, b.Kind, b.Percent, b.Title = usbstatus.Done, usbstatus.KindSync, 10000, ""
 		b.Message = "Daily Briefing for " + r.Covers + " added"
+		if had {
+			b.Message = "Daily Briefing for " + r.Covers + " is here"
+		}
 		usbstatus.Open(mount).Finish(b)
 	}
 	if s.Eject != nil {

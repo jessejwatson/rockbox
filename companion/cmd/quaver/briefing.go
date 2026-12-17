@@ -20,10 +20,11 @@ import (
 	"quaver/internal/briefing"
 )
 
-const briefingUsage = `quaver briefing: the Daily Briefing, a spoken episode made at each sync
+const briefingUsage = `quaver briefing: the Daily Briefing, a spoken episode made at a sync,
+once for each day
 
   quaver briefing                 the briefing's sections and settings (list)
-  quaver briefing enable|disable  make one at each sync, or don't
+  quaver briefing enable|disable  make one when syncing, or don't
   quaver briefing add KIND [flags]
                                   add a section: weather, calendar, news,
                                   instapaper, new-on-card (quaver briefing add KIND -h)
@@ -38,6 +39,9 @@ const briefingUsage = `quaver briefing: the Daily Briefing, a spoken episode mad
                                   name, commute, commute_time, work_hours, clothing
   quaver briefing set timezone ZONE | cutoff_hour HOUR | writer template|ai
                                   from cutoff_hour (18), a briefing covers tomorrow
+  quaver briefing set once-per-day on|off
+                                  on (the default): one for each day it covers;
+                                  off: a new one at every sync
   quaver briefing about           edit "About me" in $EDITOR (--text TEXT: set it)
   quaver briefing preview [--writer template|ai] [--at TIME] [--json]
                                   fetch the facts and write the script now, and
@@ -106,7 +110,7 @@ func briefingCmd(w io.Writer, args []string) error {
 		return briefingList(w, cfg)
 	case "enable", "on":
 		cfg.Enabled = true
-		return save("The Daily Briefing is on: one is made at each sync (quaver briefing preview to hear what it says).")
+		return save("The Daily Briefing is on: one is made " + briefingWhen(cfg) + " (quaver briefing preview to hear what it says).")
 	case "disable", "off":
 		cfg.Enabled = false
 		return save("The Daily Briefing is off.")
@@ -212,10 +216,21 @@ func briefingCmd(w io.Writer, args []string) error {
 	return fmt.Errorf("unknown briefing command %q", cmd)
 }
 
+// briefingWhen is how often one is made (DB-T17).
+func briefingWhen(cfg *briefing.Config) string {
+	if cfg.Once() {
+		return "once for each day, when syncing"
+	}
+	return "at every sync"
+}
+
 func briefingList(w io.Writer, cfg *briefing.Config) error {
 	on := "off (quaver briefing enable)"
 	if cfg.Enabled {
-		on = "on: made at each sync"
+		on = "on: made " + briefingWhen(cfg)
+		if cfg.Once() {
+			on += " (quaver briefing remake for a new one now)"
+		}
 	}
 	loc, _ := cfg.Location()
 	fmt.Fprintf(w, "Daily Briefing: %s\n", on)
@@ -402,7 +417,7 @@ func unsetSection(cfg *briefing.Config, kind string) *briefing.SectionConfig {
 }
 
 // reserved are `set`'s own words: not section ids.
-var reserved = map[string]bool{"profile": true, "timezone": true, "cutoff_hour": true, "writer": true, "enabled": true}
+var reserved = map[string]bool{"profile": true, "timezone": true, "cutoff_hour": true, "once_per_day": true, "once-per-day": true, "writer": true, "enabled": true}
 
 func checkID(cfg *briefing.Config, id string) error {
 	switch {
@@ -449,6 +464,16 @@ func briefingSet(cfg *briefing.Config, args []string) error {
 			return fmt.Errorf("cutoff_hour is an hour, 0 to 24, not %q", args[0])
 		}
 		cfg.CutoffHour = &h
+		return nil
+	case "once_per_day", "once-per-day":
+		switch strings.ToLower(args[0]) {
+		case "yes", "on", "true", "1":
+			cfg.SetOnce(true)
+		case "no", "off", "false", "0":
+			cfg.SetOnce(false)
+		default:
+			return fmt.Errorf("once-per-day is on or off, not %q", args[0])
+		}
 		return nil
 	case "writer":
 		if args[0] != "template" && args[0] != "ai" {
@@ -598,7 +623,7 @@ func briefingPreview(w io.Writer, cfg *briefing.Config, args []string) error {
 	fmt.Fprintf(w, "\n(%d words, about %s spoken)\n", words, (time.Duration(words) * time.Minute / 150).Round(time.Second))
 	fmt.Fprintf(w, "\n=== Show notes ===\n%s", s.Notes)
 	if !cfg.Enabled {
-		fmt.Fprintln(w, "\nThe briefing is off: quaver briefing enable to make one at each sync.")
+		fmt.Fprintln(w, "\nThe briefing is off: quaver briefing enable to make one when syncing.")
 	}
 	return nil
 }

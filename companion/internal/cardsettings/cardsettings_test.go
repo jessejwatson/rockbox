@@ -862,3 +862,29 @@ func TestBriefingCloudConsentStays(t *testing.T) {
 	a.merge(card)
 	want(t, "A's consent", a.briefing()["voice"].(map[string]any)["cloud_consent"], any(true))
 }
+
+// DB-T17: once per day travels, off and back on: the newest wins.
+func TestBriefingOncePerDayTravels(t *testing.T) {
+	a, b, card := newComputer(t), newComputer(t), newCard(t)
+	once := func(c *computer, want bool) {
+		t.Helper()
+		c.store()
+		cfg, err := briefing.Load()
+		if err != nil || cfg.Once() != want {
+			t.Fatalf("once %v, %v", !want, err)
+		}
+	}
+	a.brief(weather)
+	a.merge(card)
+	b.merge(card)
+	once(b, true)
+	a.brief(strings.Replace(weather, "enabled: true\n", "enabled: true\nonce_per_day: false\n", 1))
+	a.merge(card)
+	b.merge(card)
+	once(b, false)
+	clock = clock.Add(time.Hour)
+	b.brief(strings.Replace(weather, "enabled: true\n", "enabled: true\nonce_per_day: true\n", 1))
+	b.merge(card)
+	a.merge(card)
+	once(a, true)
+}

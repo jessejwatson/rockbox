@@ -2505,7 +2505,8 @@ never fails the sync.
 **CLI.** `quaver briefing`:
 
 - `enable` / `disable`; `add KIND` with kind flags; `remove`; `move`;
-  `set ID FIELD VALUE` (also `profile`, `timezone`, `cutoff_hour`, `writer`).
+  `set ID FIELD VALUE` (also `profile`, `timezone`, `cutoff_hour`, `once-per-day`, `writer`).
+- `make [--force]` and `remake` (DB-T17).
 - `about` (`$VISUAL`/`$EDITOR`, with `#` lines removed).
 - `preview [--writer] [--at] [--json]`, which prints the facts, the script and
   the notes, and writes nothing.
@@ -2668,7 +2669,7 @@ episode of a feed to keep or remove.
   folder and renamed into place. Then its sidecars are written and it is
   recorded. Only then are the previous briefing's files removed, so a failure
   part-way leaves yesterday's.
-- **The same day:** the file has the same name and is replaced, unless `sum`
+- **The same day** (only with once per day off, DB-T17): the file has the same name and is replaced, unless `sum`
   (a checksum of the engine, voice, rate, section titles and texts, and
   notes) is unchanged. Then it isn't spoken again.
 - **Files Quaver didn't write:** a file there that isn't recorded as
@@ -2685,8 +2686,8 @@ shows "Daily Briefing".
 
 - **At a sync:** `Session.makeBriefing` (DB-T01) sets `Env.Produce` to the
   session's `produceBriefing`.
-- **Outside a sync:** `sync.MakeBriefing(ctx, mount, cfg, deps, env)` is for
-  the schedule (DB-T07). It locks the card as a sync does, reads its
+- **Outside a sync:** `sync.MakeBriefing(ctx, mount, cfg, deps, env, force)` is
+  `quaver briefing make` and the TUI's *Make again now* (DB-T17). It locks the card as a sync does, reads its
   `state.json`, gathers, writes and produces the briefing, saves the state,
   and removes its tmp folder. A card whose state is damaged is refused: sync
   it first.
@@ -3229,6 +3230,36 @@ from a card) is kept.
 - The screen says the schedule is local (it's in `cardsettings`' private list), and warns when
   `Env.AgentRunning()` is false.
 
+## Companion: one briefing a day (DB-T17)
+
+`once_per_day` in `briefing.yaml` (`Config.Once`, missing means true) makes one briefing for each day it covers. It
+travels with the card's settings as `briefing/once_per_day`. The code is in `internal/sync/briefingonce.go`.
+
+**What counts as made** (`briefingOnCard`): `State.Briefing` in the card's `state.json` covers that day, and its file is
+there with the recorded size. Every computer reads the same record. The audio is renamed into place only when whole, and
+a file that's cut short or gone doesn't count. `briefingSame` has the same check, so the same script doesn't leave a
+damaged file there.
+
+**At a sync**, `briefingToday` gives the day, whether it's made, and a prepared briefing to put on the card. When it's
+made:
+- The log says *Daily Briefing: already made for Fri 18 Dec*. There are no progress events, so nothing on the player, and
+  the estimate has no share for it.
+- What plays after it (DB-T05) is picked again only if its settings changed (`BriefingState.After`, a checksum of them) or
+  the list has a file that's gone from the card.
+
+**A prepared briefing** (DB-T07) counts as made: it's copied, not made again. If the card has one for that day already,
+the card's stays, with one exception (`morningRun`): one made before the day began, by a sync the evening before, is
+replaced by one prepared on the day. Otherwise the schedule would do nothing for anyone who syncs in the evening. Two
+computers with a schedule don't replace each other's: `Deliver` returns `briefing.ErrMade`, which the scheduler takes as
+delivered.
+
+**Asked for** (`MakeBriefing` with `force`: `quaver briefing make --force`, `remake`, the TUI's *Make again now*), a new
+one is always made. It gets a new name, `<day> Daily Briefing 2.mp3`, then 3, and the one before is removed. The player
+keeps its place in an episode by the file's path, in `podcasts.state`, which only the firmware writes. A new path has no
+line there, so it starts from the beginning, and the firmware drops the old line after USB. The player finds the briefing
+as the last name in the folder, so it needs no change. Numbers aren't used again that day: the old line may still be
+there.
+
 ## Companion: the sync's progress (DB-T15)
 
 Before DB-T15 the player's percentage was the downloads' bytes, so it sat at 100% through the Daily Briefing, which
@@ -3240,7 +3271,8 @@ can take minutes (a local AI writer, Kokoro on the CPU). Now one percentage cove
 seconds:
 - **Downloads:** the plan's bytes (`AddBytes`) over this computer's recent download rate. That's the median of the
   last 5 syncs that downloaded at least 8 MB for at least 5 s, or 3 MB/s before any. Without sizes it's 3 s a file.
-- **The briefing:** the sum of its stages' estimates (below), or 0 when it's off or already made this sync.
+- **The briefing:** the sum of its stages' estimates (below), or 0 when it's off, already made this sync, or
+  kept because the card has the day's (DB-T17).
 - **Sleep & Focus Sounds** (SFS-T02, copied after the briefing): 5 s for each sound to add.
 - **The rest:** cover art, notes and chapters before the briefing, lyrics and playlists after. It's 4% of the
   others, at least 2 s, half before the briefing and half after.

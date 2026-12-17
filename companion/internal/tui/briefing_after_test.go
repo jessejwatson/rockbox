@@ -224,14 +224,14 @@ func TestBriefingSchedule(t *testing.T) {
 	bpress(t, m, "esc", "b")                                                              // open it again, with the zone
 	f.env.Now = func() time.Time { return time.Date(2026, 12, 17, 7, 0, 0, 0, time.UTC) } // a Thursday
 	toRow(t, m, "Scheduled run")
-	if v := plain(m.View()); !strings.Contains(v, "off  only at each sync") || strings.Contains(v, "Next run") {
+	if v := plain(m.View()); !strings.Contains(v, "off  only when syncing") || strings.Contains(v, "Next run") {
 		t.Fatal(v)
 	}
 	bpress(t, m, "space")
 	if v := plain(m.View()); !strings.Contains(v, "none: the briefing is off") {
 		t.Fatal(v)
 	}
-	toRow(t, m, "Make one at each sync")
+	toRow(t, m, "Make one when syncing")
 	bpress(t, m, "space")
 	toRow(t, m, "Scheduled run")
 	v := plain(m.View())
@@ -287,7 +287,7 @@ func TestBriefingSchedule(t *testing.T) {
 	// off and on again: the days come back
 	toRow(t, m, "Scheduled run")
 	bpress(t, m, "space")
-	if v := plain(m.View()); !strings.Contains(v, "off  only at each sync") || strings.Contains(v, "On days") {
+	if v := plain(m.View()); !strings.Contains(v, "off  only when syncing") || strings.Contains(v, "On days") {
 		t.Fatal(v)
 	}
 	bpress(t, m, "space", "enter")

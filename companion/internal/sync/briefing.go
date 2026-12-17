@@ -26,12 +26,22 @@ func (s *Session) makeBriefing(ctx context.Context) error {
 		s.clearBriefingNext() // DB-T05: no briefing, nothing after it
 		return nil
 	}
-	s.trackBriefing() // DB-T15
-	if s.deliverReady(ctx, cfg) {
-		s.endBriefing(nil, cfg)
-		s.briefingDone = true
-		return nil
+	day := s.briefingToday(cfg)
+	if day.ready != "" {
+		s.trackBriefing() // DB-T15
+		if s.deliverReady(ctx, cfg, day.ready) {
+			s.endBriefing(nil, cfg)
+			s.briefingDone = true
+			return nil
+		}
 	}
+	if day.made { // DB-T17
+		s.endBriefing(briefing.ErrMade, cfg)
+		s.keepBriefing(ctx, cfg, day)
+		s.briefingDone = ctx.Err() == nil
+		return ctx.Err()
+	}
+	s.trackBriefing() // DB-T15
 	if t := s.brTrack; t != nil && t.stages[0].name == BriefStageCopy {
 		// the prepared one couldn't be copied: made now, all its stages
 		vc, _ := voice.ConfigOf(cfg.Voice)
@@ -104,6 +114,9 @@ func (s *Session) endBriefing(err error, cfg *briefing.Config) {
 // briefStage says where the briefing is: to the tracker during a sync,
 // else (MakeBriefing) as a plain progress event.
 func (s *Session) briefStage(stage string, done, total int) {
+	if s.briefingQuiet {
+		return
+	}
 	if t := s.brTrack; t != nil {
 		t.stage(stage, done, total)
 		return
@@ -121,25 +134,13 @@ func (s *Session) recordRate(bytes int64, took time.Duration) {
 	saveTimings(func(t *Timings) { t.DownloadRates = append(t.DownloadRates, rate) })
 }
 
-// deliverReady puts the briefing prepared ahead of time for the day this
-// one would cover on the card (Deps.BriefingReady, DB-T07), and is true if
-// it did. If it can't be, one is made as at any sync.
-func (s *Session) deliverReady(ctx context.Context, cfg *briefing.Config) bool {
-	if s.Deps.BriefingReady == nil {
-		return false
-	}
-	loc, err := cfg.Location()
-	if err != nil {
-		return false // Run says why
-	}
-	covers := briefing.CoversDay(s.Now(), loc, cfg.Cutoff()).Format("2006-01-02")
-	dir, ok := s.Deps.BriefingReady(covers)
-	if !ok {
-		return false
-	}
+// deliverReady puts the briefing prepared ahead of time in dir
+// (briefingToday's ready, DB-T07) on the card, and is true if it did. If
+// it can't be, one is made as at any sync.
+func (s *Session) deliverReady(ctx context.Context, cfg *briefing.Config, dir string) bool {
 	s.briefStage(BriefStageCopy, 0, 0) // DB-T15
 	if err := s.deliverBriefing(dir); err != nil {
-		s.Log.Warn("briefing: the prepared one wasn't put on the card; made now instead", "dir", dir, "err", err)
+		s.Log.Warn("briefing: the prepared one wasn't put on the card", "dir", dir, "err", err)
 		return false
 	}
 	s.afterDelivered(ctx, cfg) // DB-T05

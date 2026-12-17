@@ -945,8 +945,8 @@ at sync*. Save with `w` or ctrl+s, as for the other settings.
 
 ### Daily Briefing
 
-The Daily Briefing is a short spoken episode the companion makes at each sync
-and puts in the player's Podcasts. It covers the weather, your calendar, news,
+The Daily Briefing is a short spoken episode the companion makes once a day, when
+it syncs, and puts in the player's Podcasts. It covers the weather, your calendar, news,
 your Instapaper reading list and what the sync put on the card. It's off until
 you turn it on.
 
@@ -954,7 +954,12 @@ you turn it on.
 on Home, or choose *Daily Briefing*. Changes are kept until you press ctrl+s
 or `w`, as on the card screens.
 
-- **When:** *Make one at each sync* turns the briefing on or off.
+- **When:** *Make one when syncing* turns the briefing on or off.
+  - *Once per day* is on unless you turn it off: one briefing for each day (see
+    *Once a day* below). Off, every sync makes a new one.
+  - *Make again now* makes a new briefing with the settings on screen and puts
+    it on the card plugged in, in place of the day's. It can take a few
+    minutes; you can use the other screens meanwhile.
   - *Covers tomorrow from* is the cutoff hour (←/→; at 24 it always covers
     today). *Time zone* sets the zone.
   - *Scheduled run* is off, or a time to make it at as well (see *At a set
@@ -1044,6 +1049,29 @@ before 18:00 is about today. To change the hour, run `quaver briefing set
 cutoff_hour 17`. Times are in your computer's time zone; to use another, run
 `quaver briefing set timezone Australia/Sydney`.
 
+**Once a day.** Each day gets one briefing. If the card already has the one for
+the day a sync would cover, that sync doesn't make another, and the log says
+*Daily Briefing: already made for Fri 18 Dec*. So a sync at 19:00 makes
+tomorrow's, and tomorrow's first sync keeps it.
+
+- It goes by what's on the card, so it holds across all the computers you sync
+  it with. A briefing that's missing from the card, or was cut short, is made
+  again.
+- A kept briefing doesn't mention what later syncs add to the card.
+- If you change what plays after the briefing, the next sync uses the change
+  without making a new briefing.
+- With a set time too (*At a set time*, below), the morning's briefing replaces one
+  that a sync made the evening before, so you hear the fresher one.
+
+```
+quaver briefing make                     make the day's now, without a sync, if it isn't on the card
+quaver briefing remake                   make a new one now, in its place (or: make --force)
+quaver briefing set once-per-day off     a new one at every sync
+```
+
+The player starts a remade briefing from the beginning, and shows it as new.
+Eject the card before you unplug it.
+
 **Sections.** They're said in order, and each has an id (`weather`, `news`,
 `news-2`, …) that the other commands use:
 
@@ -1107,7 +1135,7 @@ each morning and put it on the card, so it's fresh when you unplug:
 quaver briefing schedule 05:30                  every day
 quaver briefing schedule 05:30 --days mon-fri   (also sat,sun, weekdays, weekends)
 quaver briefing schedule                        the schedule, the next run, and a briefing waiting for a card
-quaver briefing schedule off                    only at each sync again
+quaver briefing schedule off                    only when syncing again
 ```
 
 - **Which day.** A scheduled briefing is always about the day it's made: the
@@ -1317,6 +1345,7 @@ Example `briefing.yaml`:
 
 ```yaml
 enabled: true
+once_per_day: true   # false: a new one at every sync
 cutoff_hour: 18
 sections:
   - id: weather
