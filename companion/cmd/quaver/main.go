@@ -70,6 +70,10 @@ Usage:
   quaver vault [status|create|unlock|change-passphrase|reset|repair|remove-server]
                               passwords and private links, encrypted on the
                               card with a passphrase (quaver vault help)
+  quaver profile [list|show|enable|new|copy|rename|delete]
+                              each computer's own settings (folders, schedule,
+                              programs), kept on the player; another computer
+                              can enable them (quaver profile help)
   quaver update-check         check now for a newer quaver (CLI commands say so
                               by themselves: at most once a day, in the background)
   quaver podcast search TERMS | add FEED-URL | import FILE.opml | list
@@ -183,6 +187,8 @@ func run(args []string) error {
 		return kidsCmd(os.Stdout, args) // KM-T03
 	case "sounds":
 		return soundsCmd(os.Stdout, args) // SFS-T02
+	case "profile", "profiles":
+		return profileRun(os.Stdout, args) // SET-T02
 	case "update-check":
 		return updateCheckCmd(os.Stdout)
 	case "help", "-h", "--help":
@@ -726,6 +732,11 @@ func agentCmd() error {
 			return append(device.Roots(cfg.Agent.WatchPaths), mounter.Roots()...)
 		},
 		Sync: func(ctx context.Context, mount string) bool {
+			// as it is now: plugging the card in may have changed it, in a
+			// profile another computer shares (SET-T02)
+			if c, err := config.Load(); err == nil {
+				cfg = c
+			}
 			if !cfg.Agent.AutoSync {
 				log.Info("auto_sync is off; not syncing", "mount", mount)
 				return false

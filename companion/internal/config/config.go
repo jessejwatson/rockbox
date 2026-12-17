@@ -369,7 +369,7 @@ func (p *DevicePodcasts) Wants(feedURL string) bool {
 }
 
 // Sounds are this computer's settings for Sleep & Focus Sounds (SFS-T02).
-// A folder's path means nothing on another computer, so it never travels.
+// A folder is one computer's, so it's in its profile (SET-T02).
 type Sounds struct {
 	ExtraDir string `yaml:"extra_dir,omitempty"` // the person's own sounds; "" for none
 }

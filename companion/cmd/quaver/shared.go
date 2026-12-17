@@ -23,7 +23,7 @@ func mergeSettings(mount string, log *slog.Logger) *cardsettings.Report {
 		log.Warn("couldn't merge the card's settings", "mount", mount, "err", err)
 	}
 	if r != nil && r.Vault != vault.None && r.Vault != vault.Open { // nobody is asked for a passphrase during a sync
-		log.Info("the card's vault isn't open here: passwords and private links were left out", "mount", mount, "vault", r.Vault.String())
+		log.Info("the card's vault isn't open here: passwords, private links and this computer's own settings were left out", "mount", mount, "vault", r.Vault.String())
 	}
 	return r
 }

@@ -2461,21 +2461,21 @@ changed since the load onto the file as it is now, under a lock (`settings.lock`
 (`config.Reload`), except under a form or a question, which are about a list's index.
 
 **What isn't in `settings.json`** (`private.go`), checked by `share` on everything written to a card *and* everything
-read from one. The first two kinds travel in the card's vault once there is one (SET-T01, below); the rest always
-stays on the computer:
+read from one. The first two kinds travel in the card's vault once there is one (SET-T01, below), and the rest only
+in this computer's profile there (SET-T02, below):
 - passwords and API keys: they're in the keychain, never in these files. In `briefing.yaml`, any field with a word
   such as `key`, `token`, `secret`, `password`, `auth` or `headers` in its name, at any depth;
 - private links: URLs with a user, password or token-like parameter in them, calendars' (ICS) URLs, and Instapaper's feed.
   The rest of the item travels, with the names of the missing fields in `held`, so the other computer can ask.
   A `url` section's
   `headers` travel only as a list of names (their values are in the keychain);
-- this machine's: `auto_sync`, `notify` (a server and a laptop differ), the briefing's `schedule` (made by the computer the card is left plugged into, DB-T07), `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
+- this machine's, which are in its profile (below, SET-T02): `auto_sync`, `notify` (a server and a laptop differ), the briefing's `schedule` (made by the computer the card is left plugged into, DB-T07), `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
   `script`, `binary` and the like; outside sections also `url`, `endpoint`, `host`, `port` (the local Ollama);
 - `command` sections, whole.
 
 The names are a rule for new settings too: a private one needs one of those words in its name (and a test). Because
-the rule also covers what's read, a card can't bring a command to run, a firmware feed, or an address to send a
-briefing to. A merge keeps this computer's private fields of an item it takes from the card.
+the rule also covers what's read, `settings.json` can't bring a command to run, a firmware feed, or an address to
+send a briefing to. A merge keeps this computer's private fields of an item it takes from the card.
 
 **Servers are removed one computer at a time.** Signing out of a server, or removing it, makes no tombstone: the
 others keep it, so it stays on the card. The computer remembers it in `settings-sync.json` (`removed`) and doesn't
@@ -2536,8 +2536,9 @@ state (`vault.None`, `Locked`, `Open`, `Damaged`, `Newer`).
 | `podcast/…`, `server/…`, `briefing/…` | an item whose own key is private: a feed or server with a login in its URL, an `api_key` typed into `briefing.yaml` |
 
 An item of a kind this version doesn't know is carried along. What's one computer's own (`localWords`,
-`addressWords`, `command` sections) isn't taken even from a vault. The AI writer's address is one of those, so its
-key arrives, and is used once the same address is set there.
+`addressWords`, `command` sections) isn't taken from these items, even in a vault: only from a profile that was
+enabled on this computer (SET-T02). The AI writer's address is one of those, so its key arrives, and is used once
+the same address is set there.
 
 **The keys.** Each computer keeps the derived key in its keychain (`vault:<id>`), or in the 0600 `credentials.json`
 where there's no keyring. The passphrase is never stored, logged or accepted as an argument. The last four keys of a
@@ -2623,6 +2624,75 @@ Not protected:
   be guessed from them; a token can't;
 - files deleted from a card may be recoverable, `vault.json`'s earlier versions included. They're encrypted under the
   passphrase they had then.
+
+## Companion: profiles (SET-T02)
+
+A computer's own settings are a profile in the vault (SET-T01), which another computer can enable. The rules are in
+`companion/internal/profile`, which touches no files. `cardsettings/profiles.go` reads and writes them, and
+`quaver profile` is `cmd/quaver/profile.go`.
+
+**Items.** Each setting is an item, so the newer change wins per setting, as in `settings.json`:
+
+| Key | Item |
+| --- | --- |
+| `profile/<id>/name` | the name. A profile without a live one doesn't exist |
+| `profile/<id>/setting/<name>` | a value: `agent/auto_sync`, `sounds/extra_dir`, `update_feed`, `briefing/schedule`, `briefing/<part>/<field>` |
+| `profile/<id>/setting/section/<id>` | a program section, whole, with the id of the section it follows (`after`) |
+| `profile/<id>/used-by/<computer id>` | the name of a computer that uses it: for the list, it enables nothing |
+
+Which of the briefing's fields are a profile's is `private.go`'s rule: what `share` holds back, less the secrets. A
+new setting with a local word in its name (`path`, `command`, `url`, …) is in the profile without more code. A value
+a profile doesn't have isn't known to it, so the computer's own stays; a section it doesn't have is removed.
+
+**On the computer**, `profile.json` (mode 0600) has the enabled profile's id and name, the values last applied
+(`seen`), and what waits for an OK (`held`). It never travels, so no card can enable a profile.
+
+**When they meet** (`Meet`, in `exchange` once the two vaults are merged, so at every sync and look at the card), what differs from `seen` is an edit made here, with its file's time, and goes to the
+profile. If another computer changed the same value since, the later edit wins; if nobody did, this one counts even
+with a slow clock. Then the profile's values come here. A computer without a profile gets one with its settings, so
+the update changes nothing. One whose profile was deleted (a tombstone on the name) gets a new one the same way.
+A profile the card just doesn't have (another card) is put there.
+
+**Enabling** (`Offer`, then `Enable`) first meets, so the old profile has the latest. `Enable` refuses if the
+profile's values aren't the ones that were shown. `profile.json` is written first without `seen`, then the
+settings files, this computer's copy of the vault, `profile.json`, and the card. If it stops in between, the next meeting applies the profile again rather
+than taking the old files for edits to it. The profile a computer leaves stays, even with
+only defaults in it: it's the way back.
+
+**Only from the vault.** `share` refuses a `profile/` key, so one put in `settings.json` by someone with the card isn't
+read or carried along. The vault takes them as they are, since nothing is used before it's enabled. `quaver settings
+pull` and `push` leave profiles to the ordinary merge. While the vault is locked, edits go to this computer's copy
+and reach the card once it's open. With no vault, nothing is kept and nothing changes.
+
+**What needs an OK on each computer** (`Asks`): `update_feed`, since it decides what's installed on the player and
+here, and the two `cloud_consent`s. Another computer's change to one waits in `held`, and the computer keeps its own
+update address, or no consent. Enabling the profile again agrees. Changing the setting here decides it, and that goes
+to the profile.
+
+**Programs ask too** (`programs.go`), for part of what can change in a section: a new one, one turned on, and any
+change besides `quietFields` (`title`, `instruction`, `relevant_only`, `max_items`) and its place. So a field added later
+asks until it's listed there, and the preview shows every field that asks. Meanwhile `held` has the section as it is
+here: this computer's program, with the other's title and place, and off if the other turned it off. Retitling, moving
+or turning it on or off here while it waits is done to the profile's section and the program goes on waiting;
+otherwise a section that only moved down a place would send the old program back. Changing the program here, or removing the section,
+decides it. A computer that lost `seen`, or stopped while enabling, no longer knows what was agreed, and asks again.
+
+**A consent is for one provider.** Its value is the provider and address it was given for (`{"for": "azure
+australiaeast"}`), and it's only applied when the briefing uses that. The provider itself travels in the open, in
+`settings.json`, so `Moved` turns a consent off when a merge changes the provider or address, and the merge's notes say how to
+agree again. `Settle` marks a consent that wasn't applied as held, so that its absence isn't taken for a withdrawal
+and sent to the others.
+
+**A shared schedule.** Each computer makes the briefing at its time, and the once-a-day rule (DB-T17) puts only the
+first on a card. Another computer's later one for the same day doesn't replace it, as both were made that morning. The
+cost is the work done twice, so the preview says so.
+
+**No setting is local by accident.** `TestEveryFieldHasAClass` goes through every field of `config.yaml`,
+`briefing.yaml` and `kids.yaml`. Each must be classed as shared, secret, in a profile, or here only with a reason. It
+then changes each in turn and checks that it changes `settings.json`, the vault's secrets or the profile, as classed,
+and that nothing private changes `settings.json`. The fields that stay
+here: `sync_settings_to_card` and `sync_about_to_card`, which say what may travel. Kids Mode's `at` times and its
+removed items travel as the items' own times and tombstones.
 
 ## Companion: mounting the card on a Linux server (B1-T70)
 
@@ -3428,9 +3498,9 @@ unchanged.
 - **Ready** needs three things: `cloud_consent: true` in the voice settings,
   a key in the keychain (`briefing:voice:<provider>`, never in YAML), and for
   Azure a region.
-- **Consent stays on this computer.** "consent" is in cardsettings'
-  `localWords`, so the card never carries it. A Mac's Lee and a server's
-  cloud voice are separate decisions.
+- **Consent is in the computer's profile** (SET-T02), not in `settings.json`:
+  "consent" is in cardsettings' `localWords`. A Mac's Lee and a server's
+  cloud voice are separate decisions, and it counts for one provider.
 - **Text is sent in pieces.** It goes in whole sentences of at most 4,000
   bytes (Google takes 5,000), and a 429 or 5xx is retried once.
 - **Errors never contain the key.** The key goes in a header, never the
