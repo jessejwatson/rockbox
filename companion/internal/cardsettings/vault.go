@@ -56,36 +56,38 @@ const (
 	opChange
 	opReset
 	opRepair
+	opRemoveServer
 )
 
 // request is what to do with the vault during an exchange.
 type request struct {
 	op         vaultOp
 	passphrase string
+	server     config.Server // opRemoveServer
 }
 
 // CreateVault makes a vault on the card, with what this computer has.
 func (s *Store) CreateVault(mount, passphrase string) (*Report, error) {
-	return s.exchange(mount, modeMerge, request{opCreate, passphrase})
+	return s.exchange(mount, modeMerge, request{op: opCreate, passphrase: passphrase})
 }
 
 // UnlockVault opens the card's vault on this computer, from now on, and
 // merges. vault.ErrPassphrase: nothing was changed.
 func (s *Store) UnlockVault(mount, passphrase string) (*Report, error) {
-	return s.exchange(mount, modeMerge, request{opUnlock, passphrase})
+	return s.exchange(mount, modeMerge, request{op: opUnlock, passphrase: passphrase})
 }
 
 // ChangeVaultPassphrase needs an open vault. The other computers are locked
 // out until they're given the new passphrase.
 func (s *Store) ChangeVaultPassphrase(mount, passphrase string) (*Report, error) {
-	return s.exchange(mount, modeMerge, request{opChange, passphrase})
+	return s.exchange(mount, modeMerge, request{op: opChange, passphrase: passphrase})
 }
 
 // ResetVault replaces the card's vault with a new one that has what this
 // computer has: for a forgotten passphrase. What only another computer put
 // in the old one is gone from the card.
 func (s *Store) ResetVault(mount, passphrase string) (*Report, error) {
-	return s.exchange(mount, modeMerge, request{opReset, passphrase})
+	return s.exchange(mount, modeMerge, request{op: opReset, passphrase: passphrase})
 }
 
 // RepairVault writes a damaged vault again, under the same passphrase, from
@@ -102,6 +104,7 @@ type vaultSide struct {
 	was  []byte                     // sd as it was read
 	cur  map[string]json.RawMessage // this computer's items as they are
 	used map[string]string          // the keychain accounts in use, by item key
+	drop []string                   // passwords of servers removed everywhere, by item key
 }
 
 func (s *Store) keys() Keys {
@@ -217,6 +220,17 @@ func (s *Store) openVault(mount string, f *files, computer string, req request) 
 		}
 		vs.v, err = vault.Again(mount, id, keys)
 		vs.card = newDoc()
+	case opRemoveServer:
+		switch v.State {
+		case vault.None:
+			return nil, vault.ErrNone
+		case vault.Locked:
+			return nil, vault.ErrLocked
+		case vault.Damaged:
+			return nil, vault.ErrDamaged
+		case vault.Newer:
+			return nil, vault.ErrNewer
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -258,7 +272,13 @@ func (vs *vaultSide) read() {
 func (s *Store) look(vs *vaultSide, f *files) {
 	_, _, vs.cur = f.all()
 	vs.used = f.accounts()
-	for k := range vs.sd.Doc.Items {
+	for k, it := range vs.sd.Doc.Items {
+		if key, ok := strings.CutPrefix(k, keyRemoved); ok && vs.used[keySecretServer+key] == "" {
+			if a := removedAccount(it); a != "" { // one the keychain didn't delete
+				vs.used[keySecretServer+key] = a
+			}
+			continue
+		}
 		if a := f.account(k, vs.used); a != "" && strings.HasPrefix(k, keySecret) {
 			vs.used[k] = a
 		}
@@ -344,6 +364,9 @@ func (vs *vaultSide) merge(s *Store, f *files, how mode, skip func(string) bool)
 			continue
 		}
 		vs.used[k], todo[k] = a, it
+	}
+	for _, k := range vs.drop {
+		vs.used[k], todo[k] = before[k], Item{Deleted: true}
 	}
 	return todo
 }
@@ -495,6 +518,8 @@ type VaultStatus struct {
 	Here bool
 	// Items are what's in an open one, without their values.
 	Items []string
+	// LeftOff are settings here that aren't on the card.
+	LeftOff []LeftOff
 }
 
 // VaultStatus looks at the card's vault and writes nothing.
@@ -521,6 +546,15 @@ func (s *Store) VaultStatus(mount string) (*VaultStatus, error) {
 			out.Items = append(out.Items, label(k, x))
 		}
 		sort.Strings(out.Items)
+	}
+	if v.State != vault.Open && !(v.State == vault.None && out.Here) { // the next merge puts it there
+		f, err := readFiles()
+		if err != nil {
+			return nil, err
+		}
+		if f.cfg.SyncSettingsOn() {
+			out.LeftOff = f.leftOff(vs)
+		}
 	}
 	return out, nil
 }
@@ -572,7 +606,7 @@ func (s *Store) wasQuiet(mount string) *Report {
 func (s *Store) nowQuiet(mount string, r *Report) {
 	quietMu.Lock()
 	defer quietMu.Unlock()
-	quiet[quietKey(mount)] = quietMerge{sum: filesSum(mount), at: s.now(), report: Report{Vault: r.Vault, note: r.note, mark: r.mark}}
+	quiet[quietKey(mount)] = quietMerge{sum: filesSum(mount), at: s.now(), report: Report{Vault: r.Vault, LeftOff: r.LeftOff, note: r.note, mark: r.mark}}
 }
 
 // dropHeld takes what's kept off the card (About me) out of both

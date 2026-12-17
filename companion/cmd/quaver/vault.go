@@ -40,6 +40,12 @@ you type once on each computer.
                                   that has what this computer has
   quaver vault repair             write a damaged vault again, under the same
                                   passphrase, from what this computer has
+  quaver vault remove-server NAME [--yes]
+                                  remove a server and its password from the card
+                                  and from all your computers (NAME or its URL)
+
+Signing out of a server in quaver affects only that computer. remove-server is
+for one you no longer use anywhere.
 
 All take --device PATH or --card NAME. The passphrase is asked for; without a
 terminal it's a line on standard input, or in the file that
@@ -63,21 +69,29 @@ func vaultCmd(w io.Writer, args []string) error {
 		fmt.Fprint(w, vaultUsage)
 		return nil
 	}
-	generate, yes := false, false
+	generate, yes, server := false, false, ""
 	for _, a := range args {
 		switch {
 		case (a == "--generate" || a == "-generate") && (sub == "create" || sub == "change-passphrase" || sub == "reset"):
 			generate = true
-		case (a == "--yes" || a == "-yes") && sub == "reset":
+		case (a == "--yes" || a == "-yes") && (sub == "reset" || sub == "remove-server"):
 			yes = true
 		case strings.HasPrefix(a, "-"):
 			return fmt.Errorf("quaver vault %s has no option %s (quaver vault help)", sub, a)
+		case sub == "remove-server" && server == "":
+			server = a
+		case sub == "remove-server":
+			return errors.New("name one server (in quotes if its name has spaces)")
 		default: // not repeated: it may be the passphrase
 			return fmt.Errorf("quaver vault %s takes no argument: the passphrase is asked for (quaver vault help)", sub)
 		}
 	}
 	switch sub {
 	case "status", "create", "unlock", "change-passphrase", "reset", "repair":
+	case "remove-server":
+		if server == "" {
+			return errors.New("usage: quaver vault remove-server NAME [--yes]")
+		}
 	default:
 		return fmt.Errorf("unknown command %q (quaver vault help)", "vault "+sub)
 	}
@@ -104,6 +118,9 @@ func vaultCmd(w io.Writer, args []string) error {
 	}
 	if !cfg.SyncSettingsOn() {
 		return cardsettings.ErrVaultNotOn
+	}
+	if sub == "remove-server" {
+		return removeServer(w, st, s, mount, name, server, yes)
 	}
 	// before anything is typed
 	switch {
@@ -190,6 +207,78 @@ func vaultCmd(w io.Writer, args []string) error {
 	return nil
 }
 
+// removeServer is quaver vault remove-server (SET-T04).
+func removeServer(w io.Writer, st *cardsettings.Store, s *cardsettings.VaultStatus, mount, card, name string, yes bool) error {
+	why := ""
+	switch s.State {
+	case vault.None:
+		why = card + " has no vault, and the other computers only believe a removal that's in one. Remove it on each computer, in Servers"
+	case vault.Locked:
+		why = card + "'s vault is locked on this computer. Unlock it first (quaver vault unlock), or do this on a computer that has it open"
+	case vault.Damaged:
+		why = card + "'s vault is damaged: quaver vault repair first"
+	case vault.Newer:
+		why = card + "'s vault is from a newer quaver: upgrade this one first"
+	}
+	if why != "" {
+		return errors.New("a server can't be removed everywhere from here: " + why)
+	}
+	all, err := st.Servers(mount)
+	if err != nil {
+		return err
+	}
+	var found []config.Server
+	for _, x := range all {
+		if strings.EqualFold(x.Name, name) || config.SameFeed(x.URL, name) {
+			found = append(found, x)
+		}
+	}
+	show := func(x config.Server) string {
+		return fmt.Sprintf("%s (%s at %s)", x.Name, x.Username, config.HideLogin(x.URL))
+	}
+	switch len(found) {
+	case 0:
+		var names []string
+		for _, x := range all {
+			names = append(names, show(x))
+		}
+		if len(names) == 0 {
+			return cardsettings.ErrNoServer
+		}
+		return fmt.Errorf("%w. There's %s", cardsettings.ErrNoServer, strings.Join(names, ", "))
+	case 1:
+	default:
+		var names []string
+		for _, x := range found {
+			names = append(names, show(x))
+		}
+		return fmt.Errorf("several servers match: %s. Give the URL, or rename one first", strings.Join(names, ", "))
+	}
+	sv := found[0]
+	if !yes {
+		fmt.Fprintf(w, "This removes %s and its password from %s and this computer, and from each of your other computers\n"+
+			"when it next sees the card. Music already on a card stays until its next sync with another server.\n", show(sv), card)
+		f, ok := vaultIn.(*os.File)
+		if !ok || !term.IsTerminal(f.Fd()) {
+			return errors.New("not removed: run it in a terminal to be asked, or add --yes")
+		}
+		fmt.Fprint(w, "Remove it everywhere? [y/N] ")
+		a, _ := bufio.NewReader(f).ReadString('\n')
+		if a = strings.ToLower(strings.TrimSpace(a)); a != "y" && a != "yes" {
+			fmt.Fprintln(w, "Nothing changed.")
+			return nil
+		}
+	}
+	if _, err := st.RemoveServerEverywhere(mount, sv); err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "%s is removed from %s and this computer. Your other computers drop it, with its password, when they next see the card with its vault open.\n", show(sv), card)
+	if d, err := config.LoadDevice(mount); err == nil && config.SameFeed(d.Server, sv.URL) && d.Username == sv.Username {
+		fmt.Fprintf(w, "%s syncs from this server: choose another in its Device settings before its next sync.\n", card)
+	}
+	return nil
+}
+
 func printVault(w io.Writer, s *cardsettings.VaultStatus, name string) {
 	switch s.State {
 	case vault.None:
@@ -221,6 +310,13 @@ func printVault(w io.Writer, s *cardsettings.VaultStatus, name string) {
 		fmt.Fprintf(w, "%s's vault is damaged. To write it again, on a computer that had it open: quaver vault repair\n", name)
 	case vault.Newer:
 		fmt.Fprintf(w, "%s's vault is from a newer quaver: upgrade this one to use it.\n", name)
+	}
+	if len(s.LeftOff) > 0 {
+		fmt.Fprintln(w, "Not on the card:")
+		for _, x := range s.LeftOff {
+			fmt.Fprintf(w, "  %s: %s\n", x.Name, x.Why)
+		}
+		fmt.Fprintln(w, cardsettings.LeftOffFix(s.State))
 	}
 }
 

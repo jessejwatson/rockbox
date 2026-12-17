@@ -45,6 +45,15 @@ type side struct {
 	Told string `json:"told,omitempty"`
 	// Vault, in the vault's copy, is the one that cards without any get.
 	Vault string `json:"vault,omitempty"`
+	// ToldLeft are the settings the user was told aren't on the card
+	// (LeftOff), by name.
+	ToldLeft []string `json:"told_left,omitempty"`
+	// Dropped, in the vault's copy, are the servers that are in Removed
+	// because they were removed everywhere, not by the user here.
+	Dropped map[string]bool `json:"dropped,omitempty"`
+	// Met, in the vault's copy, is when it last exchanged something with
+	// each vault.
+	Met map[string]time.Time `json:"met,omitempty"`
 }
 
 // Last is the last time this computer and a card exchanged settings.
@@ -293,6 +302,9 @@ type Report struct {
 	Skew time.Duration
 	// Vault is the card's vault as this computer sees it (SET-T01).
 	Vault vault.State
+	// LeftOff are settings here that aren't on the card because of a secret
+	// in them (SET-T04).
+	LeftOff []LeftOff
 
 	note, mark string // what to tell the user about the vault, once
 	store      *Store
@@ -307,6 +319,9 @@ func (r *Report) Notes(keys keychain.Store) []string {
 	var out []string
 	if r.note != "" && r.store != nil && r.store.tellOnce(r.mark) {
 		out = append(out, r.note)
+	}
+	if len(r.LeftOff) > 0 && r.store != nil && r.store.tellLeftOff(r.LeftOff) {
+		out = append(out, leftOffNote(r.LeftOff, r.Vault))
 	}
 	// what would bring the rest
 	how := ": passwords travel only in a vault (quaver vault create)"
@@ -455,6 +470,12 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 	} else {
 		s.override(sd, card, how, skip)
 	}
+	mine := map[string]Item{}
+	for k, it := range sd.Doc.Items {
+		if strings.HasPrefix(k, keyServer) {
+			mine[k] = it
+		}
+	}
 	sd.Doc = merge(sd.Doc, card)
 	sd.Doc.expire(now)
 	leftOut := false
@@ -478,15 +499,18 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 	}
 
 	before, _ := f.items()
+	vaultWas := newDoc()
+	if vs.card != nil {
+		vaultWas = vs.card.clone()
+	}
+	if vs.removals(s, f, sd, mine, req) {
+		purge = true
+	}
 	old, _ := yaml.Marshal(f.brief)
 	okWas := f.briefingOK()
 	f.apply(sd.Doc, func(k string) bool { return skip(k) || sd.Removed[k] })
 	var todo map[string]Item
-	vaultWas := newDoc()
 	if vs.sd != nil {
-		if vs.card != nil {
-			vaultWas = vs.card.clone()
-		}
 		todo = vs.merge(s, f, how, skip)
 	}
 	if f.kids != nil {
@@ -561,8 +585,19 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 				vs.sd.Seen[k] = v
 			}
 		}
+		if vs.card != nil && (vs.v.Stale || len(diff(vaultWas.values(), vs.sd.Doc.values())) > 0) {
+			if vs.sd.Met == nil {
+				vs.sd.Met = map[string]time.Time{}
+			}
+			vs.sd.Met[vs.v.ID] = now
+		}
 		if err := s.saveLocal(vs); err != nil {
 			return nil, fmt.Errorf("this computer's copy of the vault wasn't written: %w", err)
+		}
+	}
+	if !leftOut {
+		if r.LeftOff = f.leftOff(vs); len(r.LeftOff) == 0 {
+			sd.ToldLeft = nil
 		}
 	}
 	r.Sent = diff(onCard.values(), sd.Doc.values())
@@ -641,12 +676,15 @@ func (d *Doc) values() map[string]json.RawMessage {
 func diff(a, b map[string]json.RawMessage) []string {
 	var out []string
 	for k, v := range b {
+		if strings.HasPrefix(k, keyRemoved) { // the server itself is listed
+			continue
+		}
 		if old, ok := a[k]; !ok || !bytes.Equal(old, v) {
 			out = append(out, label(k, v))
 		}
 	}
 	for k, v := range a {
-		if _, ok := b[k]; !ok {
+		if _, ok := b[k]; !ok && !strings.HasPrefix(k, keyRemoved) {
 			l := label(k, v)
 			if strings.HasPrefix(k, keyServer) || strings.HasPrefix(k, keyPodcast) || strings.HasPrefix(k, keySection) || strings.HasPrefix(k, keyKidsItem) || strings.HasPrefix(k, keySecret) {
 				l += " removed"

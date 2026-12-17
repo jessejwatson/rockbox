@@ -2439,7 +2439,8 @@ briefing to. A merge keeps this computer's private fields of an item it takes fr
 others keep it, so it stays on the card. The computer remembers it in `settings-sync.json` (`removed`) and doesn't
 take it back from a card, by a merge or a pull, until the user adds it again there. A server tombstone found on a
 card is ignored. A server's URL and username are its key, so changing either on one computer adds the new one to
-the others, which keep the old one too.
+the others, which keep the old one too. Removing a server from every computer is a separate action, believed only from
+the vault (SET-T04, below).
 
 **Two sections, one id.** Section ids are numbered (`news-2`), so two computers can each add a different section
 with the same id. `created` tells them apart: if they were made apart and read different URLs, the computer that
@@ -2489,6 +2490,7 @@ state (`vault.None`, `Locked`, `Open`, `Damaged`, `Newer`).
 | `secret/server/<url>\|<username>` | a server's password or API key |
 | `secret/<keychain account>` | a `url` section's header value, the AI writer's key, a cloud voice's key |
 | `private/<a settings.json key>` | the private fields that item leaves out, in its shape (`secretsOf`): calendar and Instapaper links, a section's URL with a token |
+| `removed/server/<url>\|<username>` | a server that was removed everywhere (SET-T04); its value is the server |
 | `podcast/…`, `server/…`, `briefing/…` | an item whose own key is private: a feed or server with a login in its URL, an `api_key` typed into `briefing.yaml` |
 
 An item of a kind this version doesn't know is carried along. What's one computer's own (`localWords`,
@@ -2521,6 +2523,34 @@ that's missing without a noted removal isn't a delete: the keychain is new or wa
 
 **Servers.** Signing out of a server, or removing it, stays one computer's own (above), and so does removing its
 password: the vault keeps it for the others.
+
+**Removing a server everywhere** (SET-T04, `removed.go`) is `quaver vault remove-server`, or
+`Store.RemoveServerEverywhere`. It puts a `removed/server/…` item in the vault, and takes the server and its password
+out of both documents, this computer and the keychain. Each computer that opens the vault does the same.
+- It needs an open vault: `vault.ErrNone`, `ErrLocked`, `ErrDamaged` or `ErrNewer` otherwise, and nothing changes. In
+  `settings.json` such an item, like a server's tombstone, is dropped: anyone could write one.
+- The item stays live while the removal stands, so a second card or an older companion that still has the server
+  doesn't bring it back. Older companions carry the item along without acting on it: they keep the server.
+- It's undone (the item becomes a tombstone) when the server is added again on a computer that had dropped it, or was
+  added or given another password elsewhere after the removal. The computers that dropped it because of the
+  removal (`dropped`) take it back. One whose user had signed out of it stays signed out.
+- That write leaves no `vault.json.bak`, and no `settings.json.bak`: they'd still have the server.
+
+**What's left off the card** (SET-T04). Without an open vault, an item with a secret in it stays on this computer.
+`Report.LeftOff` and `VaultStatus.LeftOff` name each one and say why, never with the address: a podcast without a
+title is named by its host. `Report.Notes` says it once for each (`told_left` in `settings-sync.json`), and again
+after they've all been on the card. Passwords and header values in the keychain aren't listed: they never were on a
+card without a vault. On a card whose passphrase was changed, only what changed since this computer last exchanged
+something with it (`met`) is listed.
+
+**Secrets and addresses.** `settings.json` can be edited by anyone with the card, so no secret may go to an address
+that's read from it. A section's whole URL is in the vault if it has a token; header values are stored under their
+host (`briefing.HeaderAccount`); a password under its server's URL; the AI writer's address doesn't travel; and Azure's region can't
+change the domain its key goes to. A new section field that's secret by itself has to be tied to its URL's host in the same
+way: `TestTamperedAddress` fails for one that's named like a secret.
+
+**`briefing.yaml`** is 0600 once it has a private link or a login, or this computer has a vault (`briefing.Config.Save`),
+and stays so.
 
 **Logins in URLs.** A paid podcast's feed or a server's URL can have a login in it. `config.HideLogin` puts `***` in
 its place in everything but `config.yaml` and the vault: `device.yaml`, `state.json`, `cards.yaml`, the sync's status

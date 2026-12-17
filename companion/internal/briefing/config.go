@@ -289,11 +289,31 @@ func (c *Config) Save() error {
 	if err != nil {
 		return err
 	}
-	if err := config.WriteAtomic(Path(), b, 0o644); err != nil {
+	if err := config.WriteAtomic(Path(), b, c.perm(b)); err != nil {
 		return err
 	}
 	config.Saved() // the changes get their time, for the card (DB-T08)
 	return nil
+}
+
+// perm is briefing.yaml's mode: only the user may read it once it has a
+// private link or a login, or this computer has a vault (SET-T04), which
+// brings them. One that's private already stays so.
+func (c *Config) perm(b []byte) os.FileMode {
+	private := config.HideLogins(string(b)) != string(b)
+	for _, s := range c.Sections {
+		private = private || len(s.Calendars) > 0 || s.Kind == KindInstapaper && s.URL != ""
+	}
+	if fi, err := os.Stat(Path()); err == nil && fi.Mode().Perm()&0o077 == 0 {
+		private = true
+	}
+	if _, err := os.Stat(filepath.Join(config.Dir(), "vault.json")); err == nil { // cardsettings.LocalVaultPath
+		private = true
+	}
+	if private {
+		return 0o600
+	}
+	return 0o644
 }
 
 // DefaultConfig is a new briefing: off, with weather, the calendar (no

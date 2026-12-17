@@ -51,6 +51,9 @@ type Vault struct {
 	Stale bool
 	// Repaired: the file was damaged, and the copy before it was used.
 	Repaired bool
+	// DropBackup: Write leaves no backup, which would still have what was
+	// just taken out.
+	DropBackup bool
 
 	mount string
 	keys  Keys
@@ -283,7 +286,7 @@ func (v *Vault) Write(data []byte) error {
 	v.fresh, v.Stale, v.Data = false, false, data
 	// last, so there's a good copy at every moment; if it stops before this,
 	// Load sees what's left (leftover)
-	if bak, err := os.ReadFile(config.BackupPath(p)); err == nil && !mine(bak) {
+	if bak, err := os.ReadFile(config.BackupPath(p)); err == nil && (v.DropBackup || !mine(bak)) {
 		_ = os.Remove(config.BackupPath(p))
 	}
 	config.SyncDir(filepath.Dir(p))

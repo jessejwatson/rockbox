@@ -2220,10 +2220,19 @@ passwords arrive and leave with every sync. The newest change to each one wins.
   new one. If someone else knew the old passphrase, change the passwords too.
 - **Signing out** of a server on one computer leaves the others signed in.
   Other removals, such as an API key or a calendar link, travel.
+- **Removing a server from all your computers:** `quaver vault remove-server NAME`
+  asks first, then takes the server and its password off the card and this
+  computer. Your other computers drop both when they next see the card, if they
+  have the vault unlocked and a companion that knows about this. It needs the
+  vault: without one, or if it's locked here, remove the server on each
+  computer instead. Add the server again on any of them and it comes back.
 - **A second card** gets the same vault at its next sync. If it already has another
   one, quaver asks you to unlock it, and then merges the two.
 - **Damaged:** `quaver vault repair`, on a computer that had it open.
 - `quaver vault` shows the state and what's in the vault, never the values.
+- **Not on the card:** without a vault, or while it's locked, a podcast feed,
+  server, news feed or web address with a login in it stays on this computer.
+  `quaver vault status` names each one and says why, and so does the sync, once.
 
 A sync never stops to ask for the passphrase. If the vault is locked, the rest
 syncs and quaver tells you once. On a server without a terminal, give the
