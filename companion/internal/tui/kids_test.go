@@ -317,10 +317,24 @@ func TestKidsStatus(t *testing.T) {
 	if strings.Contains(plain(m.View()), "added with the PIN") {
 		t.Fatal("yesterday's extra minutes count today")
 	}
-	// an item added on the player shows once the cards were merged, without r
+	// what another computer changed shows once the cards were merged, without r
+	if err := kids.Update(func(s *kids.Settings) error { s.DailyMinutes = 45; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(mergeCards(f.env))
+	contains(t, plain(m.View()), "of 45 min")
+	// an item added on the player arrives at the sync; until then it's said
 	os.WriteFile(kids.EditsPath(f.card), []byte(fmt.Sprintf("%d + allow artist The Wiggles\n", today.Unix())), 0o644)
 	m.Update(mergeCards(f.env))
-	contains(t, plain(m.View()), "Artists            1 allowed", "changes to what's allowed, not synced yet")
+	contains(t, plain(m.View()), "Artists            none allowed", "changes to what's allowed, not synced yet")
+	if r := runSync(t, f); r != "" {
+		t.Fatal(r)
+	}
+	bpress(t, m, "r")
+	contains(t, plain(m.View()), "Artists            1 allowed")
+	if strings.Contains(plain(m.View()), "not synced yet") {
+		t.Fatal("the player's changes are still said to wait")
+	}
 }
 
 // A kids.yaml that can't be read is said, and not written over.

@@ -55,12 +55,6 @@ func setNow(t *testing.T, s string) {
 	t.Cleanup(func() { Now = old })
 }
 
-// unix is t as the player writes it: its local wall clock's seconds.
-func unix(s string) string {
-	t := at(s).In(time.Local)
-	return strconv.FormatInt(time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.UTC).Unix(), 10)
-}
-
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -113,61 +107,76 @@ func TestItems(t *testing.T) {
 	}
 }
 
-// The player's edits and the computer's: the later change of each item
-// wins, whichever made it.
+// The player's edits and the computer's (KM-T03, Michael): an edit wins
+// unless a computer changed the item after the kids.cfg the player had was
+// written. The player's clock is years off, both ways: it isn't used.
 func TestApplyEdits(t *testing.T) {
-	setNow(t, "2026-12-17T10:00:00Z")
+	gens := Generations{5: at("2026-12-17T10:00:00Z")}
+	setNow(t, "2026-12-17T09:00:00Z") // before generation 5: the player knew
 	s := &Settings{}
-	must(t, s.Allow(Artist, "The Beatles")) // 10:00 on the computer
-	must(t, s.Allow(Podcast, story))        // 10:00
-	setNow(t, "2026-12-17T11:00:00Z")
+	for _, it := range []Item{{Kind: Artist, Name: "The Beatles"}, {Kind: Podcast, Name: story}, {Kind: Artist, Name: "Justine Clarke"}, {Kind: Podcast, Name: "Other"}} {
+		must(t, s.Allow(it.Kind, it.Name))
+	}
+	setNow(t, "2026-12-17T10:30:00Z") // after: the player didn't
 	must(t, s.Allow(Album, potato))
-	must(t, s.Remove(Album, potato)) // removed at 11:00
+	must(t, s.Remove(Album, potato))
 
 	edits, bad, err := ParseEdits(strings.NewReader(strings.Join([]string{
-		unix("2026-12-17T09:00:00Z") + " - allow artist The Beatles",                 // older than the computer's: loses
-		unix("2026-12-17T10:30:00Z") + " - allow podcast Story Time",                 // newer: wins
-		unix("2026-12-17T10:45:00Z") + " + allow album The Wiggles\tHot Potato",      // older than its removal: loses
-		unix("2026-12-17T11:30:00Z") + " + allow playlist " + car,                    // new: wins
-		unix("2026-12-17T11:30:00Z") + " - allow playlist " + car,                    // taken out the same second: in order
-		unix("2026-12-17T11:31:00Z") + " + allow playlist " + car,                    // and back
-		unix("2026-12-17T11:40:00Z") + " + allow playlist /playlists/CAR SONGS.m3u8", // again, in another case: no change
-		unix("2026-12-17T11:45:00Z") + " + allow album Hot Potato",                   // no artist
-		unix("2026-12-17T11:46:00Z") + " + allow podcast ../etc",                     // not a folder's name
-		unix("2026-12-17T11:47:00Z") + " * allow album x\ty",                         // unknown
-		unix("2026-12-17T11:48:00Z") + " + block artist x",                           // unknown
-		"17661",                        // cut short
-		"0 + allow artist The Wiggles", // no clock: counts as the sync's time
+		"100 5 - allow artist The Beatles",                 // the clock in 1970: still wins
+		"4000000000 5 - allow podcast Story Time",          // in 2096: wins
+		"100 5 + allow album The Wiggles\tHot Potato",      // removed on a computer since: loses
+		"100 5 + allow playlist " + car,                    // new: wins
+		"100 5 - allow playlist " + car,                    // then taken out: in order
+		"100 5 + allow playlist " + car,                    // and back
+		"100 5 + allow playlist /playlists/CAR SONGS.m3u8", // again, in another case: no change
+		"100 + allow artist The Wiggles",                   // an older player's line: new item, wins
+		"100 9 - allow artist Justine Clarke",              // a generation not known: the computer's stays
+		"100 0 - allow podcast Other",                      // the player had no kids.cfg: the computer's stays
+		"100 5 + allow album Hot Potato",                   // no artist
+		"100 5 + allow podcast ../etc",                     // not a folder's name
+		"100 5 * allow album x\ty",                         // unknown
+		"100 5 + block artist x",                           // unknown
+		"100 -3 + allow artist x",                          // no
+		"17661",                                            // cut short
 	}, "\n")))
 	must(t, err)
-	if bad != 5 {
-		t.Errorf("bad lines %d, want 5", bad)
+	if bad != 6 {
+		t.Errorf("bad lines %d, want 6", bad)
 	}
 	setNow(t, "2026-12-17T12:00:00Z")
-	if !s.ApplyEdits(edits, Now()) {
+	if !s.ApplyEdits(edits, gens.Written, Now()) {
 		t.Fatal("nothing changed")
 	}
-	for _, c := range []struct {
-		k    Kind
-		name string
-		on   bool
-	}{{Artist, "The Beatles", true}, {Podcast, story, false}, {Album, potato, false}, {Playlist, car, true}, {Artist, "The Wiggles", true}} {
-		if s.Allows(c.k, c.name) != c.on {
-			t.Errorf("%s %q allowed %v, want %v", c.k, c.name, !c.on, c.on)
+	check := func(when string, want map[Item]bool) {
+		t.Helper()
+		for it, on := range want {
+			if s.Allows(it.Kind, it.Name) != on {
+				t.Errorf("%s: %s %q allowed %v, want %v", when, it.Kind, it.Name, !on, on)
+			}
 		}
 	}
-	if got := s.ChangedAt(Playlist, car); !got.Equal(at("2026-12-17T11:31:00Z")) {
-		t.Errorf("the playlist's time %v, want its last add's", got)
+	check("merged", map[Item]bool{
+		{Kind: Artist, Name: "The Beatles"}: false, {Kind: Podcast, Name: story}: false, {Kind: Album, Name: potato}: false,
+		{Kind: Playlist, Name: car}: true, {Kind: Artist, Name: "The Wiggles"}: true,
+		{Kind: Artist, Name: "Justine Clarke"}: true, {Kind: Podcast, Name: "Other"}: true,
+	})
+	if got := s.ChangedAt(Playlist, car); !got.Equal(at("2026-12-17T10:00:00Z")) {
+		t.Errorf("an applied edit's time %v, want its generation's", got)
 	}
-	if got := s.ChangedAt(Artist, "The Wiggles"); !got.Equal(at("2026-12-17T12:00:00Z")) {
-		t.Errorf("an edit without a clock at %v, want the sync's", got)
-	}
-	if got := s.ChangedAt(Podcast, story); !got.Equal(at("2026-12-17T10:30:00Z")) {
-		t.Errorf("the player's removal at %v, want its own time", got)
-	}
-	if s.ApplyEdits(edits, Now()) {
+	if s.ApplyEdits(edits, gens.Written, Now()) {
 		t.Error("the same edits again changed something")
 	}
+	// Angela's case: a parent changes an item the edits changed; the edits,
+	// still on the card, are merged again (a sync stopped before removing
+	// them), and don't undo it, whatever the player's clock said
+	setNow(t, "2026-12-17T12:05:00Z")
+	must(t, s.Remove(Playlist, car))
+	must(t, s.Allow(Artist, "The Beatles"))
+	setNow(t, "2026-12-17T12:10:00Z")
+	if s.ApplyEdits(edits, gens.Written, Now()) {
+		t.Error("the old edits changed something again")
+	}
+	check("a parent's changes since", map[Item]bool{{Kind: Playlist, Name: car}: false, {Kind: Artist, Name: "The Beatles"}: true})
 }
 
 // Kevin's test vectors (KM-T01, tools/quaver-kids-pin.py --check).
@@ -200,7 +209,7 @@ func TestPINNeverKept(t *testing.T) {
 		t.Errorf("String %q shows more than that there's one", s.PIN.String())
 	}
 	avail, _ := Available(mount)
-	must(t, Sync(mount, avail, nil))
+	must(t, Sync(mount, avail, nil, nil))
 	for _, p := range []string{Path(), CfgPath(mount)} {
 		b, err := os.ReadFile(p)
 		must(t, err)
@@ -238,8 +247,9 @@ func TestCfg(t *testing.T) {
 	must(t, s.Allow(Artist, "justine clarke")) // the guest, in another case
 	avail, err := Available(mount)
 	must(t, err)
-	b, left := s.Cfg(OnCard(avail))
+	b, left := s.Cfg(3, OnCard(avail))
 	want := "quaver-kids 1\n" +
+		"generation 3\n" +
 		"pin 0123456789abcdef 9e9bcfa3f86b647d\n" +
 		"volume_max -20\ndaily_minutes 90\nbedtime 19:30 06:30\n" +
 		"allow playlist /Playlists/Car songs.m3u8\n" +
@@ -253,7 +263,7 @@ func TestCfg(t *testing.T) {
 		t.Error("kids.cfg doesn't start with its version line")
 	}
 	// the defaults are lines left out
-	if got, _ := (&Settings{}).Cfg(nil); stripComments(string(got)) != "quaver-kids 1\n" {
+	if got, _ := (&Settings{}).Cfg(1, nil); stripComments(string(got)) != "quaver-kids 1\ngeneration 1\n" {
 		t.Errorf("empty kids.cfg:\n%s", got)
 	}
 	// the player keeps 1,000
@@ -261,7 +271,7 @@ func TestCfg(t *testing.T) {
 	for i := range MaxItems + 5 {
 		big.Allowed = append(big.Allowed, Item{Kind: Artist, Name: "Artist " + strconv.Itoa(i)})
 	}
-	if b, left := big.Cfg(nil); left != 5 || strings.Count(string(b), "\nallow ") != MaxItems {
+	if b, left := big.Cfg(1, nil); left != 5 || strings.Count(string(b), "\nallow ") != MaxItems {
 		t.Errorf("left out %d", left)
 	}
 }
@@ -279,12 +289,12 @@ func stripComments(s string) string {
 func TestSync(t *testing.T) {
 	mount := setup(t)
 	edits := EditsPath(mount)
-	must(t, os.WriteFile(edits, []byte(unix("2026-12-17T08:00:00Z")+" + allow podcast Story Time\n"), 0o644))
+	must(t, os.WriteFile(edits, []byte("100 1 + allow podcast Story Time\n"), 0o644))
 	avail := func() []Item { a, err := Available(mount); must(t, err); return a }
 
 	// Kids Mode isn't set up here: the card's is left alone
 	must(t, os.WriteFile(CfgPath(mount), []byte("quaver-kids 1\nallow artist The Wiggles\n"), 0o644))
-	must(t, Sync(mount, avail(), nil))
+	must(t, Sync(mount, avail(), nil, nil))
 	if b, _ := os.ReadFile(CfgPath(mount)); string(b) != "quaver-kids 1\nallow artist The Wiggles\n" {
 		t.Errorf("another computer's kids.cfg changed:\n%s", b)
 	}
@@ -304,7 +314,7 @@ func TestSync(t *testing.T) {
 	delete(st.Songs, "s2")
 	delete(st.Songs, "s3")
 	must(t, st.Save(mount))
-	must(t, Sync(mount, avail(), nil))
+	must(t, Sync(mount, avail(), nil, nil))
 	b, err := os.ReadFile(CfgPath(mount))
 	must(t, err)
 	cfg := string(b)
@@ -330,7 +340,7 @@ func TestSync(t *testing.T) {
 	// back on the card: back in kids.cfg
 	st.Songs["s2"] = device.SongState{Path: "Music/x.flac", Artist: "The Wiggles", Album: "Hot Potato"}
 	must(t, st.Save(mount))
-	must(t, Sync(mount, avail(), nil))
+	must(t, Sync(mount, avail(), nil, nil))
 	if b, _ := os.ReadFile(CfgPath(mount)); !strings.Contains(string(b), "Hot Potato") {
 		t.Errorf("the album is back on the card, not in kids.cfg:\n%s", b)
 	}
@@ -344,10 +354,10 @@ func TestSync(t *testing.T) {
 func TestSyncKeepsEditsWhenCfgFails(t *testing.T) {
 	mount := setup(t)
 	must(t, Update(func(s *Settings) error { return s.SetPIN("1234") }))
-	must(t, os.WriteFile(EditsPath(mount), []byte(unix("2026-12-17T08:00:00Z")+" + allow podcast Story Time\n"), 0o644))
+	must(t, os.WriteFile(EditsPath(mount), []byte("100 1 + allow podcast Story Time\n"), 0o644))
 	// a folder with something in it where kids.cfg goes: it can't be replaced
 	must(t, os.MkdirAll(filepath.Join(CfgPath(mount), "x"), 0o755))
-	if err := Sync(mount, nil, nil); err == nil {
+	if err := Sync(mount, nil, nil, nil); err == nil {
 		t.Fatal("no error")
 	}
 	if _, err := os.Stat(EditsPath(mount)); err != nil {
@@ -460,5 +470,51 @@ func TestUpdateWritesOnlyChanges(t *testing.T) {
 	must(t, os.WriteFile(Path(), []byte("daily_minutes: -3\n"), 0o600))
 	if _, err := Load(); err == nil {
 		t.Error("a damaged kids.yaml loaded")
+	}
+}
+
+// kids.cfg's generation goes up when it changes, and its time is kept on
+// the card for the edits made on it; another computer carries on the count.
+func TestGenerations(t *testing.T) {
+	mount := setup(t)
+	setNow(t, "2026-12-17T09:00:00Z")
+	must(t, Update(func(s *Settings) error { return s.Allow(Podcast, story) }))
+	avail, _ := Available(mount)
+	sync := func(when string) int {
+		t.Helper()
+		setNow(t, when)
+		must(t, Sync(mount, avail, nil, nil))
+		return cardGen(mount)
+	}
+	if g := sync("2026-12-17T09:10:00Z"); g != 1 {
+		t.Errorf("first generation %d", g)
+	}
+	if g := sync("2026-12-17T09:20:00Z"); g != 1 {
+		t.Errorf("unchanged, generation %d", g)
+	}
+	must(t, Update(func(s *Settings) error { s.DailyMinutes = 30; return nil }))
+	if g := sync("2026-12-17T09:30:00Z"); g != 2 {
+		t.Errorf("changed, generation %d", g)
+	}
+	gens, err := ReadGenerations(mount)
+	must(t, err)
+	if !gens[1].Equal(at("2026-12-17T09:10:00Z")) || !gens[2].Equal(at("2026-12-17T09:30:00Z")) || len(gens) != 2 {
+		t.Errorf("generations %v", gens)
+	}
+	// another computer (a new config folder) carries on from the card's
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	setNow(t, "2026-12-17T09:35:00Z")
+	must(t, Update(func(s *Settings) error { return s.Allow(Album, abbey) }))
+	if g := sync("2026-12-17T09:40:00Z"); g != 3 {
+		t.Errorf("another computer's generation %d", g)
+	}
+	// the player's edit on generation 2 removes the podcast this computer
+	// never changed, and can't undo its album, added after generation 2
+	must(t, Update(func(s *Settings) error { return s.Allow(Podcast, story) }))
+	setNow(t, "2026-12-17T09:41:00Z")
+	must(t, os.WriteFile(EditsPath(mount), []byte("5 2 - allow album "+abbey+"\n"), 0o644))
+	sync("2026-12-17T09:50:00Z")
+	if s, _ := Load(); !s.Allows(Album, abbey) {
+		t.Error("an edit on an older kids.cfg undid a computer's later change")
 	}
 }
