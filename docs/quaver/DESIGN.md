@@ -553,14 +553,14 @@ load). The settings default to Theme **Line** and Mode **Dark** (Dark was alread
 matches Orbit Dark's mode). A `config.cfg` that still says `appearance theme: tiles` isn't a valid value, so it falls
 back to the default, Line.
 
-**Behaviour defaults** (B1-T32): *Scrolling* is Natural in both themes (the hidden `theme` value, the default, now
-means Natural; it used to be Standard in Line), and *List Wraparound* (stock `list wraparound`, shown in Behaviour as
+**Behaviour defaults** (B1-T32): *Scrolling* is Standard in both themes (B1-T76: the hidden `theme` value, the
+default, means Standard; it was Natural from B1-T32, so a card where none was picked moves to Standard), and *List Wraparound* (stock `list wraparound`, shown in Behaviour as
 Off / On) is Off, so the wheel stops at a list's first and last item.
 
 **Line's Home scrolls standard** (B1-T38). On Line's Home (B1-T35) the selection moves over a card and two buttons
 that stay put, so the content doesn't move and Natural would read backwards: clockwise moves the selection down there
-(Player → Library → Settings; since B1-T51 Player → Music → Podcasts, then the slide to Settings) with either setting. Every list, including the menus opened from Home, keeps Natural,
-and Orbit's Home (a ring that turns) is unchanged. `apps/action.c` turns the wheel round when `quaver_wheel_natural()`
+(Player → Library → Settings; since B1-T51 Player → Music → Podcasts, then the slide to Settings) with either setting. With Natural picked, every list, including the menus opened from Home,
+and Orbit's Home (a ring that turns) go by it. `apps/action.c` turns the wheel round when `quaver_wheel_natural()`
 (`apps/quaver.c`) says so: Natural, unless the theme is Line, Home is open and the list drawn last is Home's own
 (`quaver_list_home_shown()`, a flag `gui_synclist_draw()` sets through `quaver_list_drawing()` with #82's
 `quaver_home_list()`). A flag, not the list: menu lists live on the stack.
