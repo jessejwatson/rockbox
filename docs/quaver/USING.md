@@ -398,7 +398,7 @@ The player reads up to 4000 bytes of a description and 16000 of an episode's not
 
 *Settings → Advanced → Playback Settings → Logging* (`play log`) is on by default. The player writes each song you play to
 `/.rockbox/playback.log`, and the companion sends these to the server as scrobbles at the next sync. Podcast episodes
-(anything under `/Podcasts`) are never scrobbled.
+(anything under `/Podcasts`) and sounds (`/Sounds`) are never scrobbled.
 
 ### USB
 
@@ -1695,7 +1695,7 @@ quaver sounds folder off
   card until you take them off.
 
 The sounds go in `/Sounds` on the card, with `credits.txt`, which says who made
-each, and `database.ignore`, which keeps them out of your music. Quaver names its
+each. They aren't in your music library, and playing them isn't scrobbled. Quaver names its
 files with a number first ("01 Brown noise.flac", "50 My rain.mp3"). Other files
 you put there yourself are left alone.
 

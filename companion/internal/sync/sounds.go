@@ -249,11 +249,12 @@ func (s *Session) copySound(ctx context.Context, src, rel string) (int64, error)
 	return n, err
 }
 
-// soundFiles writes what goes with the sounds on the card: credits.txt,
-// and database.ignore, which keeps them out of the player's music. With no
-// sounds left both go, and the folder if nothing else is in it.
+// soundFiles writes what goes with the sounds on the card: credits.txt, in
+// the format of a podcast's .txt (B1-T59: a title, a line under it, a blank
+// line, the text). With no sounds left it goes, and the folder if nothing
+// else is in it.
 func (s *Session) soundFiles() error {
-	credits, ignore := path.Join(sounds.Dir, "credits.txt"), path.Join(sounds.Dir, "database.ignore")
+	credits := path.Join(sounds.Dir, "credits.txt")
 	if len(s.State.Sounds) == 0 {
 		for _, p := range s.State.SoundsFiles {
 			if err := os.Remove(s.abs(p)); err != nil && !os.IsNotExist(err) {
@@ -272,17 +273,13 @@ func (s *Session) soundFiles() error {
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Path < all[j].Path })
 	var b strings.Builder
+	b.WriteString("About Sounds\nQuaver\n\n")
 	for _, st := range all {
 		fmt.Fprintf(&b, "%s: %s\n", st.Name, strings.Join(strings.Fields(st.Credit), " "))
 	}
-	s.State.SoundsFiles = []string{credits, ignore}
-	for p, text := range map[string]string{credits: b.String(), ignore: ""} {
-		if have, err := os.ReadFile(s.abs(p)); err == nil && string(have) == text {
-			continue
-		}
-		if err := config.WriteAtomic(s.abs(p), []byte(text), 0o644); err != nil {
-			return err
-		}
+	s.State.SoundsFiles = []string{credits}
+	if have, err := os.ReadFile(s.abs(credits)); err == nil && string(have) == b.String() {
+		return nil
 	}
-	return nil
+	return config.WriteAtomic(s.abs(credits), []byte(b.String()), 0o644)
 }

@@ -84,7 +84,7 @@ func TestSyncSounds(t *testing.T) {
 	put(t, filepath.Join(own, "._My rain.mp3"), "macOS's")
 	r := e.mustSync()
 	noises := []string{"01 Brown noise.flac", "02 Pink noise.flac", "03 White noise.flac", "04 Fan.flac"}
-	e.wantSounds(append(noises, "50 My rain.mp3", "credits.txt", "database.ignore")...)
+	e.wantSounds(append(noises, "50 My rain.mp3", "credits.txt")...)
 	if r.Sounds != 5 || len(r.Warnings) > 0 {
 		t.Fatalf("%d sounds, warnings %v", r.Sounds, r.Warnings)
 	}
@@ -96,7 +96,7 @@ func TestSyncSounds(t *testing.T) {
 			t.Errorf("%s on the card isn't the cached file (%v)", s.Name, err)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(e.card, "Sounds/credits.txt")); string(b) != "Brown noise: Made by Quaver\nPink noise: Made by Quaver\n"+
+	if b, _ := os.ReadFile(filepath.Join(e.card, "Sounds/credits.txt")); string(b) != "About Sounds\nQuaver\n\nBrown noise: Made by Quaver\nPink noise: Made by Quaver\n"+
 		"White noise: Made by Quaver\nFan: Made by Quaver\nMy rain: Your own file\n" {
 		t.Errorf("credits.txt:\n%s", b)
 	}
@@ -110,8 +110,8 @@ func TestSyncSounds(t *testing.T) {
 	if r := e.mustSync(); r.SoundsRemoved != 4 || r.Sounds != 0 {
 		t.Fatalf("unticked: %s", r)
 	}
-	e.wantSounds("02 Pink noise.flac", "credits.txt", "database.ignore", "mine.flac")
-	if b, _ := os.ReadFile(filepath.Join(e.card, "Sounds/credits.txt")); string(b) != "Pink noise: Made by Quaver\n" {
+	e.wantSounds("02 Pink noise.flac", "credits.txt", "mine.flac")
+	if b, _ := os.ReadFile(filepath.Join(e.card, "Sounds/credits.txt")); string(b) != "About Sounds\nQuaver\n\nPink noise: Made by Quaver\n" {
 		t.Errorf("credits.txt:\n%s", b)
 	}
 
@@ -123,7 +123,7 @@ func TestSyncSounds(t *testing.T) {
 	e.dev.Sounds.Enabled = true
 	e.save()
 	e.mustSync()
-	e.wantSounds("02 Pink noise.flac", "credits.txt", "database.ignore")
+	e.wantSounds("02 Pink noise.flac", "credits.txt")
 	e.dev.Sounds.Enabled = false
 	e.save()
 	if e.mustSync(); e.exists("Sounds") || len(e.state().Sounds) > 0 {
@@ -140,7 +140,7 @@ func TestSyncOwnSounds(t *testing.T) {
 	put(t, sea, "sea")
 	put(t, rain, "rain")
 	e.mustSync()
-	files := []string{"credits.txt", "database.ignore"}
+	files := []string{"credits.txt"}
 	e.wantSounds(append([]string{"50 Sea.flac", "50 rain.mp3"}, files...)...)
 
 	// changed and deleted ones
@@ -195,7 +195,7 @@ func TestSoundNamesThatClash(t *testing.T) {
 	put(t, filepath.Join(own, "a?b.flac"), "1")
 	put(t, filepath.Join(own, "ab.flac"), "2")
 	e.mustSync()
-	if n := len(e.soundFiles()); n != 4 {
+	if n := len(e.soundFiles()); n != 3 {
 		t.Fatalf("%q", e.soundFiles())
 	}
 	if r := e.mustSync(); r.Sounds != 0 {

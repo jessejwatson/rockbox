@@ -3267,8 +3267,13 @@ Turned on with nothing chosen, it takes the four noises and `yours`. Off keeps t
 
 **On the card** a file is `/Sounds/<NN Name>.<ext>`; the player hides the number. Noises are 01 to 04, the nature pack
 from 10, and the person's own all 50, so they sort by name after the rest. The numbers don't depend on what's chosen,
-so a change never renames a file. `credits.txt` has a line for each sound (`Brown noise: Made by Quaver`). An empty
-`database.ignore` keeps `/Sounds` out of the music database.
+so a change never renames a file. `credits.txt` is in the format of a podcast's `.txt` (B1-T59): `About Sounds`,
+`Quaver`, a blank line, then a line for each sound (`Brown noise: Made by Quaver`). The music database only scans
+`/Music` and `/Playlists`, so the sounds aren't in it.
+
+**Scrobbling.** The player's play log has every track, so `internal/scrobble` drops plays from `/Sounds`, as it does
+`/Podcasts`. The Audioscrobbler log has no paths: there a play is a sound if it has a sound's title and isn't a song on
+the card. One of Quaver's noises must have its artist, `Quaver`, too, so that a song called "White noise" still counts.
 
 **At each sync**
 1. The plan counts the sounds' sizes with the music's, so a card without the room is said before anything is changed.

@@ -306,8 +306,8 @@ type State struct {
 	// one episode in /Podcasts/Daily Briefing, replaced by the next.
 	Briefing *BriefingState `json:"briefing,omitempty"`
 	// Sounds are the sounds Quaver put in /Sounds, by id: with
-	// credits.txt and database.ignore (SoundsFiles), the only files there
-	// it changes (SFS-T02).
+	// credits.txt (SoundsFiles), the only files there it changes
+	// (SFS-T02).
 	Sounds      map[string]SoundState `json:"sounds,omitempty"`
 	SoundsFiles []string              `json:"sounds_files,omitempty"`
 }

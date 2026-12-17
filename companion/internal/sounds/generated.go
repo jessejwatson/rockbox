@@ -18,6 +18,12 @@ var Seconds = 180
 // caches and the cards get the new ones.
 const noiseVersion = "1"
 
+// The noises' artist tag and credit: scrobbling knows them by these.
+const (
+	Artist       = "Quaver"
+	MadeByQuaver = "Made by Quaver"
+)
+
 // noiseSize is about how big each noise's file is, until it's made.
 var noiseSize = map[string]int64{"brown": 10_800_000, "pink": 12_600_000, "white": 12_700_000, "fan": 7_100_000}
 
@@ -28,7 +34,7 @@ func generated() []Sound {
 	for i, n := range Noises {
 		p := filepath.Join(CacheDir(), "generated", n.ID+"-"+noiseVersion+".flac")
 		s := Sound{ID: n.ID, Name: n.Name, Group: Generated, Ext: ".flac", Size: noiseSize[n.ID],
-			Version: noiseVersion, Credit: "Made by Quaver", number: i + 1}
+			Version: noiseVersion, Credit: MadeByQuaver, number: i + 1}
 		if fi, err := os.Stat(p); err == nil {
 			s.Size, s.Cached = fi.Size(), true
 		}
@@ -52,7 +58,7 @@ func (n Noise) make(ctx context.Context, p string) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	b, err := EncodeFLAC(x, Rate, "TITLE="+n.Name, "ARTIST=Quaver")
+	b, err := EncodeFLAC(x, Rate, "TITLE="+n.Name, "ARTIST="+Artist)
 	if err != nil {
 		return err
 	}
