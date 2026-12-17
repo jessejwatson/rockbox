@@ -114,11 +114,11 @@ func TestInstallForceStopSyncUnresponsive(t *testing.T) {
 	if err := run([]string{"install", card, "--zip", zp, "--sums", sums, "--force-stop-sync"}); err != nil {
 		t.Fatalf("--force-stop-sync: %v\n%s", err, out)
 	}
-	select {
-	case <-exited:
-	default:
+	// the process itself, not exited: that's closed a moment after (B1-T73)
+	if pidAlive(child.Process.Pid) {
 		t.Fatalf("pid %d still running", child.Process.Pid)
 	}
+	<-exited
 	for _, want := range []string{"didn't pause", "Ending the sync process", "killing it", "Installed 9.9.9+abc1234"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
