@@ -318,6 +318,7 @@ static int commit_bar(const struct wait_screen *w)
 #define RESUME_GIVE_UP    (10 * 60 * HZ)
 static bool resume_retrying;   /* a retry's playlist_resume() runs */
 static bool resume_background; /* BACK left "Resuming…": finish it later */
+static bool resume_paused;     /* B1-T78: it was paused: pause it again */
 static long resume_end, resume_next;
 
 bool quaver_resume_retrying(void)
@@ -350,6 +351,9 @@ static bool resume_try(bool *gone)
                           global_status.resume_crc32,
                           global_status.resume_elapsed,
                           global_status.resume_offset);
+    if (resume_paused && audio_status())
+        audio_pause();
+    resume_paused = false;
     return true;
 }
 
@@ -416,18 +420,115 @@ static void resume_tick(void)
     }
 }
 
-/* B1-T74: playback stopped because a database commit took its memory (after
- * a sync, with auto-update on: apps/tagcache.c, a while after power on):
- * it goes on when the commit ends. true: it plays again. Not after a stop
- * the user asked for, unless a commit runs just then. */
+/* B1-T78: playback stopped because its memory was taken: the database's
+ * commit after new or changed files (auto-update, at power on or after a
+ * sync) takes all of it with core_alloc_maximum(), with dircache's
+ * (apps/tagcache.c, HAVE_DIRCACHE: the H2, not the simulator), and
+ * playback's shrink_callback() then stops and frees its buffer, for good.
+ * Now Playing closes to Home. A stop the user asks for keeps the buffer:
+ * stopped with none (audio_buffer_size() 0, stock) is the mark. The buffer
+ * goes just after the stop, so a stop is looked at for a second. */
+#define STOPS_LOG     QUAVER_DATA_DIR "/playback-stops.log"
+#define STOPS_LOG_MAX (8 * 1024)    /* then it starts again */
+
+static bool playback_taken(void)
+{
+    return !audio_status() && audio_buffer_size() == 0 &&
+           global_status.resume_index != -1;
+}
+
+/* a line for each: when, how much memory is free, what and where
+ * (USING.md) */
+static void stops_log(void)
+{
+    struct tm *tm = get_time();
+    int fd = open(STOPS_LOG, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd < 0)
+        return;
+    if (lseek(fd, 0, SEEK_END) > STOPS_LOG_MAX)
+    {
+        close(fd);
+        fd = open(STOPS_LOG, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        if (fd < 0)
+            return;
+    }
+    char path[MAX_PATH];
+    if (!playlist_peek(0, path, sizeof(path)))
+        path[0] = '\0';
+    fdprintf(fd, "%04d-%02d-%02d %02d:%02d:%02d up %lds: stopped, playback's "
+             "memory taken (%lu KB free now; a database commit after new "
+             "files takes it all): %s at %lu ms%s; resumed when it's free\n",
+             tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour,
+             tm->tm_min, tm->tm_sec, current_tick / HZ,
+             (unsigned long)(core_allocatable() / 1024),
+             path, (unsigned long)global_status.resume_elapsed,
+             resume_paused ? ", paused" : "");
+    close(fd);
+}
+
+static bool was_paused;     /* as it last played */
+static bool taken_logged;   /* this stop is in the log */
+
+/* the stop, logged once; paused again when it resumes if it was */
+static void taken_note(void)
+{
+    resume_paused = was_paused;
+    if (!taken_logged)
+        stops_log();
+    taken_logged = true;
+}
+
+/* At each action update: a stop nobody asked for is resumed in the
+ * background (resume_tick()) once the memory is back. Not in a plugin:
+ * one may take the buffer itself. */
+static void taken_tick(void)
+{
+    static bool was_playing, looking;
+    static long stopped_at;
+    int status = audio_status();
+
+    if (status & AUDIO_STATUS_PLAY)
+    {
+        was_playing = true;
+        was_paused = status & AUDIO_STATUS_PAUSE;
+        looking = false;
+        taken_logged = false;
+        return;
+    }
+    if (was_playing)
+    {
+        was_playing = false;
+        looking = true;
+        stopped_at = current_tick;
+    }
+    if (!looking)
+        return;
+    if (TIME_AFTER(current_tick, stopped_at + HZ) ||
+        get_current_activity() == ACTIVITY_PLUGIN)
+    {
+        looking = false;
+        return;
+    }
+    if (!playback_taken())
+        return;
+    looking = false;
+    taken_note();
+    if (!resume_background)
+    {
+        resume_background = true;
+        resume_end = current_tick + RESUME_GIVE_UP;
+        resume_next = current_tick;
+    }
+}
+
+/* B1-T74, B1-T78: Now Playing closed as its memory was taken: the wait,
+ * then back in Now Playing */
 bool quaver_resume_after_commit(void)
 {
-#ifdef HAVE_TAGCACHE
-    return !audio_status() && global_status.resume_index != -1 &&
-           tagcache_get_commit_step() > 0 && quaver_resume_wait();
-#else
-    return false;
-#endif
+    if (!playback_taken())
+        return false;
+    taken_note();
+    return quaver_resume_wait();
 }
 
 static void quaver_action_update(unsigned short id, void *data)
@@ -443,6 +544,7 @@ static void quaver_action_update(unsigned short id, void *data)
     quaver_volume_tick();   /* B1-T75: and its volume */
     quaver_resume_tick();   /* B1-T57: the music kept for its card */
     quaver_card_last_tick(); /* B1-T74: Home's card while nothing plays */
+    taken_tick();           /* B1-T78: playback's memory taken: resume */
     resume_tick();
     quaver_appearance_tick();
     pending_settings_tick();

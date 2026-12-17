@@ -2168,9 +2168,60 @@ first action update switched the theme (`quaver_appearance_tick()`). Loading a t
 `settings_apply_skins()`), and Now Playing, with nothing playing, returned to Home. Reproduced in the simulator.
 The same happened at the boundary while you listened. Now the boot's switch is made in
 `quaver_pending_settings()`, before the first screen, and a switch while something plays starts it again at the same
-place (paused if it was). A second suspect, not reproduced: after a sync, the database's commit (with auto-update
-on) can take the playing track's buffer, which stops playback. `wpsscrn()` now waits for the commit
-(`quaver_resume_after_commit()`, the UTL-T22 wait) and goes back to Now Playing.
+place (paused if it was). That wasn't the user's cause (they use Dark only): B1-T78 found it, below.
+
+### Playback stopped by the database's commit (B1-T78)
+
+**The cause.** With *auto-update* on (Quaver's default), the tagcache thread scans the card a few seconds after power
+on, and again after USB. If a sync added or changed files, it commits them (`commit()`, `apps/tagcache.c`). On the
+H2 (`HAVE_DIRCACHE`) the commit frees dircache's buffer and takes all free memory with `core_alloc_maximum()`, which
+asks every allocation to shrink with both position hints. Playback's `shrink_callback()` then gives up: it stops
+playback and frees its whole buffer, and nothing starts it again. Now Playing sees nothing playing and closes to
+Home; the card shows the song, stopped. So after a sync, with *Resume on Power On* On, it played for the seconds
+the scan took (longer with a bigger library), then went to Home. The same could happen to music started soon after
+a sync. The simulator has no dircache, and its commit is put off to the next boot for want of a buffer, so it never
+showed this.
+
+**Reproduced** in a simulator build changed (only for the test, not committed) to take the buffer as the H2 does:
+Dark only, *Resume on Power On* On, a song playing at power off, songs added to `/Music` while off. At power on it
+played from 0:32, and within 4 s it was on Home, stopped.
+
+**The fix** (`apps/quaver.c`, stock unchanged). An ordinary stop (`audio_stop()`: Stop, the end of the playlist,
+Kids Mode, USB) keeps playback's buffer (`Q_AUDIO_STOP` doesn't free it). A stop that took it leaves
+`audio_buffer_size()` (stock) at 0. So
+at each action update `taken_tick()` notes a stop, and if within a second the buffer is gone too, and no plugin is
+open (a plugin may take the buffer itself), the music was stopped for the memory. Then UTL-T22's resume is started
+in the background: when there's memory again (the commit has ended), the same track at the saved position, paused
+if it was. If Now Playing closed for it, `wpsscrn()` (`quaver_resume_after_commit()`) shows the UTL-T22/T29 wait
+(*Committing database* with its steps, BACK to browse while it finishes in the background), then opens Now Playing
+again. Each such stop adds a line to `/.quaver/playback-stops.log` (8 KB, then it starts again): the time, seconds
+since power on, the free memory then, the track and the position.
+
+Checked in the changed simulator, each with the fix:
+
+| Case | Result |
+|---|---|
+| Power on after a sync, *Resume on Power On* On | Stays in Now Playing, carries on from where it stopped, one log line |
+| The same, paused just before the commit | Stays paused at the same position |
+| Playing on Home when the commit comes (a long scan, 8 s added to the probe) | Carries on from where it stopped, one log line |
+| The playlist ends by itself | Stays stopped, no log line |
+| USB while playing (USB stops it, then the commit runs) | Stays stopped, no log line |
+| The unchanged simulator, songs added | Plays on, no log line |
+
+**Other candidates looked at**, with *Dark* only and *Resume on Power On* On, none of them stopping playback soon after
+boot:
+- The first run of each `quaver_*_tick()` at the action update. Pending settings and the theme are applied in
+  `quaver_pending_settings()`, before Home, so before anything plays; after USB nothing plays.
+  `quaver_kids_tick()` stops only in Kids Mode, for a track it doesn't allow or a limit.
+  `quaver_sounds_tick()` only for a sound's timer. `quaver_podcasts_tick()` seeks; it stops only an episode played
+  to its end with Repeat on. `quaver_speed_tick()` sets the speed. `quaver_volume_tick()` (#165) only sets the
+  volume. `quaver_briefing_tick()` starts the next part only after the briefing ends. The short-plays check (UTL-T18)
+  stops only after a whole pass of tracks that end at once, with a splash.
+- Other `core_alloc_maximum()` callers: `initialize_tagtree()` runs at boot before anything plays, a plugin's
+  audio buffer is the user's choice, and `playlist.c`'s `alloc_tempbuf()` only falls back to it when 32 KB can't be
+  had. Dircache's own build and other ordinary allocations shrink playback from the front, which keeps it playing.
+- `audio_hard_stop()`: only before a reboot into new firmware (`misc.c`, `filetree.c`).
+- USB and charging at boot: USB stops playback (stock), and a charger does nothing to it.
 
 ## Boot screen
 
