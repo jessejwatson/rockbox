@@ -38,9 +38,9 @@
  * The timer is the stock sleep timer (apps/quaver_sleep.c sets it, as the
  * Now Playing menu's Sleep Timer does): what it does at the end (turn off,
  * or pause while charging) is stock's. While a sound plays, its last 60 s
- * fade the volume down (sound_set_volume(); the saved volume isn't
- * touched) and the sound pauses just before the end, then the volume is
- * set back for next time.
+ * fade the volume down (sound_set_volume(); Sounds' saved volume isn't
+ * touched: quaver_volume_hold(), B1-T75) and the sound pauses just before
+ * the end, then the volume is set back for next time.
  *
  * Sounds aren't music: not in the database (its scan paths are /Music and
  * /Playlists), not on Music's resume card or kept as the music to resume,
@@ -409,7 +409,7 @@ static void fade_end(void)
     }
     quiet_since = 0;
     fading = false;
-    sound_set_volume(fade_base);
+    quaver_volume_hold(false);  /* Sounds' own, unless something else plays */
     status_save(false);
     state_save();
 }
@@ -471,6 +471,7 @@ void quaver_sounds_tick(void)
     if (!fading)
     {
         fading = true;
+        quaver_volume_hold(true);   /* B1-T75: the fade's isn't Sounds' */
         fade_base = fade_set = global_status.volume;
         state_save();   /* the volume to come back to, if it turns off */
     }
@@ -480,6 +481,7 @@ void quaver_sounds_tick(void)
         fade_base = MAX(sound_min(SOUND_VOLUME),
                         MIN(sound_max(SOUND_VOLUME),
                             fade_base + global_status.volume - fade_set));
+        quaver_volume_held_set(fade_base);
     }
     int vmin = sound_min(SOUND_VOLUME);
     int v = fade_base + (vmin - fade_base) * (FADE_S - secs) / FADE_S;

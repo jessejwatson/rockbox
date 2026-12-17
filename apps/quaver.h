@@ -361,6 +361,25 @@ void quaver_speed_playback_start(void);
 void quaver_speed_track_finish(const struct track_event *ev);
 void quaver_speed_tick(void);
 
+/* B1-T75, apps/quaver_volume.c: a volume for each of the same kinds
+ * (QUAVER_SPEED_*, Sounds too), kept in global_status.quaver_volume[].
+ * global_status.volume is the volume now, of the kind playing or played
+ * last; any change of it is that kind's. playback_start, track_finish,
+ * tick, init: as speed's. hold: Sounds' fade has the volume (nothing it
+ * sets is kept) until it's false, when the kind's own comes back, unless
+ * another kind took over; held_set: the volume to come back to.
+ * limit_changed: call after changing the volume limit (Kids Mode's cap):
+ * the kind's own volume within it. flush: before a save (power off, USB). */
+#define QUAVER_VOLUME_UNSET (-32768)    /* none yet: the volume there is */
+void quaver_volume_init(void);
+void quaver_volume_playback_start(void);
+void quaver_volume_track_finish(const struct track_event *ev);
+void quaver_volume_tick(void);
+void quaver_volume_hold(bool hold);
+void quaver_volume_held_set(int v);
+void quaver_volume_limit_changed(void);
+void quaver_volume_flush(void);
+
 /* Hold MENU goes Home. In the Now Playing menu (and screens opened from it)
  * the menu closes and the screen it returns to goes Home: apps/gui/wps.c,
  * apps/tree.c, apps/menu.c. A simplelist (apps/gui/list.c) closes like BACK

@@ -1147,6 +1147,11 @@ const struct settings_list settings[] = {
     SYSTEM_STATUS(0, quaver_speed_podcast, 0, "speed podcast"),
     /* quaver (DB-T14): the Daily Briefing's speed */
     SYSTEM_STATUS(0, quaver_briefing_speed, PITCH_SPEED_100, "briefing speed"),
+    /* quaver (B1-T75): each kind's volume, by QUAVER_SPEED_* */
+    SYSTEM_STATUS(0, quaver_volume[0], QUAVER_VOLUME_UNSET, "music volume"),
+    SYSTEM_STATUS(0, quaver_volume[1], QUAVER_VOLUME_UNSET, "podcast volume"),
+    SYSTEM_STATUS(0, quaver_volume[2], QUAVER_VOLUME_UNSET, "briefing volume"),
+    SYSTEM_STATUS(0, quaver_volume[3], QUAVER_VOLUME_UNSET, "sounds volume"),
 #endif
 #endif
     SYSTEM_STATUS(0, resume_index,   -1,     "IDX"),

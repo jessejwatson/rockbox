@@ -188,6 +188,7 @@ static void short_play_track_finish(unsigned short id, void *data)
 {
     struct track_event *ev = data;
     (void)id;
+    quaver_volume_track_finish(ev); /* B1-T75: the next track's volume, first */
     quaver_speed_track_finish(ev);  /* B1-T52: the next track's speed */
     quaver_resume_track_finish(ev); /* B1-T57: a song's position as it stops */
     quaver_briefing_track_finish(ev); /* DB-T10: the briefing played out */
@@ -218,6 +219,7 @@ static void short_play_start(unsigned short id, void *data)
     short_plays = 0;
     short_stop = false;
     quaver_speed_playback_start();  /* B1-T52: this track's speed */
+    quaver_volume_playback_start(); /* B1-T75: and volume */
 }
 
 static void short_play_tick(void)
@@ -403,6 +405,7 @@ static void quaver_action_update(unsigned short id, void *data)
     quaver_briefing_tick(); /* DB-T10: on to briefing-next.m3u8 */
     quaver_sounds_tick();   /* SFS-T01: a sound's loop and its timer's fade */
     quaver_speed_tick();    /* B1-T52: the speed of what plays */
+    quaver_volume_tick();   /* B1-T75: and its volume */
     quaver_resume_tick();   /* B1-T57: the music kept for its card */
     resume_tick();
     quaver_appearance_tick();
@@ -420,6 +423,7 @@ void quaver_init(void)
     quaver_resume_init();   /* B1-T57: the last music and episode */
     quaver_sounds_init();   /* SFS-T01: the last sound, the timer */
     quaver_speed_init();    /* B1-T50: the saved playback speed */
+    quaver_volume_init();   /* B1-T75: the last kind's volume (after Sounds') */
     /* the USB status block: there, and no old sync shown (UTL-T13) */
     quaver_usb_status_reset();
     quaver_battery_check(); /* DB-T09 */

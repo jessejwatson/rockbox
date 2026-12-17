@@ -73,6 +73,7 @@ quaver_card.c /* quaver: the resume cards on Music and Podcasts (B1-T58) */
 quaver_home.c /* quaver: Line's Home drawn by the firmware, the card shrinking (KM-T07) */
 quaver_kids_ui.c /* quaver: Kids Mode's Home, Music and quick add (KM-T02) */
 quaver_sounds.c /* quaver: Sleep & Focus Sounds (SFS-T01) */
+quaver_volume.c /* quaver: a volume each for Music, Podcasts, Briefing and Sounds (B1-T75) */
 #endif
 status.c
 cuesheet.c

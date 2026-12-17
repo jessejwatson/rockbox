@@ -351,6 +351,7 @@ struct system_status
     int32_t quaver_podcast_speed;
     int quaver_speed_podcast;
     int32_t quaver_briefing_speed;
+    int quaver_volume[4];   /* quaver (B1-T75): by QUAVER_SPEED_* */
 #endif
 #endif
     int runtime;       /* current runtime since last charge */
