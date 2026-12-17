@@ -16,6 +16,7 @@ import (
 	"quaver/internal/device"
 	"quaver/internal/kids"
 	"quaver/internal/playlist"
+	"quaver/internal/sounds"
 	"quaver/internal/subsonic"
 	qsync "quaver/internal/sync"
 )
@@ -189,8 +190,12 @@ func (s *kidsScreen) rows(m *Model) []brow {
 		{"Allowed music", "Albums", kids.Album},
 		{"Allowed music", "Artists", kids.Artist},
 		{"Allowed podcasts", "Shows", kids.Podcast},
+		{"Allowed sounds", "Sounds", kids.Sound},
 	} {
 		rs = append(rs, brow{group: g.group, label: g.label, value: func() string {
+			if g.kind == kids.Sound && k.AllowsSound(kids.AllSounds) {
+				return "all sounds, also those added later"
+			}
 			if n := count(g.kind); n > 0 {
 				return fmt.Sprintf("%d allowed", n)
 			}
@@ -415,6 +420,9 @@ func kidsTick(it kids.Item, onCard bool) tickItem {
 // picker ticks one kind of item: what's on the cards plugged in, then what
 // the servers (or, for podcasts, the subscriptions) have.
 func (s *kidsScreen) picker(label string, kind kids.Kind) *tickPicker {
+	if kind == kids.Sound {
+		return s.soundPicker(label)
+	}
 	var p *tickPicker
 	load := func(m *Model) tea.Cmd {
 		env, again := m.env, p.loaded
@@ -489,6 +497,77 @@ func (s *kidsScreen) picker(label string, kind kids.Kind) *tickPicker {
 			var out []tickItem
 			for _, it := range s.set.Allowed {
 				if it.Kind == kind {
+					out = append(out, kidsTick(it, false))
+				}
+			}
+			return out
+		})
+	return p
+}
+
+// soundPicker picks the sounds (SFS-T04): those on the cards, those this
+// computer could put there, and all of them at once. With all allowed each
+// is ticked; unticking one then allows the others by name instead.
+func (s *kidsScreen) soundPicker(label string) *tickPicker {
+	var p *tickPicker
+	all := tickItem{id: kids.AllSounds, name: "All sounds", detail: "also those added later", all: true}
+	load := func(m *Model) tea.Cmd {
+		cards, dir := kidsMounts(m), m.env.Cfg.Sounds.ExtraDir
+		return func() tea.Msg {
+			d := tickData{picker: p, items: []tickItem{all}, marks: len(cards) > 0}
+			if len(cards) == 0 {
+				d.note = "No card is plugged in, so this list can't say what's on it."
+			}
+			for _, c := range cards {
+				its, err := kids.Available(c.mount)
+				if err != nil && d.err == nil {
+					d.err = err
+				}
+				for _, it := range its {
+					if it.Kind == kids.Sound {
+						d.items = append(d.items, kidsTick(it, true))
+					}
+				}
+			}
+			there, errs := sounds.List(dir)
+			for _, x := range there { // put leaves out those on a card
+				if it, ok := (kids.Item{Kind: kids.Sound, Name: qsync.SoundName(x)}).Clean(); ok {
+					d.items = append(d.items, kidsTick(it, false))
+				}
+			}
+			for _, err := range errs {
+				d.note = strings.TrimSpace(d.note + "\nCouldn't list " + err.Error())
+			}
+			return d
+		}
+	}
+	p = newTickPicker(label, load,
+		func(id string) bool { return s.set.AllowsSound(id) },
+		func(m *Model, it tickItem, on bool) {
+			m.fail(s.edit(m, func(k *kids.Settings) error {
+				if on {
+					return k.Allow(kids.Sound, it.id)
+				}
+				if !it.all && k.Allows(kids.Sound, kids.AllSounds) {
+					if err := k.Remove(kids.Sound, kids.AllSounds); err != nil {
+						return err
+					}
+					for _, x := range p.items {
+						if x.all || x.id == it.id {
+							continue
+						}
+						if err := k.Allow(kids.Sound, x.id); err != nil {
+							return err
+						}
+					}
+				}
+				return k.Remove(kids.Sound, it.id)
+			}))
+		},
+		func() []tickItem {
+			out := []tickItem{all}
+			for _, it := range s.set.Allowed {
+				if it.Kind == kids.Sound && it.Name != kids.AllSounds {
 					out = append(out, kidsTick(it, false))
 				}
 			}

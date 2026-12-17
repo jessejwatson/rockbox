@@ -283,3 +283,26 @@ func TestKidsNotSetUp(t *testing.T) {
 		t.Error("kids.yaml made")
 	}
 }
+
+// SFS-T04: sounds travel as the other items do, and so does "all sounds",
+// with the player's edits.
+func TestKidsSoundsTravel(t *testing.T) {
+	a, b, card := newComputer(t), newComputer(t), newCard(t)
+	a.kids(func(s *kids.Settings) error {
+		if err := s.Allow(kids.Sound, "Brown noise"); err != nil {
+			return err
+		}
+		return s.Allow(kids.Sound, kids.AllSounds)
+	})
+	a.merge(card)
+	r := b.merge(card)
+	want(t, "B's items", b.allowed(), []string{"sound " + kids.AllSounds, "sound Brown noise"})
+	want(t, "received", r.Received, []string{"Kids Mode all sounds", "Kids Mode sound Brown noise"})
+	a.sync(card)
+	clock = clock.Add(time.Hour)
+	playerEdit(t, card, "- allow sounds")
+	playerEdit(t, card, "+ allow sound Fan")
+	a.sync(card)
+	b.merge(card)
+	want(t, "B's items after the player's edits", b.allowed(), []string{"sound Brown noise", "sound Fan"})
+}

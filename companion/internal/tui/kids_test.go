@@ -368,3 +368,59 @@ func runSync(t *testing.T, f *fixture) string {
 	}
 	return ""
 }
+
+// SFS-T04: the sounds on the card and those this computer has, one by one
+// or all at once.
+func TestKidsSounds(t *testing.T) {
+	t.Setenv("QUAVER_CACHE_DIR", t.TempDir())
+	m, f := newKidsModel(t)
+	os.MkdirAll(filepath.Join(f.card, "Sounds"), 0o755)
+	for _, n := range []string{"01 Brown noise.flac", "50 Rain.mp3", "credits.txt"} {
+		os.WriteFile(filepath.Join(f.card, "Sounds", n), []byte("x"), 0o644)
+	}
+	kidsRow(t, m, "Sounds")
+	contains(t, plain(m.View()), "Allowed sounds")
+	bpress(t, m, "enter")
+	v := capture(t, m, "5-kids-sounds")
+	contains(t, v, "0 allowed of 5", "[ ] All sounds  also those added later", "[ ] Brown noise", "[ ] Rain", "[ ] Fan  (not on the card)")
+	if strings.Count(v, "Brown noise") != 1 || strings.Contains(v, "credits") || strings.Index(v, "All sounds") > strings.Index(v, "Brown noise") {
+		t.Fatalf("the list:\n%s", v)
+	}
+	at := func(name string) {
+		t.Helper()
+		p := m.top().(*tickPicker)
+		for i, it := range p.shown() {
+			if it.name == name {
+				p.cursor = i
+				return
+			}
+		}
+		t.Fatalf("no %q in the list", name)
+	}
+	at("Rain")
+	bpress(t, m, "space")
+	at("All sounds")
+	bpress(t, m, "space")
+	contains(t, plain(m.View()), "[x] All sounds", "[x] Fan", "5 allowed of 5")
+	if s := loadKids(t); !s.Allows(kids.Sound, kids.AllSounds) || len(s.Allowed) != 2 {
+		t.Fatalf("%+v", s.Allowed)
+	}
+	bpress(t, m, "esc")
+	contains(t, plain(m.View()), "all sounds, also those added later")
+	// the sync gives the player the one line
+	if r := runSync(t, f); r != "" {
+		t.Fatal(r)
+	}
+	if b, err := os.ReadFile(kids.CfgPath(f.card)); err != nil || !strings.Contains(string(b), "\nallow sounds\n") {
+		t.Fatalf("kids.cfg: %v\n%s", err, b)
+	}
+	// all but one
+	kidsRow(t, m, "Sounds")
+	bpress(t, m, "enter")
+	at("Fan")
+	bpress(t, m, "space")
+	contains(t, capture(t, m, "6-kids-sounds-but-one"), "[ ] All sounds", "[x] Brown noise", "[ ] Fan", "4 allowed of 5")
+	if s := loadKids(t); s.AllowsSound("Fan") || !s.Allows(kids.Sound, "Rain") || !s.Allows(kids.Sound, "Pink noise") {
+		t.Fatalf("%+v", s.Allowed)
+	}
+}

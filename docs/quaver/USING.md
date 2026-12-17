@@ -1630,6 +1630,8 @@ quaver kids allow album "Abbey Road"         # a name as on the card,
 quaver kids allow playlist "Car songs"       # or part of it
 quaver kids allow artist "The Wiggles"
 quaver kids allow podcast "Story Time"
+quaver kids allow sound "Brown noise"
+quaver kids allow sounds                     # every sound, also those added later
 quaver kids volume -20                       # dB, -74 to 0; off for no limit
 quaver kids daily 1h30m                      # a day; off for no limit
 quaver kids bedtime 19:30 06:30              # off for none
@@ -1637,7 +1639,7 @@ quaver sync
 ```
 
 `quaver kids list` shows what's allowed, and `quaver kids remove album "Abbey
-Road"` takes it out. `quaver kids status` shows the settings and, with the card
+Road"` takes it out (`quaver kids remove sounds` for all sounds). `quaver kids status` shows the settings and, with the card
 plugged in, whether Kids Mode is on and how long it played today.
 
 **In the terminal UI**, press `m` on Home, or choose *Kids Mode*. Each change
@@ -1653,6 +1655,9 @@ is saved as you make it, and the player gets it at the next sync.
     in your library, so you can untick it.
 - **Allowed podcasts:** *Shows* lists the shows on the card and the ones you
   subscribe to.
+- **Allowed sounds:** *Sounds* lists the sounds on the card and those this
+  computer could put there (see "Sounds"). *All sounds* also allows the ones
+  added later; untick one sound, and the others stay allowed one by one.
 - **PIN:** *Set PIN* (or *Change PIN*) asks for it twice, and doesn't show it.
   Without a PIN, Kids Mode can't be turned on.
 - **Limits:** space turns each one on or off, ←/→ change it, and enter lets you

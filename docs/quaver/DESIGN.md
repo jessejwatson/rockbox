@@ -1740,6 +1740,8 @@ allow playlist /Playlists/Bedtime Songs.m3u8
 allow album The Wiggles<TAB>Hot Potato
 allow artist Justine Clarke
 allow podcast Story Time
+allow sound Brown noise
+allow sounds
 ```
 
 | Line | Meaning | Missing or malformed |
@@ -1754,6 +1756,8 @@ allow podcast Story Time
 | `allow album <album artist><TAB><album>` | The album artist tag, or the artist tag on a track without one | |
 | `allow artist <name>` | Tracks whose artist or album artist it is | |
 | `allow podcast <folder>` | The show's folder name in `/Podcasts` | |
+| `allow sound <name>` | The name the player shows for a file in `/Sounds`: without the number in front and the extension. Files that share it are all allowed (SFS-T04) | |
+| `allow sounds` | Every sound, also those added later | |
 
 The player keeps up to 1,000 allowed items and 48 KB of names (each with its end, so a name counts one byte more). Items past that aren't allowed.
 
@@ -3251,9 +3255,18 @@ An item is named as the player finds it: a playlist by its path on the card, an 
 `/Podcasts`. Names are cleaned as the player compares them (a tab or a line end is a space) and compared ignoring the
 case of A to Z, so `kids.yaml` has one item for "Abbey Road" and "ABBEY ROAD". An item may be allowed before it's on
 the card. `kids.Available` lists what's on a card: its playlists, its shows, and the albums and artists of the songs
-in `state.json`, which now keeps each song's album artist (filled in at the next sync for songs synced before).
+in `state.json` (with the sounds in `/Sounds`, below), which now keeps each song's album artist (filled in at the next sync for songs synced before).
 Programs change `kids.yaml` with `kids.Update`, which loads, edits and saves under `config.Lock`, then stamps the
 change for the card (`config.OnSave`).
+
+**Sounds (SFS-T04)** are the fifth kind, `sound`, named as the player shows them (`sounds.DisplayName`, "Brown
+noise"), so a file's number or format can change without losing the permission, and files that share a name are one
+item. `allow sounds` is kept as the item `{kind: sound, name: "*"}`: no file on a FAT card can have that name, and the
+merging, the tombstones and the travelling are those of any item. It's written to `kids.cfg` whatever is on the card.
+It and the sounds allowed by name are separate items: taking `allow sounds` out leaves the others. In the TUI's
+picker, unticking one sound while all are allowed takes `allow sounds` out and allows the others by name. Firmware
+from before SFS-T05 skips both lines. A companion from before SFS-T04 takes the sounds out of the card's settings and
+`kids.cfg` when it syncs; nothing is lost, as a newer one that has them puts them back at its next sync.
 
 **The PIN** is 4 digits, never stored, logged or printed. Only its salt (8 random bytes, new each time) and the
 iterated FNV-1a hash are kept, so `quaver kids pin set` is also the reset: the player takes the new hash at the next
@@ -3269,6 +3282,7 @@ player writes the generation of the `kids.cfg` it had loaded on each edit line, 
 ```
 <seconds> <generation> + allow <kind> <name>
 <seconds> <generation> - allow <kind> <name>
+<seconds> <generation> + allow sounds          (or -)
 ```
 
 The companion keeps when each generation was written (its own clock) in `/.quaver/kids-generations.txt`,
@@ -3304,14 +3318,6 @@ doesn't know) are left out and logged.
 the winning time (`kids.Settings.Adopt`). A card's Kids Mode items are checked like the rest: a name the player
 couldn't use, a volume out of range or a PIN that isn't a salt and a hash is dropped. The PIN's hash travels, so any
 computer can reset it.
-
-(DB-T08), stamped with its `at` rather than the file's time, so a player's edit keeps the player's time. A removal
-is a tombstone. `cardsettings.Merge` merges the card's `kids-edits.txt` before anything else, so the player's edits
-are in `settings.json` from the same sync, before the sync step deletes the file: another computer that sees the
-card next can't miss them. Arriving items are applied with the winning time (`kids.Settings.Adopt`). A card's Kids
-Mode items are checked like the rest: a name the player couldn't use, a volume out of range or a PIN that isn't a
-salt and a hash is dropped. The PIN's hash travels, so any computer can reset it.
-
 ## Companion: Sleep & Focus Sounds (SFS-T02)
 
 `companion/internal/sounds` has the sounds and their files; `internal/sync/sounds.go` puts them on the card.

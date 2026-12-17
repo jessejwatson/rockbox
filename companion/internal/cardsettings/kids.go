@@ -144,6 +144,9 @@ func kidsLabel(key string, v []byte) string {
 		if json.Unmarshal(v, &it) != nil || it.Name == "" {
 			it.Kind, it.Name = kids.Kind(k), name
 		}
+		if it.Kind == kids.Sound && it.Name == kids.AllSounds {
+			return "Kids Mode " + it.Label()
+		}
 		return "Kids Mode " + string(it.Kind) + " " + it.Label()
 	}
 	switch key {
