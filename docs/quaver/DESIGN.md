@@ -1793,8 +1793,9 @@ nothing, so a sync stopped between the two is harmless.
 
 ### On the player
 
-**On and off.** *Settings → Kids Mode* shows *Turn On* and what's set (how many of each are allowed, the limits). It
-asks to confirm, then goes Home. While on, the same item asks for the PIN. `quaver_kids_set()` saves `kids.state`
+**On and off.** The way in and out is a *Kids Mode* row in the hidden part of Home, above *Settings* (KM-T02), which
+calls `quaver_kids_screen()`. While off it asks to confirm, with how many of each kind are allowed, or says *Set a PIN in
+the companion first*. While on it asks for the PIN. Both then go Home. `quaver_kids_set()` saves `kids.state`
 first and changes nothing if that fails, so a restart never undoes it.
 
 **The PIN dial** (`apps/quaver_kidspin.c`) stands for the wheel: 0 to 9 round Orbit's ring (round 160, 131, radius
@@ -1815,7 +1816,7 @@ whatever screen is open hands it to `default_event_handler()`, as it does USB, a
 isn't lit for it. OK and the PIN add 15, 30 or 60 minutes, or allow the rest of the night, and what was paused goes on.
 BACK leaves it paused. With the clock not set, bedtime is off and the time played isn't started again each day.
 
-**No editing.** `onplay()` (hold OK on a list) does nothing, which also stops *Shuffle All*: stock runs it through
+**No editing.** `onplay()` (hold OK on a list) and the playlist viewer's own menu do nothing. The first also stops *Shuffle All*: stock runs it through
 that menu. The Now Playing menu has no *Like*, *Add to Playlist* or *Playing Next*.
 
 ![The PIN dial in each theme, the wait, and the two limits](screenshots/kids/player.png)

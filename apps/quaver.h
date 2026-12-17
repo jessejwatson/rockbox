@@ -814,8 +814,10 @@ bool quaver_kids_has_pin(void);
 bool quaver_kids_set(bool on);
 /* The way out: the PIN screen, then off. True once it's off. */
 bool quaver_kids_leave(void);
-/* Settings > Kids Mode: the menu item's function. While off it asks to turn
- * it on; while on it is quaver_kids_leave(). Goes Home after a change. */
+/* Home's Kids Mode row (KM-T02). While off it asks to turn it on, with how
+ * much is allowed, or says a PIN has to be set first; while on it is
+ * quaver_kids_leave(). Goes Home after a change. MENU_ATTACHED_USB if USB
+ * was plugged in at the question, else 0. */
 int quaver_kids_screen(void);
 
 /* The PIN dial, full screen: the wheel moves round the digits, OK enters

@@ -707,10 +707,6 @@ MAKE_MENU(quaver_advanced, ID2P(LANG_QUAVER_ADVANCED), NULL, Icon_Submenu,
           /* the root screens */
           &quaver_files, &quaver_plugins, &quaver_bookmarks, &quaver_shortcuts,
           &quaver_system);
-/* quaver: Kids Mode (KM-T01, apps/quaver_kids.c) */
-MENUITEM_FUNCTION(quaver_kids_row, MENU_FUNC_CHECK_RETVAL,
-                  ID2P(LANG_QUAVER_KIDS_MODE), quaver_kids_screen, NULL,
-                  Icon_NOICON);
 #endif /* QUAVER */
 
 /***********************************/
@@ -721,7 +717,7 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
 #ifdef QUAVER
         /* quaver: Appearance / Behaviour / Sound / About / Advanced */
         &quaver_appearance_menu, &quaver_behaviour_menu, &quaver_sound_menu,
-        &quaver_kids_row, &quaver_about_item, &quaver_advanced);
+        &quaver_about_item, &quaver_advanced);
 #else
         &sound_settings,
         &playback_settings,

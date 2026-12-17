@@ -18641,7 +18641,7 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_KIDS_MODE
-  desc: quaver: Settings > Kids Mode: only what a parent allowed, and limits (KM-T01)
+  desc: quaver: Home's Kids Mode row: only what a parent allowed, and limits (KM-T01)
   user: core
   <source>
     *: none
@@ -18654,23 +18654,6 @@
   <voice>
     *: none
     erosqnative: "Kids Mode"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_QUAVER_KIDS_TURN_ON
-  desc: quaver: in Settings > Kids Mode (KM-T01)
-  user: core
-  <source>
-    *: none
-    erosqnative: "Turn On"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Turn On"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Turn On"
   </voice>
 </phrase>
 <phrase>
@@ -18913,7 +18896,7 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_KIDS_ALBUMS
-  desc: quaver: in Settings > Kids Mode: how many are allowed (KM-T01)
+  desc: quaver: turning Kids Mode on: how many are allowed (KM-T01)
   user: core
   <source>
     *: none
@@ -18930,7 +18913,7 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_KIDS_ARTISTS
-  desc: quaver: in Settings > Kids Mode: how many are allowed (KM-T01)
+  desc: quaver: turning Kids Mode on: how many are allowed (KM-T01)
   user: core
   <source>
     *: none
@@ -18947,7 +18930,7 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_KIDS_PODCASTS
-  desc: quaver: in Settings > Kids Mode: how many are allowed (KM-T01)
+  desc: quaver: turning Kids Mode on: how many are allowed (KM-T01)
   user: core
   <source>
     *: none
@@ -18960,39 +18943,5 @@
   <voice>
     *: none
     erosqnative: "Podcasts"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_QUAVER_KIDS_DAILY
-  desc: quaver: in Settings > Kids Mode: playing time a day (KM-T01)
-  user: core
-  <source>
-    *: none
-    erosqnative: "Daily limit"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Daily limit"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Daily limit"
-  </voice>
-</phrase>
-<phrase>
-  id: LANG_QUAVER_KIDS_BEDTIME
-  desc: quaver: in Settings > Kids Mode: no playing between these times (KM-T01)
-  user: core
-  <source>
-    *: none
-    erosqnative: "Bedtime"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Bedtime"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Bedtime"
   </voice>
 </phrase>

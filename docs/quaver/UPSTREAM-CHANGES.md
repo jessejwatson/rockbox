@@ -211,7 +211,7 @@ self-contained.
 | `apps/misc.c` | KM-T01 | `default_event_handler_ex()`: `SYS_QUAVER_KIDS` shows the limit's screen; `system_flush()` saves the time played (power off, USB) |
 | `apps/onplay.c` | KM-T01 | `onplay()` does nothing in Kids Mode |
 | `apps/root_menu.c` | KM-T01 | `wpsscrn()`: Home when Kids Mode didn't let the resume play |
-| `apps/menus/main_menu.c` | KM-T01 | *Settings → Kids Mode*, after *Sound* |
+| `apps/playlist_viewer.c` | KM-T01 | No context menu and no hotkey in the playlist viewer in Kids Mode |
 | `apps/lang/english.lang` | KM-T01 | `LANG_QUAVER_KIDS_*` (appended, `*: none` for other targets) |
 
 ## Known issues

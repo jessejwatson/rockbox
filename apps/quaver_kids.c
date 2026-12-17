@@ -46,7 +46,6 @@
 #include "lang.h"
 #include "misc.h"
 #include "menu.h"
-#include "gui/list.h"
 #include "gui/splash.h"
 #include "gui/yesno.h"
 #include "string-extra.h"
@@ -893,52 +892,13 @@ bool quaver_kids_leave(void)
            quaver_kids_set(false);
 }
 
-/* Settings > Kids Mode: Turn On, then what's set, to check it */
-enum { KS_TURN, KS_PLAYLISTS, KS_ALBUMS, KS_ARTISTS, KS_PODCASTS, KS_VOLUME,
-       KS_DAILY, KS_BEDTIME, KS_COUNT };
-
-static const char *screen_line(int item, void *data, char *buf, size_t size)
-{
-    static const int names[] = {
-        [KS_PLAYLISTS] = LANG_PLAYLISTS, [KS_ALBUMS] = LANG_QUAVER_KIDS_ALBUMS,
-        [KS_ARTISTS] = LANG_QUAVER_KIDS_ARTISTS,
-        [KS_PODCASTS] = LANG_QUAVER_KIDS_PODCASTS,
-        [KS_VOLUME] = LANG_QUAVER_VOLUME_LIMIT, [KS_DAILY] = LANG_QUAVER_KIDS_DAILY,
-        [KS_BEDTIME] = LANG_QUAVER_KIDS_BEDTIME,
-    };
-    char v[24];
-
-    (void)data;
-    strmemccpy(v, str(LANG_OFF), sizeof(v));
-    switch (item)
-    {
-        case KS_TURN:
-            return str(LANG_QUAVER_KIDS_TURN_ON);
-        case KS_VOLUME:
-            if (cfg.volume)
-                snprintf(v, sizeof(v), "%d dB", cfg.volume_max);
-            break;
-        case KS_DAILY:
-            if (cfg.daily)
-                quaver_sleep_format(v, sizeof(v), cfg.daily * 60, NULL);
-            break;
-        case KS_BEDTIME:
-            if (cfg.bed_from != cfg.bed_to)
-                snprintf(v, sizeof(v), "%02d:%02d - %02d:%02d",
-                         cfg.bed_from / 60, cfg.bed_from % 60,
-                         cfg.bed_to / 60, cfg.bed_to % 60);
-            break;
-        default:
-            snprintf(v, sizeof(v), "%d", quaver_kids_count(
-                     QUAVER_KIDS_PLAYLIST + item - KS_PLAYLISTS));
-    }
-    snprintf(buf, size, "%s: %s", str(names[item]), v);
-    return buf;
-}
-
+/* Home's Kids Mode row (KM-T02) */
 int quaver_kids_screen(void)
 {
-    struct simplelist_info info;
+    static char music[64], more[64];
+    static const char *lines[] = { ID2P(LANG_QUAVER_KIDS_CONFIRM), music, more,
+                                   ID2P(LANG_QUAVER_KIDS_CONFIRM_2) };
+    static const struct text_message message = { lines, 4 };
 
     if (reload)
         read_card();
@@ -956,19 +916,13 @@ int quaver_kids_screen(void)
         splash(HZ * 3, ID2P(LANG_QUAVER_KIDS_NO_PIN));
         return 0;
     }
-    simplelist_info_init(&info, str(LANG_QUAVER_KIDS_MODE), KS_COUNT, NULL);
-    info.get_name = screen_line;
-    do
-    {
-        if (simplelist_show_list(&info))
-            return MENU_ATTACHED_USB;
-        if (info.selection < 0)
-            return 0;
-    } while (info.selection != KS_TURN);
-
-    static const char *lines[] = { ID2P(LANG_QUAVER_KIDS_CONFIRM),
-                                   ID2P(LANG_QUAVER_KIDS_CONFIRM_2) };
-    static const struct text_message message = { lines, 2 };
+    /* what's allowed, so an empty list is seen before it's turned on */
+    snprintf(music, sizeof(music), "%s: %d, %s: %d",
+             str(LANG_PLAYLISTS), quaver_kids_count(QUAVER_KIDS_PLAYLIST),
+             str(LANG_QUAVER_KIDS_ALBUMS), quaver_kids_count(QUAVER_KIDS_ALBUM));
+    snprintf(more, sizeof(more), "%s: %d, %s: %d",
+             str(LANG_QUAVER_KIDS_ARTISTS), quaver_kids_count(QUAVER_KIDS_ARTIST),
+             str(LANG_QUAVER_KIDS_PODCASTS), quaver_kids_count(QUAVER_KIDS_PODCAST));
     enum yesno_res r = gui_syncyesno_run(&message, NULL, NULL);
     if (r == YESNO_USB)
         return MENU_ATTACHED_USB;
