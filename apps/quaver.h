@@ -752,6 +752,13 @@ void quaver_get_look(struct quaver_look *l);
  * file access, no allocation (B1-T31) */
 int quaver_loaded_font(const char *path);
 
+/* B1-T79, apps/quaver_splash.c: splashf() and splash_progress() hand a
+ * message over (total > 0: a progress bar). A toast if it has a time and
+ * isn't an error or busy, else a panel; false if it can't draw it (the
+ * stock box then). A toast takes the caller's ticks itself. */
+#include <stdarg.h>
+bool quaver_splash(int ticks, int current, int total, const char *fmt, va_list ap);
+
 /* Resume cards (B1-T57, apps/quaver_resume.c; the cards are B1-T58): the
  * player remembers the last music and the last podcast episode apart, across
  * power off, whatever played since. Home → Player still resumes whatever

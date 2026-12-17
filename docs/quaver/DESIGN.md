@@ -2274,6 +2274,104 @@ installed by the companion) only lights the LCD for its recovery menu and for er
 |---|
 | ![](screenshots/boot/orbit-light.png) |
 
+
+## Messages: toast and panel (B1-T79)
+
+Every Rockbox message (`splash()`, `splashf()`, `splash_progress()`) is drawn by `apps/quaver_splash.c` in the theme's
+look instead of stock's box. A small hook in `apps/gui/splash.c` asks it first. Callers aren't changed: they keep
+their texts and times, and no message waits longer than its caller asked.
+
+### Which one
+
+| Message | Shown as |
+|---|---|
+| Timed (`splash(ticks > 0, …)`) information, e.g. *Liked*, *Added to Favourites*, *Settings Saved*, *Kids Mode is on* | **Toast** |
+| `splash(0, …)`: busy, the work goes on behind it | **Panel** |
+| Any `splash_progress()` | **Panel** with a progress bar |
+| Timed, but ending in `...` or `…` (*Loading...*, *Shutting down...*) | **Panel** |
+| Timed, with a word from the list below: errors, warnings, *Please reboot* | **Panel** |
+| Anything while USB is connected | **Panel** |
+
+The list (`panel_words[]`, matched case-blind; the ones with a leading space only as a whole word): *error*, *err*,
+*fail*, *invalid*, *not found*, *not supported*, *unsupported*, *OOM*, *memory*, *full*, *can't*, *cannot*,
+*couldn't*, *could not*, *unable*, *denied*, *corrupt*, *warning*, *not saved*, *not on this player*, *reboot*. A
+message that asks the user to do something is a panel too, hence *reboot* (*Please reboot to enable*). Matching is on the English text that
+is shown, so a translated build falls back to "timed = toast" for its errors.
+
+Notices that say why nothing happened (*Nothing here yet. Ask a grown-up.*, *No podcasts — subscribe in the Quaver
+app*, *Set a PIN first*, *Database is not ready*) are short information, so they're toasts.
+
+### Toast
+
+- A card at the bottom, centred, as wide as its text (up to the screen less 12 px each side): the accent dot, then
+  the text in 17 Inter (Line) or 15 Inter (Orbit). Two lines at most; the second is cut with *…*.
+- It slides up in 150 ms (eased), stays, and slides back down in 150 ms, all within the caller's time. For a short
+  time the slides take a quarter of it each.
+- The strip behind it (the bottom 80 rows) is kept in a buffer and put back each frame, and once more at the end.
+  Nothing is redrawn by the screen below and nothing is marked dirty, so there's no blank frame or flash. If the
+  screen behind changes while the toast is up (the clock, the progress bar on Now Playing), the change is taken in
+  and put back with it.
+
+### Panel
+
+- A card in the middle of the area under the status bar, 160–280 px wide. The first line of the message is the
+  title in 23 Inter SemiBold (Line) or 23 Inter Display SemiBold (Orbit), if it fits. The rest is wrapped in the
+  body font, up to as many lines as fit; the last is cut with *…*. A progress bar in the accent sits at the bottom,
+  on a track of the text colour at 18 %.
+- The screen behind is dimmed: towards black in Dark (to 37.5 %), half way to white in Light. A panel drawn again
+  (a progress, at most every 50 ms by stock's own limit) dims the saved screen again rather than the screen, so it
+  never gets darker. It only grows while it's up, so it doesn't jitter as the text changes.
+- When it ends, the screen's viewport is marked dirty, as stock does, so the screen behind draws itself again.
+  A progress panel does this only at its last step.
+- **Dim, not blur.** Nobody can measure on an H2 yet. Each panel draw already makes three passes over the screen
+  (taking in what changed, dimming it back, keeping what's shown). A separable box blur adds two more passes, with
+  each pixel split into its three channels and summed over the radius. That's about 76,800 px × 2 passes × ~40
+  cycles: ~6 M cycles, ~6 ms at 1008 MHz if the framebuffer were in cache. It isn't (320 × 240 × 2 = 150 KB), so
+  memory makes it several times that, near the 30 ms limit, and that cost comes on every progress step in the
+  thread doing the work (a database scan, a playlist load). Dimming is one shift and mask per pixel. Worth trying
+  once it can be timed on the player.
+
+### Look
+
+- Colours from `quaver_get_look()`: Line or Orbit, Light or Dark, the accent. Surface: the text colour at 9 % over
+  the background in Dark; in Light, the background mixed 75 % towards white, so the card stands out from the paled
+  page. A 1 px border of the text colour at 16 % (Dark) or 24 % (Light). Corners 12 px, like Home's cards,
+  anti-aliased.
+- Fonts: only the theme's own, already loaded by its skins (`quaver_loaded_font()`, as the Sleep Timer picker does).
+  It never calls `font_load()`: while music plays that shrinks the audio buffer (B1-T31). Without them (a non-Quaver
+  theme) the UI font is used. The UI font setting isn't changed.
+
+### When it's the stock box
+
+`quaver_splash()` returns false and stock draws its box as before: with the screen off (`lcd_active()`), while
+another message is up (a second thread), on a build that isn't 16-bit colour with one screen, or when a toast
+wouldn't fit in its strip with a very large font. It never blocks: a toast sleeps only for its caller's time, and a
+panel draws and returns. It allocates nothing: its buffers (410 KB, two full-screen copies for the panel and two
+80-row strips for the toast) are static, so low memory can't make it fail.
+
+### For other screens (B1-T80)
+
+The panel's parts are kept apart from splash's arguments: `draw_panel(text, parts)`, where `parts` has the progress
+bar (`current`, `total`) and an optional `footer` line in the accent under the text (for a yes/no screen's two
+choices). The dimming (`layer_*`), colours (`get_colours()`), fonts (`font_of()`) and text (`text_clean()`,
+`text_layout()`) are separate functions, so a yes/no screen can use them without a `va_list`.
+
+### Screenshots
+
+Toast over Home, a list and Now Playing; a busy panel (*Shutting down*); an error panel with a title; a progress
+panel; a long toast cut at two lines. In `screenshots/messages/`.
+
+| | Home | List | Now Playing | Busy | Error | Progress | Long |
+|---|---|---|---|---|---|---|---|
+| Line Dark | ![](screenshots/messages/line-dark-toast-home.png) | ![](screenshots/messages/line-dark-toast-list.png) | ![](screenshots/messages/line-dark-toast-nowplaying.png) | ![](screenshots/messages/line-dark-panel.png) | ![](screenshots/messages/line-dark-error.png) | ![](screenshots/messages/line-dark-progress.png) | ![](screenshots/messages/line-dark-long.png) |
+| Line Light | ![](screenshots/messages/line-light-toast-home.png) | ![](screenshots/messages/line-light-toast-list.png) | ![](screenshots/messages/line-light-toast-nowplaying.png) | ![](screenshots/messages/line-light-panel.png) | ![](screenshots/messages/line-light-error.png) | ![](screenshots/messages/line-light-progress.png) | ![](screenshots/messages/line-light-long.png) |
+| Orbit Dark | ![](screenshots/messages/orbit-dark-toast-home.png) | ![](screenshots/messages/orbit-dark-toast-list.png) | ![](screenshots/messages/orbit-dark-toast-nowplaying.png) | ![](screenshots/messages/orbit-dark-panel.png) | ![](screenshots/messages/orbit-dark-error.png) | ![](screenshots/messages/orbit-dark-progress.png) | ![](screenshots/messages/orbit-dark-long.png) |
+| Orbit Light | ![](screenshots/messages/orbit-light-toast-home.png) | ![](screenshots/messages/orbit-light-toast-list.png) | ![](screenshots/messages/orbit-light-toast-nowplaying.png) | ![](screenshots/messages/orbit-light-panel.png) | ![](screenshots/messages/orbit-light-error.png) | ![](screenshots/messages/orbit-light-progress.png) | ![](screenshots/messages/orbit-light-long.png) |
+| Orbit Dark, pink | ![](screenshots/messages/orbit-dark-pink-toast-home.png) | ![](screenshots/messages/orbit-dark-pink-toast-list.png) | ![](screenshots/messages/orbit-dark-pink-toast-nowplaying.png) | ![](screenshots/messages/orbit-dark-pink-panel.png) | ![](screenshots/messages/orbit-dark-pink-error.png) | ![](screenshots/messages/orbit-dark-pink-progress.png) | ![](screenshots/messages/orbit-dark-pink-long.png) |
+
+The stock box, for comparison: ![](screenshots/messages/stock.png). A toast's frames over a list as it slides in and
+out, from the simulator: ![](screenshots/messages/toast-frames.png).
+
 ## Screenshots
 
 From the simulator (`tools/quaver-screenshots.sh build-sim`), in `screenshots/<style>/<mode>/`.
