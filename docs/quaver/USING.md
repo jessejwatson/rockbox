@@ -116,6 +116,22 @@ player stays plugged in, which is easier on the battery than sitting at 100% eve
 
 From your computer: `quaver settings set battery-care 80` (`off`, `60`, `70`, `80`, `90`).
 
+### Kids Mode on the player
+
+Choose what's allowed, the limits and a PIN on the computer first (see [Kids Mode](#kids-mode)), and sync.
+
+- **Turn it on:** on Home, turn the wheel past the last item to the hidden rows, and pick *Kids Mode*. It asks first,
+  and shows how much is allowed. It needs no PIN, and stays on after a restart.
+- **Leave it:** pick *Leave Kids Mode* in the same place, then enter the PIN. Turn the wheel to a digit on the dial and
+  press OK, four times. BACK takes a digit back, or cancels. After five wrong PINs you wait a minute.
+- **What plays:** only what's allowed. Anything else stops or doesn't start, including what an adult was playing.
+- **Volume:** no louder than the limit. Your own Volume Limit comes back when you leave Kids Mode.
+- **The day's limit:** playback pauses with *That's all for today*. OK and the PIN give 15, 30 or 60 minutes more.
+- **Bedtime:** *It's bedtime*. OK and the PIN allow playing until the morning.
+- **No changes:** hold OK does nothing in the lists, and the Now Playing menu can't like songs or edit playlists.
+
+The limits use the player's clock: set it in *Settings → Behaviour → Date & Time*. Until it's set there's no bedtime.
+
 ### Appearance
 
 *Settings → Appearance*:
@@ -464,6 +480,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 37 | Show page cover | Give three shows a `cover.jpg` of different shapes: square, wide (16:9) and tall (1:2), one of them tiny (40 px) and one huge (3000 px). Open each show: the whole cover, rounded corners with no box around them, the wide and tall ones centred on a rounded tile; the top of the cover is never cut off. Same after turning back to *About this show* and forward, after closing the description (BACK), and after playing an episode and coming back from Now Playing. Line and Orbit, Light and Dark, and one other colour. | |
 | 38 | Battery care | With the battery over 65%, note *Settings → Behaviour → Battery Care → Status*'s PMU. Plug into a **wall charger**: *Charger bit: on*, and a charge current on an AXP192. Set *Charge Limit* to 60% and open *Status*: within 10 s *Paused to measure*, *Charger bit: off*, *Charge current* near 0 mA (AXP192), *not charging*. After 10 minutes, *Holding*. Unplug for 10 s and plug in with *Charge Limit* Off: it charges. Hold again, then turn the player off while plugged in, and on: *Charger bit: on* at first. Over USB, with the limit on and over it: *Battery care: holding at 60%*. `/.quaver/battery-care.log` has the switches. | |
 | 39 | Daily Briefing on Home | Sync with the briefing on (or put `/Podcasts/Daily Briefing/2026-12-17 Daily Briefing.mp3` on the card by hand, a few minutes long), turn the player on. *Theme*: Line, Dark. At Home: *Player*, *Music*, *Podcasts*. Turn to *Podcasts*, pause, three slow clicks on: *Music* and *Podcasts* slide up under the card and *Daily Briefing* (bordered in the accent, a speaking-face icon) and *Settings* come up together. One click on: *Settings* in the accent, *Daily Briefing* with a plain border; more clicks stay. One click back: *Daily Briefing*; one more: they slide down to *Podcasts*. Slide up again and press OK on *Daily Briefing*: Now Playing with the briefing (its cover, *1/1*), from the start. Play a minute, BACK: Home, slid up, on *Daily Briefing*. Open *Podcasts*: no *Daily Briefing* show, and the resume card (if any) isn't the briefing. Play a podcast episode, then Home → *Daily Briefing*: it goes on where you left it. MENU → *Speed*: *BRIEFING SPEED*, 1x; pick 1.5x: *1.5x* shows on Now Playing. Play a podcast episode: its own speed (not 1.5x); a song: the music speed. Back to *Daily Briefing*: 1.5x again. Turn off and on: still 1.5x for the briefing. With a `briefing-next.m3u8` (see [Daily Briefing](#daily-briefing)), let the briefing play to its end: the next track plays at its own speed. Put a second briefing named for a later day next to the first: OK plays the later one. Delete the folder over USB, unplug: Home has no *Daily Briefing*, and the slide brings up *Settings* alone, as before. *Theme*: Orbit, Light and Dark: *Daily Briefing* on the ring between *Podcasts* and *Settings*, OK as above. Line Light too, and one other colour. | |
+| 40 | Kids Mode | On the computer: a PIN, one album, *volume -30*, *daily 2*, no bedtime; sync. Play a song that isn't allowed. Home's hidden *Kids Mode*, Yes: Home, and the song stops. *Player*: it doesn't play. Play a song from the album: the volume stops at -30 dB. Turn off and on: still in Kids Mode. After 2 minutes of playing: it pauses, *That's all for today*. OK: the dial; turn the wheel both ways, past 0: the highlight keeps up, a digit a click. A wrong PIN: the dots shake, *Try again*; five: *Wait 0:59*. Then the right PIN, *+15 min*: the song goes on. On the computer, set *bedtime* from an hour ago to an hour from now and sync: playing shows *It's bedtime*; the PIN allows it. *Leave Kids Mode* and the PIN: *Kids Mode is off*, and the volume goes past -30 dB. | |
 
 ## Companion
 

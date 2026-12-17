@@ -3970,6 +3970,18 @@ void playlist_start(int start_index, unsigned long elapsed,
 {
     struct playlist_info* playlist = &current_playlist;
 
+#ifdef QUAVER
+    /* quaver: Kids Mode (KM-T01): only what's allowed, and not past the
+     * day's limit or at bedtime */
+    if (quaver_kids_active())
+    {
+        struct playlist_track_info track;
+        if (playlist_get_track_info(playlist, start_index, &track) < 0 ||
+            !quaver_kids_may_start(track.filename))
+            return;
+    }
+#endif
+
     playlist_write_lock(playlist);
 
     playlist->index = start_index;

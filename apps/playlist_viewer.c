@@ -1131,6 +1131,10 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
             }
             case ACTION_STD_CONTEXT:
             {
+#ifdef QUAVER
+                if (quaver_kids_active()) /* quaver: no editing (KM-T01) */
+                    break;
+#endif
                 int pv_context_result = context_menu(viewer.selected_track);
 
                 if (pv_context_result == PV_CONTEXT_USB)
@@ -1177,6 +1181,10 @@ enum playlist_viewer_result playlist_viewer_ex(const char* filename,
 #ifdef HAVE_HOTKEY
             case ACTION_TREE_HOTKEY:
             {
+#ifdef QUAVER
+                if (quaver_kids_active()) /* quaver: as above (KM-T01) */
+                    break;
+#endif
                 struct playlist_entry *current_track = playlist_buffer_get_track(
                                                             &viewer.buffer,
                                                             viewer.selected_track);

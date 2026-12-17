@@ -23,6 +23,7 @@ self-contained.
 | `apps/quaver_list.c` | Line's lists (B1-T33): the jump buttons (`quaver_list_wheel()`, `quaver_list_action()`, `quaver_list_reset()`, `quaver_list_drawing()`, `quaver_list_jump()` behind `%Qj`) and the track-number split behind `%Qn` / `%Qm` (`quaver_list_split()`). Line's Home (B1-T51): the stop at *Podcasts* and the slide to *Settings* (`home_wheel()`, `home_slide()`), `quaver_home_layout()` behind `%Qh` |
 | `apps/quaver_podcasts.c` | Podcasts (B1-T43; a Home item since B1-T51): the shows and episodes lists (`quaver_podcasts_screen()`; DB-T14: without the Daily Briefing's folder), playing an episode alone from its own position, the hold-OK *Mark as played / unplayed* menu, and `/.quaver/podcasts.state` (read, written through a temp file and renamed, pruned at boot and after USB; `quaver_podcasts_init()`, `_tick()`, `_prune()`). `%Qd` / `%Qg` values (`quaver_podcasts_detail()`, `_played()`). Static memory only (no allocation while music plays). B1-T52: `quaver_is_episode()`, for the podcast speed. B1-T58: the shows list's first item is the resume card (`quaver_podcasts_card()`) |
 | `apps/quaver_card.c` | The resume cards at the top of Music and Podcasts (B1-T58): what to resume (B1-T57's `quaver_resume_*_get()`), the cover (decoded only while nothing plays, or taken from playback's album art), OK (`quaver_card_play()`), and the drawing behind the skins' `%Qc`, `%Qa`, `%Qw`, `%Qo`, `%Qp` (`quaver_card_draw()`) |
+| `apps/quaver_kids.c`, `apps/quaver_kidspin.c`, `apps/quaver_kids.h`, `apps/quaver_shapes.h` | Kids Mode (KM-T01): the card's files, what's allowed, the limits, turning it on and off; the PIN dial and the limits' screen; the anti-aliased shapes shared with `apps/quaver_sleep.c` |
 | `apps/quaver_battery.c` | Battery care (DB-T09): a charge limit while plugged in. Writes the PMU's charger-enable bit (AXP192 0x33 bit 7, AXP2101 0x18 bit 1) through the exported `i2c_reg_setbit1()`; no file in `firmware/` changes. Off by default; `quaver_battery_boot()` turns charging on at every boot. Its thread runs only while the setting is on |
 | `apps/quaver_boot.c` | The boot screen (B1-T25): the Quaver logo in the theme's colours and accent, the version, *Built with Rockbox*. INIT_ATTR |
 | `tools/quaver-boot-logo.py`, `apps/bitmaps/native/quaverlogo.204x50x16.bmp` | The boot logo's mask (B1-T25): red is the mark, green the wordmark (Inter Display SemiBold) |
@@ -205,6 +206,13 @@ self-contained.
 | `apps/root_menu.c`, `apps/root_menu.h` | DB-T14 | Under `#ifdef QUAVER`: Home's *Daily Briefing* item (`briefing` in `menu_table`, `GO_TO_QUAVER_BRIEFING` after `GO_TO_QUAVER_PODCASTS`, `briefing_screen()` plays the latest with `quaver_briefing_play()`); `item_callback` hides it without a briefing on the card (`quaver_briefing_available()`); BACK on Now Playing opened from it goes Home on the item. `QUAVER_ROOT_MENU` gains `briefing` before `settings` |
 | `apps/settings.h`, `apps/settings_list.c` | DB-T14 | Under `#ifdef QUAVER` (inside `HAVE_PITCHCONTROL`): `quaver_briefing_speed` in `global_status`, `briefing speed:` in `.resume.cfg` (default 1x); `quaver_speed_podcast` can be 2 (the briefing) |
 | `apps/lang/english.lang` | DB-T14 | `LANG_QUAVER_BRIEFING_SPEED`: the speed picker's caption while the briefing plays |
+| `apps/SOURCES` | KM-T01 | Build `quaver_kids.c` and `quaver_kidspin.c` when `QUAVER` |
+| `apps/playlist.c` | KM-T01 | `playlist_start()` returns without starting a track Kids Mode doesn't allow, or past a limit |
+| `apps/misc.c` | KM-T01 | `default_event_handler_ex()`: `SYS_QUAVER_KIDS` shows the limit's screen; `system_flush()` saves the time played (power off, USB) |
+| `apps/onplay.c` | KM-T01 | `onplay()` does nothing in Kids Mode |
+| `apps/root_menu.c` | KM-T01 | `wpsscrn()`: Home when Kids Mode didn't let the resume play |
+| `apps/playlist_viewer.c` | KM-T01 | No context menu and no hotkey in the playlist viewer in Kids Mode |
+| `apps/lang/english.lang` | KM-T01 | `LANG_QUAVER_KIDS_*` (appended, `*: none` for other targets) |
 
 ## Known issues
 

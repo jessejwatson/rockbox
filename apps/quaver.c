@@ -395,6 +395,7 @@ static void quaver_action_update(unsigned short id, void *data)
     (void)id;
     (void)data;
     short_play_tick();
+    quaver_kids_tick();     /* KM-T01: its limits and what may play */
     quaver_podcasts_tick(); /* B1-T43: an episode's position */
     quaver_briefing_tick(); /* DB-T10: on to briefing-next.m3u8 */
     quaver_speed_tick();    /* B1-T52: the speed of what plays */
@@ -410,6 +411,7 @@ void quaver_init(void)
     add_event(GUI_EVENT_ACTIONUPDATE, quaver_action_update);
     add_event(PLAYBACK_EVENT_TRACK_FINISH, short_play_track_finish);
     add_event(PLAYBACK_EVENT_START_PLAYBACK, short_play_start);
+    quaver_kids_init();     /* KM-T01: on again if it was on */
     quaver_podcasts_init(); /* B1-T43: episode positions, pruned */
     quaver_resume_init();   /* B1-T57: the last music and episode */
     quaver_speed_init();    /* B1-T50: the saved playback speed */
@@ -935,6 +937,7 @@ void quaver_pending_settings_after_usb(void)
     next_check = current_tick; /* a Scheduled switch missed during USB */
     quaver_liked_forget(); /* a sync may have changed Favourites */
     quaver_podcasts_prune(); /* B1-T43: episodes a sync removed */
+    quaver_kids_after_usb(); /* KM-T01: kids.cfg may be a new one */
     quaver_resume_after_usb(); /* B1-T57: songs or episodes a sync removed */
     quaver_briefing_forget(); /* DB-T14: a sync may have made a new one */
 }
