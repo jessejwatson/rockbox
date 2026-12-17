@@ -103,8 +103,8 @@ func TestPendingAppliedAtNextConnect(t *testing.T) {
 	other.Save(mount)
 
 	var logs bytes.Buffer
-	note, err := r.Apply(mount, slog.New(slog.NewTextHandler(&logs, nil)))
-	if err != nil || !strings.Contains(note, "2 device settings and 1 player setting") {
+	a, err := r.Apply(mount, slog.New(slog.NewTextHandler(&logs, nil)))
+	if note := a.Note; err != nil || !strings.Contains(note, "2 device settings and 1 player setting") {
 		t.Fatalf("apply: %q %v", note, err)
 	}
 	got, _ := config.LoadDevice(mount)
@@ -122,8 +122,8 @@ func TestPendingAppliedAtNextConnect(t *testing.T) {
 	if c.HasPending() || c.Device.Transcode.Format != "opus" {
 		t.Fatalf("not cleared or copy stale: %+v", c.Pending)
 	}
-	if note, _ := r.Apply(mount, nil); note != "" {
-		t.Fatalf("applied twice: %s", note)
+	if a, _ := r.Apply(mount, nil); a.Note != "" {
+		t.Fatalf("applied twice: %s", a.Note)
 	}
 }
 

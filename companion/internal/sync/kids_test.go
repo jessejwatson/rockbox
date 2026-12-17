@@ -2,7 +2,6 @@
 package sync
 
 import (
-	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -37,7 +36,9 @@ func TestSyncWritesKidsCfg(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	edit := fmt.Sprintf("%d + allow playlist /Playlists/Gym.m3u8\n%d - allow artist Gamma\n", wall(-60*time.Second), wall(-30*time.Second))
+	e.mustSync() // generation 1
+	// the player's clock years off, on generation 1
+	edit := "4000000000 1 + allow playlist /Playlists/Gym.m3u8\n100 1 - allow artist Gamma\n"
 	if err := os.WriteFile(kids.EditsPath(e.card), []byte(edit), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -64,10 +65,4 @@ func TestSyncWritesKidsCfg(t *testing.T) {
 	if !s.Allows(kids.Album, "Zed\tGone") || !s.Allows(kids.Playlist, "/Playlists/Gym.m3u8") || s.Allows(kids.Artist, "Gamma") {
 		t.Errorf("settings after the sync: %+v", s.Allowed)
 	}
-}
-
-// wall is now+d as the player's clock says it: local wall-clock seconds.
-func wall(d time.Duration) int64 {
-	l := time.Now().Add(d)
-	return time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), l.Minute(), l.Second(), 0, time.UTC).Unix()
 }

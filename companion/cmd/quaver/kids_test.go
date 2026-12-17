@@ -52,7 +52,11 @@ func TestKidsCommand(t *testing.T) {
 	if out := ok("", "status"); !strings.Contains(out, "isn't set up") {
 		t.Errorf("status before:\n%s", out)
 	}
-	if _, err := run("1234\n4321\n", "pin", "set"); err == nil || kids.There() {
+	ok("", "daily", "60")
+	if out := ok("", "status"); !strings.Contains(out, "No PIN: Kids Mode can't be turned on") {
+		t.Errorf("status before:\n%s", out)
+	}
+	if _, err := run("1234\n4321\n", "pin", "set"); err == nil {
 		t.Error("different PINs were accepted")
 	}
 	if _, err := run("12\n12\n", "pin", "set"); err == nil {

@@ -46,6 +46,7 @@
 #include "fixedpoint.h"
 #include "string-extra.h"
 #include "quaver.h"
+#include "quaver_shapes.h"
 #include "bitmaps/quaver_usb_art.h"
 
 /* --- the ladder ----------------------------------------------------- */
@@ -138,15 +139,7 @@ extern void lcd_alpha_bitmap_part(const unsigned char *src, int src_x,
                                   int src_y, int stride, int x, int y,
                                   int width, int height);
 
-#define SUB 8 /* coordinates in 1/8 px */
-
-enum { SH_SEG, SH_RRECT };
-struct shape {
-    int type;
-    int x0, y0, x1, y1, r; /* 1/8 px */
-};
-
-static bool shape_in(const struct shape *s, int x, int y)
+static bool shape_in(const struct quaver_shape *s, int x, int y)
 {
     long dx = x - s->x0, dy = y - s->y0;
     switch (s->type)
@@ -177,13 +170,23 @@ static bool shape_in(const struct shape *s, int x, int y)
             int64_t qx = dx - ((vx * t) >> 12), qy = dy - ((vy * t) >> 12);
             return qx * qx + qy * qy <= (int64_t)s->r * s->r;
         }
+        case SH_RING: /* round x0,y0, from radius x1 to r */
+        {
+            long d = dx * dx + dy * dy;
+            return d <= (long)s->r * s->r && d >= (long)s->x1 * s->x1;
+        }
+        case SH_MOON: /* the disc round x0,y0 less one as big round x1,y1 */
+        {
+            long ex = x - s->x1, ey = y - s->y1, r2 = (long)s->r * s->r;
+            return dx * dx + dy * dy <= r2 && ex * ex + ey * ey > r2;
+        }
     }
     return false;
 }
 
 /* Fills a shape in colour, blended over what's there, in bands of rows so
  * the alpha buffer stays small. Box in whole pixels, on the screen. */
-static void fill_shape(const struct shape *sh, unsigned colour,
+void quaver_fill_shape(const struct quaver_shape *sh, unsigned colour,
                        int bx, int by, int bw, int bh)
 {
     static unsigned char alpha[(LCD_WIDTH * 16 + 1) / 2];
@@ -271,6 +274,7 @@ void quaver_get_look(struct quaver_look *l)
     l->style = style;
     l->dark = dark;
     l->acc = quaver_usb_accent[style][dark][accent][0];
+    l->ink = quaver_usb_accent[style][dark][accent][1];
     l->muted = mix(l->fg, l->bg, 58);
     l->track = mix(l->fg, l->bg, 18);
 }
@@ -447,11 +451,11 @@ static void draw_ring(int idx)
         y0 = M - (int)(((int64_t)c * (R_TICK * SUB)) >> 31);
         x1 = C + (int)(((int64_t)s * ((R_OUT - 1) * SUB)) >> 31);
         y1 = M - (int)(((int64_t)c * ((R_OUT - 1) * SUB)) >> 31);
-        struct shape sh = { .type = SH_SEG, .x0 = x0, .y0 = y0, .x1 = x1,
-                            .y1 = y1, .r = SUB * 5 / 4 };
+        struct quaver_shape sh = { .type = SH_SEG, .x0 = x0, .y0 = y0, .x1 = x1,
+                                   .y1 = y1, .r = SUB * 5 / 4 };
         int bx = MIN(x0, x1) / SUB - 2, by = MIN(y0, y1) / SUB - 2;
-        fill_shape(&sh, t < filled ? l->acc : l->track, bx, by,
-                   abs(x1 - x0) / SUB + 5, abs(y1 - y0) / SUB + 5);
+        quaver_fill_shape(&sh, t < filled ? l->acc : l->track, bx, by,
+                          abs(x1 - x0) / SUB + 5, abs(y1 - y0) / SUB + 5);
     }
 
     /* the time, centred a little above the middle, and the caption */
@@ -477,10 +481,10 @@ static void draw_bar(int idx)
     for (int i = 0; i < SEGS; i++)
     {
         int x = SEG_X + i * (SEG_W + SEG_GAP);
-        struct shape sh = { .type = SH_RRECT, .x0 = x * SUB, .y0 = SEG_Y * SUB,
-                            .x1 = (x + SEG_W) * SUB, .y1 = (SEG_Y + SEG_H) * SUB,
-                            .r = SEG_R };
-        fill_shape(&sh, i < filled ? l->acc : empty, x, SEG_Y, SEG_W, SEG_H);
+        struct quaver_shape sh = { .type = SH_RRECT, .x0 = x * SUB, .y0 = SEG_Y * SUB,
+                                   .x1 = (x + SEG_W) * SUB, .y1 = (SEG_Y + SEG_H) * SUB,
+                                   .r = SEG_R };
+        quaver_fill_shape(&sh, i < filled ? l->acc : empty, x, SEG_Y, SEG_W, SEG_H);
     }
 }
 

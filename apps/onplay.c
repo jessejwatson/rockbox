@@ -67,6 +67,9 @@
 #include "storage.h"
 #endif
 #include "language.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver: Kids Mode (KM-T01) */
+#endif
 
 static int onplay_result = ONPLAY_OK;
 static bool in_queue_submenu = false;
@@ -1657,6 +1660,11 @@ int onplay(char* file, int attr, int from_context, bool hotkey, int customaction
 {
     const struct menu_item_ex *menu;
     onplay_result = ONPLAY_OK;
+#ifdef QUAVER
+    /* quaver: Kids Mode (KM-T01): no deleting, editing or file actions */
+    if (quaver_kids_active())
+        return onplay_result;
+#endif
     ctx_current_playlist_insert = NULL;
     selected_file_set(from_context, NULL, attr);
 

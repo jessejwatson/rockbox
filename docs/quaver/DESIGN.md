@@ -1127,9 +1127,14 @@ that file, so an edit made over USB would be lost or overwritten. Instead:
    - Each apply replaces the file.
 
 **Reading.** The companion shows `config.cfg` with the sound settings the firmware keeps in `/.rockbox/.resume.cfg`
-(`volume`, `pitch`, `speed`), and the pending file over both. A row from the pending file is marked *pending* until
+(`volume`, `pitch`, `speed`), and the pending file over both. Where `config.cfg.new` or `.resume.cfg.new` exists, it's
+read instead: the firmware saves to those and renames them only at its next boot (USA-T12). A row from the pending file is marked *pending* until
 the player applies it. After the next connect, Home and *Player settings* show the result file: applied count, time
 and each rejection.
+
+**The newest change wins.** A change made on a computer while the card was unplugged is written here at the next
+sync only if the player hasn't changed the same setting since the computer last saw it; otherwise the player's is
+kept, and the sync says so. See *The newest change wins (USA-T12)* under the known cards.
 
 **Validation, before anything is written:**
 - **Quaver settings, exactly:**
@@ -1709,6 +1714,144 @@ to 15% high while charging, some drain. In the sim, `/.quaver/battery-sim` is th
 such as `1 90 4020`), and the 10 minutes are 10 seconds. `tools/quaver-usb-block.py`'s last argument is the seconds to
 the next briefing.
 
+## Kids Mode (KM-T01)
+
+Only the music and podcasts a parent allowed, with a volume cap, a daily time limit and a bedtime. Turning it on is
+free; leaving it needs a 4-digit PIN, which is set in the companion. The player core is `apps/quaver_kids.c` (the API is
+in `apps/quaver.h`); Home and the quick add are KM-T02, the companion is KM-T03.
+
+### The files on the card
+
+All three are UTF-8 text with one item per line, `\n` line ends (`\r\n` is read too), up to 600 bytes a line. Blank
+lines, lines starting with `#` and lines with an unknown first word are skipped, so either side can add to them. Names
+are compared ignoring the case of A to Z. A tab or a line end inside a tag is written as a space, and the player
+compares its own tags the same way.
+
+**`/.quaver/kids.cfg`**: the companion writes it (to a temporary file, then renamed), the player only reads it.
+
+```
+quaver-kids 1
+generation 12
+pin 0123456789abcdef 9e9bcfa3f86b647d
+volume_max -20
+daily_minutes 90
+bedtime 19:30 06:30
+allow playlist /Playlists/Bedtime Songs.m3u8
+allow album The Wiggles<TAB>Hot Potato
+allow artist Justine Clarke
+allow podcast Story Time
+```
+
+| Line | Meaning | Missing or malformed |
+|---|---|---|
+| `quaver-kids 1` | The first line; the number changes only if old firmware would misread the file | The whole file is ignored, as if it weren't there |
+| `generation <n>` | The companion's number for this file (see "Companion: Kids Mode's settings") | Edits are written without one |
+| `pin <salt> <hash>` | 16 hex digits each, see below | Kids Mode can't be turned on, and can be left without a PIN |
+| `volume_max <dB>` or `off` | The cap, a whole number of dB (the H2: -74 to 0) | No cap |
+| `daily_minutes <n>` | Playing time a day, 1 to 1440; `0` is no limit | No limit |
+| `bedtime HH:MM HH:MM` or `off` | No playback from the first time to the second, over midnight if it's the earlier one; the same time twice is off | Off |
+| `allow playlist <path>` | The absolute path on the card; every track in it may play | |
+| `allow album <album artist><TAB><album>` | The album artist tag, or the artist tag on a track without one | |
+| `allow artist <name>` | Tracks whose artist or album artist it is | |
+| `allow podcast <folder>` | The show's folder name in `/Podcasts` | |
+
+The player keeps up to 1,000 allowed items and 48 KB of names (each with its end, so a name counts one byte more). Items past that aren't allowed.
+
+**`/.quaver/kids.state`**: the player's own (written to `kids.state.tmp`, then renamed). The companion may read it, and
+must not write or delete it: deleting it turns Kids Mode off, and the cap then stays as the Volume Limit.
+
+```
+quaver-kids-state 1
+on 1
+volume_limit 0
+date 2026-12-17
+used 3120
+extra 15
+bedtime_ok 2026-12-17
+tries 0
+```
+
+| Line | Meaning |
+|---|---|
+| `on 0\|1` | Kids Mode is on |
+| `volume_limit <dB>` | The user's own Volume Limit, put back when Kids Mode is left |
+| `date`, `used`, `extra` | The day, the seconds played on it and the minutes the PIN added; a new day starts both at 0 |
+| `bedtime_ok` | The evening (the date bedtime started on) the PIN allowed, `-` for none |
+| `tries` | Wrong PINs in a row, so a restart doesn't give five new ones |
+
+It's saved at once when Kids Mode or an allowance changes or a PIN is wrong, as playback pauses or stops, and at most
+every 60 s while it plays.
+
+**`/.quaver/kids-edits.txt`**: the parent's quick adds and removes on the player, appended in order. There is no header.
+The player counts them on top of `kids.cfg` straight away.
+
+```
+1765962000 12 + allow podcast Story Time
+1765962030 12 - allow album The Wiggles<TAB>Hot Potato
+```
+
+The first number is the player's Unix time, which is local wall-clock seconds as in the play log. The second is the
+`generation` of the `kids.cfg` the player had, left out if it had none (`1765962000 + allow …`); the player reads
+both forms. The companion applies the
+lines in order to its own list, writes the new `kids.cfg`, then deletes the file. Applying a line twice changes
+nothing, so a sync stopped between the two is harmless.
+
+### On the player
+
+**On and off.** The way in and out is a *Kids Mode* row in the hidden part of Home, above *Settings* (KM-T02), which
+calls `quaver_kids_screen()`. While off it asks to confirm, with how many of each kind are allowed, or says *Set a PIN in
+the companion first*. While on it asks for the PIN. Both then go Home. `quaver_kids_set()` saves `kids.state`
+first and changes nothing if that fails, so a restart never undoes it.
+
+**The PIN dial** (`apps/quaver_kidspin.c`) stands for the wheel: 0 to 9 round Orbit's ring (round 160, 131, radius
+100), a solid band with finger holes in Orbit, two 1.5 px circles in Line. Turning the wheel moves the accent disc a
+digit at a time, clockwise for clockwise whatever *Scrolling* says, and round past 9 to 0. OK enters the digit, BACK
+takes one back or leaves, and the fourth is checked at once. A wrong PIN shakes the dots. After five in a row it waits
+a minute; a restart starts the minute again. It's drawn like the Sleep Timer's picker (shapes in
+`apps/quaver_shapes.h`, the theme's loaded fonts), so it's safe while music plays. A turn redraws two digits only.
+
+**What may play.** `playlist_start()` asks first, so nothing that isn't allowed starts, including the resume at power
+on. A track reached another way (further on in a playlist, or playing as Kids Mode is turned on) is stopped at the
+next action update, so a moment of it (under a second) may be heard. A track is allowed by its show's folder, its
+tags, or an allowed playlist with it in; the last answer is kept.
+
+**The limits.** The volume cap goes into stock's Volume Limit, if it's lower than the user's. Playing time is counted
+by the tick, against the player's clock's date. At a limit the UI thread pauses playback and posts `SYS_QUAVER_KIDS`;
+whatever screen is open hands it to `default_event_handler()`, as it does USB, and the message shows over it. The screen
+isn't lit for it. OK and the PIN add 15, 30 or 60 minutes, or allow the rest of the night, and what was paused goes on.
+BACK leaves it paused. With the clock not set, bedtime is off and the time played isn't started again each day.
+
+**No editing.** `onplay()` (hold OK on a list) and the playlist viewer's own menu do nothing. The first also stops *Shuffle All*: stock runs it through
+that menu. The Now Playing menu has no *Like*, *Add to Playlist* or *Playing Next*.
+
+![The PIN dial in each theme, the wait, and the two limits](screenshots/kids/player.png)
+
+Checks: `tools/quaver-kids-test/run.sh` (the files, the hash, the limits).
+
+### The PIN hash
+
+Rockbox's core has no SHA-256, so this is 64-bit FNV-1a, iterated. It keeps the PIN from being read in a text
+editor, no more: with 10,000 PINs to try, a computer finds it from any hash, and anyone who can edit the card can
+remove the files.
+
+```
+fnv1a(bytes):  h = 0xcbf29ce484222325
+               for each byte b:  h = ((h XOR b) * 0x100000001b3) mod 2^64
+text = salt + ":" + pin           ASCII; the salt as its 16 lowercase hex digits, the PIN as its 4 digits
+h = fnv1a(text)
+repeat 10000 times:  h = fnv1a(h as 8 bytes, little-endian, then text)
+hash = h as 16 lowercase hex digits
+```
+
+The salt is 8 random bytes, new each time the PIN is set. Test vectors (`tools/quaver-kids-pin.py --check`; with a PIN
+it prints a `pin` line):
+
+| Salt | PIN | Hash |
+|---|---|---|
+| `0123456789abcdef` | `1234` | `9e9bcfa3f86b647d` |
+| `0123456789abcdef` | `0000` | `7b6de6d1a99dafd2` |
+| `00000000deadbeef` | `9075` | `1e4d6a83c580307f` |
+
 ## Boot screen
 
 B1-T25. While Rockbox starts, the H2 shows the Quaver logo instead of the Rockbox one (`apps/quaver_boot.c`, called
@@ -1912,7 +2055,9 @@ The companion keeps a list of every card it has seen in `cards.yaml` in its conf
 - `pending`: changes made on this computer while it was unplugged. `pending.device` is the whole edited
   `device.yaml`, and `pending.fields` the yaml paths that differ from the copy (`transcode.format`,
   `podcasts.keep`; a list such as `libraries` is one field). `pending.player` is player settings, validated as
-  `quaver settings set` validates them.
+  `quaver settings set` validates them, each with `seen`: the player's value as this computer last saw it
+  (USA-T12, below);
+- `kept`: the player settings the last write dropped because the player's were newer (USA-T12).
 
 **Who writes it.** Every writer takes an `flock` on `cards.yaml.lock` and replaces the file atomically:
 - the agent, as it detects a card (`agent.Agent.Seen`) and loses one;
@@ -1929,7 +2074,8 @@ its lock) and, failing that, by the sync itself, after it takes the lock and bef
 `device.yaml`, with each edited field set from the edit. If the card's `device.yaml` differs from the copy (another
 computer saved it), the edited fields still win, the rest stays as on the card, and the log notes it. Player
 changes go into the card's `pending-settings.cfg` through `devsettings.Queue`, so the player applies them as in
-*Settings from the companion*. After both are written, `pending` is cleared and the copies refreshed. A dry run
+*Settings from the companion*, except those the player changed since (*The newest change wins*, below). After both
+are written, `pending` is cleared and the copies refreshed. A dry run
 plans with the merged `device.yaml` in memory and writes nothing.
 
 **Settings screens.** `known.PlayerSettings` is the player settings of a mounted card (`OnCard`: the card's files)
@@ -1947,6 +2093,47 @@ nothing. `Env.Poll` sets the interval, and tests switch it off and probe by hand
 
 **Remove** (`d` on Home for an unplugged card, `quaver cards remove`) deletes the entry and its pending changes.
 It never touches the card, and the card is listed again the next time it's plugged in.
+
+### The newest change wins (USA-T12)
+
+A player setting changed on a computer while the card is unplugged waits in `cards.yaml` for the card's next sync.
+The player may change the same setting meanwhile, and its change is then the newer one. Writing the computer's into
+`pending-settings.cfg` would undo it, so the companion compares values, not times: the player's clock may be wrong,
+and the computer's isn't the player's.
+
+- **What the computer saw.** `QueuePlayer` records each change with `seen`, the setting's value in the copy (the
+  player's settings with the card's own pending file over them; `set: false` when it isn't in them, its default).
+  Changing the same setting again keeps the first `seen`, since the copy is the same until the card is seen.
+- **At the write** (`Registry.Apply`, from a sync or as soon as the card is seen), each queued change is compared
+  with the card's settings now, the same way (`devsettings.Read`, with any pending file still on the card over
+  them):
+  - **unchanged** since `seen`: the computer's is the newer change, and it's queued;
+  - **changed**: the player's (or another computer's, already written to the card) is newer, so it's kept, and the
+    computer's is dropped;
+  - **the same value** as the computer's: nothing to do, and nothing is said.
+- **Said.** `Applied.Kept` lists the dropped changes. The sync's result has `PlayerKept` (*Kept the player's newer
+  Theme (Orbit)*), which `quaver sync`, the terminal UI's sync screen and the notification show. The card's entry
+  keeps them in `kept` for *Player settings*, until a setting is next changed on this computer.
+- **No firmware step.** Once a change is in `pending-settings.cfg`, the player applies it at the unplug or the next
+  boot, before anyone can change a setting on it, so the check at the write is the last that matters.
+- **The card's settings are current when it mounts.** A setting accepted on the player is saved at the next storage
+  idle, which `system_flush()` forces when USB connects. The sound settings in `.resume.cfg` (volume, pitch, speed)
+  are written only every 15 minutes unless a settings save is due, so `quaver_usb_screen_enter()` asks for one and
+  runs it, still before the USB acknowledge: `config.cfg` is written if a setting changed, and `.resume.cfg` always.
+  That's Quaver code, not a core change.
+- **`.new` files.** The firmware writes `config.cfg.new` and `.resume.cfg.new`, and renames them over `config.cfg`
+  and `.resume.cfg` only at its next boot (`settings_load()`). `devsettings.Read` reads a `.new` file when there is
+  one: it's the newer, and it's whole.
+- **Between computers.** Queued changes don't travel in `settings.json`: each computer's reach the card only through
+  its own sync, and the card's settings are what they're compared with. A change another computer wrote first is
+  newer than what this computer saw, so it's kept.
+- **Known limit.** If the player changes a setting and then back to the value the computer saw (A→B→A), the change
+  can't be seen, and the computer's applies. A change queued before USA-T12 (no `seen`) applies as before.
+- **Tests.** `internal/known/newest_test.go` (both orders, defaults, two computers, the limit, with the computer's
+  clock in 1971) and `TestSyncKeepsPlayersNewerSetting`. `tools/quaver-settings-newest-test.sh` runs the simulator
+  with the companion's code between its USB connections: a volume change on the player just before USB is on the
+  card, kept over a change queued earlier on the computer; and the computer's change, queued after it saw the
+  player's, is applied. Without the flush on connect, its first check fails.
 
 ## Companion: settings on the card (DB-T08)
 
@@ -2982,25 +3169,50 @@ change for the card (`config.OnSave`).
 iterated FNV-1a hash are kept, so `quaver kids pin set` is also the reset: the player takes the new hash at the next
 sync. Kevin's test vectors are in `kids_test.go`.
 
+**Generations.** `kids.cfg` has a `generation N` line after `quaver-kids 1`. N goes up by one each time a computer
+writes a `kids.cfg` that differs from the card's, carrying on from the card's (another computer's) number. The
+player writes the generation of the `kids.cfg` it had loaded on each edit line, and leaves it out if that had none
+(or there was no `kids.cfg`), so a companion that can't read the generation still reads the line:
+
+```
+<seconds> <generation> + allow <kind> <name>
+<seconds> <generation> - allow <kind> <name>
+```
+
+The companion keeps when each generation was written (its own clock) in `/.quaver/kids-generations.txt`,
+`<generation> <RFC 3339 time>` lines, the last 100; the player doesn't read it. It's written before `kids.cfg`, so an
+edit made on a generation always finds its time. A line without the generation (`<seconds> + allow …`) is read as an
+unknown generation.
+
 **At each sync**, as its last step after the playlists (`sync.Session.kidsMode`, `kids.Sync`):
 1. the player's edits are merged into `kids.yaml`;
-2. `kids.cfg` is written atomically (a temporary file, flushed, renamed), only if it differs. Items not on the card
-   now are left out of it, but stay in `kids.yaml`, and return when they're synced again. Past the player's 1,000
-   items or 48 KB of names, the rest are left out and logged;
-3. only then is `kids-edits.txt` deleted. If `kids.cfg` can't be written, the edits stay for the next sync.
+2. the settings are exchanged with the card's `settings.json` (`cardsettings.Merge`, as at the sync's start), so the
+   player's edits are there before their file goes, and another computer that sees the card next has them;
+3. `kids.cfg` is written atomically (a temporary file, flushed, renamed) in the next generation, only if it differs.
+   Items not on the card now are left out of it, but stay in `kids.yaml`, and return when they're synced again. Past
+   the player's 1,000 items or 48 KB of names, the rest are left out and logged;
+4. only then is `kids-edits.txt` deleted. If `kids.cfg` can't be written, the edits stay for the next sync.
 
-`kids.state` is only read (`quaver kids status`). A computer where Kids Mode isn't set up (no `kids.yaml`) leaves
-the card's files alone: another computer may have set it up with settings sync off. Kids Mode's step never fails a
-sync: a problem is logged, and the player keeps the `kids.cfg` it has.
+The edits are merged only there, once a sync: not at the other times the settings are exchanged (the agent seeing a
+card, the terminal UI every few seconds). `kids.state` is only read (`quaver kids status`). A computer where Kids Mode
+isn't set up (no `kids.yaml`) leaves the card's files alone: another computer may have set it up with settings sync
+off. Kids Mode's step never fails a sync: a problem is logged, and the player keeps the `kids.cfg` it has.
 
-**Merging, last writer wins.** Each allowed or removed item has its own time, `at`. The player's edits are applied
-in their order; one wins if it's later than the item's last change on this computer (a later line about the same
-item always follows an earlier one). The player's seconds are its local wall-clock time, read as this computer's
-local time. An edit with a time before 2020 (a player whose clock wasn't set) or after the computer's clock counts
-as made at the sync. Lines that can't be read (one cut short when the player was switched off, or of a kind this
-version doesn't know) are left out and logged. The same edits merged twice change nothing.
+**Merging the player's edits.** The player's clock isn't used: it may be unset, or years off. An edit wins unless a
+computer changed its item after the generation the player had was written: the player didn't know of that change,
+and the computer's wins. An edit without a generation (the player had no `kids.cfg` with one), or on a generation
+whose time isn't known, loses to any change a computer made to the item, and goes in for an item no computer has changed. Of an item's
+edits that win, the last in the file decides. An applied edit counts as made when its generation was written (a new
+item's, at the merge), so the same edits merged again change nothing, and a parent's change made since still wins
+over them. Lines that can't be read (one cut short when the player was switched off, or of a kind this version
+doesn't know) are left out and logged.
 
 **Between computers** each item travels as its own `kids/item/<kind>:<name in lower case>` in `settings.json`
+(DB-T08), stamped with its `at` rather than the file's time. A removal is a tombstone. Arriving items are applied with
+the winning time (`kids.Settings.Adopt`). A card's Kids Mode items are checked like the rest: a name the player
+couldn't use, a volume out of range or a PIN that isn't a salt and a hash is dropped. The PIN's hash travels, so any
+computer can reset it.
+
 (DB-T08), stamped with its `at` rather than the file's time, so a player's edit keeps the player's time. A removal
 is a tombstone. `cardsettings.Merge` merges the card's `kids-edits.txt` before anything else, so the player's edits
 are in `settings.json` from the same sync, before the sync step deletes the file: another computer that sees the

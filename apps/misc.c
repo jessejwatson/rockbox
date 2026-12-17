@@ -348,6 +348,9 @@ bool settings_parseline(char* line, char** name, char** value)
 
 static void system_flush(void)
 {
+#ifdef QUAVER
+    quaver_kids_flush(); /* quaver: Kids Mode's time played (KM-T01) */
+#endif
     playlist_shutdown();
     tree_flush();
     open_plugin_cache_flush();
@@ -705,6 +708,12 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             system_restore();
             return SYS_USB_CONNECTED;
         }
+
+#ifdef QUAVER
+        case SYS_QUAVER_KIDS: /* quaver: Kids Mode stopped playback (KM-T01) */
+            quaver_kids_event();
+            break;
+#endif
 
         case SYS_POWEROFF:
         case SYS_REBOOT:

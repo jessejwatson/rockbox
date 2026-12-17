@@ -139,6 +139,10 @@ type Result struct {
 	// PodcastNote says why no podcast episodes were planned despite
 	// subscriptions (B1-T45: Plan.PodcastNote).
 	PodcastNote string `json:",omitempty"`
+	// PlayerKept says the player settings queued on this computer that
+	// the player had changed since, so its newer values were kept
+	// (USA-T12: "Kept the player's newer Theme (Orbit)"), or "".
+	PlayerKept string `json:",omitempty"`
 	// Warnings are problems that didn't fail the sync or a song: a
 	// playlist edit the server refused, kept on the player (B1-T13).
 	Warnings []*Problem `json:",omitempty"`
@@ -401,8 +405,12 @@ func (s *Session) applySaved() error {
 		}
 		return nil
 	}
-	if _, err := s.Cards.Apply(s.Mount, s.Log); err != nil {
+	a, err := s.Cards.Apply(s.Mount, s.Log)
+	if err != nil {
 		return err
+	}
+	if len(a.Kept) > 0 {
+		s.Result.PlayerKept = known.KeptSummary(a.Kept)
 	}
 	dev, err := config.LoadDevice(s.Mount)
 	if err != nil {
@@ -1131,6 +1139,8 @@ func (s *Session) Finish(notify bool, res *Result, err error) {
 			s.Notify("Quaver sync done, with a warning", name+": "+res.Warnings[0].Summary()+res.moreWarnings(1)+fw)
 		case s.Result.Firmware != "":
 			s.Notify("Quaver sync done, firmware updated", name+":"+fw+" Sync: "+res.String())
+		case res.PlayerKept != "":
+			s.Notify("Quaver sync done", name+": "+res.String()+". "+res.PlayerKept+"."+fw)
 		default:
 			s.Notify("Quaver sync done", name+": "+res.String()+fw)
 		}

@@ -44,6 +44,7 @@
 #include "font.h"
 #include "screen_access.h"
 #include "settings.h"
+#include "ata_idle_notify.h"
 #include "lang.h"
 #include "rbunicode.h"
 #include "string-extra.h"
@@ -1409,6 +1410,16 @@ void quaver_usb_screen_enter(bool early_usb)
     qvus_located = false;
     if (early_usb) /* no filesystem: "Connected" only */
         return;
+
+    /* USA-T12: the companion keeps the player's newer settings by
+     * comparing them with what it last saw, so they must be on the card
+     * before the computer mounts it. A change made in a menu is written
+     * at the next storage idle, which system_flush() has just forced, but
+     * volume, pitch and speed (.resume.cfg) only every 15 minutes unless a
+     * settings save is due. Ask for one and write it now: config.cfg only
+     * if a setting changed, .resume.cfg always. */
+    settings_save();
+    call_storage_idle_notifys(true);
 
     qvus_prepare();
 

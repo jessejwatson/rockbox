@@ -34,13 +34,24 @@ type State struct {
 	Pending File // pending-settings.cfg: not applied yet
 }
 
+// saved is the file the player saved last: it writes its settings to
+// config.cfg.new and .resume.cfg.new, and renames them over config.cfg and
+// .resume.cfg only at its next boot (apps/settings.c), so a .new file is
+// newer than the one it replaces, and whole (USA-T12).
+func saved(path string) string {
+	if _, err := os.Stat(path + ".new"); err == nil {
+		return path + ".new"
+	}
+	return path
+}
+
 // Read loads a card's settings.
 func Read(mount string) (*State, error) {
-	cur, err := Load(ConfigPath(mount))
+	cur, err := Load(saved(ConfigPath(mount)))
 	if err != nil {
 		return nil, err
 	}
-	res, err := Load(ResumePath(mount))
+	res, err := Load(saved(ResumePath(mount)))
 	if err != nil {
 		return nil, err
 	}
