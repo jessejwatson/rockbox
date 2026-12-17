@@ -682,6 +682,12 @@ int quaver_sounds_screen(void);
 int quaver_sounds_now_playing(void);
 bool quaver_sounds_playing(void);
 bool quaver_sounds_was_last(void);
+/* SFS-T05: a file in /Sounds by the name the list shows ("01 Brown
+ * noise.flac" is "Brown noise"; the companion's sounds.DisplayName()) */
+const char *quaver_sound_name(const char *file, char *buf, size_t size);
+/* SFS-T05: the parent's remove of one sound while all sounds are allowed:
+ * all off, then each other sound on the card on by name */
+bool quaver_sounds_kids_remove(const char *name);
 void quaver_sounds_init(void);
 void quaver_sounds_tick(void);
 
@@ -859,6 +865,8 @@ enum quaver_kids_kind {
     QUAVER_KIDS_ALBUM,          /* artist: the album artist; name: the album */
     QUAVER_KIDS_ARTIST,         /* name: the artist (or album artist) */
     QUAVER_KIDS_PODCAST,        /* name: the show's folder in /Podcasts */
+    QUAVER_KIDS_SOUND,          /* SFS-T05: name: a sound's display name */
+    QUAVER_KIDS_SOUNDS,         /* SFS-T05: all of /Sounds; name "" */
     QUAVER_KIDS_KINDS
 };
 struct quaver_kids_item {
@@ -905,8 +913,12 @@ bool quaver_kids_item(int kind, int i, struct quaver_kids_item *item);
 unsigned int quaver_kids_generation(void);
 /* The item itself is on the list, ignoring case (A to Z) */
 bool quaver_kids_listed(int kind, const char *name, const char *artist);
+/* SFS-T05: the sound with this display name may play: it, or all sounds,
+ * is on the list */
+bool quaver_kids_sound_allowed(const char *name);
 /* A track may play: its show is allowed; or its album, artist or album
- * artist (from its tags) is; or it's in an allowed playlist. Says what the
+ * artist (from its tags) is; or it's in an allowed playlist; or, in
+ * /Sounds, the sound is (quaver_kids_sound_allowed()). Says what the
  * list says whether or not Kids Mode is on. path is absolute. Reads the
  * file's tags and perhaps the playlists when the answer isn't known yet:
  * for one track, not for each row of a list. */
@@ -934,9 +946,9 @@ bool quaver_kids_may_start(const char *path);
 /* Kids Mode's screens (KM-T02), apps/quaver_kids_ui.c. Home (apps/
  * root_menu.c): a Kids Mode row in its hidden part, above Settings (it's
  * quaver_kids_screen()); while Kids Mode is on, Home's items are the card,
- * Music (quaver_kids_music_screen()), Podcasts (the allowed shows only)
- * and, hidden, Leave Kids Mode; Music and Podcasts are hidden while
- * nothing in them is allowed. */
+ * Music (quaver_kids_music_screen()), Podcasts (the allowed shows only),
+ * Sounds (the allowed sounds only, SFS-T05) and Leave Kids Mode; Music,
+ * Podcasts and Sounds are hidden while nothing in them is allowed. */
 #define QUAVER_KIDS_NAME       "Kids Mode"
 #define QUAVER_KIDS_LEAVE_NAME "Leave Kids Mode"
 /* Music: the allowed playlists, albums and artists on the card, A to Z.

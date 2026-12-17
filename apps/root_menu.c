@@ -375,9 +375,9 @@ static int wpsscrn(void* param)
     (void)param;
 #ifdef QUAVER
     /* quaver (SFS-T01): a sound has its own Now Playing; a sound's
-     * playlist isn't resumed here, Sounds opens instead. Not in Kids
-     * Mode: Sounds isn't on the kids Home (and a sound can't play) */
-    if (!quaver_kids_active())
+     * playlist isn't resumed here, Sounds opens instead. In Kids Mode
+     * only with sounds on the kids Home (SFS-T05; one playing is allowed) */
+    if (!quaver_kids_active() || quaver_sounds_available())
     {
         if (quaver_sounds_playing())
             return quaver_sounds_now_playing();
@@ -785,7 +785,9 @@ static const struct menu_item_ex *kids_home[] = {
 #ifdef HAVE_TAGCACHE
     &kids_music_item,
 #endif
-    &quaver_podcasts, &kids_leave_item,
+    &quaver_podcasts,
+    &quaver_sounds,     /* SFS-T05: the allowed sounds, hidden without any */
+    &kids_leave_item,
 };
 static const struct menu_item_ex **adult_home;
 static int adult_home_flags;

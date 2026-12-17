@@ -104,6 +104,8 @@ static char pool[POOL_SIZE];        /* the file names, NUL-ended */
 static uint16_t sounds[MAX_SOUNDS]; /* offsets in pool, sorted */
 static int count;
 static int known = -1;              /* -1 not read, 0 none, 1 some */
+static bool known_kids;             /* known for Kids Mode, at: */
+static unsigned int known_gen;      /* its list's generation */
 
 /* the state */
 static char last_sound[MAX_PATH];   /* a file name in /Sounds */
@@ -127,11 +129,41 @@ bool quaver_is_sound(const char *path)
 
 /* --- the files ----------------------------------------------------------- */
 
-static bool sound_listed(DIR *d, struct dirent *e)
+/* "01 Brown noise.flac" → "Brown noise": the sort prefix, exactly two
+ * digits and a space, once, and the extension go. The companion's
+ * sounds.DisplayName() is the same: Kids Mode's kids.cfg names sounds by it
+ * ("50 01 Sea.wav" is "01 Sea", "7 Up.flac" stays "7 Up"). */
+const char *quaver_sound_name(const char *file, char *buf, size_t size)
+{
+    strmemccpy(buf, file, size);
+    char *dot = strrchr(buf, '.');
+    if (dot)
+        *dot = '\0';
+    if (strlen(buf) > 3 && isdigit((unsigned char)buf[0]) &&
+        isdigit((unsigned char)buf[1]) && buf[2] == ' ')
+        memmove(buf, buf + 3, strlen(buf + 3) + 1);
+    return buf;
+}
+
+static bool sound_file(DIR *d, struct dirent *e)
 {
     return e->d_name[0] != '.' && !(dir_get_info(d, e).attribute & ATTR_DIRECTORY)
         && (filetype_get_attr(e->d_name) & FILE_ATTR_MASK) == FILE_ATTR_AUDIO
         && sizeof(SOUNDS_DIR) + strlen(e->d_name) < MAX_PATH;
+}
+
+/* a sound for the list: in Kids Mode only the allowed ones (SFS-T05) */
+static bool sound_listed(DIR *d, struct dirent *e)
+{
+    char name[MAX_PATH];
+    return sound_file(d, e) && (!quaver_kids_active() ||
+        quaver_kids_sound_allowed(quaver_sound_name(e->d_name, name, sizeof(name))));
+}
+
+static void known_for(void)
+{
+    known_kids = quaver_kids_active();
+    known_gen = quaver_kids_generation();
 }
 
 static int cmp_name(const void *a, const void *b)
@@ -162,12 +194,18 @@ static void load_sounds(void)
     }
     qsort(sounds, count, sizeof(sounds[0]), cmp_name);
     known = count > 0;
+    known_for();
 }
 
 bool quaver_sounds_available(void)
 {
+    /* Kids Mode turned on or off, or its list changed: again */
+    if (known >= 0 && (known_kids != quaver_kids_active() ||
+                       (known_kids && known_gen != quaver_kids_generation())))
+        known = -1;
     if (known < 0)
     {
+        known_for();
         /* Home asks: is there one at all (stops at the first) */
         known = 0;
         DIR *d = opendir(SOUNDS_DIR);
@@ -188,20 +226,22 @@ void quaver_sounds_forget(void)
     known = -1;
 }
 
-/* "01 Brown noise.flac" → "Brown noise": the sort prefix, exactly two
- * digits and a space, once, and the extension go. The companion's
- * sounds.DisplayName() is the same: Kids Mode's kids.cfg names sounds by it
- * ("50 01 Sea.wav" is "01 Sea", "7 Up.flac" stays "7 Up"). */
-static const char *sound_name(const char *file, char *buf, size_t size)
+bool quaver_sounds_kids_remove(const char *name)
 {
-    strmemccpy(buf, file, size);
-    char *dot = strrchr(buf, '.');
-    if (dot)
-        *dot = '\0';
-    if (strlen(buf) > 3 && isdigit((unsigned char)buf[0]) &&
-        isdigit((unsigned char)buf[1]) && buf[2] == ' ')
-        memmove(buf, buf + 3, strlen(buf + 3) + 1);
-    return buf;
+    char other[MAX_PATH];
+    bool ok = quaver_kids_edit(false, QUAVER_KIDS_SOUNDS, "", NULL);
+    DIR *d = ok ? opendir(SOUNDS_DIR) : NULL;
+    if (d)
+    {
+        struct dirent *e;
+        while (ok && (e = readdir(d)))
+            if (sound_file(d, e) &&
+                strcasecmp(quaver_sound_name(e->d_name, other, sizeof(other)), name))
+                ok = quaver_kids_edit(true, QUAVER_KIDS_SOUND, other, NULL);
+        closedir(d);
+    }
+    quaver_sounds_forget();
+    return ok;
 }
 
 static const char *path_file(const char *path)
@@ -498,7 +538,7 @@ static void np_draw(const struct quaver_look *l, int top, int title, int caps)
     lcd_fillrect(0, top, LCD_WIDTH, LCD_HEIGHT - top);
 
     put_centre("SOUNDS", top + 26, caps, l->muted);
-    sound_name(id3 ? path_file(id3->path) : last_sound, name, sizeof(name));
+    quaver_sound_name(id3 ? path_file(id3->path) : last_sound, name, sizeof(name));
     /* a long name in the UI's own font size: cut, not wrapped */
     int w, h;
     font_getstringsize(name, &w, &h, title);
@@ -624,8 +664,7 @@ static int now_playing(void)
 /* Home's Player while a sound plays; BACK goes to the Sounds list */
 int quaver_sounds_now_playing(void)
 {
-    if (count == 0)
-        load_sounds();
+    load_sounds();  /* PREV / NEXT: in Kids Mode, the allowed ones only */
     int to = now_playing();
     return to ? to : GO_TO_QUAVER_SOUNDS;
 }
@@ -641,7 +680,7 @@ static const char *row_name(int i, void *data, char *buf, size_t size)
     char v[24];
     (void)data;
     if (i < count)
-        return sound_name(pool + sounds[i], buf, size);
+        return quaver_sound_name(pool + sounds[i], buf, size);
     if (i == count)
     {
         snprintf(buf, size, "Timer: %s", timer_format(timer_choice, v, sizeof(v)));
@@ -688,7 +727,9 @@ static bool timer_pick(void)
 
 static void credits_load(void)
 {
-    has_credits = quaver_read_text(CREDITS_FILE, credits, sizeof(credits));
+    /* SFS-T05: no About on the kids' Sounds */
+    has_credits = !quaver_kids_active() &&
+                  quaver_read_text(CREDITS_FILE, credits, sizeof(credits));
     if (!has_credits)
         return;
     credits_text = quaver_split_sidecar(credits, &credits_title, &credits_meta);
@@ -703,6 +744,26 @@ static void credits_load(void)
         credits_title = "About";
     if (credits_meta && !*credits_meta)
         credits_meta = NULL;
+}
+
+/* hold OK on a sound (SFS-T05): the parent's Add to / Remove from Kids
+ * Mode, while Kids Mode is off; as a podcast show's */
+static int row_action(int action, struct gui_synclist *l)
+{
+    if (action != ACTION_STD_CONTEXT)
+        return action;
+#ifdef HAVE_TAGCACHE
+    char name[MAX_PATH];
+    int i = gui_synclist_get_sel_pos(l);
+    if (i < 0 || i >= count || quaver_kids_active())
+        return ACTION_REDRAW;   /* Timer, About, or Kids Mode: no menu */
+    quaver_sound_name(pool + sounds[i], name, sizeof(name));
+    quaver_kids_target_set(QUAVER_KIDS_SOUND, name, NULL);
+    return quaver_kids_menu(name);
+#else
+    (void)l;
+    return ACTION_REDRAW;
+#endif
 }
 
 int quaver_sounds_screen(void)
@@ -727,6 +788,7 @@ int quaver_sounds_screen(void)
         simplelist_info_init(&info, "Sounds", count + 1 + has_credits, NULL);
         info.get_name = row_name;
         info.get_icon = row_icon;
+        info.action_callback = row_action;
         info.selection = sel;
         bool usb = simplelist_show_list(&info);
         if (usb || quaver_home_take())

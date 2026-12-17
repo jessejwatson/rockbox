@@ -227,6 +227,7 @@ self-contained.
 | `lib/skin_parser/tag_table.c`, `tag_table.h`, `apps/gui/skin_engine/skin_parser.c` | KM-T07 | `%QD(n)` (`SKIN_TOKEN_QUAVER_HOME_DRAW`, in place of `%QH`, `%Qq`, `%Qz`): Line's Home's list layer, drawn by the firmware; `%QD(1)` and `%QD(2)` give it the muted text colour and the accent (their viewport's `%Vf`), `%QD(0)` draws. Parsed by `parse_quaver_home_draw()` under `#ifdef QUAVER` |
 | `apps/gui/skin_engine/skin_render.c` | KM-T07 | Under `#ifdef QUAVER`: `%QD` in a skinned-list draw (the colours at once; the draw after the viewport's lines, as the resume card's, by `quaver_home_draw_skin()`, which finds the skin's images by label and the album art at the skin's `%Cl`). A `%Vd` group that hides in a Home slide's frame isn't cleared (the list draw has just drawn that frame under it) and its scrolling lines stop |
 | `apps/debug_menu.c` | KM-T07 | Under `#ifdef QUAVER`: *Quaver: Home slide frames*, the frames' draw times of Home's slide, the last and since boot |
+| `apps/root_menu.c` | SFS-T05 | Under `#ifdef QUAVER`: the kids Home (`kids_home[]`) has the *Sounds* item after *Podcasts*; `wpsscrn()` opens Sounds' Now Playing in Kids Mode too while sounds are on the kids Home |
 
 ## Known issues
 

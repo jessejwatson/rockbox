@@ -333,6 +333,9 @@ bool quaver_kids_target_valid(void)
 
 static bool target_listed(void)
 {
+    /* SFS-T05: a sound is in while all sounds are */
+    if (target.kind == QUAVER_KIDS_SOUND)
+        return quaver_kids_sound_allowed(target.name);
     return quaver_kids_listed(target.kind, target.name,
                               target.kind == QUAVER_KIDS_ALBUM ? target.artist : NULL);
 }
@@ -345,8 +348,15 @@ const char *quaver_kids_target_label(void)
 bool quaver_kids_target_toggle(void)
 {
     bool add = !target_listed();
-    if (!quaver_kids_edit(add, target.kind, target.name,
-                          target.kind == QUAVER_KIDS_ALBUM ? target.artist : NULL))
+    bool ok;
+    /* SFS-T05: one sound out while all are in: all out, the others in */
+    if (!add && target.kind == QUAVER_KIDS_SOUND &&
+        quaver_kids_count(QUAVER_KIDS_SOUNDS) > 0)
+        ok = quaver_sounds_kids_remove(target.name);
+    else
+        ok = quaver_kids_edit(add, target.kind, target.name,
+                              target.kind == QUAVER_KIDS_ALBUM ? target.artist : NULL);
+    if (!ok)
     {
         splash(HZ * 2, "Couldn't change Kids Mode");
         return false;
