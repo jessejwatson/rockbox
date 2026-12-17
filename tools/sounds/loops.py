@@ -5,7 +5,7 @@
 The processing for the nature pack, step by step (docs/quaver/DESIGN.md,
 "Sounds: the nature pack"):
 
-  1. decode to 48 kHz stereo float, and high-pass gently (rumble, handling);
+  1. decode to 44.1 kHz stereo float, and high-pass gently (rumble, handling);
   2. find the one-off events (a bark, a voice, a car, a door, a wind bump):
      short-term level jumping well above the level around it (transients),
      or a few seconds well above the whole recording's (loudness spikes);
@@ -29,7 +29,7 @@ import subprocess
 import numpy as np
 from scipy import ndimage, signal
 
-RATE = 48000
+RATE = 44100  # the player's format: 44.1 kHz 16-bit FLAC
 FRAME = 0.050  # s: the short-term level's window
 AROUND = 3.0  # s: the level around a frame, a median
 TRANSIENT_DB = 10.0  # a frame this far above its surroundings is an event
@@ -100,12 +100,13 @@ def levels(x, frame=FRAME, rate=RATE):
     return 20 * np.log10(rms + 1e-9)
 
 
-def events(x, rate=RATE):
+def events(x, rate=RATE, transient_db=TRANSIENT_DB, spike_db=SPIKE_DB):
     """The one-off events: (start s, end s, kind, dB above) each.
 
-    A transient is a frame TRANSIENT_DB above the median level of the
-    AROUND seconds around it; a spike is SPIKE_WINDOW seconds SPIKE_DB above
-    the recording's median level.
+    A transient is a frame transient_db above the median level of the
+    AROUND seconds around it; a spike is SPIKE_WINDOW seconds spike_db above
+    the recording's median level. A sound made of events (a fire's crackles,
+    waves, birdsong) needs higher limits than rain: pack.json sets them.
     """
     out = []
     db = levels(x, rate=rate)
@@ -114,15 +115,15 @@ def events(x, rate=RATE):
     w = int(AROUND / FRAME) | 1
     around = signal.medfilt(db, w) if len(db) >= w else np.full_like(db, np.median(db))
     over = db - around
-    for s, e in runs(over > TRANSIENT_DB):
+    for s, e in runs(over > transient_db):
         out.append((s * FRAME, e * FRAME, "transient", float(over[s:e].max())))
     sw = int(SPIKE_WINDOW / FRAME)
     if len(db) >= sw:
         # sustained: a transient alone doesn't lift a window
-        power = 10 ** (np.minimum(db, around + TRANSIENT_DB / 2) / 10)
+        power = 10 ** (np.minimum(db, around + transient_db / 2) / 10)
         win = 10 * np.log10(np.convolve(power, np.ones(sw) / sw, "valid") + 1e-12)
         over = win - np.median(db)
-        for s, e in runs(over > SPIKE_DB):
+        for s, e in runs(over > spike_db):
             out.append((s * FRAME, (e + sw) * FRAME, "spike", float(over[s:e].max())))
     out.sort()
     return out
@@ -180,7 +181,7 @@ def material(x, evs, target, rate=RATE):
             break
     chosen.sort()
     if not chosen:
-        return x, []
+        raise ValueError(f"no steady stretch of {MIN_PIECE:.0f} s between {len(evs)} events")
     # past what's needed, the last stretch is cut short
     pieces = [x[int(s * rate):int(e * rate)] for s, e in chosen]
     y = join(pieces, rate)
@@ -270,11 +271,14 @@ def limit(loop, ceiling_db=CEILING_DB, rate=RATE, width=LIMIT_S):
     return (loop * g[:, None]).astype(np.float32), int((g < 0.999).sum())
 
 
-def process(x, target_s, target_lufs, rate=RATE):
+def process(x, target_s, target_lufs, rate=RATE, transient_db=TRANSIENT_DB, spike_db=SPIKE_DB,
+            highpass_hz=HIGHPASS_HZ, skip=()):
     """Steps 1 to 5 on decoded sound (without the encoding): the loop and
-    the report."""
-    x = highpass(x, rate=rate)
-    evs = events(x, rate)
+    the report. skip: (start s, end s) stretches of x to leave out, found by
+    looking at the recording (a plane, a car: too gradual to be an event)."""
+    x = highpass(x, highpass_hz, rate=rate)
+    evs = events(x, rate, transient_db, spike_db)
+    evs = sorted(evs + [(s, e, "skip", 0.0) for s, e in skip])
     y, used = material(x, evs, target_s, rate)
     loop, end = close_loop(y, rate)
     lufs, _ = loudness(loop, rate)
@@ -284,10 +288,11 @@ def process(x, target_s, target_lufs, rate=RATE):
         loop = (loop * 10 ** (-over / 20)).astype(np.float32)
     loop, limited = limit(loop, rate=rate)
     lufs, peak = loudness(loop, rate)
-    left = events(loop, rate)
+    left = events(loop, rate, transient_db, spike_db)
     report = {
         "source_s": round(len(x) / rate, 1),
         "events": [{"at": round(s, 1), "to": round(e, 1), "kind": k, "db": round(d, 1)} for s, e, k, d in evs],
+        "limits": {"transient_db": transient_db, "spike_db": spike_db, "highpass_hz": highpass_hz},
         "transients": sum(1 for e in evs if e[2] == "transient"),
         "spikes": sum(1 for e in evs if e[2] == "spike"),
         "used": [[round(s, 1), round(e, 1)] for s, e in used],
@@ -309,7 +314,7 @@ if __name__ == "__main__":
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--minutes", type=float, default=10)
     ap.add_argument("--lufs", type=float, default=-20)
-    ap.add_argument("--codec", default="-c:a flac", help="ffmpeg output args")
+    ap.add_argument("--codec", default="-c:a flac -sample_fmt s16", help="ffmpeg output args")
     a = ap.parse_args()
     x = join([decode(p) for p in a.inputs])
     loop, report = process(x, a.minutes * 60, a.lufs)

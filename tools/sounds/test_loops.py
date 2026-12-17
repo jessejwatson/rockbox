@@ -94,13 +94,24 @@ class Loops(unittest.TestCase):
         x = rain(200)
         for t in range(10, 190, 7):
             bark(x, t, db=40, length=0.02)  # sharp, loud crackles
-        loop, rep = loops.process(x, target_s=120, target_lufs=-20)
+        with self.assertRaises(ValueError):  # with rain's limits, nothing is steady
+            loops.process(x, target_s=120, target_lufs=-20)
+        loop, rep = loops.process(x, target_s=120, target_lufs=-20, transient_db=60, spike_db=30)
         self.assertLess(rep["lufs"], -21)  # quieter rather than squashed
         self.assertLessEqual(rep["true_peak_dbtp"], -1.0)
 
     def test_equal_power(self):
         fin, fout = loops.equal_power(1000)
         np.testing.assert_allclose(fin ** 2 + fout ** 2, 1, atol=1e-9)
+
+
+class Skip(unittest.TestCase):
+    def test_skipped_stretch_left_out(self):
+        x = rain(200)
+        loop, rep = loops.process(x, target_s=300, target_lufs=-20, skip=[(60, 80)])
+        self.assertEqual([k["kind"] for k in rep["events"]], ["skip"])
+        for s, e in rep["used"]:
+            self.assertTrue(e <= 60 or s >= 80, rep["used"])
 
 
 class Licences(unittest.TestCase):

@@ -19,10 +19,14 @@ and the lock says so). Building needs only the cache: the sources are
 pinned by their SHA-256, so a build is reproducible.
 """
 import argparse
+import concurrent.futures
 import hashlib
+import http.client
 import json
 import os
+import shutil
 import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -56,7 +60,8 @@ def get(path, params=None, oauth=False, raw=False):
     if oauth:
         headers["Authorization"] = "Bearer " + os.environ["FREESOUND_OAUTH_TOKEN"]
     else:
-        params["token"] = os.environ["FREESOUND_API_KEY"]
+        # a header, so the key is in no URL or log
+        headers["Authorization"] = "Token " + os.environ["FREESOUND_API_KEY"]
     url = path if path.startswith("http") else API + path
     if params:
         url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
@@ -88,8 +93,74 @@ def save(path, v):
     os.replace(path + ".tmp", path)
 
 
+PARTS = 8  # connections a download: Freesound sends each about 75 KB/s
+PART = 4 << 20
+
+
+class NoRanges(Exception):
+    """The server sends the whole file only."""
+
+
+def download(url, path, oauth=False):
+    """url to path, in parts over PARTS connections. A part already there is
+    kept, so an interrupted download goes on where it stopped."""
+    head = {"User-Agent": "quaver-sounds-pack"}
+    if oauth:
+        head["Authorization"] = "Bearer " + os.environ["FREESOUND_OAUTH_TOKEN"]
+
+    def ask(a, b):
+        req = urllib.request.Request(url, headers=head | {"Range": f"bytes={a}-{b}"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            if r.status != 206:
+                raise NoRanges(url)
+            return r.read(), int(r.headers["Content-Range"].rpartition("/")[2])
+
+    try:
+        _, size = ask(0, 0)
+    except NoRanges:  # one connection, from the start
+        req = urllib.request.Request(url, headers=head)
+        with urllib.request.urlopen(req, timeout=120) as r, open(path + ".tmp", "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+            want = r.headers["Content-Length"]
+        if want and os.path.getsize(path + ".tmp") != int(want):
+            raise OSError(f"{url}: cut short")
+        os.replace(path + ".tmp", path)
+        return
+    parts = path + f".{size}.parts"
+    os.makedirs(parts, exist_ok=True)
+
+    def part(a):
+        name = os.path.join(parts, f"{a:012d}")
+        b = min(a + PART, size) - 1
+        if os.path.exists(name):
+            return
+        for attempt in range(6):
+            try:
+                body, _ = ask(a, b)
+                if len(body) != b - a + 1:
+                    raise OSError(f"{url}: a short part")
+                break
+            except (OSError, http.client.HTTPException) as e:
+                if attempt == 5 or getattr(e, "code", 0) in (401, 403, 404):
+                    raise
+                time.sleep(2 ** attempt)
+        with open(name + ".tmp", "wb") as f:
+            f.write(body)
+        os.replace(name + ".tmp", name)
+
+    starts = range(0, size, PART)
+    with concurrent.futures.ThreadPoolExecutor(PARTS) as pool:
+        list(pool.map(part, starts))
+    with open(path + ".tmp", "wb") as f:
+        for a in starts:
+            with open(os.path.join(parts, f"{a:012d}"), "rb") as g:
+                f.write(g.read())
+    os.replace(path + ".tmp", path)
+    shutil.rmtree(parts)
+
+
 def fields():
-    return "id,name,username,license,url,type,duration,samplerate,channels,previews,tags"
+    return "id,name,username,license,url,type,duration,samplerate,channels,previews"
 
 
 def fetch(args):
@@ -106,20 +177,14 @@ def fetch(args):
             if lic is None:
                 bad.append(f"{snd['id']}: {meta['url']} is {meta['license']}: not CC0 or CC-BY")
                 continue
-            if original:
-                ext = meta["type"]
-                data = get(f"/sounds/{sid}/download/", oauth=True, raw=True)
-                kind = "original"
-            else:
-                ext = "ogg"
-                data = get(meta["previews"]["preview-hq-ogg"], {}, raw=True)
-                kind = "preview-hq-ogg"
-            path = os.path.join(CACHE, f"{sid}.{ext}")
-            with open(path, "wb") as f:
-                f.write(data)
-            digest = sha256(path)
+            kind = "original" if original else "preview-hq-ogg"
+            path = os.path.join(CACHE, f"{sid}.{meta['type']}" if original else f"{sid}.preview.ogg")
             old = lock.get(sid)
-            if old and old["sha256"] != digest and not args.update:
+            if not (old and os.path.exists(path) and sha256(path) == old["sha256"]):
+                download(API + f"/sounds/{sid}/download/" if original else meta["previews"]["preview-hq-ogg"],
+                         path, oauth=original)
+            digest = sha256(path)
+            if old and old["kind"] == kind and old["sha256"] != digest and not args.update:
                 bad.append(f"{snd['id']}: {meta['url']} changed (SHA-256 {digest}, locked {old['sha256']}); --update takes it")
                 continue
             lock[sid] = {
@@ -137,7 +202,7 @@ def fetch(args):
 
 def search(args):
     allowed = " OR ".join(f'license:"{n}"' for n in ("Creative Commons 0", "Attribution"))
-    r = get("/search/text/", {
+    r = get("/search/", {
         "query": args.query, "filter": f"({allowed}) duration:[{args.min_seconds} TO *]",
         "fields": "id,name,username,license,duration,samplerate,type,num_downloads,avg_rating,url",
         "sort": "rating_desc", "page_size": args.n,
@@ -160,7 +225,7 @@ def build(args):
     for snd in pack["sounds"]:
         if args.only and snd["id"] not in args.only:
             continue
-        pieces, sources = [], []
+        pieces, sources, skip, at = [], [], [], 0.0
         for src in snd["sources"]:
             sid = str(src["id"])
             entry = lock.get(sid)
@@ -173,6 +238,8 @@ def build(args):
             s, e = src.get("from", 0), src.get("to")
             x = x[int(s * loops.RATE):int(e * loops.RATE) if e else None]
             pieces.append(x)
+            skip += [(a - s + at, b - s + at) for a, b in src.get("skip", [])]
+            at += len(x) / loops.RATE - loops.JOIN
             sources.append({k: entry[k] for k in ("url", "name", "author", "licence", "licence_url", "sha256", "kind")}
                            | {"from_s": s, "to_s": e})
             if entry["licence"].startswith("CC BY"):
@@ -180,7 +247,7 @@ def build(args):
                                f'{entry["licence"]} ({entry["licence_url"]}): {snd["title"]}, '
                                f'cut, joined, looped, filtered and level-matched.')
         x = loops.join(pieces)
-        loop, report = loops.process(x, snd.get("minutes", 10) * 60, pack["lufs"])
+        loop, report = loops.process(x, snd.get("minutes", 10) * 60, pack["lufs"], skip=skip, **snd.get("limits", {}))
         name = snd["file"]
         out = os.path.join(args.out, name)
         loops.encode(loop, out, pack["format"]["ffmpeg"].split())
