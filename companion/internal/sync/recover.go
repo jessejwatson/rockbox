@@ -143,7 +143,7 @@ func (s *Session) adoptSongs(wanted map[string]*Item) {
 		}
 		so := it.Song
 		st := device.SongState{Path: it.Path, Size: fi.Size(), Suffix: it.Ext, SrcSize: so.Size, SrcSuffix: so.Suffix,
-			Profile: it.Profile, Artist: so.Artist, Album: so.Album, Title: so.Title, AlbumID: so.AlbumID, Source: it.Source}
+			Profile: it.Profile, Artist: so.Artist, AlbumArtist: so.AlbumArtist, Album: so.Album, Title: so.Title, AlbumID: so.AlbumID, Source: it.Source}
 		if l := strings.TrimSuffix(it.Path, path.Ext(it.Path)) + ".lrc"; exists(s.abs(l)) {
 			st.Lyrics = l
 			lrc++

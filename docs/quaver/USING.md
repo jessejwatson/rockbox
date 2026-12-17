@@ -541,6 +541,10 @@ quaver briefing setup       set up the voice, then the writer
 quaver briefing voices [--accent en-GB] [--gender male]
                 | voice [setup | set ENGINE [ID] | sample [ID] | cloud azure|google]
                             the briefing's voice (see "The briefing's voice")
+quaver kids [status | list | available | allow KIND NAME | remove KIND NAME
+            | volume DB|off | daily MINUTES|off | bedtime HH:MM HH:MM|off | pin set]
+                            Kids Mode: what a child may play on the player, its
+                            limits and the PIN (see "Kids Mode")
 quaver update-check         check now for a newer quaver
 quaver version              this version and channel, the agent, and a newer
                             quaver if there is one
@@ -1525,6 +1529,56 @@ after:
   pick: ai                 # ai | rules
 ```
 
+### Kids Mode
+
+In Kids Mode the player plays only what you've allowed, never louder than the
+volume limit, for no longer than the daily limit, and nothing at bedtime. A
+child can't change its settings or leave Kids Mode without the PIN. You choose
+what's allowed on the computer; the player gets it at each sync.
+
+Set it up with the card plugged in:
+
+```
+quaver kids pin set                          # 4 digits, asked twice
+quaver kids available                        # what's on the card
+quaver kids allow album "Abbey Road"         # a name as on the card,
+quaver kids allow playlist "Car songs"       # or part of it
+quaver kids allow artist "The Wiggles"
+quaver kids allow podcast "Story Time"
+quaver kids volume -20                       # dB, -74 to 0; off for no limit
+quaver kids daily 1h30m                      # a day; off for no limit
+quaver kids bedtime 19:30 06:30              # off for none
+quaver sync
+```
+
+`quaver kids list` shows what's allowed, and `quaver kids remove album "Abbey
+Road"` takes it out. `quaver kids status` shows the settings and, with the card
+plugged in, whether Kids Mode is on and how long it played today.
+
+Albums are found by their album artist and title, artists by name (a song's
+artist or album artist), podcasts by show and playlists by name. You can allow
+something that isn't on the card yet, or with no card plugged in: give an album
+as `"ARTIST/ALBUM"` (`quaver kids allow album "The Wiggles/Hot Potato"`). The
+player gets it once a sync puts it on the card.
+
+- **Forgotten the PIN?** Run `quaver kids pin set` and sync. The player takes
+  the new PIN at that sync; until then the old one still works on the player.
+- **Changes on the player.** Out of Kids Mode, "Add to Kids Mode" on the player
+  allows something (or takes it out) there and then. The next sync brings those
+  changes to the computer. If the same thing was changed on the player and on a
+  computer, the later change wins.
+- **Something no longer on the card** (an album not synced any more) is left
+  out of what the player gets, but stays allowed. It's allowed again when a
+  sync puts it back on the card.
+- **Several computers.** Kids Mode's settings travel with the card's other
+  settings (see "Several computers"). What's allowed on two computers, or on
+  the player, all stays.
+- **The player keeps up to 1,000 allowed items.** Past that, the rest are left
+  out (the log says so).
+- **The PIN** is never stored: only a salted hash of it is, here and on the
+  card. A PIN keeps a child out, not an adult with the card and a computer: a
+  four-digit PIN can be found from the hash.
+
 ### Background sync
 
 `brew services start quaver-beta` (or `quaver`) runs `quaver agent`. It watches for the card and
@@ -1853,6 +1907,7 @@ both stay.
 | the briefing: sections, About me, writer and voice choices, after | calendar (ICS) links, the Instapaper feed, API keys and addresses in the briefing, the briefing's schedule, agreeing to a cloud voice |
 | servers: name, URL and username | `auto_sync`, `notify`, `watch_paths`, `auto_mount`, `update_feed`, file paths and caches |
 | `channel`, `auto_update_firmware`, `update_check` | briefing sections that run a command |
+| Kids Mode: what's allowed, the limits, the PIN's hash | |
 
 On a new computer, run `quaver` and plug in the card. It asks for what doesn't
 travel: the password of each server (**Servers**, `e`) and the link of each
@@ -1920,6 +1975,10 @@ anything itself.
 | Saved copies of player settings | `~/.config/quaver/profiles/<device id>.cfg` |
 | Cards this computer has seen, and settings saved for their next sync | `~/.config/quaver/cards.yaml` |
 | Daily Briefing: sections, "About me", writer and voice | `~/.config/quaver/briefing.yaml` |
+| Kids Mode: what's allowed, the limits and the PIN's hash | `~/.config/quaver/kids.yaml` |
+| Kids Mode for the player | `.quaver/kids.cfg` on the card, written at each sync |
+| Kids Mode changes made on the player, until the next sync | `.quaver/kids-edits.txt` on the card |
+| The player's Kids Mode: on or off, played today | `.quaver/kids.state` on the card |
 | Daily Briefing: the speech engine and voices (`quaver briefing voice setup`) | `~/.local/share/quaver/tts/` (or `$XDG_DATA_HOME/quaver/tts/`) |
 | Logs (macOS) | `~/Library/Logs/quaver/` |
 | Logs (Linux) | `~/.local/state/quaver/` (or `$XDG_STATE_HOME/quaver/`) |

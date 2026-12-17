@@ -265,11 +265,14 @@ type SongState struct {
 	SrcSuffix string `json:"src_suffix"`
 	Profile   string `json:"profile"`
 	Artist    string `json:"artist"`
-	Album     string `json:"album"`
-	Title     string `json:"title"`
-	AlbumID   string `json:"album_id"`
-	Source    string `json:"source"` // library | playlist | favourite | fill
-	Lyrics    string `json:"lyrics,omitempty"`
+	// AlbumArtist is the album artist tag (KM-T03: Kids Mode names an
+	// album by it); "" before, or for a song without one.
+	AlbumArtist string `json:"album_artist,omitempty"`
+	Album       string `json:"album"`
+	Title       string `json:"title"`
+	AlbumID     string `json:"album_id"`
+	Source      string `json:"source"` // library | playlist | favourite | fill
+	Lyrics      string `json:"lyrics,omitempty"`
 }
 
 // State is .quaver/state.json.

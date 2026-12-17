@@ -16,6 +16,7 @@ import (
 
 	"quaver/internal/briefing"
 	"quaver/internal/config"
+	"quaver/internal/kids"
 )
 
 // The items' keys. An item that isn't there is the setting's default, so a
@@ -64,6 +65,11 @@ func as(x, v any) bool {
 // setting of this shape. Items both ways pass it. An unknown kind of item
 // (a newer companion's) is carried along, without private fields.
 func share(key string, v any) (out any, held []string, ok bool) {
+	if fromKids(key) {
+		if out, ok, done := shareKids(key, v); done {
+			return out, nil, ok
+		}
+	}
 	switch {
 	case strings.HasPrefix(key, keyServer):
 		var s server
@@ -119,6 +125,9 @@ type files struct {
 	// there: the file exists (and isn't empty). Without it nothing was
 	// deleted: the folder is new, or was reset.
 	cfgThere, briefThere bool
+	// kids is kids.yaml (KM-T03): the zero Settings if there's none
+	kids      *kids.Settings
+	kidsThere bool
 }
 
 func briefPath() string { return briefing.Path() }
@@ -164,11 +173,18 @@ func readFiles() (*files, error) {
 		}
 		f.briefThere = f.brief != nil
 	}
+	f.kidsThere = kids.There()
+	if f.kids, err = kids.Load(); err != nil {
+		return nil, err
+	}
 	return f, nil
 }
 
 // there says the file an item is in exists.
 func (f *files) there(key string) bool {
+	if fromKids(key) {
+		return f.kidsThere
+	}
 	if fromBriefing(key) {
 		return f.briefThere
 	}
@@ -261,6 +277,7 @@ func (f *files) items() (map[string]json.RawMessage, map[string][]string) {
 			add(keyBrief+name, v)
 		}
 	}
+	f.kidsItems(add)
 	return out, held
 }
 
@@ -338,6 +355,8 @@ func (f *files) apply(d *Doc, skip func(key string) bool) {
 			f.setSection(strings.TrimPrefix(k, keySection), v)
 		case strings.HasPrefix(k, keyBrief):
 			f.setBrief(strings.TrimPrefix(k, keyBrief), v)
+		case fromKids(k):
+			f.applyKids(k, v, it)
 		}
 	}
 	f.sortSections(order)
@@ -466,6 +485,8 @@ func label(key string, v json.RawMessage) string {
 	}
 	_, rest, _ := strings.Cut(key, "/")
 	switch {
+	case fromKids(key):
+		return kidsLabel(key, v)
 	case strings.HasPrefix(key, keyServer):
 		return "server " + str("name", rest)
 	case strings.HasPrefix(key, keyPodcast):

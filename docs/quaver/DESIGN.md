@@ -1982,6 +1982,8 @@ and `briefing.yaml` stay what the rest of the companion reads and writes.
 | `briefing-section/<id>` | a briefing section |
 | `briefing/order` | the sections' ids, in order; a section not in it goes last |
 | `briefing/<name>`, `briefing/<part>/<name>` | the rest of `briefing.yaml`, one field each (`briefing/profile/about`, `briefing/writer/model`) |
+| `kids/item/<kind>:<path>` | a Kids Mode item a child may play (KM-T03); its time is when it was allowed or removed |
+| `kids/volume_max`, `kids/daily_minutes`, `kids/bedtime`, `kids/pin` | Kids Mode's limits, and the PIN's salt and hash |
 
 An item that isn't there is the setting's default. Putting a setting back to its default is therefore a delete, and
 deletes are tombstones, kept for 90 days. A computer or card that stays away longer can bring a deleted item back.
@@ -2874,3 +2876,63 @@ from a card) is kept.
 - Turning it off keeps the days on the screen, so on again restores them.
 - The screen says the schedule is local (it's in `cardsettings`' private list), and warns when
   `Env.AgentRunning()` is false.
+
+## Companion: Kids Mode's settings (KM-T03)
+
+Kids Mode's settings are made on the computer (`companion/internal/kids`, `quaver kids`, the TUI's Kids Mode
+screen) and written to the card at each sync as `kids.cfg`. The player's own changes ("Add to Kids Mode") come back
+in `kids-edits.txt` and are merged in. The card's files and the PIN's hash are the player's contract: see "Kids Mode
+(KM-T01)".
+
+**On the computer**: `kids.yaml` in the config folder (mode 0600):
+
+```yaml
+allowed:                       # in the order they were added
+  - {kind: album, name: "The Beatles\tAbbey Road", at: 2026-12-17T09:00:00Z}
+  - {kind: playlist, name: /Playlists/Car songs.m3u8, at: 2026-12-17T09:01:00Z}
+removed:                       # taken out, with when: an older add doesn't bring one back (90 days)
+  - {kind: artist, name: The Wiggles, at: 2026-12-17T10:00:00Z}
+volume_max: -20                # dB, -74 to 0; left out for none
+daily_minutes: 90              # 1 to 1440; left out for none
+bedtime: {from: "19:30", to: "06:30"}   # over midnight when "to" is earlier; left out for none
+pin: {salt: <16 hex>, hash: <16 hex>}
+```
+
+An item is named as the player finds it: a playlist by its path on the card, an album by `<album artist>\t<album>`
+(the songs' artist where they have no album artist), an artist by name, a podcast by its show's folder in
+`/Podcasts`. Names are cleaned as the player compares them (a tab or a line end is a space) and compared ignoring the
+case of A to Z, so `kids.yaml` has one item for "Abbey Road" and "ABBEY ROAD". An item may be allowed before it's on
+the card. `kids.Available` lists what's on a card: its playlists, its shows, and the albums and artists of the songs
+in `state.json`, which now keeps each song's album artist (filled in at the next sync for songs synced before).
+Programs change `kids.yaml` with `kids.Update`, which loads, edits and saves under `config.Lock`, then stamps the
+change for the card (`config.OnSave`).
+
+**The PIN** is 4 digits, never stored, logged or printed. Only its salt (8 random bytes, new each time) and the
+iterated FNV-1a hash are kept, so `quaver kids pin set` is also the reset: the player takes the new hash at the next
+sync. Kevin's test vectors are in `kids_test.go`.
+
+**At each sync**, as its last step after the playlists (`sync.Session.kidsMode`, `kids.Sync`):
+1. the player's edits are merged into `kids.yaml`;
+2. `kids.cfg` is written atomically (a temporary file, flushed, renamed), only if it differs. Items not on the card
+   now are left out of it, but stay in `kids.yaml`, and return when they're synced again. Past the player's 1,000
+   items or 48 KB of names, the rest are left out and logged;
+3. only then is `kids-edits.txt` deleted. If `kids.cfg` can't be written, the edits stay for the next sync.
+
+`kids.state` is only read (`quaver kids status`). A computer where Kids Mode isn't set up (no `kids.yaml`) leaves
+the card's files alone: another computer may have set it up with settings sync off. Kids Mode's step never fails a
+sync: a problem is logged, and the player keeps the `kids.cfg` it has.
+
+**Merging, last writer wins.** Each allowed or removed item has its own time, `at`. The player's edits are applied
+in their order; one wins if it's later than the item's last change on this computer (a later line about the same
+item always follows an earlier one). The player's seconds are its local wall-clock time, read as this computer's
+local time. An edit with a time before 2020 (a player whose clock wasn't set) or after the computer's clock counts
+as made at the sync. Lines that can't be read (one cut short when the player was switched off, or of a kind this
+version doesn't know) are left out and logged. The same edits merged twice change nothing.
+
+**Between computers** each item travels as its own `kids/item/<kind>:<name in lower case>` in `settings.json`
+(DB-T08), stamped with its `at` rather than the file's time, so a player's edit keeps the player's time. A removal
+is a tombstone. `cardsettings.Merge` merges the card's `kids-edits.txt` before anything else, so the player's edits
+are in `settings.json` from the same sync, before the sync step deletes the file: another computer that sees the
+card next can't miss them. Arriving items are applied with the winning time (`kids.Settings.Adopt`). A card's Kids
+Mode items are checked like the rest: a name the player couldn't use, a volume out of range or a PIN that isn't a
+salt and a hash is dropped. The PIN's hash travels, so any computer can reset it.
