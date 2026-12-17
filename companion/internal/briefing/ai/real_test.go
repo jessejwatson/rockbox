@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,11 +22,14 @@ import (
 //
 //	QUAVER_TEST_OLLAMA_MODELS=qwen2.5:3b,llama3.2:3b go test ./internal/briefing/ai -run RealOllama -v -timeout 2h
 //
-// QUAVER_TEST_OLLAMA_URL is Ollama's address (DefaultOllamaURL), and
-// QUAVER_TEST_OLLAMA_OUT a folder for each model's script. Each model is
+// QUAVER_TEST_OLLAMA_URL is Ollama's address (DefaultOllamaURL),
+// QUAVER_TEST_OLLAMA_THREADS the CPU threads it may use (4 stands in for a
+// small server; not taskset, whose fewer cores than Ollama's threads stall
+// it), and QUAVER_TEST_OLLAMA_OUT a folder for each model's script. Each model is
 // pulled if missing, then writes the briefing twice: cold (the model
 // loaded first) and warm. The table: the times, the words, retries, and
-// the sections the fact check gave to the template.
+// the sections the fact check gave to the template. The timeout is 30m, not
+// the writer's 3m, so a slow model is timed rather than cut off.
 func TestRealOllama(t *testing.T) {
 	models := os.Getenv("QUAVER_TEST_OLLAMA_MODELS")
 	if models == "" {
@@ -33,12 +37,13 @@ func TestRealOllama(t *testing.T) {
 	}
 	url := os.Getenv("QUAVER_TEST_OLLAMA_URL")
 	out := os.Getenv("QUAVER_TEST_OLLAMA_OUT")
+	threads, _ := strconv.Atoi(os.Getenv("QUAVER_TEST_OLLAMA_THREADS"))
 	now := time.Date(2026, 12, 18, 5, 30, 0, 0, time.Local)
 	f, p := SampleFacts(now)
 	var rows []string
 	for _, model := range strings.Split(models, ",") {
 		model = strings.TrimSpace(model)
-		o := &Ollama{URL: url, Model: model}
+		o := &Ollama{URL: url, Model: model, Threads: threads}
 		ctx := context.Background()
 		if ok, err := o.Installed(ctx); err != nil {
 			t.Fatal(err)
@@ -52,7 +57,7 @@ func TestRealOllama(t *testing.T) {
 		}
 		for _, run := range []string{"cold", "warm"} {
 			var logs bytes.Buffer
-			w := &Writer{Settings: Settings{Provider: ProviderLocal, URL: url, Model: model}, Provider: o,
+			w := &Writer{Settings: Settings{Provider: ProviderLocal, URL: url, Model: model, Timeout: "30m"}, Provider: o,
 				Log: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
 			start := time.Now()
 			s, err := w.Write(ctx, f, p, briefing.Options{Now: now})

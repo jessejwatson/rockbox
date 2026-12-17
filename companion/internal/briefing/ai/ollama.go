@@ -20,8 +20,9 @@ import (
 const DefaultOllamaURL = "http://localhost:11434"
 
 // DefaultLocalModel is the model `quaver briefing writer setup` pulls. See
-// DESIGN.md "Daily Briefing: AI writer" for the comparison behind it.
-const DefaultLocalModel = "qwen2.5:3b"
+// DESIGN.md "Companion: Daily Briefing AI writer (DB-T02)", "Choosing the
+// default model", for the comparison behind it.
+const DefaultLocalModel = "phi4-mini"
 
 // Ollama talks to a local Ollama server (https://ollama.com).
 type Ollama struct {
@@ -31,6 +32,9 @@ type Ollama struct {
 	// KeepAlive keeps the model loaded between calls ("5m" when empty), so
 	// the per-article summaries don't reload it each time.
 	KeepAlive string
+	// Threads is the CPU threads Ollama uses (num_thread); 0 is its own
+	// choice, every core. TestRealOllama sets it to time a smaller server.
+	Threads int
 }
 
 func (o *Ollama) url() string {
@@ -95,6 +99,9 @@ func (o *Ollama) Generate(ctx context.Context, r Request) (Result, error) {
 	}
 	if body.KeepAlive == "" {
 		body.KeepAlive = "5m"
+	}
+	if o.Threads > 0 {
+		body.Options["num_thread"] = o.Threads
 	}
 	if r.MaxTokens > 0 {
 		body.Options["num_predict"] = r.MaxTokens

@@ -27,7 +27,7 @@ func fakeOllama(t *testing.T, reply string, installed bool) (*httptest.Server, *
 	})
 	mux.HandleFunc("/api/tags", func(w http.ResponseWriter, r *http.Request) {
 		if installed {
-			io.WriteString(w, `{"models":[{"name":"qwen2.5:3b","model":"qwen2.5:3b"}]}`)
+			io.WriteString(w, `{"models":[{"name":"phi4-mini:latest","model":"phi4-mini:latest"}]}`)
 			return
 		}
 		io.WriteString(w, `{"models":[]}`)
@@ -41,7 +41,7 @@ func fakeOllama(t *testing.T, reply string, installed bool) (*httptest.Server, *
 		got = append(got, body)
 		if !installed {
 			w.WriteHeader(http.StatusNotFound)
-			io.WriteString(w, `{"error":"model \"qwen2.5:3b\" not found, try pulling it first"}`)
+			io.WriteString(w, `{"error":"model \"phi4-mini\" not found, try pulling it first"}`)
 			return
 		}
 		b, _ := json.Marshal(map[string]any{"message": map[string]string{"role": "assistant", "content": reply}, "eval_count": 42})

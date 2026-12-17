@@ -1364,8 +1364,8 @@ This checks for Ollama and, if it's missing, says how to install it:
   service.
 - **Windows:** the installer from ollama.com/download/windows.
 
-Once Ollama is running, `setup` downloads the default model, `qwen2.5:3b`
-(about 1.9 GB, once only). It then writes a test briefing for a made-up day,
+Once Ollama is running, `setup` downloads the default model, `phi4-mini`
+(about 2.5 GB, once only). It then writes a test briefing for a made-up day,
 shows it with how long it took, and makes the AI writer the writer. `quaver briefing setup`
 runs this step after the voice's. Options:
 `--model NAME` for another Ollama model, and `--url` when Ollama isn't at
@@ -1377,7 +1377,7 @@ runs this step after the voice's. Options:
 |---------|--------|
 | `quaver briefing writer` | shows the writer in use |
 | `quaver briefing writer template` | the plain template writer (no AI) |
-| `quaver briefing writer local [--model M] [--url U]` | AI on this computer (Ollama) |
+| `quaver briefing writer local [--model M] [--url U]` | AI on this computer (Ollama): `phi4-mini` unless `--model`; `--model qwen2.5:7b` for better writing on a computer with 16 GB or more, at about twice the time |
 | `quaver briefing writer cloud anthropic [--model M] [--key]` | Claude, through Anthropic's API: `claude-haiku-5-5` (cheap and fast) unless `--model`; `--model claude-sonnet-5-5` for better writing |
 | `quaver briefing writer cloud openai-compatible --url BASE --model M [--key]` | any OpenAI-style API: OpenAI, OpenRouter, Groq, or LM Studio and llama.cpp on your network |
 
@@ -1397,7 +1397,8 @@ never in `briefing.yaml`. `--key` asks for a new one, without echoing it.
 name the AI writes is checked against the facts. "3 pm" matches 15:00, and
 "25 degrees" matches 24.6 °C. Your About me counts as a source too, for
 advice, so it can say "your ride in". If something doesn't match, the AI is
-asked once more with the mistakes listed. A section that is still wrong
+asked once more with the mistakes listed. A section it leaves out counts as a
+mistake too. A section that is still wrong or missing
 uses the template's words, and the log says what failed. If Ollama isn't
 running, the model isn't installed, there's no key, or it takes longer than
 the timeout, the whole briefing uses the template writer, with a one-line
@@ -1409,9 +1410,9 @@ note saying why.
 writer:
   kind: ai                 # template (default) | ai
   provider: local          # local | openai-compatible | anthropic
-  model: qwen2.5:3b
+  model: phi4-mini
   url: http://localhost:11434
-  timeout: 3m              # the whole briefing; 90s for cloud by default
+  timeout: 5m              # the whole briefing; 90s for cloud by default
   max_words: 450           # hard cap on the script's length
   max_articles: 3          # article summaries per briefing (8 for cloud)
 ```

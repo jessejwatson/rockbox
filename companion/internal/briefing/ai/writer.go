@@ -101,6 +101,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 		return briefing.Script{}, err
 	}
 	probs, words := check(src, first, maxWords)
+	probs = append(probs, missing(f, first)...)
 	final := first
 	if len(probs) > 0 || words > maxWords {
 		w.log().Info("briefing: the AI writer's script failed the check; asking again", "model", prov.Name(), "problems", fmt.Sprint(probs), "words", words)
@@ -116,6 +117,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 		case err == nil:
 			final = second
 			probs, words = check(src, second, maxWords)
+			probs = append(probs, missing(f, second)...)
 		case ctx.Err() != nil:
 			return briefing.Script{}, err
 		default:
@@ -137,11 +139,18 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 		}
 	}
 	out := briefing.Script{Writer: "ai:" + prov.Name()}
-	for _, s := range final {
-		if bad[s.ID] {
-			t, ok := find(tmpl, s.ID)
-			if !ok {
+	for _, id := range order(f) {
+		s, ok := find(briefing.Script{Sections: final}, id)
+		if !ok && !bad[id] {
+			continue // an introduction or outro left out
+		}
+		if bad[id] {
+			t, tok := find(tmpl, id)
+			if !tok {
 				continue
+			}
+			if !ok {
+				s = t // left out: the template's, with its title
 			}
 			s.Text = t.Text
 		}
@@ -263,6 +272,30 @@ func cutSentences(t string, n int) string {
 	return ""
 }
 
+// order is the script's section ids in the order they're said.
+func order(f briefing.Facts) []string {
+	ids := []string{briefing.IntroID}
+	for _, s := range f.Sections {
+		ids = append(ids, s.ID)
+	}
+	return append(ids, briefing.OutroID)
+}
+
+// missing are the sections with facts that secs leaves out: each a
+// problem, so the writer asks again, then has the template say it.
+func missing(f briefing.Facts, secs []briefing.ScriptSection) []Problem {
+	var out []Problem
+	for _, s := range f.Sections {
+		if len(s.Items) == 0 {
+			continue
+		}
+		if _, ok := find(briefing.Script{Sections: secs}, s.ID); !ok {
+			out = append(out, Problem{Section: s.ID, Kind: KindMissing})
+		}
+	}
+	return out
+}
+
 func find(s briefing.Script, id string) (briefing.ScriptSection, bool) {
 	for _, x := range s.Sections {
 		if x.ID == id {
@@ -338,7 +371,7 @@ func (w *Writer) summarise(ctx context.Context, prov Provider, f briefing.Facts)
 				fields = append(fields, v)
 			}
 			if probs := NewSources(append(fields, it.Text, it.Detail), "").Check(s.ID, sum); len(probs) > 0 {
-				w.log().Warn("briefing: article summary failed the fact check; using the item's text", "title", title, "problems", fmt.Sprint(probs))
+				w.log().Warn("briefing: article summary failed the fact check; using the item's text", "title", title, "problems", fmt.Sprint(probs), "summary", sum)
 				continue
 			}
 			if out[s.ID] == nil {

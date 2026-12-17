@@ -322,7 +322,7 @@ func briefingWriterSetup(ctx context.Context, w io.Writer, args []string) error 
 		return err
 	}
 	if !ok {
-		fmt.Fprintf(w, "Downloading %s (about 2 GB for a 3B model; once only)...\n", name)
+		fmt.Fprintf(w, "Downloading %s (2 to 5 GB; once only)...\n", name)
 		last := ""
 		err := o.Pull(ctx, func(p ai.PullProgress) {
 			line := p.Status

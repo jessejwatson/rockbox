@@ -130,12 +130,13 @@ func TestBriefingSetup(t *testing.T) {
 		{"id": "intro", "text": "Morning, Sam."},
 		{"id": "weather", "text": "Sunny this morning, showers from about 3 pm with an 80% chance, top of 26."},
 		{"id": "calendar", "text": "Soccer training is 4 to 5:30 at No. 2 Sportsground, so pack a jacket."},
+		{"id": "news", "text": "The light rail will be extended 2.1 kilometres to Newcastle Beach, and there's a heatwave warning for the Hunter."},
 	}})
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"version":"0.13.5"}`) })
 	mux.HandleFunc("/api/tags", func(w http.ResponseWriter, r *http.Request) {
 		if pulled {
-			io.WriteString(w, `{"models":[{"name":"qwen2.5:3b"}]}`)
+			io.WriteString(w, `{"models":[{"name":"phi4-mini:latest"}]}`)
 			return
 		}
 		io.WriteString(w, `{"models":[]}`)
@@ -164,7 +165,7 @@ func TestBriefingSetup(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 	o := out.String()
-	for _, want := range []string{"Ollama: 0.13.5", "Downloading qwen2.5:3b", "[Weather] Sunny", "Took ", "The AI writer is set up"} {
+	for _, want := range []string{"Ollama: 0.13.5", "Downloading phi4-mini", "[Weather] Sunny", "Took ", "The AI writer is set up"} {
 		if !strings.Contains(o, want) {
 			t.Errorf("output lacks %q:\n%s", want, o)
 		}

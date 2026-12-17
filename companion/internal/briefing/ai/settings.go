@@ -27,7 +27,7 @@ const DefaultAnthropicURL = "https://api.anthropic.com"
 //	writer:
 //	  kind: ai
 //	  provider: local          # local | openai-compatible | anthropic
-//	  model: qwen2.5:3b
+//	  model: phi4-mini
 //	  url: http://localhost:11434
 //
 // API keys are never in the file: they're in the keychain (or the 0600
@@ -38,7 +38,7 @@ type Settings struct {
 	// (openai-compatible, e.g. https://api.openai.com/v1).
 	URL   string `yaml:"url,omitempty"`
 	Model string `yaml:"model,omitempty"`
-	// Timeout bounds a whole briefing, article summaries included ("3m"
+	// Timeout bounds a whole briefing, article summaries included ("5m"
 	// local, "90s" cloud by default).
 	Timeout string `yaml:"timeout,omitempty"`
 	// MaxWords is the script's hard cap (450 by default); a script over it
@@ -96,7 +96,7 @@ func (s Settings) timeout() time.Duration {
 		return d
 	}
 	if s.Provider == ProviderLocal {
-		return 3 * time.Minute
+		return 5 * time.Minute // a cold model load on a small server is 1–4 minutes (DESIGN.md)
 	}
 	return 90 * time.Second
 }

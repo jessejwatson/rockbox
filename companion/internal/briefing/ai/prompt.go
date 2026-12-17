@@ -122,10 +122,24 @@ func userPrompt(f briefing.Facts, p briefing.Profile, now time.Time, maxWords in
 func retryPrompt(first string, probs []Problem, tooLong int, maxWords int) string {
 	var b strings.Builder
 	b.WriteString("Your briefing had problems. Rewrite it, keeping everything else the same.\n")
-	if len(probs) > 0 {
+	var wrong, missing []Problem
+	for _, p := range probs {
+		if p.Kind == KindMissing {
+			missing = append(missing, p)
+		} else {
+			wrong = append(wrong, p)
+		}
+	}
+	if len(wrong) > 0 {
 		b.WriteString("These aren't in the facts. Remove them, or use the exact values from the facts:\n")
-		for _, p := range probs {
+		for _, p := range wrong {
 			b.WriteString("- " + p.String() + "\n")
+		}
+	}
+	if len(missing) > 0 {
+		b.WriteString("These sections are missing. Write one for each, with its id, from its facts:\n")
+		for _, p := range missing {
+			b.WriteString("- " + p.Section + "\n")
 		}
 	}
 	if tooLong > 0 {

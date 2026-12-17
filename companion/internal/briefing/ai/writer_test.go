@@ -193,13 +193,40 @@ func TestWriteFallsBackPerSection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Sections) != 2 || s.Sections[0].Text != goodWeather {
+	// weather the AI's; calendar (wrong twice) and news (left out) the template's
+	if len(s.Sections) != 3 || s.Sections[0].Text != goodWeather {
 		t.Fatalf("sections %+v", s.Sections)
 	}
 	tmpl, _ := briefing.TemplateWriter{}.Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
-	want, _ := find(tmpl, "calendar")
-	if s.Sections[1].Text != want.Text {
-		t.Errorf("calendar %q, want the template's %q", s.Sections[1].Text, want.Text)
+	for i, id := range []string{"calendar", "news"} {
+		want, _ := find(tmpl, id)
+		if got := s.Sections[i+1]; got.ID != id || got.Text != want.Text || got.Title != want.Title {
+			t.Errorf("%s %+v, want the template's %+v", id, got, want)
+		}
+	}
+}
+
+// A model that answers with the introduction only (gemma3:4b with the
+// schema, in the benchmark) is asked again for the missing sections; still
+// missing, the template says them, in their places.
+func TestWriteMissingSections(t *testing.T) {
+	f, p := testFacts()
+	introOnly := script(briefing.IntroID, "Here's your briefing.")
+	fp := &fakeProvider{replies: []string{introOnly, introOnly}}
+	s, err := newTestWriter(fp, Settings{}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fp.main()) != 2 || !strings.Contains(fp.main()[1].User, "These sections are missing") ||
+		!strings.Contains(fp.main()[1].User, "- calendar\n") {
+		t.Fatalf("%d requests; retry:\n%s", len(fp.main()), fp.main()[len(fp.main())-1].User)
+	}
+	var ids []string
+	for _, sec := range s.Sections {
+		ids = append(ids, sec.ID)
+	}
+	if strings.Join(ids, " ") != briefing.IntroID+" weather calendar news" || s.Sections[0].Text != "Here's your briefing." {
+		t.Fatalf("%q %+v", ids, s.Sections)
 	}
 }
 

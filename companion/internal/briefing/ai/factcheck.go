@@ -28,8 +28,15 @@ func (p Problem) String() string {
 	if p.Section != "" {
 		where = " (in " + p.Section + ")"
 	}
+	if p.Kind == KindMissing {
+		return fmt.Sprintf("the %s section is missing", p.Section)
+	}
 	return fmt.Sprintf("%s %q isn't in the facts%s", p.Kind, p.Value, where)
 }
+
+// KindMissing is a Problem's Kind for a section of facts the script left
+// out (a model that answers with the introduction only).
+const KindMissing = "missing"
 
 // Sources is what the output may draw on, indexed for the check.
 type Sources struct {

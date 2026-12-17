@@ -2629,7 +2629,7 @@ fallback. Settings are the `writer:` map, decoded with `Settings.Decode` (`ai.Se
 A provider returns `ErrUnavailable` (wrapped, with the reason) when it can't be used at all: nothing listening,
 the model not pulled (Ollama's 404 *not found*), a missing or refused key, or a cloud provider without
 `cloud_consent`. `Write` returns that error, and the `WriterFor` wrapper uses the template with
-`Script.Writer = "template (the AI writer failed: …)"`, the one-line warning. A timeout (`timeout`, 3 min local
+`Script.Writer = "template (the AI writer failed: …)"`, the one-line warning. A timeout (`timeout`, 5 min local
 and 90 s cloud, over the whole briefing) does the same.
 
 **The prompt** (`prompt.go`). The system prompt sets the voice: spoken, no preamble, filler or sign-off fluff,
@@ -2666,9 +2666,33 @@ their times as `15:04`, the section titles and instructions, the place, the date
 
 Spans are claimed in that order, so a time's digits aren't checked again as a number. If anything fails, or the
 script is over `max_words`, the model is asked once more. The retry adds the problems ("time "2 pm" isn't in the
-facts (in weather)"), the length and its first reply to the same prompt. Sections still failing take the template
-writer's text for that section. A script still too long is cut at the last whole sentence under the cap. An
+facts (in weather)"), the length and its first reply to the same prompt. A section with facts that the reply leaves out
+is a problem too (`KindMissing`), asked for by id in the retry. Sections still failing or missing take the template
+writer's text for that section, in their place. A script still too long is cut at the last whole sentence under the cap. An
 unparseable reply is retried once and is then an error. The log records each step and how long it took.
+
+**Choosing the default model.** `TestRealOllama` (`QUAVER_TEST_OLLAMA_MODELS=a,b go test ./internal/briefing/ai -run
+RealOllama -v`) writes `ai.SampleFacts`' briefing with each model, cold (loaded first) then warm, and keeps the
+scripts (`QUAVER_TEST_OLLAMA_OUT`). It was run CPU-only with Ollama 0.40.22 on 4 threads
+(`QUAVER_TEST_OLLAMA_THREADS=4`) of an ARM64 server with 12 GB, standing in for a 16 GB home server. All models are
+Q4. The tokens are the main script's, written to the JSON schema, which is slower than free text (about 5 against 15
+tokens/s for `qwen2.5:3b`). The times include the two article summaries.
+
+| Model | Size | Cold | Warm | Tokens/s (warm) | Words | Fact check | The script |
+|-------|------|------|------|-----------------|-------|------------|------------|
+| `qwen2.5:3b` | 1.9 GB | 85 s | 44 s | 5.3 | 91 | passed; one summary rejected (it wrote "2. 1 km", "4, 000") | natural; one slip ("drop to 17 degrees by evening": 17 is the overnight low) |
+| `llama3.2:3b` | 2.0 GB | 84 s | 39 s | 7.2 | 115 | passed | garbled weather ("a high of 19 degrees at 07:00"); the 80% rain left out |
+| **`phi4-mini`** | 2.5 GB | 99 s | 47 s | 6.0 | 99 | passed | every fact right, all sections, the About me rule applied; reads a little like a list (the hourly forecast in full) |
+| `gemma3:4b` | 3.3 GB | 118 s | 53 s | 0.6 | 6 | passed | the introduction only: it ignores the schema's other sections (now caught: `KindMissing`) |
+| `qwen2.5:7b` | 4.7 GB | 218 s | 59 s | 4.1 | 72 | passed | the best writing: short, every fact right, About me applied ("a jacket or umbrella for soccer", "wet for your ride in"); no greeting |
+| `llama3.1:8b` | 4.9 GB | – | – | – | – | – | not timed: the sandbox ran short of memory |
+
+**`phi4-mini` is the default** (`DefaultLocalModel`). It was the only small model with no wrong or garbled facts, it
+wrote every section, and its cold run is well inside the timeout. The fact check can't catch a true number in a false
+sentence ("a high of 19 at 07:00"), so faithfulness counts for more than style. `qwen2.5:7b` writes best, and USING.md
+offers it as the better choice on a 16 GB computer. Its cold load is the slow part (218 s here), so the local `timeout`
+default is now 5 minutes, which leaves room for either model's cold run on a slower CPU. One sample day is a small
+test. Rerunning `TestRealOllama` on real hardware (the Mac timings, a home server) is how to revisit the choice.
 
 **CLI** (`cmd/quaver/briefing_ai.go`):
 - `briefingWriterSetupStep(ctx, w)` is the writer's step for the full `quaver briefing setup`, registered in DB-T03's
