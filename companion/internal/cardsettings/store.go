@@ -660,6 +660,7 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 	if vs.card != nil {
 		r.Sent = append(r.Sent, diff(vaultWas.values(), vs.sd.Doc.values())...)
 		sort.Strings(r.Sent)
+		r.Sent = slices.Compact(r.Sent) // a profile's are all called that
 	}
 	id := mount
 	name := filepath.Base(mount)

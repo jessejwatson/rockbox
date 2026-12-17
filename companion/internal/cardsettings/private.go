@@ -14,9 +14,10 @@ import (
 //
 //   - secrets (travels). They go in the card's vault (SET-T01), once the
 //     user has chosen a passphrase; until then they stay here.
-//   - what only makes sense on one computer. It stays here, always: not
-//     even the vault brings a command to run or an address to send a
-//     briefing to.
+//   - what only makes sense on one computer. It's in that computer's
+//     profile, in the vault (SET-T02). Nothing else brings a command to run
+//     or an address to send a briefing to, and a profile only does once
+//     someone enables it on this computer.
 //
 // The briefing's parts have settings of their own types, added over time,
 // so both are known by name (config.SecretWords, localWords, addressWords):

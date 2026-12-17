@@ -732,6 +732,11 @@ func agentCmd() error {
 			return append(device.Roots(cfg.Agent.WatchPaths), mounter.Roots()...)
 		},
 		Sync: func(ctx context.Context, mount string) bool {
+			// as it is now: plugging the card in may have changed it, in a
+			// profile another computer shares (SET-T02)
+			if c, err := config.Load(); err == nil {
+				cfg = c
+			}
 			if !cfg.Agent.AutoSync {
 				log.Info("auto_sync is off; not syncing", "mount", mount)
 				return false

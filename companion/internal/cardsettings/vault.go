@@ -480,19 +480,19 @@ func (vs *vaultSide) vaultNote() (note, mark string) {
 	case vault.Locked:
 		switch {
 		case vs.v.Changed:
-			note = "The vault's passphrase was changed on another computer. To share passwords and private links again: quaver vault unlock"
+			note = "The vault's passphrase was changed on another computer. To share passwords, private links and this computer's own settings again: quaver vault unlock"
 		case vs.sd != nil && vs.sd.Vault != vs.v.ID:
 			note = "This card's vault isn't the one this computer knows. To merge them, give this card's passphrase: quaver vault unlock"
 		default:
 			note = "This card has passwords, private links and computers' own settings in an encrypted vault. To use them on this computer: quaver vault unlock"
 		}
 	case vault.Damaged:
-		note = "The card's vault is damaged, so passwords don't travel. To write it again from this computer: quaver vault repair"
+		note = "The card's vault is damaged, so passwords and this computer's own settings don't travel. To write it again from this computer: quaver vault repair"
 		if vs.sd == nil {
-			note = "The card's vault is damaged, so passwords don't travel. To write it again, use a computer that had it open: quaver vault repair"
+			note = "The card's vault is damaged, so passwords and this computer's own settings don't travel. To write it again, use a computer that had it open: quaver vault repair"
 		}
 	case vault.Newer:
-		note = "The card's vault is from a newer quaver: upgrade this one to share passwords and private links."
+		note = "The card's vault is from a newer quaver: upgrade this one to share passwords, private links and its own settings."
 	}
 	return note, mark
 }

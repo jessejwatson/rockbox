@@ -2474,8 +2474,8 @@ in this computer's profile there (SET-T02, below):
 - `command` sections, whole.
 
 The names are a rule for new settings too: a private one needs one of those words in its name (and a test). Because
-the rule also covers what's read, a card can't bring a command to run, a firmware feed, or an address to send a
-briefing to. A merge keeps this computer's private fields of an item it takes from the card.
+the rule also covers what's read, `settings.json` can't bring a command to run, a firmware feed, or an address to
+send a briefing to. A merge keeps this computer's private fields of an item it takes from the card.
 
 **Servers are removed one computer at a time.** Signing out of a server, or removing it, makes no tombstone: the
 others keep it, so it stays on the card. The computer remembers it in `settings-sync.json` (`removed`) and doesn't
@@ -2536,8 +2536,9 @@ state (`vault.None`, `Locked`, `Open`, `Damaged`, `Newer`).
 | `podcast/…`, `server/…`, `briefing/…` | an item whose own key is private: a feed or server with a login in its URL, an `api_key` typed into `briefing.yaml` |
 
 An item of a kind this version doesn't know is carried along. What's one computer's own (`localWords`,
-`addressWords`, `command` sections) isn't taken even from a vault. The AI writer's address is one of those, so its
-key arrives, and is used once the same address is set there.
+`addressWords`, `command` sections) isn't taken from these items, even in a vault: only from a profile that was
+enabled on this computer (SET-T02). The AI writer's address is one of those, so its key arrives, and is used once
+the same address is set there.
 
 **The keys.** Each computer keeps the derived key in its keychain (`vault:<id>`), or in the 0600 `credentials.json`
 where there's no keyring. The passphrase is never stored, logged or accepted as an argument. The last four keys of a
@@ -2646,17 +2647,22 @@ a profile doesn't have isn't known to it, so the computer's own stays; a section
 **On the computer**, `profile.json` (mode 0600) has the enabled profile's id and name, the values last applied
 (`seen`), and what waits for an OK (`held`). It never travels, so no card can enable a profile.
 
-**When they meet** (`Meet`), what differs from `seen` is an edit made here, with its file's time, and goes to the
+**When they meet** (`Meet`, in `exchange` once the two vaults are merged, so at every sync and look at the card), what differs from `seen` is an edit made here, with its file's time, and goes to the
 profile. If another computer changed the same value since, the later edit wins; if nobody did, this one counts even
 with a slow clock. Then the profile's values come here. A computer without a profile gets one with its settings, so
 the update changes nothing. One whose profile was deleted (a tombstone on the name) gets a new one the same way.
 A profile the card just doesn't have (another card) is put there.
 
 **Enabling** (`Offer`, then `Enable`) first meets, so the old profile has the latest. `Enable` refuses if the
-profile's values aren't the ones that were shown. The vault is written first, then `profile.json` without `seen`,
-the settings files, and `profile.json`. If it stops in between, the next meeting applies the profile again rather
-than taking the old files for edits to it. A profile that's left with only defaults and no computer is deleted: a
-wiped computer makes one before anyone can choose the old one.
+profile's values aren't the ones that were shown. `profile.json` is written first without `seen`, then the
+settings files, this computer's copy of the vault, `profile.json`, and the card. If it stops in between, the next meeting applies the profile again rather
+than taking the old files for edits to it. The profile a computer leaves stays, even with
+only defaults in it: it's the way back.
+
+**Only from the vault.** `share` refuses a `profile/` key, so one put in `settings.json` by someone with the card isn't
+read or carried along. The vault takes them as they are, since nothing is used before it's enabled. `quaver settings
+pull` and `push` leave profiles to the ordinary merge. While the vault is locked, edits go to this computer's copy
+and reach the card once it's open. With no vault, nothing is kept and nothing changes.
 
 **What needs an OK on each computer** (`Asks`): `update_feed`, since it decides what's installed on the player and
 here, and the two `cloud_consent`s. Another computer's change to one waits in `held`, and the computer keeps its own
@@ -2675,7 +2681,8 @@ cost is the work done twice, so the preview says so.
 
 **No setting is local by accident.** `TestEveryFieldHasAClass` goes through every field of `config.yaml`,
 `briefing.yaml` and `kids.yaml`. Each must be classed as shared, secret, in a profile, or here only with a reason. It
-then changes each in turn and checks that `settings.json` changes only for the shared ones. The fields that stay
+then changes each in turn and checks that it changes `settings.json`, the vault's secrets or the profile, as classed,
+and that nothing private changes `settings.json`. The fields that stay
 here: `sync_settings_to_card` and `sync_about_to_card`, which say what may travel. Kids Mode's `at` times and its
 removed items travel as the items' own times and tombstones.
 

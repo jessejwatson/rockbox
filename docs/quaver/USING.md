@@ -2325,8 +2325,9 @@ id, which the list shows.
   settings in a new profile of its own.
 
 **A new or wiped computer.** Plug in the player, run `quaver vault unlock`, then
-enable the profile the computer had. About me doesn't come back if `sync_about_to_card` was off: it was
-only on that computer.
+enable the profile the computer had. About me doesn't come back if
+`sync_about_to_card` was off: it was only on that computer. The profile it made
+before you enabled the old one can go: `quaver profile delete`.
 
 With `sync_settings_to_card` off, profiles aren't on the player either.
 

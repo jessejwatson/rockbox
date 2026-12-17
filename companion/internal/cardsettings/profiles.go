@@ -338,27 +338,13 @@ func (s *Store) Enable(mount string, offer *Offer) (*Profiles, error) {
 		if !p.Values.Equal(offer.Profile.Values) {
 			return ErrProfileChanged
 		}
-		old := o.st.Enabled
 		vals, err := profile.Enable(items, o.st, p.ID, o.c)
 		if err != nil {
 			return err
 		}
 		o.apply(vals)
-		if old != p.ID {
-			o.dropBlank(items, old)
-		}
 		return nil
 	})
-}
-
-// dropBlank removes the profile this computer leaves if it says nothing: a
-// new or wiped computer gets one at its first meeting, before anyone can
-// choose the old one.
-func (o *own) dropBlank(items profile.Items, id string) {
-	p, err := profile.Find(items, id)
-	if err == nil && len(p.UsedBy) == 0 && p.Values.Equal(profile.Read(config.Defaults(), nil, profileRules, nil)) {
-		profile.Delete(items, o.c, id)
-	}
 }
 
 // NewProfile makes a profile with this computer's settings and uses it

@@ -3,35 +3,39 @@ package main
 
 import (
 	"bytes"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/zalando/go-keyring"
+
 	"quaver/internal/cardsettings"
 	"quaver/internal/config"
-	"quaver/internal/profile"
 )
 
-type testVault struct{ items profile.Items }
-
-func (v *testVault) Profiles() (profile.Items, error)  { return maps.Clone(v.items), nil }
-func (v *testVault) PutProfiles(i profile.Items) error { v.items = maps.Clone(i); return nil }
-
-// SET-T02: quaver profile between two computers.
+// SET-T02: quaver profile between two computers. The keyring is one for
+// both (go-keyring's mock), as for two users of one machine.
 func TestProfileCmd(t *testing.T) {
-	v := &testVault{}
-	oldOpen, oldIn := openProfiles, stdin
-	t.Cleanup(func() { openProfiles, stdin = oldOpen, oldIn })
-	openProfiles = func(string) (cardsettings.ProfileVault, error) { return v, nil }
-	a, b := t.TempDir(), t.TempDir()
+	keyring.MockInit()
+	oldIn := stdin
+	t.Cleanup(func() { stdin = oldIn })
+	card, a, b := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := config.NewDevice("H2").Save(card); err != nil {
+		t.Fatal(err)
+	}
 	try := func(dir, answer string, args ...string) (string, error) {
 		t.Setenv("QUAVER_CONFIG_DIR", dir)
 		stdin = strings.NewReader(answer)
 		var out bytes.Buffer
-		err := profileCmd(&out, t.TempDir(), args)
+		err := profileRun(&out, append([]string{"--device", card}, args...))
 		return out.String(), err
+	}
+	if _, err := try(a, ""); err == nil || !strings.Contains(err.Error(), "quaver vault create") {
+		t.Errorf("no vault: %v", err)
+	}
+	if _, err := (&cardsettings.Store{}).CreateVault(card, "correct horse battery"); err != nil {
+		t.Fatal(err)
 	}
 	run := func(dir, answer string, args ...string) string {
 		t.Helper()
@@ -85,7 +89,7 @@ func TestProfileCmd(t *testing.T) {
 	// another address from a waits here
 	feed(a, "https://other.example/latest")
 	run(a, "")
-	has(run(b, ""), "Another computer changed where updates come from in the profile Server", `quaver profile enable "Server"`)
+	has(run(b, ""), "This computer's profile, Server, has changes that wait for your OK here: where updates come from", `quaver profile enable "Server"`)
 	if cfg, _ := config.Load(); cfg.UpdateFeed != "https://mine.example/latest" {
 		t.Errorf("used without asking: %q", cfg.UpdateFeed)
 	}

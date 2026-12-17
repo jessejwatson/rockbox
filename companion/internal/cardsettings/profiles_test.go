@@ -16,6 +16,7 @@ import (
 
 	"quaver/internal/config"
 	"quaver/internal/profile"
+	"quaver/internal/vault"
 )
 
 func (c *vcomputer) profiles(card string) *Profiles {
@@ -198,8 +199,8 @@ func TestProfileAfterAWipe(t *testing.T) {
 	if n.secret(home) != "SECRET-home" || n.secret("briefing@https://ai.example/v1") != a.secret("briefing@https://ai.example/v1") {
 		t.Error("its secrets aren't back")
 	}
-	if l := n.profiles(card).List; len(l) != 1 || l[0].ID != old {
-		t.Errorf("the empty profile it started with is still there: %+v", l)
+	if ps := n.profiles(card); len(ps.List) != 2 || ps.Enabled != old {
+		t.Errorf("not on its old one, or the settings it started with are gone: %+v", ps)
 	}
 }
 
@@ -424,5 +425,87 @@ func TestSecretAddressesNotInTheOpen(t *testing.T) {
 	b, err := os.ReadFile(Path(card))
 	if err != nil || bytes.Contains(b, []byte("hunter2")) {
 		t.Errorf("%v\n%s", err, b)
+	}
+}
+
+// Looks at the card with nothing changed write nothing, here or on it.
+func TestProfilesAtRest(t *testing.T) {
+	a, b, card := pair(t)
+	a.rename(card, "Server")
+	b.enable(card, "Server")
+	for range 2 {
+		a.merge(card)
+		b.merge(card)
+	}
+	sum := func() string {
+		b.store()
+		out := ""
+		for _, p := range []string{vault.Path(card), Path(card), LocalVaultPath(), ProfileStatePath(), config.Path()} {
+			x, _ := os.ReadFile(p)
+			out += string(x)
+		}
+		return out
+	}
+	was := sum()
+	for range 3 {
+		clock = clock.Add(48 * time.Hour)
+		a.merge(card)
+		if r := b.merge(card); len(r.Received)+len(r.Sent)+len(r.Notes(nil)) > 0 {
+			t.Errorf("%+v", r)
+		}
+	}
+	if sum() != was {
+		t.Error("something was written with nothing changed")
+	}
+}
+
+// Even with the vault open, what a profile runs waits to be enabled here.
+func TestProfileCommandsOnlyOnceEnabled(t *testing.T) {
+	a, b, card := pair(t)
+	a.brief(serverBriefing)
+	a.merge(card)
+	a.edit(func(c *config.Config) { c.Agent.AutoSync = false })
+	a.merge(card)
+	for _, do := range []func(*Store) (*Report, error){
+		func(s *Store) (*Report, error) { return s.Merge(card) },
+		func(s *Store) (*Report, error) { return s.Pull(card) },
+		func(s *Store) (*Report, error) { return s.Push(card) },
+	} {
+		b.do(do)
+		if slices.Contains(b.sectionIDs(), "backup") || b.briefing()["schedule"] != nil {
+			t.Fatalf("not enabled, but %v", b.briefing())
+		}
+	}
+	if !b.cfg().Agent.AutoSync {
+		t.Error("auto_sync changed")
+	}
+	if ps := b.profiles(card); len(ps.List) != 2 {
+		t.Errorf("pull or push lost a profile: %+v", ps.List)
+	}
+	b.enable(card, a.profiles(card).Enabled)
+	if !slices.Contains(b.sectionIDs(), "backup") {
+		t.Error("enabled, but not there")
+	}
+}
+
+// A new vault has this computer's profile with the settings it has.
+func TestProfileAfterAVaultReset(t *testing.T) {
+	a, b, card := pair(t)
+	a.brief(serverBriefing)
+	b.brief(serverBriefing)
+	a.merge(card)
+	b.edit(func(c *config.Config) { c.Sounds.ExtraDir = "/b" })
+	b.merge(card)
+	was, id := b.settings(), b.profiles(card).Enabled
+	b.do(func(s *Store) (*Report, error) { return s.ResetVault(card, pass2) })
+	ps := b.profiles(card)
+	if !reflect.DeepEqual(b.settings(), was) || ps.Enabled != id {
+		t.Errorf("after a reset: %+v", ps)
+	}
+	wasA := a.settings()
+	a.merge(card)
+	a.unlock(card, pass2)
+	if a.profiles(card); !reflect.DeepEqual(a.settings(), wasA) {
+		t.Error("the other computer's settings changed")
 	}
 }

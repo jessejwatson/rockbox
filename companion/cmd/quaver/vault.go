@@ -176,7 +176,7 @@ func vaultCmd(w io.Writer, args []string) error {
 	switch sub {
 	case "create":
 		r, err = st.CreateVault(mount, pass)
-		done = "Passwords and private links now travel on " + name + ", encrypted. On each other computer, with the card plugged in: quaver vault unlock\n" +
+		done = "Passwords, private links and this computer's own settings now travel on " + name + ", encrypted. On each other computer, with the card plugged in: quaver vault unlock\n" +
 			"If you forget the passphrase, nobody can open the vault. Your computers keep what they have."
 	case "unlock":
 		r, err = st.UnlockVault(mount, pass)
