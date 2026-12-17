@@ -27,6 +27,7 @@ import os
 import shutil
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -79,6 +80,12 @@ def sha256(path):
     return h.hexdigest()
 
 
+def md5(path):
+    """What Freesound gives to check a file by."""
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "md5").hexdigest()
+
+
 def load(path, default):
     if not os.path.exists(path):
         return default
@@ -93,30 +100,64 @@ def save(path, v):
     os.replace(path + ".tmp", path)
 
 
-PARTS = 8  # connections a download: Freesound sends each about 75 KB/s
-PART = 4 << 20
+PARTS = 8  # connections a download: Freesound sends each about 75 KB/s or more
+TRIES = 3  # a piece's requests. Freesound allows 500 download requests a day,
+#            and each range is one, so a file is a few big pieces, not many small ones
 
 
 class NoRanges(Exception):
     """The server sends the whole file only."""
 
 
+class Throttled(Exception):
+    """Freesound's request limit: asking again only waits longer."""
+
+
+def missing(parts, size):
+    """The [from, to) ranges of a file of size that aren't in parts, whose
+    files are named by where they start."""
+    out, at = [], 0
+    for name in sorted(os.listdir(parts)):
+        if not name.isdigit():
+            continue
+        a = int(name)
+        if a > at:
+            out.append((at, a))
+        at = max(at, a + os.path.getsize(os.path.join(parts, name)))
+    if at < size:
+        out.append((at, size))
+    return out
+
+
+def pieces(ranges, n=PARTS):
+    """ranges, cut into about n pieces of much the same length."""
+    each = max(1 << 20, -(-sum(b - a for a, b in ranges) // n))
+    return [(s, min(s + each, b)) for a, b in ranges for s in range(a, b, each)]
+
+
 def download(url, path, oauth=False):
-    """url to path, in parts over PARTS connections. A part already there is
-    kept, so an interrupted download goes on where it stopped."""
+    """url to path, in pieces over PARTS connections. What arrived is kept,
+    so an interrupted download goes on where it stopped."""
     head = {"User-Agent": "quaver-sounds-pack"}
     if oauth:
         head["Authorization"] = "Bearer " + os.environ["FREESOUND_OAUTH_TOKEN"]
 
-    def ask(a, b):
-        req = urllib.request.Request(url, headers=head | {"Range": f"bytes={a}-{b}"})
-        with urllib.request.urlopen(req, timeout=120) as r:
-            if r.status != 206:
-                raise NoRanges(url)
-            return r.read(), int(r.headers["Content-Range"].rpartition("/")[2])
+    def ask(a, b):  # [a, b)
+        req = urllib.request.Request(url, headers=head | {"Range": f"bytes={a}-{b - 1}"})
+        try:
+            r = urllib.request.urlopen(req, timeout=120)
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                raise Throttled(f"{url}: {e.read(500).decode(errors='replace')}") from None
+            raise
+        if r.status != 206:
+            r.close()
+            raise NoRanges(url)
+        return r
 
     try:
-        _, size = ask(0, 0)
+        with ask(0, 1) as r:
+            size = int(r.headers["Content-Range"].rpartition("/")[2])
     except NoRanges:  # one connection, from the start
         req = urllib.request.Request(url, headers=head)
         with urllib.request.urlopen(req, timeout=120) as r, open(path + ".tmp", "wb") as f:
@@ -129,38 +170,41 @@ def download(url, path, oauth=False):
     parts = path + f".{size}.parts"
     os.makedirs(parts, exist_ok=True)
 
-    def part(a):
-        name = os.path.join(parts, f"{a:012d}")
-        b = min(a + PART, size) - 1
-        if os.path.exists(name):
-            return
-        for attempt in range(6):
+    def piece(p):
+        a, b = p
+        for attempt in range(TRIES):
             try:
-                body, _ = ask(a, b)
-                if len(body) != b - a + 1:
-                    raise OSError(f"{url}: a short part")
-                break
+                with ask(a, b) as r, open(os.path.join(parts, f"{a:012d}"), "wb") as f:
+                    while a < b:
+                        body = r.read(min(1 << 18, b - a))
+                        if not body:
+                            raise OSError(f"{url}: cut short")
+                        f.write(body)
+                        a += len(body)
+                return
             except (OSError, http.client.HTTPException) as e:
-                if attempt == 5 or getattr(e, "code", 0) in (401, 403, 404):
+                if attempt == TRIES - 1 or getattr(e, "code", 0) in (401, 403, 404):
                     raise
-                time.sleep(2 ** attempt)
-        with open(name + ".tmp", "wb") as f:
-            f.write(body)
-        os.replace(name + ".tmp", name)
+                time.sleep(2 ** attempt)  # then on from what arrived
 
-    starts = range(0, size, PART)
     with concurrent.futures.ThreadPoolExecutor(PARTS) as pool:
-        list(pool.map(part, starts))
+        list(pool.map(piece, pieces(missing(parts, size))))
+    if missing(parts, size):
+        raise OSError(f"{url}: not all of it arrived")
     with open(path + ".tmp", "wb") as f:
-        for a in starts:
-            with open(os.path.join(parts, f"{a:012d}"), "rb") as g:
-                f.write(g.read())
+        for name in sorted(os.listdir(parts)):
+            if name.isdigit():
+                f.seek(int(name))
+                with open(os.path.join(parts, name), "rb") as g:
+                    shutil.copyfileobj(g, f, 1 << 20)
+    if os.path.getsize(path + ".tmp") != size:
+        raise OSError(f"{url}: {os.path.getsize(path + '.tmp')} bytes, not {size}")
     os.replace(path + ".tmp", path)
     shutil.rmtree(parts)
 
 
 def fields():
-    return "id,name,username,license,url,type,duration,samplerate,channels,previews"
+    return "id,name,username,license,url,type,duration,samplerate,channels,previews,md5"
 
 
 def fetch(args):
@@ -183,6 +227,9 @@ def fetch(args):
             if not (old and os.path.exists(path) and sha256(path) == old["sha256"]):
                 download(API + f"/sounds/{sid}/download/" if original else meta["previews"]["preview-hq-ogg"],
                          path, oauth=original)
+            if original and md5(path) != meta["md5"]:
+                bad.append(f"{snd['id']}: {path} isn't Freesound's file (its MD5 is {meta['md5']})")
+                continue
             digest = sha256(path)
             if old and old["kind"] == kind and old["sha256"] != digest and not args.update:
                 bad.append(f"{snd['id']}: {meta['url']} changed (SHA-256 {digest}, locked {old['sha256']}); --update takes it")
@@ -232,6 +279,8 @@ def build(args):
             entry = lock.get(sid)
             if entry is None:
                 sys.exit(f"{snd['id']}: source {sid} isn't fetched (pack.py fetch)")
+            if entry["kind"] != "original" and not args.previews:
+                sys.exit(f"{snd['id']}: only the preview of source {sid} is here: fetch the original, or build with --previews to try it")
             path = os.path.join(CACHE, entry["file"])
             if not os.path.exists(path) or sha256(path) != entry["sha256"]:
                 sys.exit(f"{snd['id']}: {path} isn't the locked file (pack.py fetch)")
@@ -268,7 +317,7 @@ def build(args):
         "id": s["id"], "title": s["title"], "file": s["file"], "sha256": s["sha256"], "size": s["size"],
         "credit": "; ".join(f'"{x["name"]}" by {x["author"]} ({x["url"]}), {x["licence"]}' for x in s["sources"]),
     } for s in manifest["sounds"]]}
-    if not args.only:
+    if not args.only and not args.previews:
         save(NATURE, nature)
     with open(os.path.join(args.out, "credits.txt"), "w") as f:
         f.write(f'{pack["title"]}: sounds from Freesound (freesound.org).\n'
@@ -295,9 +344,13 @@ def main():
     b = sub.add_parser("build")
     b.add_argument("out")
     b.add_argument("--only", nargs="*")
+    b.add_argument("--previews", action="store_true", help="also from previews, to try a sound: not for a release")
     a = ap.parse_args()
     return {"fetch": fetch, "search": search, "build": build}[a.cmd](a)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Throttled as e:
+        sys.exit(f"ERROR Freesound's limit is reached; what arrived is kept, so fetch again later. {e}")
