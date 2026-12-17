@@ -3416,6 +3416,8 @@ clicks.
   partitions. The tests decode its files with a separate decoder, and with the reference `flac` where it's installed.
 - **The cache** is `<user cache>/quaver/sounds/generated/<id>-<version>.flac`. `noiseVersion` goes up when the noises
   change; the caches and the cards then get the new ones.
+- **The tags** are `TITLE=<display name>` and `ARTIST=Sounds`, which Line's Home card shows. Version 1's artist was
+  `Quaver`, so scrobbling still knows plays by that one too.
 
 **A sound** (`sounds.Sound`) has an id, a name, its size and version, its credit, and `File`, which makes or downloads
 the file only when it's asked for. `sounds.Pack` is the hook for the nature pack (SFS-T03): it lists the pack without
