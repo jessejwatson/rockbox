@@ -1469,6 +1469,7 @@ the computer owns the card.
 | paused | pause | Paused | The message (e.g. *Paused for firmware install*); files; the progress, greyed |
 | done | check mark | Sync complete | *Eject on your computer, then unplug*; the companion's message (a summary) |
 | done, host ejected | check mark | Sync complete | *Safe to unplug*; the companion's message |
+| held | check mark | Synced | *Safe to unplug. Briefing at 05:30*; *Battery care: holding at 80%* while it holds (DB-T09) |
 | error | ! | Sync stopped | The companion's message (its short cause), up to three lines |
 | planning, syncing; kind firmware | plug | Updating firmware | The step: the title without its *Updating firmware:* (*Copying 412 of 980 files*), else *Getting ready…*; the progress from 0 % |
 | done; kind firmware | check mark | Firmware installed | As a sync's: *Eject on your computer, then unplug* or *Safe to unplug*; the companion's message (*Reboot when asked (firmware 0.3.0)*) |
@@ -1548,7 +1549,7 @@ another script can show missing glyphs.
 |---|---|---|
 | 0 | char[4] | magic `QVUS` |
 | 4 | u8 | version, 1 |
-| 5 | u8 | state: 0 none, 1 planning, 2 syncing, 3 paused, 4 done, 5 error |
+| 5 | u8 | state: 0 none, 1 planning, 2 syncing, 3 paused, 4 done, 5 error, 6 held (DB-T07) |
 | 6 | u16 | percent × 100 (0..10000; more reads as 10000) |
 | 8 | u32 | seq, a new value every write (the companion continues from the block's old seq + 1) |
 | 12 | u32 | files done |
@@ -1557,8 +1558,10 @@ another script can show missing glyphs.
 | 28 | u64 | bytes total |
 | 36 | char[120] | title, UTF-8, NUL-padded (the companion writes at most 119 bytes, cut on a character) |
 | 156 | char[120] | message, UTF-8, NUL-padded |
+| 276 | u8 | kind: 0 a sync, 1 a firmware install (B1-T53) |
+| 280 | u32 | seconds from this write to the next scheduled briefing (DB-T09): 0 doesn't say (the player keeps what it knew), 0xFFFFFFFF none, or over 30 days: none. See [Battery care](#battery-care-db-t09) |
 
-A block with another magic, another version or a state over 5 counts as no block (*Connected*).
+A block with another magic, another version or a state over 6 counts as no block (*Connected*).
 `tools/quaver-usb-test/usb-status-sample.bin` is the sample both sides test against: syncing, 40.00%, seq 7, 48 of
 120 files, 1234567890 of 3086419725 bytes, title *Sigur Rós – Hoppípolla*, message *Syncing 48 of 120*.
 
@@ -1600,6 +1603,15 @@ host:
 (`simdisk/.quaver/usb-status.bin`, in place). While `simdisk/.quaver/usb-sim-transfer` exists it counts a host write
 every 500 ms (*Transferring*). Press `u` for USB.
 
+**Held** (DB-T07). A sync with a scheduled briefing due leaves the card unmounted but not ejected, so the computer can
+take it again at the time. It's safe to unplug, so the screen says so without waiting for the eject. The time is read
+from the block's message (it starts *Briefing at 05:30*), as the computer wrote it, so the player's clock doesn't matter. Like
+*done* it doesn't go stale, and it doesn't keep the screen on. Firmware from before this shows *Connected*.
+
+**Battery care** (DB-T09). While it holds the charge, *Battery care: holding at 80%* (Orbit: *holding at 80%*) is the small line: under
+*Connected*, and under *Sync complete* once the companion's own message has had a minute. Never during a sync, and not
+in place of an error.
+
 ### Screenshots
 
 Every state in every theme and mode (sim; the song, message and numbers come from a test block). Line's were retaken
@@ -1629,6 +1641,72 @@ and after).
 | Done, ejected | ![](screenshots/usb-screen/orbit-light-5-done-ejected.png) | ![](screenshots/usb-screen/orbit-dark-5-done-ejected.png) |  |
 | Ejected | ![](screenshots/usb-screen/orbit-light-7-ejected.png) | ![](screenshots/usb-screen/orbit-dark-7-ejected.png) |  |
 | Error | ![](screenshots/usb-screen/orbit-light-6-error.png) | ![](screenshots/usb-screen/orbit-dark-6-error.png) | ![](screenshots/usb-screen/orbit-dark-red-6-error.png) |
+
+## Battery care (DB-T09)
+
+`apps/quaver_battery.c`. *Settings → Behaviour → Battery Care → Charge Limit* (`battery care`: off, 60, 70, 80, 90;
+off by default) stops charging at the limit while the player is plugged in, and starts again 5% under it.
+
+**Not measured on a player yet.** That the bit stops charging, how far the reading drops once it does, and whether the
+bit outlives a power off all come from documentation and other drivers, or are unknown. The device checklist has the
+test.
+
+**How.** Stock can only lower the charge current (to 100 mA), so this writes the PMU's charger-enable bit with
+`i2c_reg_setbit1()`, by `eros_qn_pmu_type`, and reads it back:
+
+| PMU | Register | Bit | Source |
+|---|---|---|---|
+| AXP192 | 0x33 (`AXP192_REG_CHARGECONTROL1`) | 7 | Linux `AXP20X_CHRG_CTRL1_ENABLE` |
+| AXP2101 | 0x18 (`AXP2101_REG_PERIPHERALCTRL`) | 1 | XPowersLib `disableCellbatteryCharge()` |
+
+Nothing in `firmware/` changes. Stock's current setting writes only the low four bits of its register, so the two don't
+undo each other. Any other PMU is never written.
+
+**Charging is turned back on**, at once and whatever the limit says:
+- at every boot (`quaver_battery_boot()`, as the boot screen draws, before the settings load), with the setting on or
+  off. Whether the bit outlives a restart is unknown, so it's taken that it does;
+- when the cable is pulled, when USB mode ends, when the setting is turned off, and at power off and reboot;
+- under 30% or 3600 mV, or when the reading is missing or makes no sense (under 3000 or over 4400 mV);
+- when the PMU doesn't take the bit, or still charges with it off: it gives up until the next unplug.
+
+It keeps holding through USB mode. When USB mode ends with the player still plugged in, it charges for 10 minutes before
+it can pause again.
+
+**What can go wrong.** If the player crashes or its battery is cut while holding, and the bit does outlive that, it
+doesn't charge until Quaver boots once. Holding doesn't discharge the battery: a player plugged in at 95% stays near
+95%.
+
+**The rules** (`qvbc_step()`). Most readings come from the battery's voltage, which is higher while it charges, so a
+reading taken then isn't trusted:
+
+| State | Charger | Goes to |
+|---|---|---|
+| Charging | on | *Paused* at the limit, if the last switch was 10 minutes ago or more (at once when just plugged in) |
+| Paused to measure | off | After 10 minutes: *Holding* if it still reads within 2% of the limit, else *Charging* |
+| Holding | off | *Charging* at 5% under the limit |
+
+So there are at least 10 minutes between two switches, unless one of the reasons above turns charging on. Near the
+limit a charge is at least 10 minutes, about 6% at 450 mA, so the battery can go that far over it.
+
+**Before the briefing** the limit lifts, so the player is full when you take it: 90 minutes before, for 80% and 90%;
+120 for 70% and 150 for 60%, which have further to go. It comes back an hour after the briefing's time, unless a new
+time came. The time is the status block's field at 280, in seconds from the write, so the player's clock doesn't
+matter. The companion fills it in from `usbstatus.NextBriefing`, which `briefingOnCard()` sets to DB-T07's schedule as the
+program starts. The player only learns it when a sync writes the block, and forgets it when it restarts.
+
+**The thread.** It runs only while the setting is on, looks every 5 s (every second while the charger is off), and
+answers USB's broadcast as every thread with a queue must. It never touches the card while the computer has it.
+
+**Status and log.** *Battery Care → Status* is a live readout: the state, the charger bit as the PMU has it, the charge
+current, the battery's mV and %, the PMU, the discharge current and the next briefing. The AXP2101 can't measure
+current (*not measured*). It can be read on a wall charger, or with *USB Mode* on charging only; the USB screen covers
+it otherwise. `/.quaver/battery-care.log` has each change with its reason, and a reading every 15 minutes while plugged
+in. It becomes `battery-care.old.log` past 16 KB. Lines from USB mode wait in memory (64 at most) until it ends.
+
+**Tests.** `tools/quaver-battery-test/run.sh` runs the rules on the host, over made-up nights: each limit, readings up
+to 15% high while charging, some drain. In the sim, `/.quaver/battery-sim` is the battery (`PLUGGED LEVEL MILLIVOLTS`,
+such as `1 90 4020`), and the 10 minutes are 10 seconds. `tools/quaver-usb-block.py`'s last argument is the seconds to
+the next briefing.
 
 ## Boot screen
 

@@ -72,6 +72,7 @@ const (
 	offTitle      = 36
 	offMessage    = 156
 	offKind       = 276
+	offNext       = 280
 	textField     = 120
 )
 
@@ -134,6 +135,33 @@ type Block struct {
 	BytesTotal uint64
 	Title      string // the current song, "Artist – Title"
 	Message    string
+	// Next is how long after this write the next scheduled briefing is
+	// (DB-T09): the player's Battery Care charges to full before it. 0
+	// doesn't say (the player keeps what it was last told), NoNext is none.
+	Next time.Duration
+}
+
+// NoNext is Block.Next when no briefing is scheduled.
+const NoNext = time.Duration(-1)
+
+// maxNext is the furthest briefing the player takes (QUAVER_BATTERY_NEXT_MAX);
+// one further off is sent as none.
+const maxNext = 30 * 24 * time.Hour
+
+// NextBriefing says when the next scheduled briefing is, the zero time for
+// none; nil (no schedule in this version): blocks don't say. DB-T07 sets
+// it. It's called at each write, and must be quick.
+var NextBriefing func(now time.Time) time.Time
+
+// nextField is Next as the block has it: whole seconds, rounded up.
+func nextField(d time.Duration) uint32 {
+	switch {
+	case d == 0:
+		return 0
+	case d < 0 || d > maxNext:
+		return ^uint32(0)
+	}
+	return uint32((d + time.Second - 1) / time.Second)
 }
 
 // Encode is the block with seq, byte for byte. Text longer than TextMax
@@ -153,6 +181,7 @@ func (b Block) Encode(seq uint32) []byte {
 	copy(out[offTitle:offTitle+textField], Text(b.Title))
 	copy(out[offMessage:offMessage+textField], Text(b.Message))
 	out[offKind] = byte(b.Kind)
+	le.PutUint32(out[offNext:], nextField(b.Next))
 	return out
 }
 
@@ -165,11 +194,15 @@ func Decode(p []byte) (b Block, seq uint32, err error) {
 		return Block{}, 0, ErrNotBlock
 	}
 	le := binary.LittleEndian
+	next := time.Duration(le.Uint32(p[offNext:])) * time.Second
+	if next > maxNext {
+		next = NoNext
+	}
 	text := func(off int) string { return string(bytes.TrimRight(p[off:off+textField], "\x00")) }
 	return Block{State: State(p[offState]), Kind: Kind(p[offKind]), Percent: le.Uint16(p[offPercent:]),
 		FilesDone: le.Uint32(p[offFilesDone:]), FilesTotal: le.Uint32(p[offFilesTotal:]),
 		BytesDone: le.Uint64(p[offBytesDone:]), BytesTotal: le.Uint64(p[offBytesTotal:]),
-		Title: text(offTitle), Message: text(offMessage)}, le.Uint32(p[offSeq:]), nil
+		Title: text(offTitle), Message: text(offMessage), Next: next}, le.Uint32(p[offSeq:]), nil
 }
 
 // Text is s as it goes in a text field: valid UTF-8 without NULs, at most
@@ -357,7 +390,15 @@ func (w *Writer) trailing() {
 func (w *Writer) writeLocked(b Block) {
 	w.pending = nil
 	w.seq++
-	block := b.Encode(w.seq)
+	out := b
+	if NextBriefing != nil { // from this write, not when the sync began
+		out.Next = NoNext
+		now := w.now()
+		if t := NextBriefing(now); t.After(now) {
+			out.Next = t.Sub(now)
+		}
+	}
+	block := out.Encode(w.seq)
 	if _, err := w.f.WriteAt(block, 0); err != nil {
 		w.log.Warn("usb status: write failed, no more writes this sync", "op", "pwrite", "seq", w.seq, "err", errText(err))
 		w.closeLocked()

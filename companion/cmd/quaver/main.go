@@ -89,6 +89,7 @@ func main() {
 		cmd = args[0]
 	}
 	uc := startUpdateCheck(cmd) // B1-T22
+	briefingOnCard()            // DB-T09
 	code := exitCode(run(args))
 	switch cmd {
 	case "version", "--version", "-v": // prints it itself

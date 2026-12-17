@@ -3,10 +3,14 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"quaver/internal/briefing"
+	"quaver/internal/usbstatus"
 )
 
 func TestBriefingScheduleCmd(t *testing.T) {
@@ -40,5 +44,43 @@ func TestBriefingScheduleCmd(t *testing.T) {
 	}
 	if out := runBriefing(t, "help"); !strings.Contains(out, "quaver briefing schedule") {
 		t.Fatal(out)
+	}
+}
+
+// Every status block says when the next scheduled briefing is, for the
+// player's Battery Care (DB-T09).
+func TestBriefingOnCard(t *testing.T) {
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	defer func() { usbstatus.NextBriefing = nil }()
+	block := func() time.Duration {
+		t.Helper()
+		briefingOnCard() // as a new program: nothing remembered
+		m := t.TempDir()
+		p := usbstatus.Path(m)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, usbstatus.FileSize), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		usbstatus.Open(m).Finish(usbstatus.Block{State: usbstatus.Done})
+		b, _, _, err := usbstatus.Read(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.Next
+	}
+	if d := block(); d != usbstatus.NoNext {
+		t.Fatal("no schedule:", d)
+	}
+	runBriefing(t, "enable")
+	runBriefing(t, "schedule", "5:30")
+	want := time.Until(briefingScheduler(nil).Next())
+	if d := block(); d <= 0 || d > 25*time.Hour || (d-want).Abs() > 5*time.Second {
+		t.Fatalf("scheduled: %v, want about %v", d, want)
+	}
+	runBriefing(t, "schedule", "off")
+	if d := block(); d != usbstatus.NoNext {
+		t.Fatal("turned off:", d)
 	}
 }

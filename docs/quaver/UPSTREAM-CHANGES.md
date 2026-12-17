@@ -23,6 +23,7 @@ self-contained.
 | `apps/quaver_list.c` | Line's lists (B1-T33): the jump buttons (`quaver_list_wheel()`, `quaver_list_action()`, `quaver_list_reset()`, `quaver_list_drawing()`, `quaver_list_jump()` behind `%Qj`) and the track-number split behind `%Qn` / `%Qm` (`quaver_list_split()`). Line's Home (B1-T51): the stop at *Podcasts* and the slide to *Settings* (`home_wheel()`, `home_slide()`), `quaver_home_layout()` behind `%Qh` |
 | `apps/quaver_podcasts.c` | Podcasts (B1-T43; a Home item since B1-T51): the shows and episodes lists (`quaver_podcasts_screen()`), playing an episode alone from its own position, the hold-OK *Mark as played / unplayed* menu, and `/.quaver/podcasts.state` (read, written through a temp file and renamed, pruned at boot and after USB; `quaver_podcasts_init()`, `_tick()`, `_prune()`). `%Qd` / `%Qg` values (`quaver_podcasts_detail()`, `_played()`). Static memory only (no allocation while music plays). B1-T52: `quaver_is_episode()`, for the podcast speed. B1-T58: the shows list's first item is the resume card (`quaver_podcasts_card()`) |
 | `apps/quaver_card.c` | The resume cards at the top of Music and Podcasts (B1-T58): what to resume (B1-T57's `quaver_resume_*_get()`), the cover (decoded only while nothing plays, or taken from playback's album art), OK (`quaver_card_play()`), and the drawing behind the skins' `%Qc`, `%Qa`, `%Qw`, `%Qo`, `%Qp` (`quaver_card_draw()`) |
+| `apps/quaver_battery.c` | Battery care (DB-T09): a charge limit while plugged in. Writes the PMU's charger-enable bit (AXP192 0x33 bit 7, AXP2101 0x18 bit 1) through the exported `i2c_reg_setbit1()`; no file in `firmware/` changes. Off by default; `quaver_battery_boot()` turns charging on at every boot. Its thread runs only while the setting is on |
 | `apps/quaver_boot.c` | The boot screen (B1-T25): the Quaver logo in the theme's colours and accent, the version, *Built with Rockbox*. INIT_ATTR |
 | `tools/quaver-boot-logo.py`, `apps/bitmaps/native/quaverlogo.204x50x16.bmp` | The boot logo's mask (B1-T25): red is the mark, green the wordmark (Inter Display SemiBold) |
 | `apps/quaver-tagnavi.config` | Quaver database views (Home's *Music*), installed as `/.rockbox/tagnavi.config` |
@@ -197,6 +198,10 @@ self-contained.
 | `apps/tree.c` | B1-T58 | OK on the card goes through `quaver_tagtree_open()`, no context menu on it; its icon is `Icon_Audio`; `quaver_tree_card()` (the tree's list is Music's root with a card) |
 | `apps/root_menu.c` | B1-T58 | `browser()`: Music opening at its root with a resume card selects it |
 | `apps/gui/wps.c` | DB-T10 | `gui_wps_show()` stays open when `quaver_briefing_continue()` starts the after-briefing playlist |
+| `apps/SOURCES` | DB-T09 | Build `quaver_battery.c` when `QUAVER` |
+| `apps/settings_list.c`, `apps/settings.h` | DB-T09 | `battery care` setting (`quaver_battery_care`: off, 60, 70, 80, 90; default off) |
+| `apps/menus/main_menu.c` | DB-T09 | *Settings → Behaviour → Battery Care* (*Charge Limit*, *Status*), after *Power Button* |
+| `apps/lang/english.lang` | DB-T09 | `LANG_QUAVER_BATTERY_CARE`, `_BATTERY_HOLDING`, `_CHARGE_LIMIT`, `_BATTERY_STATUS`, `_USB_HELD`, `_USB_BRIEFING` (appended, `*: none` for other targets) |
 
 ## Known issues
 

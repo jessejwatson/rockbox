@@ -454,6 +454,20 @@ void quaver_usb_screen_enter(bool early_usb);
 void quaver_usb_screen_draw(struct viewport *vp);
 void quaver_usb_screen_tick(void);
 void quaver_usb_screen_leave(bool early_usb);
+
+/* Battery care (DB-T09), apps/quaver_battery.c: a charge limit while plugged
+ * in. Boot turns charging back on, whatever the setting; check starts the
+ * thread when the setting is on (it ends by itself when it's off). */
+#define QUAVER_BATTERY_NEXT_MAX (30u * 24 * 60 * 60)
+void quaver_battery_boot(void);
+void quaver_battery_check(void);
+int quaver_battery_status(void); /* the readout; true: USB was plugged in */
+int quaver_battery_holding(void); /* the limit it's holding at, or 0 */
+/* seconds to the next briefing, from the status block: 0 doesn't say, more
+ * than QUAVER_BATTERY_NEXT_MAX is none */
+void quaver_battery_next_briefing(uint32_t secs);
+const char *quaver_battery_format(char *buf, size_t size, int val, const char *unit);
+
 /* the host's write commands (firmware/usbstack/usb_storage.c) */
 extern volatile unsigned int quaver_usb_msc_writes;
 /* the host has ejected the card (firmware/usbstack/usb_storage.c; the sim

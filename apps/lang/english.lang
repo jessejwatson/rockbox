@@ -18520,3 +18520,105 @@
     erosqnative: "Podcast Speed"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_BATTERY_CARE
+  desc: quaver: Settings > Behaviour > Battery Care, the charge limit while plugged in (DB-T09)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Battery Care"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Battery Care"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Battery Care"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_BATTERY_HOLDING
+  desc: quaver: USB screen: charging is stopped at the limit, %d percent (DB-T09)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Battery care: holding at %d%%"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Battery care: holding at %d%%"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_CHARGE_LIMIT
+  desc: quaver: in Settings > Behaviour > Battery Care, where charging stops (DB-T09)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Charge Limit"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Charge Limit"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Charge Limit"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_BATTERY_STATUS
+  desc: quaver: in Settings > Behaviour > Battery Care, a readout (DB-T09)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Status"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Status"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Status"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_HELD
+  desc: quaver: USB screen: heading, synced, and a briefing comes later (DB-T07)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Synced"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Synced"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Synced"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_USB_BRIEFING
+  desc: quaver: USB screen: under Synced, %s is a time such as 05:30 (DB-T07)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Safe to unplug. Briefing at %s"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Safe to unplug. Briefing at %s"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: ""
+  </voice>
+</phrase>

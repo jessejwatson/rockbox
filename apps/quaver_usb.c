@@ -75,6 +75,8 @@ enum qvus_state {
     QVUS_PAUSED,
     QVUS_DONE,
     QVUS_ERROR,
+    QVUS_HELD,              /* DB-T07: synced, and unmounted but not ejected:
+                               the computer takes it again for a briefing */
 };
 
 struct qvus {
@@ -84,6 +86,7 @@ struct qvus {
     uint32_t seq;
     uint32_t files_done, files_total;
     uint64_t bytes_done, bytes_total;
+    uint32_t next_briefing; /* seconds from this write */
     char title[QVUS_TEXT + 1];   /* "Artist – Title", always NUL-terminated */
     char message[QVUS_TEXT + 1];
 };
@@ -109,10 +112,11 @@ static uint64_t qvus_le64(const unsigned char *p)
  *  20 u64 bytes done   28 u64 bytes total
  *  36 char[120] title   156 char[120] message (UTF-8, NUL-padded)
  * 276 u8 kind (B1-T53; an unknown kind is a sync's)
+ * 280 u32 seconds to the next briefing (DB-T09): 0 doesn't say, ~0 none
  * false: not a block (no magic, another version, an unknown state) */
 static bool qvus_parse(const unsigned char *b, struct qvus *s)
 {
-    if (memcmp(b, "QVUS", 4) || b[4] != 1 || b[5] > QVUS_ERROR)
+    if (memcmp(b, "QVUS", 4) || b[4] != 1 || b[5] > QVUS_HELD)
         return false;
     s->state = b[5];
     s->kind = b[276] == QVUS_FIRMWARE ? QVUS_FIRMWARE : QVUS_SYNC;
@@ -124,11 +128,34 @@ static bool qvus_parse(const unsigned char *b, struct qvus *s)
     s->files_total = qvus_le32(b + 16);
     s->bytes_done = qvus_le64(b + 20);
     s->bytes_total = qvus_le64(b + 28);
+    s->next_briefing = qvus_le32(b + 280);
     memcpy(s->title, b + 36, QVUS_TEXT);
     s->title[QVUS_TEXT] = '\0';
     memcpy(s->message, b + 156, QVUS_TEXT);
     s->message[QVUS_TEXT] = '\0';
     return true;
+}
+
+/* DB-T07: the time in a held block's message ("Briefing at 05:30. Done: 3 added"), as
+ * the computer wrote it, so a wrong clock here doesn't matter; "" for none */
+static void qvus_briefing_at(const struct qvus *s, char out[6])
+{
+    const char *m = s->message;
+
+    /* the first one: the message starts with it, then the sync's summary */
+    out[0] = '\0';
+    for (const char *c = strchr(m, ':'); c; c = strchr(c + 1, ':'))
+    {
+        const char *p = c;
+        while (p > m && c - p < 2 && p[-1] >= '0' && p[-1] <= '9')
+            p--;
+        if (p < c && c[1] >= '0' && c[1] <= '5' && c[2] >= '0' && c[2] <= '9')
+        {
+            memcpy(out, p, c + 3 - p);
+            out[c + 3 - p] = '\0';
+            return;
+        }
+    }
 }
 
 /* A firmware install's step, for under its "Updating firmware" heading
@@ -397,6 +424,7 @@ static bool qvus_locate(qvus_read_fn read, unsigned char *buf, uint64_t start,
 #define QVUS_STALE (30 * HZ)    /* planning/syncing without a new seq */
 #define QVUS_TRANSFER (2 * HZ)  /* "Transferring" after the last write */
 #define QVUS_AWAKE (30 * HZ)    /* the screen stays on after the last write */
+#define QVUS_NOTE (60 * HZ)     /* a finished sync's note, before Battery Care's */
 
 #if defined(SIMULATOR) || !defined(USB_ENABLE_STORAGE)
 /* firmware/usbstack/usb_storage.c counts the host's writes; the sim fakes
@@ -918,7 +946,7 @@ struct view {
     enum glyph glyph;
 };
 
-static void get_view(struct view *v)
+static void get_sync_view(struct view *v)
 {
     const struct qvus *s = &usb.st;
 
@@ -996,6 +1024,20 @@ static void get_view(struct view *v)
             v->bar = 10000;
             v->glyph = GL_CHECK;
             break;
+        case QVUS_HELD:
+        {
+            static char held[64]; /* the view points to it */
+            char at[6];
+            qvus_briefing_at(s, at);
+            if (at[0])
+                snprintf(held, sizeof(held), S(LANG_QUAVER_USB_BRIEFING), at);
+            v->head = S(LANG_QUAVER_USB_HELD);
+            v->sub = at[0] ? held : S(LANG_QUAVER_USB_UNPLUG);
+            v->state = QVUS_DONE; /* drawn as a finished sync */
+            v->bar = 10000;
+            v->glyph = GL_CHECK;
+            break;
+        }
         case QVUS_ERROR:
             v->head = S(LANG_QUAVER_USB_ERROR);
             v->sub = s->message[0] ? s->message : s->title;
@@ -1019,6 +1061,29 @@ static void get_view(struct view *v)
     }
     if (v->bar >= 0)
         snprintf(v->pct, sizeof(v->pct), "%d%%", v->bar / 100);
+}
+
+/* DB-T09: under what the sync says, that Battery Care is holding the
+ * charge: when nothing is going on, once a finished sync's own note has had
+ * a minute. A held card (DB-T07) has no note */
+static void get_view(struct view *v)
+{
+    int limit = quaver_battery_holding();
+
+    get_sync_view(v);
+    if (limit && !v->transferring &&
+        (v->state == QVUS_NONE ||
+         (v->state == QVUS_DONE && !v->line3[0]) ||
+         (v->state == QVUS_DONE &&
+          TIME_AFTER(current_tick, usb.changed + QVUS_NOTE))))
+    {
+        /* Orbit's circle is too narrow for all of it: "holding at 80%" */
+        const char *fmt = S(LANG_QUAVER_BATTERY_HOLDING);
+        const char *rest = strstr(fmt, ": ");
+        if (global_settings.quaver_theme == QUAVER_THEME_ORBIT && rest)
+            fmt = rest + 2;
+        snprintf(v->line3, sizeof(v->line3), fmt, limit);
+    }
 }
 
 /* --- drawing ------------------------------------------------------- */
@@ -1317,7 +1382,8 @@ static bool usb_awake(void)
 {
     int state = usb.have ? usb.st.state : QVUS_NONE;
 
-    if (usb.ejected || state == QVUS_DONE || state == QVUS_ERROR)
+    if (usb.ejected || state == QVUS_DONE || state == QVUS_ERROR ||
+        state == QVUS_HELD)
         return false;
     if ((state == QVUS_PLANNING || state == QVUS_SYNCING ||
          state == QVUS_PAUSED) &&
@@ -1360,6 +1426,7 @@ void quaver_usb_screen_enter(bool early_usb)
      * heading's glyphs are loaded now */
     for (int i = LANG_QUAVER_USB_FIRMWARE; i <= LANG_QUAVER_USB_FIRMWARE_ERROR; i++)
         cache_glyphs(S(i), usb.font_head);
+    cache_glyphs(S(LANG_QUAVER_USB_HELD), usb.font_head);
     cache_glyphs(glyphs_text, FONT_UI);
     cache_glyphs(glyphs_text, usb.font_small);
 
@@ -1415,7 +1482,10 @@ void quaver_usb_screen_tick(void)
     if (qvus_read_now(&s))
     {
         if (!usb.have || s.seq != usb.st.seq || s.state != usb.st.state)
+        {
             usb.changed = current_tick;
+            quaver_battery_next_briefing(s.next_briefing); /* DB-T09 */
+        }
         usb.st = s;
         usb.have = true;
     }

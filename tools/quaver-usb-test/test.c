@@ -75,7 +75,7 @@ static int sample(const char *path)
     CHECK(!qvus_parse(c, &s));
     memcpy(c, b, sizeof(c)); c[4] = 2;
     CHECK(!qvus_parse(c, &s));
-    memcpy(c, b, sizeof(c)); c[5] = 6;
+    memcpy(c, b, sizeof(c)); c[5] = 7;
     CHECK(!qvus_parse(c, &s));
     memset(c, 0, sizeof(c)); /* a reset block */
     CHECK(!qvus_parse(c, &s));
@@ -93,6 +93,25 @@ static int sample(const char *path)
     qvus_header(c, 0x01020304);
     CHECK(qvus_parse(c, &s) && s.state == QVUS_NONE && s.seq == 0x01020304 &&
           !s.title[0] && !s.files_total);
+
+    /* DB-T07: held, and the time in its message; the next state is none */
+    c[5] = QVUS_HELD;
+    CHECK(qvus_parse(c, &s) && s.state == QVUS_HELD);
+    c[5] = QVUS_HELD + 1;
+    CHECK(!qvus_parse(c, &s));
+    static const char *const at[][2] = {
+        { "Synced. Safe to unplug. Briefing at 05:30", "05:30" },
+        { "Briefing at 05:30. Done: 3 added, 0 removed at 12:15", "05:30" },
+        { "Briefing at 5:30 am", "5:30" }, { "a: b, at 123:45", "23:45" },
+        { "Synced", "" }, { "", "" }, { ":", "" }, { "05:", "" }, { "5:99", "" },
+    };
+    for (unsigned i = 0; i < sizeof(at) / sizeof(at[0]); i++)
+    {
+        char t[6];
+        strcpy(s.message, at[i][0]);
+        qvus_briefing_at(&s, t);
+        CHECK(!strcmp(t, at[i][1]));
+    }
     printf("sample: %s\n", fails ? "FAIL" : "ok");
     return fails != 0;
 }

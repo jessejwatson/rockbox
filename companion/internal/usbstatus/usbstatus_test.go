@@ -5,6 +5,7 @@ package usbstatus
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"os"
 	"path/filepath"
@@ -296,4 +297,38 @@ func TestWriterYield(t *testing.T) {
 	}
 	w.Finish(Block{State: None})
 	(*Writer)(nil).Yield()
+}
+
+// The next briefing (DB-T09): seconds from each write, so the player needs
+// no clock.
+func TestNextBriefing(t *testing.T) {
+	for d, want := range map[time.Duration]uint32{0: 0, NoNext: 0xffffffff, time.Millisecond: 1, 90 * time.Minute: 5400,
+		30 * 24 * time.Hour: 2592000, 31 * 24 * time.Hour: 0xffffffff} {
+		p := Block{State: Done, Next: d}.Encode(1)
+		if got := binary.LittleEndian.Uint32(p[280:]); got != want {
+			t.Errorf("%v: %d, want %d", d, got, want)
+		}
+	}
+	if b, _, _ := Decode(Block{Next: NoNext}.Encode(1)); b.Next != NoNext {
+		t.Error(b.Next)
+	}
+
+	defer func() { NextBriefing = nil }()
+	m := card(t, FileSize)
+	w := Open(m)
+	c := &clock{t: time.Unix(1000, 0)}
+	w.now, w.after = c.now, c.after
+	var got []time.Duration
+	w.OnWrite = func(p []byte) { b, _, _ := Decode(p); got = append(got, b.Next) }
+	w.Update(Block{State: Planning}) // no schedule in this version
+	at := time.Unix(1000, 0).Add(2 * time.Hour)
+	NextBriefing = func(time.Time) time.Time { return at }
+	w.Update(Block{State: Syncing})
+	c.tick(time.Minute)
+	w.Update(Block{State: Paused})
+	at = time.Time{} // turned off
+	w.Finish(Block{State: Done})
+	if len(got) < 4 || got[0] != 0 || got[1] != 2*time.Hour || got[len(got)-2] != 2*time.Hour-time.Minute || got[len(got)-1] != NoNext {
+		t.Fatal(got)
+	}
 }

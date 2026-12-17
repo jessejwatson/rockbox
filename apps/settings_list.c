@@ -2678,6 +2678,11 @@ const struct settings_list settings[] = {
                    "lock,screen off,screen off and lock", NULL, QUAVER_POWER_COUNT,
                    ID2P(LANG_QUAVER_POWER_LOCK), ID2P(LANG_QUAVER_POWER_SCREEN_OFF),
                    ID2P(LANG_QUAVER_POWER_SCREEN_OFF_LOCK)),
+    /* quaver: Battery Care (DB-T09): Behaviour, the charge limit while
+     * plugged in (apps/quaver_battery.c) */
+    TABLE_SETTING(0, quaver_battery_care, LANG_QUAVER_CHARGE_LIMIT, 0,
+                  "battery care", "off", UNIT_PERCENT, quaver_battery_format,
+                  getlang_unit_0_is_off, NULL, 5, 0, 60, 70, 80, 90),
 #endif /* QUAVER */
 
 #if defined(DX50) || defined(DX90)
