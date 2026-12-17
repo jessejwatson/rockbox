@@ -133,6 +133,27 @@ void quaver_appearance_changed(int value)
     quaver_appearance_apply(true);
 }
 
+#if CONFIG_RTC
+/* The Scheduled switch. Loading a theme stops playback (stock's
+ * settings_apply_skins()), and Now Playing then closes to Home: what
+ * plays goes on from where it was (B1-T74). */
+static void scheduled_switch(void)
+{
+    int status = audio_status();
+    const struct mp3entry *id3 = status & AUDIO_STATUS_PLAY ?
+                                 audio_current_track() : NULL;
+    unsigned long elapsed = id3 ? id3->elapsed : 0;
+    unsigned long offset = id3 ? id3->offset : 0;
+
+    quaver_appearance_apply(false);
+    if (!id3 || audio_status() || global_status.resume_index == -1)
+        return;
+    playlist_start(global_status.resume_index, elapsed, offset);
+    if (status & AUDIO_STATUS_PAUSE)
+        audio_pause();
+}
+#endif
+
 void quaver_appearance_tick(void)
 {
 #if CONFIG_RTC
@@ -167,7 +188,7 @@ void quaver_appearance_tick(void)
         if (!strcmp(global_settings.wps_file, name))
             applied = 0;
     }
-    quaver_appearance_apply(false);
+    scheduled_switch();
 #endif
 }
 
@@ -393,6 +414,20 @@ static void resume_tick(void)
     }
 }
 
+/* B1-T74: playback stopped because a database commit took its memory (after
+ * a sync, with auto-update on: apps/tagcache.c, a while after power on):
+ * it goes on when the commit ends. true: it plays again. Not after a stop
+ * the user asked for, unless a commit runs just then. */
+bool quaver_resume_after_commit(void)
+{
+#ifdef HAVE_TAGCACHE
+    return !audio_status() && global_status.resume_index != -1 &&
+           tagcache_get_commit_step() > 0 && quaver_resume_wait();
+#else
+    return false;
+#endif
+}
+
 static void quaver_action_update(unsigned short id, void *data)
 {
     (void)id;
@@ -404,6 +439,7 @@ static void quaver_action_update(unsigned short id, void *data)
     quaver_sounds_tick();   /* SFS-T01: a sound's loop and its timer's fade */
     quaver_speed_tick();    /* B1-T52: the speed of what plays */
     quaver_resume_tick();   /* B1-T57: the music kept for its card */
+    quaver_card_last_tick(); /* B1-T74: Home's card while nothing plays */
     resume_tick();
     quaver_appearance_tick();
     pending_settings_tick();
@@ -961,7 +997,18 @@ static void pending_settings_tick(void)
     button_queue_post(BUTTON_REDRAW, 0);
 }
 
+static void pending_settings_apply(void);
+
 void quaver_pending_settings(void)
+{
+    pending_settings_apply();
+    /* B1-T74: a Scheduled switch due since the player was last on, now:
+     * before the first screen, not once something plays in it */
+    next_check = current_tick;
+    quaver_appearance_tick();
+}
+
+static void pending_settings_apply(void)
 {
     bool unfinished = file_exists(QUAVER_PENDING_APPLYING);
     bool first, theme_changed = false, eq_preset = false;

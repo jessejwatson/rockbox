@@ -279,25 +279,28 @@ def home(c):
     viewports draw nothing on Home (NOT_HOME)."""
     return """#
 # Home (B1-T35): the card's text, by whether a song is loaded (%%it, else the
-# file name; %%?mp stopped), and its progress: Now Playing's segments cut to
-# 19 (262 px), so the card has 13 px margins; all empty when stopped. Shown
+# file name; %%?mp stopped: what OK resumes, %%QP (B1-T74), if there's
+# something), and its progress: Now Playing's segments cut to
+# 19 (262 px), so the card has 13 px margins; stopped, as far as OK resumes
+# (%%QD(3), the firmware's), or all empty. Shown
 # by the control viewport above. The borders, the art and the rows are the
 # firmware's (above).
 %%Vl(h,117,38,175,27,3)%%Vb(%(bg)s)%%Vf(%(fg)s)
-%%s%%?mp<%%?if(%%QK,=,2)<Nothing here yet|Nothing playing>|%%?it<%%it|%%fn>>%(redraw)s
+%%s%%?mp<%%?QP(1)<%%QP(1)|%%?if(%%QK,=,2)<Nothing here yet|Nothing playing>>|%%?it<%%it|%%fn>>%(redraw)s
 %%Vl(h,117,68,175,20,4)%%Vb(%(bg)s)%%Vf(%(mute)s)
-%%s%%?mp<%%?if(%%QK,=,2)<Ask a grown-up|Pick something in>|%%?ia<%%ia|%%?iA<%%iA|>>>%(redraw)s
+%%s%%?mp<%%?QP(1)<%%QP(2)|%%?if(%%QK,=,2)<Ask a grown-up|Pick something in>>|%%?ia<%%ia|%%?iA<%%iA|>>>%(redraw)s
 %%Vl(h,117,90,175,18,5)%%Vb(%(bg)s)%%Vf(%(mute)s)
-%%s%%?mp<%%?if(%%QK,=,2)<|Music or Podcasts>|%%?id<%%id|>>%(redraw)s
+%%s%%?mp<%%?QP(1)<%%QP(3)|%%?if(%%QK,=,2)<|Music or Podcasts>>|%%?id<%%id|>>%(redraw)s
 %%Vl(h,29,124,262,10,-)%%Vb(%(bg)s)
-%%?mp<%%pb(0,0,262,10,nobar,backdrop,O)|%%pb(0,0,262,10,image,S,backdrop,O)>
+%%?mp<%%?QP(1)<%%QD(3)|%%pb(0,0,262,10,nobar,backdrop,O)>|%%pb(0,0,262,10,image,S,backdrop,O)>
 #
 # The small card (KM-T07), the hidden part shown: the title and the artist,
-# or the title alone, centred on the art, when nothing plays
+# or the title alone, centred on the art, when nothing plays and there's
+# nothing to resume
 %%Vl(c,81,38,211,23,3)%%Vb(%(bg)s)%%Vf(%(fg)s)
-%%s%%?it<%%it|%%fn>%(redraw)s
+%%s%%?mp<%%?QP(1)<%%QP(1)|>|%%?it<%%it|%%fn>>%(redraw)s
 %%Vl(c,81,61,211,20,4)%%Vb(%(bg)s)%%Vf(%(mute)s)
-%%s%%?ia<%%ia|%%?iA<%%iA|>>%(redraw)s
+%%s%%?mp<%%?QP(1)<%%QP(2)|>|%%?ia<%%ia|%%?iA<%%iA|>>>%(redraw)s
 %%Vl(e,81,47,211,23,3)%%Vb(%(bg)s)%%Vf(%(fg)s)
 %%?if(%%QK,=,2)<Nothing here yet|Nothing playing>%(redraw)s
 """ % dict(redraw=REDRAW, **c)
@@ -399,7 +402,7 @@ def sbs(mode):
 # hiding it after the list drew the small card cleared its rectangles
 # over the rows
 %%V(319,0,1,1,-)%%Vb(%(bg)s)
-%%?%(home)s<%%?if(%%Qh,=,4)<%%?mp<%%Vd(e)|%%Vd(c)>|%%?and(%%if(%%Qh,>,0),%%if(%%Qh,<,3))<%%Vd(h)>>>
+%%?%(home)s<%%?if(%%Qh,=,4)<%%?mp<%%?QP(1)<%%Vd(c)|%%Vd(e)>|%%Vd(c)>|%%?and(%%if(%%Qh,>,0),%%if(%%Qh,<,3))<%%Vd(h)>>>
 ''' % dict(home=HOME[1:], big=title_big, up=title_up, **c))
 
     # Images first: hiding one clears its rectangle. Home's first of all: they

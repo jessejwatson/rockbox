@@ -48,7 +48,7 @@
 %Vl(i,92,86,44,44,-)%Vb(EFEFEF)%Vf(DEE3E7)
 %?Qc<%Qw>
 %Vl(i,146,83,156,24,3)%Vb(EFEFEF)%Vf(101418)
-%?Qc<%LT>
+%?Qc<%?and(%if(%Lt,=,Quaver),%QP(1))<%QP(1)|%LT>>
 %Vl(i,146,107,156,18,4)%Vb(EFEFEF)%Vf(5A616B)
 %?and(%Qc,%Qd)<%Qd>
 %Vl(i,146,127,156,3,-)%Vb(D6D7DE)%Vf(087D6B)

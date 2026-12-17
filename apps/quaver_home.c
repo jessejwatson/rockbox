@@ -243,12 +243,20 @@ static void draw_art(struct screen *d, const struct viewport *base,
 
 /* --- the card's text, in a slide's frames -------------------------------- */
 
-/* the card's lines, as the skin's: what plays, or "Nothing playing"; false
- * when nothing plays */
+/* the card's lines, as the skin's: what plays, or what OK resumes
+ * (B1-T74), or "Nothing playing"; false when there's neither */
 static bool card_lines(char *l1, char *l2, char *l3, size_t size)
 {
     *l1 = *l2 = *l3 = '\0';
     const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+    const struct quaver_resume_info *last = id3 ? NULL : quaver_resume_last();
+    if (last)
+    {
+        strmemccpy(l1, last->title, size);
+        strmemccpy(l2, last->artist, size);
+        strmemccpy(l3, last->album, size);
+        return true;
+    }
     if (!id3)
     {
         bool none = quaver_kids_home_state() == 2;
@@ -277,22 +285,54 @@ static bool card_lines(char *l1, char *l2, char *l3, size_t size)
     return true;
 }
 
+/* where the card's song is, ms: what plays, else what OK resumes; false:
+ * neither, or no length */
+static bool card_progress(unsigned long *pos, unsigned long *len)
+{
+    const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+    const struct quaver_resume_info *last = id3 ? NULL : quaver_resume_last();
+    *len = id3 ? id3->length : last ? last->length : 0;
+    *pos = id3 ? id3->elapsed : last ? last->elapsed : 0;
+    *pos = MIN(*pos, *len);
+    return *len > 0;
+}
+
+/* the progress, PROG_W x PROG_H: segoff.bmp, and segon.bmp as far as it
+ * has played */
+static void draw_progress(struct screen *d, int x, int y,
+                          const struct quaver_home_images *im)
+{
+    unsigned long pos, len;
+    d->bmp_part(im->segoff, 0, 0, x, y, PROG_W, PROG_H);
+    if (im->segon && card_progress(&pos, &len))
+        gui_bitmap_scrollbar_draw(d, im->segon, x, y, PROG_W, PROG_H,
+                                  len, 0, pos, HORIZONTAL | DONT_CLEAR_EXCESS);
+}
+
+void quaver_home_progress(struct screen *display, struct viewport *vp,
+                          const struct quaver_home_images *im)
+{
+    (void)vp;
+    if (im->segoff && display->screen_type == SCREEN_MAIN)
+        draw_progress(display, 0, 0, im);
+}
+
 static void draw_text(struct screen *d, const struct viewport *base, int k,
                       int edge, const struct quaver_home_images *im)
 {
     static char l1[128], l2[128], l3[128];
-    bool playing = card_lines(l1, l2, l3, sizeof(l1));
+    bool song = card_lines(l1, l2, l3, sizeof(l1));
     unsigned fg = base->fg_pattern;
     int x = lerp(TEXT_X, TEXT_X_S, k), w = TEXT_R - x;
     struct clip in = { CARD_X, CARD_Y, CARD_X + CARD_W, edge - EDGE_IN };
-    /* line 3 and the progress (and line 2 when nothing plays) are wiped
+    /* line 3 and the progress (and "Pick something in") are wiped
      * up ahead of the card's edge, gone as it reaches its small size */
     struct clip wipe = in;
     wipe.y1 = MIN(in.y1, lerp(CARD_Y + CARD_H - EDGE_IN - 1, WIPE_END, k));
 
-    text(d, base, &in, x, playing ? TITLE_Y : lerp(TITLE_Y, TITLE_Y_ALONE, k),
+    text(d, base, &in, x, song ? TITLE_Y : lerp(TITLE_Y, TITLE_Y_ALONE, k),
          w, TITLE_H, quaver_loaded_font(FONT_TITLE), fg, l1);
-    if (playing)
+    if (song)
         text(d, base, &in, x, lerp(L2_Y, L2_Y_S, k), w, L2_H,
              quaver_loaded_font(FONT_LINE2), col_mute, l2);
     else
@@ -301,17 +341,8 @@ static void draw_text(struct screen *d, const struct viewport *base, int k,
     text(d, base, &wipe, x, L3_Y, w, L3_H, quaver_loaded_font(FONT_LINE3),
          col_mute, l3);
 
-    /* the progress: segoff.bmp, and segon.bmp as far as it has played */
     if (im->segoff && clip_to(d, base, &wipe, PROG_X, PROG_Y, PROG_W, PROG_H))
-    {
-        int px = PROG_X - cvp.x, py = PROG_Y - cvp.y;
-        d->bmp_part(im->segoff, 0, 0, px, py, PROG_W, PROG_H);
-        const struct mp3entry *id3 = playing ? audio_current_track() : NULL;
-        if (id3 && id3->length && im->segon)
-            gui_bitmap_scrollbar_draw(d, im->segon, px, py, PROG_W, PROG_H,
-                                      id3->length, 0, id3->elapsed,
-                                      HORIZONTAL | DONT_CLEAR_EXCESS);
-    }
+        draw_progress(d, PROG_X - cvp.x, PROG_Y - cvp.y, im);
 }
 
 /* --- the whole layer ------------------------------------------------------ */

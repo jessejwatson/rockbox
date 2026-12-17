@@ -350,6 +350,8 @@ enum skin_token_type {
     SKIN_TOKEN_QUAVER_ART_ROUND,
     /* quaver (KM-T07): Line's Home, drawn by the firmware */
     SKIN_TOKEN_QUAVER_HOME_DRAW,
+    /* quaver (B1-T74): what Home's Player resumes while nothing plays */
+    SKIN_TOKEN_QUAVER_LAST,
     SKIN_TOKEN_QUAVER_KIDS,
 };
 

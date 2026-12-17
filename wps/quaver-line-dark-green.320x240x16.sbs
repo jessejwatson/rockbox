@@ -48,7 +48,7 @@
 # hiding it after the list drew the small card cleared its rectangles
 # over the rows
 %V(319,0,1,1,-)%Vb(0F0F10)
-%?if(%Lt,=,Quaver)<%?if(%Qh,=,4)<%?mp<%Vd(e)|%Vd(c)>|%?and(%if(%Qh,>,0),%if(%Qh,<,3))<%Vd(h)>>>
+%?if(%Lt,=,Quaver)<%?if(%Qh,=,4)<%?mp<%?QP(1)<%Vd(c)|%Vd(e)>|%Vd(c)>|%?and(%if(%Qh,>,0),%if(%Qh,<,3))<%Vd(h)>>>
 #
 # Home (B1-T35, KM-T07): the card's border and art, the rows and the
 # fade, drawn by the firmware in these colours: the muted text, the
@@ -253,25 +253,28 @@
 %?and(%if(%Qi,>,0),%if(%Qk,<,1),%Qe(4,4))<%Qe(4,4)>
 #
 # Home (B1-T35): the card's text, by whether a song is loaded (%it, else the
-# file name; %?mp stopped), and its progress: Now Playing's segments cut to
-# 19 (262 px), so the card has 13 px margins; all empty when stopped. Shown
+# file name; %?mp stopped: what OK resumes, %QP (B1-T74), if there's
+# something), and its progress: Now Playing's segments cut to
+# 19 (262 px), so the card has 13 px margins; stopped, as far as OK resumes
+# (%QD(3), the firmware's), or all empty. Shown
 # by the control viewport above. The borders, the art and the rows are the
 # firmware's (above).
 %Vl(h,117,38,175,27,3)%Vb(0F0F10)%Vf(F2F2EE)
-%s%?mp<%?if(%QK,=,2)<Nothing here yet|Nothing playing>|%?it<%it|%fn>>%ss(0,0,%Lt)
+%s%?mp<%?QP(1)<%QP(1)|%?if(%QK,=,2)<Nothing here yet|Nothing playing>>|%?it<%it|%fn>>%ss(0,0,%Lt)
 %Vl(h,117,68,175,20,4)%Vb(0F0F10)%Vf(9A9A94)
-%s%?mp<%?if(%QK,=,2)<Ask a grown-up|Pick something in>|%?ia<%ia|%?iA<%iA|>>>%ss(0,0,%Lt)
+%s%?mp<%?QP(1)<%QP(2)|%?if(%QK,=,2)<Ask a grown-up|Pick something in>>|%?ia<%ia|%?iA<%iA|>>>%ss(0,0,%Lt)
 %Vl(h,117,90,175,18,5)%Vb(0F0F10)%Vf(9A9A94)
-%s%?mp<%?if(%QK,=,2)<|Music or Podcasts>|%?id<%id|>>%ss(0,0,%Lt)
+%s%?mp<%?QP(1)<%QP(3)|%?if(%QK,=,2)<|Music or Podcasts>>|%?id<%id|>>%ss(0,0,%Lt)
 %Vl(h,29,124,262,10,-)%Vb(0F0F10)
-%?mp<%pb(0,0,262,10,nobar,backdrop,O)|%pb(0,0,262,10,image,S,backdrop,O)>
+%?mp<%?QP(1)<%QD(3)|%pb(0,0,262,10,nobar,backdrop,O)>|%pb(0,0,262,10,image,S,backdrop,O)>
 #
 # The small card (KM-T07), the hidden part shown: the title and the artist,
-# or the title alone, centred on the art, when nothing plays
+# or the title alone, centred on the art, when nothing plays and there's
+# nothing to resume
 %Vl(c,81,38,211,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%s%?it<%it|%fn>%ss(0,0,%Lt)
+%s%?mp<%?QP(1)<%QP(1)|>|%?it<%it|%fn>>%ss(0,0,%Lt)
 %Vl(c,81,61,211,20,4)%Vb(0F0F10)%Vf(9A9A94)
-%s%?ia<%ia|%?iA<%iA|>>%ss(0,0,%Lt)
+%s%?mp<%?QP(1)<%QP(2)|>|%?ia<%ia|%?iA<%iA|>>>%ss(0,0,%Lt)
 %Vl(e,81,47,211,23,3)%Vb(0F0F10)%Vf(F2F2EE)
 %?if(%QK,=,2)<Nothing here yet|Nothing playing>%ss(0,0,%Lt)
 #

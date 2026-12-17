@@ -33,10 +33,21 @@ latest briefing, from where you left it, or from the start if you haven't starte
 BACK in Now Playing returns to Home on *Daily Briefing*. Without a briefing on the card the item isn't there, and Home
 is as above. The player checks after each sync.
 
-**Player** opens Now Playing. After you turn the player off and on, it carries on where you left off: it starts
-in Now Playing at the same song and position (*Settings → Behaviour → Resume on Power On*, on by default; off
-starts in Home). With nothing to resume (a new card, or a playlist that finished or was cleared),
-**Player** opens Music instead.
+**Player** opens Now Playing. When you turn the player on, it starts on Home, silent. Home's card then shows what
+**Player** would carry on with: the cover, the title, the artist and the album, and how far you got. That's the song,
+the episode or the Daily Briefing you last played, or the sound if you last played a sound (OK then opens Sounds).
+The card is the same when playback stops while you're on Home, for example at the end of a sleep timer. OK on it
+carries on from there. With nothing to carry on with (a new card, a playlist that finished or was cleared, or the
+file was removed), it says "Nothing playing", and **Player** opens Music instead. If the song was removed, the card
+shows the one after it, which is what plays. In Kids Mode it only shows what Kids Mode allows.
+
+To start playing as soon as the player turns on, as before, turn on *Settings → Behaviour → Resume on Power On*. It
+is off by default. A player that was set up before this change turns it off too, unless you had changed it yourself.
+It then starts in Now Playing, and stays there.
+
+| Line | Orbit |
+|---|---|
+| ![Line's Home showing the song to carry on with](screenshots/home-last/line-light-song.png) | ![Orbit's Home showing the episode to carry on with](screenshots/home-last/orbit-dark-episode.png) |
 
 Just after a sync, at power on or when you unplug, the player may be adding the new songs to its database. That
 takes all its memory for a while (a minute or more on a large card), so **Player** waits: after a second it shows

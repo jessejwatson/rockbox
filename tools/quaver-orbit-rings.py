@@ -569,7 +569,7 @@ def sbs(mode, c):
 %Vl(i,{ax},{ay},{ca},{ca},-)%Vb({bg})%Vf({surf})
 %?Qc<%Qw>
 %Vl(i,{tx},{ty},{tw},24,3)%Vb({bg})%Vf({fg})
-%?Qc<%LT>
+%?Qc<%?and(%if(%Lt,=,Quaver),%QP(1))<%QP(1)|%LT>>
 %Vl(i,{tx},{dy},{tw},18,4)%Vb({bg})%Vf({mute})
 %?and(%Qc,%Qd)<%Qd>
 %Vl(i,{tx},{py},{tw},3,-)%Vb({line})%Vf({acc})
