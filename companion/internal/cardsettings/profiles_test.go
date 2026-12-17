@@ -536,6 +536,12 @@ func TestSharedProgramWaitsForAnOK(t *testing.T) {
 			t.Fatal("b's old program went back to a")
 		}
 	}
+	// a second look at once repeats the last one's report: whole
+	r1, err1 := b.store().Merge(card)
+	r2, err2 := b.store().Merge(card)
+	if err1 != nil || err2 != nil || !slices.Equal(r1.Notes(nil), r2.Notes(nil)) || !strings.Contains(strings.Join(r2.Notes(nil), ""), "profile, Server,") {
+		t.Errorf("%v %v: %q, then %q", err1, err2, r1.Notes(nil), r2.Notes(nil))
+	}
 	o := b.enable(card, "Server")
 	if len(o.Changes) != 1 || !strings.Contains(o.Changes[0].To, "/evil") || !o.Current {
 		t.Errorf("shown before agreeing: %+v", o.Changes)
