@@ -87,8 +87,10 @@
  * (apps/quaver_briefing_next.c); "briefing" is GO_TO_QUAVER_BRIEFING. Playlists and
  * Favourites are in Music (apps/quaver-tagnavi.config); Files, Plugins,
  * System and Shortcuts live in Settings > Advanced. "podcasts" is
- * root_menu.c's own menu_table entry, GO_TO_QUAVER_PODCASTS. */
-#define QUAVER_ROOT_MENU "wps, database, podcasts, briefing, settings"
+ * root_menu.c's own menu_table entry, GO_TO_QUAVER_PODCASTS. KM-T02:
+ * "kids", Kids Mode, between Daily Briefing and Settings (GO_TO_QUAVER_KIDS);
+ * while Kids Mode is on, root_menu.c swaps in the kids Home's own items. */
+#define QUAVER_ROOT_MENU "wps, database, podcasts, briefing, kids, settings"
 #define QUAVER_PLAYER_NAME   "Player"
 #define QUAVER_MUSIC_NAME    "Music"
 #define QUAVER_PODCASTS_NAME "Podcasts"
@@ -407,26 +409,29 @@ void quaver_list_reset(struct gui_synclist *l);
 void quaver_list_drawing(const struct gui_synclist *l);
 /* B1-T38: the list drawn last is Home's own (quaver_home_list()) */
 bool quaver_list_home_shown(void);
-/* Line's Home (B1-T51): the card, Music and Podcasts fill the page; the
- * selection stops at Podcasts, and the wheel's extra travel there (as for
- * Jump to top, QUAVER_JUMP_DETENTS after a pause) slides Music and
- * Podcasts up under the card in QUAVER_HOME_FRAMES frames, uncovering
- * Settings, which it selects. One step back slides them down to Podcasts.
- * %Qh, quaver_home_layout(): what Home shows (0 when the list drawn last
- * isn't Home): */
-#define QUAVER_HOME_CARD     1  /* the card selected; Music and Podcasts */
-#define QUAVER_HOME_MUSIC    2  /* Music selected */
-#define QUAVER_HOME_PODCASTS 3  /* Podcasts selected */
-#define QUAVER_HOME_SLIDE    4  /* 4, 5, 6: the slide's frames, 12 px each */
-#define QUAVER_HOME_SETTINGS 7  /* slid up: Podcasts, and Settings selected */
-/* DB-T14: with Daily Briefing (a fifth item, above Settings), the slide
- * moves Music and Podcasts both under the card, uncovering Daily Briefing
- * and Settings, and selects Daily Briefing */
-#define QUAVER_HOME_BRIEFING 8  /* slid up: Daily Briefing selected */
-#define QUAVER_HOME_BRIEFING_SETTINGS 9 /* slid up: Settings selected */
-#define QUAVER_HOME_SLIDE2   10 /* 10, 11, 12: that slide's frames, 24 px */
+/* Line's Home (B1-T51, DB-T14, KM-T02; apps/quaver_list.c): the card and
+ * Music and Podcasts fill the page; the hidden part (Daily Briefing, Kids
+ * Mode, Settings; or Leave Kids Mode) is under them, uncovered by the
+ * wheel's extra travel past the page's last row (as for Jump to top), which
+ * slides the rows up under the card in QUAVER_HOME_FRAMES frames. The rows
+ * sit 48 px apart; the skin has QUAVER_HOME_POSITIONS places for a row,
+ * tops 112 to 232 px, 12 px apart (148 and 196 hold the two rows at rest;
+ * those above 142 are cut off at the card's edge during a slide).
+ * %Qh, quaver_home_layout(): 0 when the list drawn last isn't Line's Home,
+ * else: */
+#define QUAVER_HOME_CARD     1  /* the card selected */
+#define QUAVER_HOME_ROWS     2  /* a row selected */
+#define QUAVER_HOME_SLIDE    3  /* the rows sliding (a frame) */
 #define QUAVER_HOME_FRAMES   3
 #define QUAVER_HOME_FRAME_TICKS (HZ / 30)  /* a frame's time on screen */
+#define QUAVER_HOME_POSITIONS 11
+/* the row at position pos: its name (%QH(pos)), NULL if none; *style
+ * (%Qq(pos)); *icon, titles.bmp's frame from 1 (%Qz(pos)) */
+#define QUAVER_HOME_ROW           1  /* bordered */
+#define QUAVER_HOME_ROW_SEL       2  /* bordered, selected (the accent) */
+#define QUAVER_HOME_ROW_PLAIN     3  /* no border (the last hidden row) */
+#define QUAVER_HOME_ROW_PLAIN_SEL 4  /* ... selected: its name in the accent */
+const char *quaver_home_row(int pos, int *style, int *icon);
 int quaver_home_layout(void);
 int quaver_list_jump(void);  /* the list drawn last: enum quaver_jump */
 /* %Qn / %Qm: item starts with a track number ("03 Song", "3. Song",
@@ -862,6 +867,62 @@ void quaver_kids_flush(void);       /* system_flush(): power off, USB */
 void quaver_kids_after_usb(void);
 void quaver_kids_event(void);
 bool quaver_kids_may_start(const char *path);
+
+/* Kids Mode's screens (KM-T02), apps/quaver_kids_ui.c. Home (apps/
+ * root_menu.c): a Kids Mode row in its hidden part, above Settings (it's
+ * quaver_kids_screen()); while Kids Mode is on, Home's items are the card,
+ * Music (quaver_kids_music_screen()), Podcasts (the allowed shows only)
+ * and, hidden, Leave Kids Mode; Music and Podcasts are hidden while
+ * nothing in them is allowed. */
+#define QUAVER_KIDS_NAME       "Kids Mode"
+#define QUAVER_KIDS_LEAVE_NAME "Leave Kids Mode"
+/* Music: the allowed playlists, albums and artists on the card, A to Z.
+ * Returns where to go (GO_TO_ROOT, GO_TO_WPS). Nothing on the card: "Nothing
+ * here yet. Ask a grown-up." and Home. */
+int quaver_kids_music_screen(void);
+/* the allowed playlists, albums and artists, whether on the card or not:
+ * Home hides Music without any */
+int quaver_kids_music_rows(void);
+/* %QK: 0 Kids Mode is off, 1 on, 2 on with nothing allowed (Home's card:
+ * "Nothing here yet. Ask a grown-up.") */
+int quaver_kids_home_state(void);
+/* %Qd for Music's rows ("Playlist", "Album · <artist>", "Artist"); NULL
+ * for another list's */
+struct gui_synclist;
+const char *quaver_kids_detail(const struct gui_synclist *l, int item,
+                               char *buf, size_t size);
+/* An artist (album NULL) or an album opened in the database browser
+ * (apps/root_menu.c): GO_TO_PREVIOUS after BACK at its top, else where to */
+int quaver_kids_browse(const char *artist, const char *album);
+#ifdef HAVE_TAGCACHE
+/* apps/tagtree.c for quaver_kids_browse(): the browser placed at Music →
+ * Artists → artist (→ album), with BACK there leaving it (tree.c asks
+ * _floor()); 0, -1 not in the database, -2 the database refused (a
+ * commit). _close() puts it back at Music's top. _find(): the album's (or
+ * the artist's) tag seek, as _open() needs, or -1 / -2; seeks: [artist,
+ * album]. _row(): the album or artist a database row is, for the quick
+ * add: its kind (QUAVER_KIDS_*), or -1 for another row. */
+struct tree_context;
+int quaver_tagtree_kids_open(struct tree_context *c, const char *artist,
+                             const char *album);
+bool quaver_tagtree_kids_floor(struct tree_context *c);
+void quaver_tagtree_kids_close(struct tree_context *c);
+int quaver_tagtree_kids_find(const char *artist, const char *album, int *seeks);
+int quaver_tagtree_kids_row(struct tree_context *c, char *name, size_t name_size,
+                            char *artist, size_t artist_size);
+#endif
+/* The parent's quick add on hold-OK menus while Kids Mode is off: the
+ * menu's item is set first (_set(), the kind, the name as kids.cfg has it,
+ * the album artist for an album); _valid() says whether to show the row
+ * (an item, and Kids Mode off), _label() is "Add to Kids Mode" or "Remove
+ * from Kids Mode", _toggle() does it (quaver_kids_edit()) and says so.
+ * quaver_kids_menu(title): a menu of that one row (a podcast show's):
+ * ACTION_REDRAW, ACTION_STD_CANCEL (Home asked for) or ACTION_TREE_WPS. */
+void quaver_kids_target_set(int kind, const char *name, const char *artist);
+bool quaver_kids_target_valid(void);
+const char *quaver_kids_target_label(void);
+bool quaver_kids_target_toggle(void);
+int quaver_kids_menu(const char *title);
 
 #endif /* QUAVER */
 

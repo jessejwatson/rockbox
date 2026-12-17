@@ -652,6 +652,10 @@ static void load_shows(void)
         /* DB-T14: the briefing is Home's own item, not a show */
         if (!strcasecmp(e->d_name, QUAVER_BRIEFING_SHOW))
             continue;
+        /* KM-T02: Kids Mode lists the allowed shows only */
+        if (quaver_kids_active()
+            && !quaver_kids_listed(QUAVER_KIDS_PODCAST, e->d_name, NULL))
+            continue;
         int off = pool_add(e->d_name);
         if (off < 0)
             break;
@@ -1281,6 +1285,19 @@ static int episodes_screen(int show)
     return to;
 }
 
+/* hold OK on a show (KM-T02): the parent's Add to / Remove from Kids Mode,
+ * while Kids Mode is off */
+static int show_action(int action, struct gui_synclist *l)
+{
+    if (action != ACTION_STD_CONTEXT)
+        return action;
+    int show = gui_synclist_get_sel_pos(l) - show_card;
+    if (show < 0 || show >= show_count || quaver_kids_active())
+        return ACTION_REDRAW;   /* the card, or Kids Mode: no menu */
+    quaver_kids_target_set(QUAVER_KIDS_PODCAST, pool + shows[show], NULL);
+    return quaver_kids_menu(pool + shows[show]);
+}
+
 /* the show the list was last left on (B1-T51): Podcasts opens there again,
  * as after BACK on Now Playing. By name: a sync can add or remove shows */
 static char last_show[MAX_PATH];
@@ -1293,7 +1310,10 @@ int quaver_podcasts_screen(void)
     load_shows();
     if (!show_count)
     {
-        splash(HZ * 2, "No podcasts \xe2\x80\x94 subscribe in the Quaver app");
+        if (quaver_kids_active())   /* KM-T02 */
+            splash(HZ * 2, "Nothing here yet. Ask a grown-up.");
+        else
+            splash(HZ * 2, "No podcasts \xe2\x80\x94 subscribe in the Quaver app");
         return GO_TO_PREVIOUS;
     }
     for (int i = 0; i < show_count; i++)
@@ -1308,6 +1328,7 @@ int quaver_podcasts_screen(void)
         simplelist_info_init(&info, "Podcasts", show_count + show_card, NULL);
         info.get_name = show_get_name;
         info.get_icon = show_get_icon;
+        info.action_callback = show_action;
         info.selection = sel;
         bool usb = simplelist_show_list(&info);
         if (info.selection >= show_card)

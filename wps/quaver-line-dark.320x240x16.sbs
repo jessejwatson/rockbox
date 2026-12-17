@@ -59,150 +59,96 @@
 %Vl(i,16,0,288,112,-)%Vb(0F0F10)
 %?if(%Lt,=,Quaver)<%?if(%Qh,=,1)<%x9(G)|%x9(F)>>
 %Vl(i,16,118,288,42,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%or(%if(%Qh,<,4),%if(%Qh,=,7)))<%?if(%Qh,=,2)<%x9(G)|%x9(F)>>
-%Vl(i,16,118,288,42,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%or(%if(%Qh,=,8),%if(%Qh,=,9)))<%?if(%Qh,=,8)<%x9(G)|%x9(F)>>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,3),%if(%Qq(3),>,0),%if(%Qq(3),<,3))<%?if(%Qq(3),=,2)<%x9(G)|%x9(F)>>
 %Vl(i,16,166,288,42,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<%?if(%Qh,=,3)<%x9(G)|%x9(F)>>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,3),%if(%Qq(7),>,0),%if(%Qq(7),<,3))<%?if(%Qq(7),=,2)<%x9(G)|%x9(F)>>
 %Vl(i,29,8,78,78,-)%Vb(0F0F10)%Vf(0F0F10)
 %?if(%Lt,=,Quaver)<%?C<%Cd%Qu(7)|%xd(N)>>
 #
-# The rows: Music and Podcasts, or (slid up) Podcasts and Settings,
-# its name in the accent. Line's icons in the text colour.
+# The rows at rest (%Qh 1-2): their icons, in the text colour,
+# and names, the plain row's in the accent when it's selected
 %Vl(i,30,127,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<%xd(T,1)>
-%Vl(i,30,175,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<%xd(T,29)>
-%Vl(i,30,127,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<%xd(T,29)>
-%Vl(i,30,175,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<%xd(T,25)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,3),%if(%Qq(3),>,0))<%xd(T,%Qz(3))>
 %Vl(i,66,128,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<Music>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,3),%if(%Qq(3),>,0),%if(%Qq(3),<,4))<%QH(3)>
+%Vl(i,66,128,220,23,3)%Vb(0F0F10)%Vf(FF6A2B)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,3),%if(%Qq(3),=,4))<%QH(3)>
+%Vl(i,30,175,24,24,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,3),%if(%Qq(7),>,0))<%xd(T,%Qz(7))>
 %Vl(i,66,176,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,<,4))<Podcasts>
-%Vl(i,66,128,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<Podcasts>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,3),%if(%Qq(7),>,0),%if(%Qq(7),<,4))<%QH(7)>
 %Vl(i,66,176,220,23,3)%Vb(0F0F10)%Vf(FF6A2B)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,7))<Settings>
-%Vl(i,30,127,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%or(%if(%Qh,=,8),%if(%Qh,=,9)))<%xd(T,23)>
-%Vl(i,30,175,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%or(%if(%Qh,=,8),%if(%Qh,=,9)))<%xd(T,25)>
-%Vl(i,66,128,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%or(%if(%Qh,=,8),%if(%Qh,=,9)))<Daily Briefing>
-%Vl(i,66,176,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,8))<Settings>
-%Vl(i,66,176,220,23,3)%Vb(0F0F10)%Vf(FF6A2B)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,9))<Settings>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,<,3),%if(%Qq(7),=,4))<%QH(7)>
 #
-# The slide's frames (%Qh 4-6): Settings, then the rows over it,
-# moved up by d, Music cut off at the card's edge; the fade on top
-# 12 px
-%Vl(i,30,175,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(T,25)>
-%Vl(i,66,176,220,23,3)%Vb(0F0F10)%Vf(FF6A2B)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<Settings>
-%Vl(i,16,154,288,42,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(row)>
-%Vl(i,30,163,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(T,29)>
-%Vl(i,66,164,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<Podcasts>
-%Vl(i,16,112,288,36,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(row1)>
-%Vl(i,30,112,24,27,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(icon1,1)>
-%Vl(i,66,116,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<Music>
-%Vl(i,16,112,288,18,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,4))<%xd(fade)>
-# 24 px
-%Vl(i,30,175,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(T,25)>
-%Vl(i,66,176,220,23,3)%Vb(0F0F10)%Vf(FF6A2B)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<Settings>
-%Vl(i,16,142,288,42,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(row)>
-%Vl(i,30,151,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(T,29)>
-%Vl(i,66,152,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<Podcasts>
-%Vl(i,16,112,288,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(row2)>
-%Vl(i,30,112,24,15,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(icon2,1)>
-%Vl(i,16,112,288,18,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,5))<%xd(fade)>
-# 36 px
-%Vl(i,30,175,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(T,25)>
-%Vl(i,66,176,220,23,3)%Vb(0F0F10)%Vf(FF6A2B)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<Settings>
-%Vl(i,16,130,288,42,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(row)>
-%Vl(i,30,139,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(T,29)>
-%Vl(i,66,140,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<Podcasts>
+# The slide's frames (%Qh 3): the rows wherever they are, cut off
+# at the card's edge (the fade on top) or the bottom of the screen
+# 112 px
 %Vl(i,16,112,288,12,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(row3)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(0),=,1))<%xd(row3)>
 %Vl(i,30,112,24,3,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(icon3,1)>
-%Vl(i,16,112,288,18,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,6))<%xd(fade)>
-#
-# DB-T14: the slide's frames with Daily Briefing (%Qh 10-12): the
-# four rows move up together by d, Music and Podcasts under the
-# card (cut off at its edge, the fade on top), Daily Briefing and
-# Settings in from the bottom of the screen (cut off there)
-# 24 px
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(0),>,0))<%xd(icon3,%Qz(0))>
+# 124 px
 %Vl(i,16,112,288,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(row2)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(1),=,1))<%xd(row2)>
 %Vl(i,30,112,24,15,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(icon2,1)>
-%Vl(i,16,142,288,42,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(row)>
-%Vl(i,30,151,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(T,29)>
-%Vl(i,66,152,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<Podcasts>
-%Vl(i,16,190,288,20,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(row)>
-%Vl(i,30,199,24,11,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(T,23)>
-%Vl(i,16,112,288,18,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,10))<%xd(fade)>
-# 48 px
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(1),>,0))<%xd(icon2,%Qz(1))>
+# 136 px
+%Vl(i,16,112,288,36,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(2),=,1))<%xd(row1)>
+%Vl(i,30,115,24,24,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(2),>,0))<%xd(T,%Qz(2))>
+%Vl(i,66,116,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(2),>,0))<%QH(2)>
+# 148 px
 %Vl(i,16,118,288,42,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<%xd(row)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(3),=,1))<%xd(row)>
 %Vl(i,30,127,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<%xd(T,29)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(3),>,0))<%xd(T,%Qz(3))>
 %Vl(i,66,128,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<Podcasts>
-%Vl(i,16,166,288,42,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<%xd(row)>
-%Vl(i,30,175,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<%xd(T,23)>
-%Vl(i,66,176,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<Daily Briefing>
-%Vl(i,16,112,288,18,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,11))<%xd(fade)>
-# 72 px
-%Vl(i,16,112,288,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(row2)>
-%Vl(i,30,112,24,15,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(icon2,29)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(3),>,0))<%QH(3)>
+# 160 px
+%Vl(i,16,130,288,42,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(4),=,1))<%xd(row)>
+%Vl(i,30,139,24,24,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(4),>,0))<%xd(T,%Qz(4))>
+%Vl(i,66,140,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(4),>,0))<%QH(4)>
+# 172 px
 %Vl(i,16,142,288,42,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(row)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(5),=,1))<%xd(row)>
 %Vl(i,30,151,24,24,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(T,23)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(5),>,0))<%xd(T,%Qz(5))>
 %Vl(i,66,152,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<Daily Briefing>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(5),>,0))<%QH(5)>
+# 184 px
+%Vl(i,16,154,288,42,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(6),=,1))<%xd(row)>
+%Vl(i,30,163,24,24,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(6),>,0))<%xd(T,%Qz(6))>
+%Vl(i,66,164,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(6),>,0))<%QH(6)>
+# 196 px
+%Vl(i,16,166,288,42,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(7),=,1))<%xd(row)>
+%Vl(i,30,175,24,24,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(7),>,0))<%xd(T,%Qz(7))>
+%Vl(i,66,176,220,23,3)%Vb(0F0F10)%Vf(F2F2EE)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(7),>,0))<%QH(7)>
+# 208 px
+%Vl(i,16,178,288,32,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(8),=,1))<%xd(row)>
+%Vl(i,30,187,24,23,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(8),>,0))<%xd(T,%Qz(8))>
+# 220 px
+%Vl(i,16,190,288,20,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(9),=,1))<%xd(row)>
 %Vl(i,30,199,24,11,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(T,25)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(9),>,0))<%xd(T,%Qz(9))>
+# 232 px
+%Vl(i,16,202,288,8,-)%Vb(0F0F10)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(10),=,1))<%xd(row)>
 %Vl(i,16,112,288,18,-)%Vb(0F0F10)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,12))<%xd(fade)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3))<%xd(fade)>
 #
 # The resume card (B1-T58): selected, above the selected item, and
 # under "Jump to bottom"
@@ -402,11 +348,11 @@
 # by the control viewport above. The borders, the art and the rows are list
 # viewports (above).
 %Vl(h,117,38,175,27,3)%Vb(0F0F10)%Vf(F2F2EE)
-%s%?mp<Nothing playing|%?it<%it|%fn>>%ss(0,0,%Lt)
+%s%?mp<%?if(%QK,=,2)<Nothing here yet|Nothing playing>|%?it<%it|%fn>>%ss(0,0,%Lt)
 %Vl(h,117,68,175,20,4)%Vb(0F0F10)%Vf(9A9A94)
-%s%?mp<Pick something in|%?ia<%ia|%?iA<%iA|>>>%ss(0,0,%Lt)
+%s%?mp<%?if(%QK,=,2)<Ask a grown-up|Pick something in>|%?ia<%ia|%?iA<%iA|>>>%ss(0,0,%Lt)
 %Vl(h,117,90,175,18,5)%Vb(0F0F10)%Vf(9A9A94)
-%s%?mp<Music or Podcasts|%?id<%id|>>%ss(0,0,%Lt)
+%s%?mp<%?if(%QK,=,2)<|Music or Podcasts>|%?id<%id|>>%ss(0,0,%Lt)
 %Vl(h,29,124,262,10,-)%Vb(0F0F10)
 %?mp<%pb(0,0,262,10,nobar,backdrop,O)|%pb(0,0,262,10,image,S,backdrop,O)>
 #

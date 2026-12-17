@@ -134,6 +134,12 @@ const char* skinlist_get_item_detail(int offset, bool wrap, char* buf, size_t bu
     /* quaver (B1-T58): the resume card's second line */
     if (quaver_card_at(current_list, item))
         return quaver_card_detail(current_list, item);
+#ifdef HAVE_TAGCACHE
+    /* quaver (KM-T02): Kids Mode's Music */
+    const char *kids = quaver_kids_detail(current_list, item, buf, buf_size);
+    if (kids)
+        return kids;
+#endif
     return quaver_podcasts_detail(current_list, item, buf, buf_size);
 }
 

@@ -348,6 +348,11 @@ enum skin_token_type {
     /* quaver (B1-T62): the podcast chapter playing */
     SKIN_TOKEN_QUAVER_CHAPTER,
     SKIN_TOKEN_QUAVER_ART_ROUND,
+    /* quaver (KM-T02): Line's Home rows, by position */
+    SKIN_TOKEN_QUAVER_HOME_ROW_NAME,
+    SKIN_TOKEN_QUAVER_HOME_ROW_STYLE,
+    SKIN_TOKEN_QUAVER_HOME_ROW_ICON,
+    SKIN_TOKEN_QUAVER_KIDS,
 };
 
 /*

@@ -1852,6 +1852,76 @@ it prints a `pin` line):
 | `0123456789abcdef` | `0000` | `7b6de6d1a99dafd2` |
 | `00000000deadbeef` | `9075` | `1e4d6a83c580307f` |
 
+## Kids Mode on the player: Home and the quick add (KM-T02)
+
+KM-T01's core decides what may play; this is what a child sees and how a parent adds things on the player.
+`apps/quaver_kids_ui.c`, with the Home items in `apps/root_menu.c` and the database parts in `apps/tagtree.c`.
+
+**Home's items.** `QUAVER_ROOT_MENU` is `wps, database, podcasts, briefing, kids, settings`: *Kids Mode* is in Home's
+hidden part between *Daily Briefing* and *Settings* (not in Settings). OK on it is `quaver_kids_screen()`: it asks (with the counts) and turns
+Kids Mode on, and Home is rebuilt. While Kids Mode is on, `quaver_home_items()` swaps Home's items for its own list:
+
+| Item | Shows | Hidden while |
+|---|---|---|
+| *Player* | The now-playing card; a track Kids Mode doesn't allow isn't on it (`quaver_card_load()`) | never |
+| *Music* | `GO_TO_QUAVER_KIDS_MUSIC`: the allowed playlists, albums and artists in one list, A to Z | none are allowed |
+| *Podcasts* | The usual Podcasts, with only the allowed shows (`load_shows()`) | none are allowed |
+| *Leave Kids Mode* | The hidden part's only row: `quaver_kids_screen()` asks for the PIN, then Home | never |
+
+The swap is of the root menu's `submenus` pointer and item count, so nothing is allocated. With nothing allowed at all,
+Line's card says *Nothing here yet* / *Ask a grown-up* (`%QK` = 2) and the page has no rows; *Leave Kids Mode* is
+still under it.
+
+**Music.** `load_rows()` gathers the three kinds (up to 256 rows), keeps a playlist whose file exists and an album or
+artist that's in the database (one tagcache pass per kind, after a commit), and sorts them by title. `%Qd` gives the
+kind (*Playlist*, *Album · artist*, *Artist*). A playlist opens in the playlist viewer. An album or an artist opens in the
+database browser placed at Music → Artists → the artist (→ the album) by `quaver_tagtree_kids_open()`, which fills in
+the browser's history as `tagtree_enter()` would; BACK at that level (`quaver_tagtree_kids_floor()`, asked by
+`tree.c`) returns to the kids list, so the rest of the database can't be reached. "Nothing here yet. Ask a grown-up."
+is the splash for an empty list (the rows were allowed but aren't on the card).
+
+**Hidden while Kids Mode is on:** the Library, Settings, the Briefing and the Bible are simply not Home items; the
+context menu (hold OK) is KM-T01's `onplay()` block, and Now Playing's rows are KM-T01's.
+
+**The quick add.** In adult mode the context menu of a database artist or album row, a playlist file and a show in
+Podcasts starts with *Add to Kids Mode* or *Remove from Kids Mode* (`quaver_kids_target_*()`, the label from
+`quaver_kids_listed()`). It calls `quaver_kids_edit()`, which changes the allowed items at once and appends the line
+to `kids-edits.txt`. A database row's kind comes from the browser's level (`quaver_tagtree_kids_row()`): the artist
+and album of its first song (album artist, or artist when that's empty).
+
+| Kids Home, Line | Music | Leave, Line dark | Orbit | Orbit dark | Nothing allowed | Adult hidden part | Quick add |
+|---|---|---|---|---|---|---|---|
+| ![](screenshots/kids/kids-home-line-light.png) | ![](screenshots/kids/kids-music-line-light.png) | ![](screenshots/kids/kids-leave-line-dark.png) | ![](screenshots/kids/kids-home-orbit-light.png) | ![](screenshots/kids/kids-home-orbit-dark.png) | ![](screenshots/kids/kids-empty-line-light.png) | ![](screenshots/kids/adult-hidden-line-light.png) | ![](screenshots/kids/quick-add-line-light.png) |
+
+### Line's Home with any rows
+
+B1-T51's Home had four items and DB-T14's five, and each layout was literal in the skin (`%Qh` 1–12). Kids Mode adds
+*Kids Mode* to the adult hidden part and gives the kids Home two to four items, so the layout is now the firmware's
+and the skin draws whatever row is at each place:
+
+- **The rows** after the card are 48 px apart. The page's own rows are *Music* and *Podcasts* (either may be missing
+  in Kids Mode); the rest are the hidden part. A two-row window shows them: at rest, the rows at y 148 and 196.
+- **The wheel** (`home_wheel()`): past the page's last row, the extra travel (as before) slides the rows up so the
+  window shows the hidden part's first two rows (with one hidden row, the page's last row and it), and selects the
+  first. Moving on past the window's second row slides everything up one row; moving back past its first, down one
+  row. One step back from the first hidden row slides all the way down. Each slide is three frames, 12 px apart
+  for a one-row move (`QUAVER_HOME_FRAMES`, `QUAVER_HOME_FRAME_TICKS`), every row moving together.
+- **The skin's places:** 11 row tops, 112 to 232 px, 12 px apart (`QUAVER_HOME_POSITIONS`); every row in every frame
+  is at one of them. For each, `%QH(n)` is the row's name, `%Qq(n)` its look (1 bordered, 2 bordered and selected, 3 no
+  border, 4 that selected: the hidden part's last row, *Settings* or *Leave Kids Mode*, has no border and its name
+  in the accent when selected), `%Qz(n)` its icon's frame in `titles.bmp` (the menu item's icon + 1), all empty where
+  there's no row. `%Qh` is now 1 the card selected, 2 a row selected, 3 a slide's frame.
+- **Cut off** as before: rows above the card's edge (y 142) are `row.bmp` / `titles.bmp` at negative offsets
+  (`row1`–`row3`, `icon1`–`icon3`) under the fade, rows at the bottom by their viewport's height, and a name is drawn
+  only whole.
+- **An empty line in a list draw writes nothing** (`skin_render.c`): the list area is already clear, and the name
+  viewports of neighbouring places overlap (12 px apart, 23 px tall), so an empty one would clear the bottom of the
+  name above it.
+
+The names and icons come from the menu (`callback_get_item_name`, `callback_get_item_icon`), so a new Home item needs
+no skin change. Kids Mode's icon is the footprints (`Icon_Preset`), *Leave Kids Mode*'s the arrow back
+(`Icon_Reverse_Cursor`). Orbit's Home is its ring of the same items, with no skin change.
+
 ## Boot screen
 
 B1-T25. While Rockbox starts, the H2 shows the Quaver logo instead of the Rockbox one (`apps/quaver_boot.c`, called

@@ -886,7 +886,25 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
         }
 #endif
         /* only update if the line needs to be, and there is something to write */
-        if (refresh_type && (needs_update || update_all))
+#ifdef QUAVER
+        /* quaver (KM-T02): in a list draw (the list area is clear already)
+         * an empty line writes nothing: its clear could only erase an
+         * earlier viewport's text under it (Line's Home: a sliding row's
+         * name under the next row position's empty one). A line of this
+         * viewport that scrolled stops, as writing it would have done. */
+        bool empty = LIST_DRAW() && (!align->left || !*align->left)
+            && (!align->center || !*align->center)
+            && (!align->right || !*align->right);
+        if (empty && refresh_type && (needs_update || update_all))
+        {
+            int h = display->getcharheight();
+            display->scroll_stop_viewport_rect(&skin_viewport->vp,
+                0, info.line_number*h, skin_viewport->vp.width, h);
+        }
+#else
+        const bool empty = false;
+#endif
+        if (refresh_type && (needs_update || update_all) && !empty)
         {
             if (info.force_redraw)
             {

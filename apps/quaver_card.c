@@ -308,6 +308,10 @@ bool quaver_card_load(int kind)
     if (!c)
         return false;
     c->valid = fetch(kind, c);
+    /* KM-T02: Kids Mode's Podcasts resumes an allowed show's episode only
+     * (its Music has no card) */
+    if (c->valid && quaver_kids_active() && !quaver_kids_allows_track(c->path))
+        c->valid = false;
     if (c->valid)
         load_art(c);
     return c->valid;
