@@ -17,7 +17,8 @@ import (
 type Kind int
 
 const (
-	Programs Kind = iota // it runs a program here
+	Updates  Kind = iota // what's installed on the player and here
+	Programs             // it runs a program here
 	Away                 // it sends what the briefing has somewhere
 	Timed                // it makes briefings by itself
 	Folders
@@ -25,7 +26,7 @@ const (
 )
 
 func (k Kind) String() string {
-	return [...]string{"Programs it runs", "Where the briefing is sent", "Briefing schedule", "Folders", "Other settings"}[k]
+	return [...]string{"Where updates come from", "Programs it runs", "Where the briefing is sent", "Briefing schedule", "Folders", "Other settings"}[k]
 }
 
 // Change is one setting that enabling a profile changes here.
@@ -86,6 +87,8 @@ func describe(name string, a, b json.RawMessage) (Kind, string) {
 		return Programs, "Briefing section " + id
 	}
 	switch name {
+	case UpdateFeed:
+		return Updates, "Firmware and companion updates would be installed from"
 	case AutoSync:
 		return Other, "Sync when the player is plugged in"
 	case AutoMount:
@@ -123,6 +126,14 @@ func words(name string, b json.RawMessage) string {
 	v, err := plain(b)
 	if err != nil {
 		return ""
+	}
+	if name == WriterConsent || name == VoiceConsent {
+		var c consent
+		_ = json.Unmarshal(b, &c)
+		return "yes, to " + c.For
+	}
+	if name == UpdateFeed && v == "" {
+		return "Quaver's own releases"
 	}
 	switch v := v.(type) {
 	case bool:

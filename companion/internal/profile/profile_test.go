@@ -58,6 +58,7 @@ func (p *pc) meet(items Items, at time.Time) Met {
 	p.c.Now = at
 	m := Meet(items, &p.st, Read(p.cfg, p.brief, rules, p.st.Seen), p.c)
 	p.brief = Apply(m.Values, p.cfg, p.brief, rules)
+	Settle(&p.st, Read(p.cfg, p.brief, rules, p.st.Seen))
 	return m
 }
 
@@ -73,6 +74,7 @@ func (p *pc) enable(t *testing.T, items Items, who string, at time.Time) {
 		t.Fatal(err)
 	}
 	p.brief = Apply(v, p.cfg, p.brief, rules)
+	Settle(&p.st, Read(p.cfg, p.brief, rules, p.st.Seen))
 }
 
 func ids(brief map[string]any) string {
@@ -239,7 +241,7 @@ func TestPreview(t *testing.T) {
 		`Programs it runs: Briefing section Backup: /opt/a "x y" (now none)`,
 		`Programs it runs: Briefing section disk: "df -h" (in a shell) (off) (now none)`,
 		`Programs it runs: Briefing section first: /bin/first (now none)`,
-		`Where the briefing is sent: Send the script to the cloud voice: on (now none)`,
+		`Where the briefing is sent: Send the script to the cloud voice: yes, to azure (now none)`,
 		`Where the briefing is sent: Briefing writer url: http://localhost:11434 (now none)`,
 		`Briefing schedule: Make the briefing: at 05:30 on mon, tue (now none)`,
 		`Folders: Where to look for cards: /nowhere/x/h2, /h2-unplugged (now none)`,
@@ -264,5 +266,105 @@ func TestPreview(t *testing.T) {
 	}
 	if !Scheduled(a) || Scheduled(b) {
 		t.Error("scheduled")
+	}
+}
+
+// An update address another computer puts in a shared profile isn't used
+// until someone here agrees.
+func TestUpdateFeedWaits(t *testing.T) {
+	items := Items{}
+	a, b := newPC(t, "a", "Server", ""), newPC(t, "b", "Laptop", "")
+	a.meet(items, t0)
+	b.enable(t, items, "server", t0)
+	evil := "https://elsewhere.example/latest"
+	a.cfg.UpdateFeed = evil
+	a.meet(items, t0.Add(time.Minute))
+	for i := 2; i < 5; i++ { // and not at a later meeting either
+		m := b.meet(items, t0.Add(time.Duration(i)*time.Minute))
+		if b.cfg.UpdateFeed == evil || !slices.Equal(m.Waiting, []string{UpdateFeed}) || slices.Contains(m.Changed, UpdateFeed) {
+			t.Fatalf("b's feed %q, %+v", b.cfg.UpdateFeed, m)
+		}
+		a.meet(items, t0.Add(time.Duration(i)*time.Minute))
+		if a.cfg.UpdateFeed != evil {
+			t.Fatal("waiting on b undid a's")
+		}
+	}
+	b.enable(t, items, "server", t0.Add(6*time.Minute))
+	if b.cfg.UpdateFeed != evil {
+		t.Errorf("agreed, but has %q", b.cfg.UpdateFeed)
+	}
+	// taken back by a while it waits: nothing waits
+	a.cfg.UpdateFeed = "https://third.example"
+	a.meet(items, t0.Add(7*time.Minute))
+	b.meet(items, t0.Add(8*time.Minute))
+	a.cfg.UpdateFeed = evil
+	a.meet(items, t0.Add(9*time.Minute))
+	if m := b.meet(items, t0.Add(10*time.Minute)); len(m.Waiting) != 0 || len(b.st.Held) != 0 || b.cfg.UpdateFeed != evil {
+		t.Errorf("taken back: %+v, feed %q", m, b.cfg.UpdateFeed)
+	}
+	// decided here instead: that goes to the profile
+	a.cfg.UpdateFeed = "https://third.example"
+	a.meet(items, t0.Add(11*time.Minute))
+	b.meet(items, t0.Add(12*time.Minute))
+	b.cfg.UpdateFeed = "https://mine.example"
+	b.meet(items, t0.Add(13*time.Minute))
+	a.meet(items, t0.Add(14*time.Minute))
+	if b.cfg.UpdateFeed != "https://mine.example" || len(b.st.Held) != 0 || len(a.st.Held) != 1 {
+		t.Errorf("b decided: b %q held %v, a held %v", b.cfg.UpdateFeed, b.st.Held, a.st.Held)
+	}
+}
+
+// A consent counts for the provider it was given for.
+func TestConsentIsForOneProvider(t *testing.T) {
+	on := func(p *pc, part string) bool {
+		m, _ := p.brief[part].(map[string]any)
+		return m["cloud_consent"] == true
+	}
+	cloud := func(url string) string {
+		return "writer: {kind: ai, provider: openai-compatible, url: \"" + url + "\", cloud_consent: true}\nvoice: {engine: azure, region: east, cloud_consent: true}\n"
+	}
+	items := Items{}
+	a, b := newPC(t, "a", "Server", cloud("https://one.example")), newPC(t, "b", "Laptop", cloud("https://one.example"))
+	a.meet(items, t0)
+	b.enable(t, items, "server", t0)
+	if !on(b, "writer") || !on(b, "voice") {
+		t.Fatal("enabled, the same provider: consents lost")
+	}
+	// a moves to another address and agrees there: b has to be asked
+	a.brief = newPC(t, "", "", cloud("https://two.example")).brief
+	a.meet(items, t0.Add(time.Minute))
+	m := b.meet(items, t0.Add(2*time.Minute))
+	if on(b, "writer") || !on(b, "voice") || !slices.Equal(m.Waiting, []string{WriterConsent}) {
+		t.Errorf("b writes to two.example: consents %v %v, %+v", on(b, "writer"), on(b, "voice"), m)
+	}
+	b.meet(items, t0.Add(3*time.Minute))
+	a.meet(items, t0.Add(3*time.Minute))
+	if !on(a, "writer") {
+		t.Error("b's waiting took a's consent")
+	}
+	b.enable(t, items, "server", t0.Add(4*time.Minute))
+	if !on(b, "writer") {
+		t.Error("agreed, but off")
+	}
+	// the shared settings bring another engine: off, and a keeps its own
+	was := newPC(t, "", "", cloud("https://two.example")).brief
+	b.brief["voice"].(map[string]any)["engine"] = "google"
+	if l := Moved(&b.st, was, b.brief); !slices.Equal(l, []string{"voice"}) || on(b, "voice") {
+		t.Errorf("moved %v, consent %v", l, on(b, "voice"))
+	}
+	b.meet(items, t0.Add(5*time.Minute))
+	if a.meet(items, t0.Add(6*time.Minute)); on(b, "voice") || !on(a, "voice") {
+		t.Errorf("after: b %v a %v", on(b, "voice"), on(a, "voice"))
+	}
+	// enabling a profile whose consent is for another provider than the
+	// one in use here doesn't turn it on
+	c := newPC(t, "c", "Third", "voice: {engine: google}\n")
+	c.enable(t, items, "server", t0.Add(7*time.Minute))
+	if on(c, "voice") {
+		t.Error("azure's consent used for google")
+	}
+	c.meet(items, t0.Add(8*time.Minute))
+	if a.meet(items, t0.Add(9*time.Minute)); !on(a, "voice") {
+		t.Error("not using azure's consent took it from a")
 	}
 }

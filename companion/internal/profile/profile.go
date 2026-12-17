@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -53,6 +54,21 @@ type State struct {
 	// Seen are the values as they were at the last Meet, so an edit made
 	// here since shows.
 	Seen Values `json:"seen,omitempty"`
+	// Held are values another computer put in the profile that wait for
+	// this one's OK (Asks), and what it has meanwhile.
+	Held map[string]Held `json:"held,omitempty"`
+}
+
+// Held is a value that waits: Here is what the computer keeps until then.
+type Held struct {
+	Here json.RawMessage `json:"here,omitempty"`
+}
+
+// Asks says another computer's change to this value is only used once
+// someone here agrees: where updates are installed from, and sending the
+// briefing to a cloud provider.
+func Asks(name string) bool {
+	return name == UpdateFeed || name == WriterConsent || name == VoiceConsent
 }
 
 // Computer is who is asking, and when.
@@ -200,8 +216,9 @@ func Delete(items Items, c Computer, id string) {
 type Met struct {
 	// Values are the computer's settings from now on.
 	Values Values
-	// Changed are the values another computer changed in the profile.
-	Changed []string
+	// Changed are the values another computer changed in the profile, and
+	// Waiting those of them that this one has to agree to (Enable).
+	Changed, Waiting []string
 	// Made: the computer got a profile of its own (its first, or because
 	// the one it used was deleted: Lost).
 	Made, Lost bool
@@ -213,6 +230,17 @@ type Met struct {
 // profile is enabled, except to give a computer without one its own.
 func Meet(items Items, st *State, cur Values, c Computer) Met {
 	m := Met{}
+	cur = maps.Clone(cur)
+	for k, h := range st.Held {
+		if bytes.Equal(h.Here, cur[k]) { // as it was left: not an edit
+			delete(cur, k)
+			if b, ok := st.Seen[k]; ok {
+				cur[k] = b
+			}
+		} else {
+			delete(st.Held, k) // decided here
+		}
+	}
 	name, had := items[key(st.Enabled, partName)]
 	if st.Enabled == "" || had && name.Deleted {
 		m.Made, m.Lost = true, st.Enabled != ""
@@ -229,14 +257,40 @@ func Meet(items Items, st *State, cur Values, c Computer) Met {
 		}
 	}
 	c.putString(items, key(st.Enabled, partUsed+c.ID), c.Name)
-	m.Values = values(items, st.Enabled)
-	for k := range union(cur, m.Values) {
-		if !bytes.Equal(cur[k], m.Values[k]) {
+	theirs := values(items, st.Enabled)
+	m.Values = maps.Clone(theirs)
+	for k := range union(cur, theirs) {
+		b, differs := theirs[k], !bytes.Equal(cur[k], theirs[k])
+		_, waits := st.Held[k]
+		if differs && !waits && Asks(k) && (k == UpdateFeed || b != nil) {
+			if st.Held == nil {
+				st.Held = map[string]Held{}
+			}
+			h := Held{}
+			if k == UpdateFeed { // a consent is off until then
+				h.Here = cur[k]
+			}
+			st.Held[k], waits = h, true
+		}
+		h := st.Held[k]
+		if waits && (bytes.Equal(h.Here, b) || b == nil) { // taken back
+			delete(st.Held, k)
+			waits = false
+		}
+		switch {
+		case waits:
+			delete(m.Values, k)
+			if h.Here != nil {
+				m.Values[k] = h.Here
+			}
+			m.Waiting = append(m.Waiting, k)
+		case differs:
 			m.Changed = append(m.Changed, k)
 		}
 	}
 	sort.Strings(m.Changed)
-	st.Seen = m.Values
+	sort.Strings(m.Waiting)
+	st.Seen = theirs
 	return m
 }
 
@@ -263,7 +317,46 @@ func (c Computer) edited(items Items, st *State, name string, now json.RawMessag
 	c.putAt(items, k, now, now == nil, at)
 }
 
-// Enable makes a profile this computer's. Its settings until now stay in
+// Settle is called with what Read finds once the values of a Meet or an
+// Enable were applied. A consent for another provider than the one used
+// here wasn't: it waits, so that it isn't taken for one turned off.
+func Settle(st *State, now Values) {
+	for _, k := range []string{WriterConsent, VoiceConsent} {
+		if _, ok := st.Seen[k]; !ok || now[k] != nil {
+			continue
+		}
+		if st.Held == nil {
+			st.Held = map[string]Held{}
+		}
+		st.Held[k] = Held{}
+	}
+}
+
+// Moved turns off a consent whose provider changed here by something other
+// than a person: the shared settings from the card. brief is the briefing
+// before they were merged, now the one after (changed in place). It returns
+// the parts ("writer") that have to be asked for again.
+func Moved(st *State, brief, now map[string]any) []string {
+	var out []string
+	for name, p := range map[string]string{WriterConsent: "writer", VoiceConsent: "voice"} {
+		was, _ := brief[p].(map[string]any)
+		m, _ := now[p].(map[string]any)
+		if was["cloud_consent"] != true || m["cloud_consent"] != true || target(brief, p) == target(now, p) {
+			continue
+		}
+		delete(m, "cloud_consent")
+		if st.Held == nil {
+			st.Held = map[string]Held{}
+		}
+		st.Held[name] = Held{}
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Enable makes a profile this computer's, or agrees to what waits in the
+// one it has. Its settings until now stay in
 // the profile it used: call Meet first, so that has the latest.
 func Enable(items Items, st *State, id string, c Computer) (Values, error) {
 	if it, ok := items[key(id, partName)]; !ok || it.Deleted {
@@ -273,6 +366,7 @@ func Enable(items Items, st *State, id string, c Computer) (Values, error) {
 		c.put(items, key(st.Enabled, partUsed+c.ID), nil, true)
 	}
 	st.Enabled, st.Name, st.Seen = id, text(items[key(id, partName)]), values(items, id)
+	st.Held = nil
 	c.putString(items, key(id, partUsed+c.ID), c.Name)
 	return st.Seen, nil
 }

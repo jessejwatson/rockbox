@@ -35,6 +35,12 @@ const (
 	WatchPaths = "agent/watch_paths"
 	SoundsDir  = "sounds/extra_dir"
 	Schedule   = "briefing/schedule"
+	// UpdateFeed is where updates come from; "" is this build's own.
+	UpdateFeed = "update_feed"
+	// The go-aheads to send the briefing's text to a cloud provider. The
+	// value is a consent: it counts for the provider it was given for.
+	WriterConsent = "briefing/writer/cloud_consent"
+	VoiceConsent  = "briefing/voice/cloud_consent"
 
 	briefPrefix   = "briefing/"
 	sectionPrefix = "section/" // + the section's id: one that runs a program
@@ -57,6 +63,27 @@ type Rules struct {
 type section struct {
 	After   string         `json:"after"`
 	Section map[string]any `json:"section"`
+}
+
+// consent is a go-ahead and the provider and address it was given for.
+type consent struct {
+	For string `json:"for"`
+}
+
+// target is the provider and address that a briefing part's text goes to.
+func target(brief map[string]any, part string) string {
+	m, _ := brief[part].(map[string]any)
+	keys := []string{"provider", "url"}
+	if part == "voice" {
+		keys = []string{"engine", "region"}
+	}
+	var out []string
+	for _, k := range keys {
+		if s, _ := m[k].(string); strings.TrimSpace(s) != "" {
+			out = append(out, strings.TrimSpace(s))
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 func (v Values) set(name string, x any) {
@@ -102,6 +129,11 @@ func Read(cfg *config.Config, brief map[string]any, r Rules, seen Values) Values
 	v.set(Notify, cfg.Agent.Notify)
 	v.set(WatchPaths, append([]string{}, cfg.Agent.WatchPaths...))
 	v.set(SoundsDir, cfg.Sounds.ExtraDir)
+	feed := config.NormalizeFeed(cfg.UpdateFeed)
+	if feed == config.NormalizeFeed(config.DefaultUpdateFeed) {
+		feed = ""
+	}
+	v.set(UpdateFeed, feed)
 	sched, _ := brief["schedule"].(map[string]any)
 	if sched == nil {
 		sched = map[string]any{}
@@ -109,8 +141,14 @@ func Read(cfg *config.Config, brief map[string]any, r Rules, seen Values) Values
 	v.set(Schedule, sched)
 	for _, p := range parts(brief) {
 		for k, x := range brief[p].(map[string]any) {
-			if r.Field(k, x) {
-				v.set(briefPrefix+p+"/"+k, x)
+			name := briefPrefix + p + "/" + k
+			switch {
+			case name == WriterConsent || name == VoiceConsent:
+				if x == true { // off is the same as not there
+					v.set(name, consent{For: target(brief, p)})
+				}
+			case r.Field(k, x):
+				v.set(name, x)
 			}
 		}
 	}
@@ -154,6 +192,17 @@ func Apply(v Values, cfg *config.Config, brief map[string]any, r Rules) map[stri
 		}
 	}
 	get(SoundsDir, &cfg.Sounds.ExtraDir)
+	if b, ok := v[UpdateFeed]; ok {
+		var feed string
+		if json.Unmarshal(b, &feed) == nil {
+			if feed == "" {
+				feed = config.DefaultUpdateFeed
+			}
+			if config.NormalizeFeed(feed) != config.NormalizeFeed(cfg.UpdateFeed) {
+				cfg.UpdateFeed = feed
+			}
+		}
+	}
 
 	out := map[string]any{}
 	for k, x := range brief {
@@ -171,7 +220,7 @@ func Apply(v Values, cfg *config.Config, brief map[string]any, r Rules) map[stri
 	for _, p := range parts(out) {
 		m := map[string]any{}
 		for k, x := range out[p].(map[string]any) {
-			if !r.Field(k, x) {
+			if n := briefPrefix + p + "/" + k; !r.Field(k, x) && n != WriterConsent && n != VoiceConsent {
 				m[k] = x
 			}
 		}
@@ -179,7 +228,7 @@ func Apply(v Values, cfg *config.Config, brief map[string]any, r Rules) map[stri
 	}
 	for name, b := range v {
 		p, k, ok := strings.Cut(strings.TrimPrefix(name, briefPrefix), "/")
-		if !strings.HasPrefix(name, briefPrefix) || !ok {
+		if !strings.HasPrefix(name, briefPrefix) || !ok || name == WriterConsent || name == VoiceConsent {
 			continue
 		}
 		x, err := plain(b)
@@ -193,6 +242,11 @@ func Apply(v Values, cfg *config.Config, brief map[string]any, r Rules) map[stri
 		m[k] = x
 		out[p] = m
 	}
+	for name, p := range map[string]string{WriterConsent: "writer", VoiceConsent: "voice"} {
+		if m, _ := out[p].(map[string]any); m != nil && v.consents(name, out, p) {
+			m["cloud_consent"] = true
+		}
+	}
 	old, _ := brief["sections"].([]any)
 	if l := applySections(v, old, r); len(l) > 0 || old != nil {
 		out["sections"] = l
@@ -201,6 +255,13 @@ func Apply(v Values, cfg *config.Config, brief map[string]any, r Rules) map[stri
 		return brief
 	}
 	return out
+}
+
+// consents says v has a go-ahead for the provider the briefing uses.
+func (v Values) consents(name string, brief map[string]any, part string) bool {
+	var c consent
+	b, ok := v[name]
+	return ok && json.Unmarshal(b, &c) == nil && c.For == target(brief, part)
 }
 
 // applySections replaces the sections that are a computer's own with v's,
