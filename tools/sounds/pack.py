@@ -31,6 +31,7 @@ API = "https://freesound.org/apiv2"
 CACHE = os.environ.get("QUAVER_SOUNDS_CACHE", os.path.join(HERE, ".cache"))
 PACK = os.path.join(HERE, "pack.json")
 LOCK = os.path.join(HERE, "sources.lock.json")
+NATURE = os.path.join(HERE, "..", "..", "companion", "internal", "sounds", "nature.json")
 
 # The licences a source may have: CC0, or CC-BY (any version). Not
 # CC-BY-NC, not Sampling+.
@@ -153,7 +154,7 @@ def build(args):
     pack = load(PACK, None)
     lock = load(LOCK, {})
     os.makedirs(args.out, exist_ok=True)
-    manifest = {"pack": pack["pack"], "version": pack["version"], "format": pack["format"],
+    manifest = {"pack": pack["pack"], "release": pack["release"], "format": pack["format"],
                 "lufs": pack["lufs"], "sounds": []}
     credits = []
     for snd in pack["sounds"]:
@@ -192,6 +193,13 @@ def build(args):
               f'{report["events_left_in_loop"]} left; seam {report["seam_db"]} dB '
               f'(inside: median {report["inside_median_db"]}, p95 {report["inside_p95_db"]})')
     save(os.path.join(args.out, "manifest.json"), manifest)
+    # the companion's built-in list (companion/internal/sounds/nature.json)
+    nature = {"release": pack["release"], "sounds": [{
+        "id": s["id"], "title": s["title"], "file": s["file"], "sha256": s["sha256"], "size": s["size"],
+        "credit": "; ".join(f'"{x["name"]}" by {x["author"]} ({x["url"]}), {x["licence"]}' for x in s["sources"]),
+    } for s in manifest["sounds"]]}
+    if not args.only:
+        save(NATURE, nature)
     with open(os.path.join(args.out, "credits.txt"), "w") as f:
         f.write(f'{pack["title"]}: sounds from Freesound (freesound.org).\n'
                 "CC0 sounds need no credit; we thank their authors anyway:\n")
