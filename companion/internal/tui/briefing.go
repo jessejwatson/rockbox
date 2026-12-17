@@ -20,6 +20,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"quaver/internal/briefing"
+	"quaver/internal/briefing/ai"
 )
 
 // The Daily Briefing screen (DB-T04): everything in briefing.yaml, edited
@@ -35,6 +36,7 @@ type brow struct {
 	open         func(*Model) tea.Cmd // enter; nil: as space
 	section      string               // a section row's id (d, [ and ])
 	dim          bool                 // a note, not a setting
+	consent      bool                 // the cloud consent row: its question goes under it
 }
 
 type briefingScreen struct {
@@ -43,6 +45,7 @@ type briefingScreen struct {
 	base    map[string]any // briefing.yaml as loaded or last saved: what the user's edits are measured against
 	dirty   bool
 	confirm string // a section to remove, asked
+	consent bool   // sending the briefing to a cloud writer, asked
 	busy    string // "testing the writer…", "speaking…"
 	spin    spinner.Model
 }
@@ -238,6 +241,17 @@ func providerLabel(p string) string {
 	return p
 }
 
+// writerSettings are the AI writer's settings as it reads them.
+func writerSettings(wc briefing.WriterConfig) ai.Settings {
+	s, err := ai.Load(wc)
+	if err != nil { // a bad value elsewhere (a timeout): the provider still counts
+		s.Provider = or(settingStr(wc.Settings, "provider"), ai.ProviderLocal)
+		s.URL = settingStr(wc.Settings, "url")
+		s.CloudConsent = settingStr(wc.Settings, "cloud_consent") == "true"
+	}
+	return s
+}
+
 func settingStr(st briefing.Settings, k string) string {
 	if v, ok := st[k]; ok && v != nil {
 		return fmt.Sprint(v)
@@ -383,17 +397,40 @@ func (s *briefingScreen) rows(m *Model) []brow {
 		prov := func() string { return or(settingStr(w.Settings, "provider"), "local") }
 		add(brow{group: "Writer", label: "Where", value: func() string { return providerLabel(prov()) }, change: func(d int) {
 			setSetting(&w.Settings, "provider", cycle(aiProviders, prov(), d))
+			delete(w.Settings, "cloud_consent") // agreed for one provider, not another
 		}})
 		text("Writer", "Model", "The model's name (llama3.2, gpt-4o-mini, claude-haiku-5-5)", func() string { return settingStr(w.Settings, "model") },
 			func(v string) error { setSetting(&w.Settings, "model", v); return nil })
 		if prov() != "anthropic" {
 			text("Writer", "Address", "The server's URL (local default: http://localhost:11434)", func() string { return settingStr(w.Settings, "url") },
-				func(v string) error { setSetting(&w.Settings, "url", v); return nil })
+				func(v string) error {
+					if v != settingStr(w.Settings, "url") {
+						delete(w.Settings, "cloud_consent") // agreed for one address, not another
+					}
+					setSetting(&w.Settings, "url", v)
+					return nil
+				})
 		}
-		if prov() != "local" {
+		if as := writerSettings(*w); as.Cloud() {
 			add(brow{group: "Writer", dim: true, value: func() string {
-				return sAccent.Render("Cloud: the briefing's facts and your About me are sent to the provider to write it. ") +
-					sDim.Render("The API key is in the keychain (quaver briefing setup).")
+				return sDim.Render(ai.PrivacyNotice(providerLabel(as.Provider), as.Where()))
+			}})
+			add(brow{group: "Writer", dim: true, value: func() string {
+				return sDim.Render("The API key is in the keychain: quaver briefing writer cloud " + as.Provider + " --key")
+			}})
+			add(brow{group: "Writer", label: "Sending it", value: func() string {
+				if writerSettings(*w).CloudConsent {
+					return "agreed  " + sDim.Render("(enter to withdraw)")
+				}
+				return sAccent.Render("not agreed: the template writer is used") + sDim.Render("  (enter to agree)")
+			}, consent: true, open: func(*Model) tea.Cmd {
+				if writerSettings(*w).CloudConsent {
+					delete(w.Settings, "cloud_consent")
+					s.changed()
+				} else {
+					s.consent = true
+				}
+				return nil
 			}})
 		}
 	}
@@ -658,6 +695,18 @@ func (s *briefingScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 		}
 	case tea.KeyMsg:
 		k := msg.String()
+		if s.consent {
+			s.consent = false
+			if k == "y" {
+				if s.cfg.Writer.Settings == nil {
+					s.cfg.Writer.Settings = briefing.Settings{}
+				}
+				s.cfg.Writer.Settings["cloud_consent"] = true
+				s.changed()
+				m.status = "Agreed: briefings go to " + writerSettings(s.cfg.Writer).Where() + ". Save with ctrl+s or w."
+			}
+			return nil
+		}
 		if s.confirm != "" {
 			if k == "y" {
 				s.remove(s.confirm)
@@ -764,6 +813,9 @@ func (s *briefingScreen) view(m *Model) string {
 			line = fmt.Sprintf("%-24s %s", r.label, line)
 		}
 		b.WriteString(row(i == s.cursor, line))
+		if r.consent && s.consent {
+			b.WriteString(sAccent.Render(fmt.Sprintf("    Send your briefings to %s? y to agree, any other key doesn't.", writerSettings(s.cfg.Writer).Where())) + "\n")
+		}
 		if r.section != "" && r.section == s.confirm {
 			b.WriteString(sAccent.Render(fmt.Sprintf("    Remove %s from the briefing? y to remove, any other key keeps it.", r.section)) + "\n")
 		}

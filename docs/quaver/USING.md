@@ -1406,6 +1406,10 @@ writer and prints it, without changing the setting.
 each briefing's facts (your weather, calendar events, the news items and the
 rest) and your About me, once per briefing. Choosing one says so and asks
 first. Until you agree (`cloud_consent` in `briefing.yaml`), it isn't used.
+In the terminal UI's Daily Briefing screen, a cloud writer shows the same
+notice and a *Sending it* row: enter, then y, agrees; enter again withdraws.
+Changing the provider or its address takes the agreement back, so each one
+is agreed to on its own.
 An OpenAI-style server at `localhost` isn't cloud and doesn't ask. API keys
 are kept like the Navidrome password, in the keychain (or the `0600`
 credentials file on a server without one), under `briefing@<url>`. They're

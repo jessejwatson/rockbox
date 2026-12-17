@@ -2781,6 +2781,10 @@ test. Rerunning `TestRealOllama` on real hardware (the Mac timings, a home serve
 - `quaver briefing writer …`: sets `writer:` (`setWriter` encodes `ai.Settings`). The cloud choices print
   `ai.PrivacyNotice` and ask y/N (or `--yes`), then set `cloud_consent`. The key goes in `keychain.Default` as
   `briefing@<url>`, read without echo on a terminal.
+- The TUI (`internal/tui/briefing.go`, DB-T04) does the same for a cloud writer (`ai.Settings.Cloud()`): it shows
+  `ai.PrivacyNotice` with `Settings.Where()`, and a *Sending it* row that asks y/N before setting `cloud_consent`.
+  Changing the provider or the address deletes `cloud_consent` from the edited config, so the three-way save
+  writes that as the user's edit.
 
 ## Companion: after the briefing (DB-T05)
 
