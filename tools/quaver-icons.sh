@@ -4,7 +4,8 @@
 # an alpha channel. Dark strokes keep their alpha and light fills fade out
 # (alpha * (1 - luma) * 1.8), then every pixel takes the theme's secondary
 # text colour, so the icons become anti-aliased monochrome line art.
-# Needs ImageMagick (convert or magick).
+# The Daily Briefing's sun is drawn on top (tools/quaver-briefing-icon.py).
+# Needs ImageMagick (convert or magick) and Python 3.
 #
 # Usage: tools/quaver-icons.sh
 # SPDX-License-Identifier: GPL-2.0-or-later
@@ -27,3 +28,4 @@ tint tango_icons.16x16.bmp         quaver_line_light.16x16.bmp         "#66665F"
 tint tango_icons_viewers.16x16.bmp quaver_line_viewers_light.16x16.bmp "#66665F"
 tint tango_icons.16x16.bmp         quaver_line_dark.16x16.bmp          "#9A9A94"
 tint tango_icons_viewers.16x16.bmp quaver_line_viewers_dark.16x16.bmp  "#9A9A94"
+python3 "$ROOT/tools/quaver-briefing-icon.py" "$ROOT/icons/quaver_line_light.16x16.bmp" "$ROOT/icons/quaver_line_dark.16x16.bmp"
