@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"strings"
 
 	"github.com/charmbracelet/x/term"
@@ -30,18 +31,20 @@ and to your other computers with the card.
   list                       what a child may play
   available                  what's on the plugged-in card that could be allowed
   allow KIND NAME...         let a child play it; KIND is playlist, album, artist
-                             or podcast, NAME as on the card ("Abbey Road",
-                             "The Beatles/Abbey Road") or its path
-                             (/Music/The Beatles/Abbey Road (1969))
+                             or podcast, NAME as on the card: "Car songs",
+                             "Abbey Road" or "The Beatles/Abbey Road", "The
+                             Wiggles", "Story Time" (part of it is enough)
   remove KIND NAME...        take it out
-  volume DB|off              the loudest the player goes, in dB (-20)
+  volume DB|off              the loudest the player goes, in dB (-74 to 0)
   daily MINUTES|off          how long a child may listen a day (60, 1h30m)
   bedtime HH:MM HH:MM|off    when nothing plays (19:30 06:30)
-  pin set                    set the PIN that leaves Kids Mode (4 to 8 digits),
+  pin set                    set the PIN that leaves Kids Mode (4 digits),
                              asked twice; also the way to reset a forgotten one:
                              the player takes it at the next sync
 
-A name needs the card plugged in, to find it; a path doesn't.
+With the card plugged in, names are found on it. Something not on the card (or
+with no card) is allowed as typed, an album as "ARTIST/ALBUM", and the player
+gets it once a sync puts it there.
 `
 
 // kidsIn is where the PIN is read from (tests replace it).
@@ -213,7 +216,7 @@ func kidsList(w io.Writer) error {
 	for _, k := range kids.Kinds {
 		for _, it := range s.Allowed {
 			if it.Kind == k {
-				fmt.Fprintf(w, "%-9s %s  (%s)\n", it.Kind, it.Name(), it.Path)
+				fmt.Fprintf(w, "%-9s %s\n", it.Kind, it.Label())
 			}
 		}
 	}
@@ -234,15 +237,42 @@ func kidsAvailable(w io.Writer, mount string) error {
 	}
 	for _, it := range avail {
 		mark := " "
-		if s.Allows(it.Kind, it.Path) {
+		if s.Allows(it.Kind, it.Name) {
 			mark = "*"
 		}
-		fmt.Fprintf(w, "%s %-9s %s\n", mark, it.Kind, it.Name())
+		fmt.Fprintf(w, "%s %-9s %s\n", mark, it.Kind, it.Label())
 	}
 	if len(avail) > 0 {
 		fmt.Fprintln(w, "(* allowed)")
 	}
 	return nil
+}
+
+// kidsTyped is an item named as typed, for one that isn't on the card (or
+// with no card plugged in): it's allowed now, and the player gets it once
+// it's there. An album is "ARTIST/ALBUM".
+func kidsTyped(k kids.Kind, typed string) (kids.Item, error) {
+	name := strings.TrimSpace(typed)
+	switch k {
+	case kids.Playlist:
+		if !strings.Contains(name, "/") {
+			name = "/Playlists/" + name
+		}
+		if ext := strings.ToLower(path.Ext(name)); ext != ".m3u8" && ext != ".m3u" {
+			name += ".m3u8"
+		}
+	case kids.Album:
+		i := strings.LastIndex(name, "/")
+		if i < 0 {
+			return kids.Item{}, fmt.Errorf("album %q isn't on the card: give its album artist too, as \"ARTIST/ALBUM\"", typed)
+		}
+		name = kids.AlbumName(name[:i], name[i+1:])
+	}
+	it, ok := kids.Item{Kind: k, Name: name}.Clean()
+	if !ok {
+		return kids.Item{}, fmt.Errorf("%q isn't a %s's name", typed, k)
+	}
+	return it, nil
 }
 
 func kidsAllow(w io.Writer, mount string, k kids.Kind, names []string, on bool) error {
@@ -258,17 +288,17 @@ func kidsAllow(w io.Writer, mount string, k kids.Kind, names []string, on bool) 
 		return err
 	}
 	var items []kids.Item
+	var later []string
 	for _, n := range names {
 		var it kids.Item
 		var err error
-		switch {
-		case !on && !strings.HasPrefix(strings.TrimSpace(n), "/"):
-			// taking out: what's allowed, whether or not it's on the card
+		if !on { // taking out: what's allowed, whether or not it's on the card
 			it, err = kids.Match(s.Allowed, k, n)
-		case mount == "" && !strings.HasPrefix(strings.TrimSpace(n), "/"):
-			err = fmt.Errorf("plug the card in to find %s %q, or give its path (%s)", k, n, kidsWhere(k))
-		default:
-			it, err = kids.Match(avail, k, n)
+		} else if it, err = kids.Match(avail, k, n); errors.Is(err, kids.ErrNotFound) {
+			// not on the card (or none plugged in): as typed
+			if it, err = kidsTyped(k, n); err == nil {
+				later = append(later, it.Label())
+			}
 		}
 		if err != nil {
 			return err
@@ -279,9 +309,9 @@ func kidsAllow(w io.Writer, mount string, k kids.Kind, names []string, on bool) 
 		for _, it := range items {
 			var err error
 			if on {
-				err = s.Allow(it.Kind, it.Path)
+				err = s.Allow(it.Kind, it.Name)
 			} else {
-				err = s.Remove(it.Kind, it.Path)
+				err = s.Remove(it.Kind, it.Name)
 			}
 			if err != nil {
 				return err
@@ -294,25 +324,20 @@ func kidsAllow(w io.Writer, mount string, k kids.Kind, names []string, on bool) 
 	}
 	for _, it := range items {
 		if on {
-			fmt.Fprintf(w, "Allowed: %s %s.\n", it.Kind, it.Name())
+			fmt.Fprintf(w, "Allowed: %s %s.\n", it.Kind, it.Label())
 		} else {
-			fmt.Fprintf(w, "Removed: %s %s.\n", it.Kind, it.Name())
+			fmt.Fprintf(w, "Removed: %s %s.\n", it.Kind, it.Label())
 		}
+	}
+	if len(later) > 0 {
+		where := "on the card"
+		if mount == "" {
+			where = "checked: no card is plugged in"
+		}
+		fmt.Fprintf(w, "Not %s: %s. The player gets it once a sync puts it there.\n", where, strings.Join(later, "; "))
 	}
 	fmt.Fprintln(w, strings.TrimSpace(nextSync))
 	return nil
-}
-
-func kidsWhere(k kids.Kind) string {
-	switch k {
-	case kids.Playlist:
-		return "/Playlists/NAME.m3u8"
-	case kids.Album:
-		return "/Music/ARTIST/ALBUM"
-	case kids.Artist:
-		return "/Music/ARTIST"
-	}
-	return "/Podcasts/SHOW"
 }
 
 func kidsStatus(w io.Writer, mount string) error {
@@ -352,6 +377,9 @@ func kidsStatus(w io.Writer, mount string) error {
 		if st.Day != "" {
 			used += " on " + st.Day
 		}
+		if st.Extra > 0 {
+			used += fmt.Sprintf(" (%d min added with the PIN)", st.Extra)
+		}
 		fmt.Fprintf(w, "On the player: Kids Mode %s, played %s\n", on, used)
 	}
 	if _, err := os.Stat(kids.EditsPath(mount)); err == nil {
@@ -377,7 +405,7 @@ func kidsPINSet(w io.Writer, in io.Reader) error {
 		}
 		return strings.TrimSpace(l), nil
 	}
-	pin, err := read("New Kids Mode PIN (4 to 8 digits): ")
+	pin, err := read("New Kids Mode PIN (4 digits): ")
 	if err != nil {
 		return err
 	}

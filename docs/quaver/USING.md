@@ -1539,13 +1539,13 @@ what's allowed on the computer; the player gets it at each sync.
 Set it up with the card plugged in:
 
 ```
-quaver kids pin set                          # 4 to 8 digits, asked twice
+quaver kids pin set                          # 4 digits, asked twice
 quaver kids available                        # what's on the card
 quaver kids allow album "Abbey Road"         # a name as on the card,
 quaver kids allow playlist "Car songs"       # or part of it
 quaver kids allow artist "The Wiggles"
 quaver kids allow podcast "Story Time"
-quaver kids volume -20                       # dB; off for no limit
+quaver kids volume -20                       # dB, -74 to 0; off for no limit
 quaver kids daily 1h30m                      # a day; off for no limit
 quaver kids bedtime 19:30 06:30              # off for none
 quaver sync
@@ -1553,10 +1553,13 @@ quaver sync
 
 `quaver kids list` shows what's allowed, and `quaver kids remove album "Abbey
 Road"` takes it out. `quaver kids status` shows the settings and, with the card
-plugged in, whether Kids Mode is on and how long it played today. A name needs
-the card plugged in, so that the companion can find it. Without the card, give
-the item's path on the card: `/Music/The Beatles/Abbey Road (1969)`,
-`/Playlists/Car songs.m3u8` or `/Podcasts/Story Time`.
+plugged in, whether Kids Mode is on and how long it played today.
+
+Albums are found by their album artist and title, artists by name (a song's
+artist or album artist), podcasts by show and playlists by name. You can allow
+something that isn't on the card yet, or with no card plugged in: give an album
+as `"ARTIST/ALBUM"` (`quaver kids allow album "The Wiggles/Hot Potato"`). The
+player gets it once a sync puts it on the card.
 
 - **Forgotten the PIN?** Run `quaver kids pin set` and sync. The player takes
   the new PIN at that sync; until then the old one still works on the player.
@@ -1570,6 +1573,8 @@ the item's path on the card: `/Music/The Beatles/Abbey Road (1969)`,
 - **Several computers.** Kids Mode's settings travel with the card's other
   settings (see "Several computers"). What's allowed on two computers, or on
   the player, all stays.
+- **The player keeps up to 1,000 allowed items.** Past that, the rest are left
+  out (the log says so).
 - **The PIN** is never stored: only a salted hash of it is, here and on the
   card. A PIN keeps a child out, not an adult with the card and a computer: a
   four-digit PIN can be found from the hash.

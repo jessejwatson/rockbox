@@ -2880,62 +2880,59 @@ from a card) is kept.
 ## Companion: Kids Mode's settings (KM-T03)
 
 Kids Mode's settings are made on the computer (`companion/internal/kids`, `quaver kids`, the TUI's Kids Mode
-screen) and written to the card at each sync for the player (KM-T01). The player's own changes ("Add to Kids
-Mode") come back and are merged in.
+screen) and written to the card at each sync as `kids.cfg`. The player's own changes ("Add to Kids Mode") come back
+in `kids-edits.txt` and are merged in. The card's files and the PIN's hash are the player's contract: see "Kids Mode
+(KM-T01)".
 
 **On the computer**: `kids.yaml` in the config folder (mode 0600):
 
 ```yaml
 allowed:                       # in the order they were added
-  - {kind: album, path: "/Music/The Beatles/Abbey Road (1969)", at: 2026-12-17T09:00:00Z}
+  - {kind: album, name: "The Beatles\tAbbey Road", at: 2026-12-17T09:00:00Z}
+  - {kind: playlist, name: /Playlists/Car songs.m3u8, at: 2026-12-17T09:01:00Z}
 removed:                       # taken out, with when: an older add doesn't bring one back (90 days)
-  - {kind: artist, path: /Music/Wiggles, at: 2026-12-17T10:00:00Z}
-volume_max: -20                # dB; left out for none
-daily_minutes: 90              # left out for none
-bedtime: {from: "19:30", to: "06:30"}
-pin: {salt: <32 hex>, hash: <64 hex>}
+  - {kind: artist, name: The Wiggles, at: 2026-12-17T10:00:00Z}
+volume_max: -20                # dB, -74 to 0; left out for none
+daily_minutes: 90              # 1 to 1440; left out for none
+bedtime: {from: "19:30", to: "06:30"}   # over midnight when "to" is earlier; left out for none
+pin: {salt: <16 hex>, hash: <16 hex>}
 ```
 
-An item is a path on the card, from its root, by kind: `/Playlists/<name>.m3u8` (or `.m3u`),
-`/Music/<artist>/<album>`, `/Music/<artist>` or `/Podcasts/<show>`. Paths elsewhere, or with `..`, are refused
-wherever they come from: the CLI, `kids.yaml`, the card's `settings.json` and `kids-edits.txt`. The CLI finds a
-name ("Abbey Road") among the card's folders (`kids.Available`, `kids.Match`), or takes a path when the card isn't
-plugged in. Programs change the file with `kids.Update`, which loads, edits and saves under `config.Lock`, then
-stamps the change for the card (`config.OnSave`).
+An item is named as the player finds it: a playlist by its path on the card, an album by `<album artist>\t<album>`
+(the songs' artist where they have no album artist), an artist by name, a podcast by its show's folder in
+`/Podcasts`. Names are cleaned as the player compares them (a tab or a line end is a space) and compared ignoring the
+case of A to Z, so `kids.yaml` has one item for "Abbey Road" and "ABBEY ROAD". An item may be allowed before it's on
+the card. `kids.Available` lists what's on a card: its playlists, its shows, and the albums and artists of the songs
+in `state.json`, which now keeps each song's album artist (filled in at the next sync for songs synced before).
+Programs change `kids.yaml` with `kids.Update`, which loads, edits and saves under `config.Lock`, then stamps the
+change for the card (`config.OnSave`).
 
-**The PIN** is never stored, logged or printed. Only `SHA-256(salt ‖ pin)` iterated 1000 times as
-`SHA-256(salt ‖ h)` is kept, with a 16-byte random salt, both in lowercase hex. It's 4 to 8 digits. A new salt is
-made each time, so `quaver kids pin set` is also the reset: the player takes the new hash at the next sync. The
-rounds slow down a guess, but 10,000 four-digit PINs are still quick: the PIN keeps a child out, not an adult.
-
-**On the card** (`/.quaver`):
-
-| File | Written by | Contents |
-| --- | --- | --- |
-| `kids.cfg` | the companion, at each sync | `name: value` lines, as `settings_parseline` reads them: `version`, `pin_salt`, `pin_hash`, `volume_max`, `daily_minutes`, `bedtime` (`19:30-06:30`), then one `playlist:`, `album:`, `artist:` or `podcast:` line per allowed item. A default is a line left out. Comments start with `#` |
-| `kids-edits.txt` | the player | a line per change: `<unix seconds> add\|remove <kind> <path>` |
-| `kids.state` | the player | `on: 0\|1`, `day: YYYY-MM-DD`, `used_seconds: N` |
+**The PIN** is 4 digits, never stored, logged or printed. Only its salt (8 random bytes, new each time) and the
+iterated FNV-1a hash are kept, so `quaver kids pin set` is also the reset: the player takes the new hash at the next
+sync. Kevin's test vectors are in `kids_test.go`.
 
 **At each sync**, as its last step after the playlists (`sync.Session.kidsMode`, `kids.Sync`):
 1. the player's edits are merged into `kids.yaml`;
 2. `kids.cfg` is written atomically (a temporary file, flushed, renamed), only if it differs. Items not on the card
-   now (their folder or file is missing) are left out of it, but stay in `kids.yaml`, and return when they're
-   synced again;
+   now are left out of it, but stay in `kids.yaml`, and return when they're synced again. Past the player's 1,000
+   items or 48 KB of names, the rest are left out and logged;
 3. only then is `kids-edits.txt` deleted. If `kids.cfg` can't be written, the edits stay for the next sync.
 
-A computer where Kids Mode isn't set up (no `kids.yaml`) leaves the card's files alone: another computer may have
-set it up with settings sync off. Kids Mode's step never fails a sync: a problem is logged, and the player keeps the
-`kids.cfg` it has.
+`kids.state` is only read (`quaver kids status`). A computer where Kids Mode isn't set up (no `kids.yaml`) leaves
+the card's files alone: another computer may have set it up with settings sync off. Kids Mode's step never fails a
+sync: a problem is logged, and the player keeps the `kids.cfg` it has.
 
-**Merging, last writer wins.** Each allowed or removed item has its own time, `at`. A player edit wins if it's
-later than the item's last change on this computer. An edit with a time before 2020 (a player whose clock wasn't
-set) or after the computer's clock counts as made at the sync. Lines that can't be read (one cut short when the
-player was switched off) are left out and logged. The same edits merged twice change nothing.
+**Merging, last writer wins.** Each allowed or removed item has its own time, `at`. The player's edits are applied
+in their order; one wins if it's later than the item's last change on this computer (a later line about the same
+item always follows an earlier one). The player's seconds are its local wall-clock time, read as this computer's
+local time. An edit with a time before 2020 (a player whose clock wasn't set) or after the computer's clock counts
+as made at the sync. Lines that can't be read (one cut short when the player was switched off, or of a kind this
+version doesn't know) are left out and logged. The same edits merged twice change nothing.
 
-**Between computers** each item travels as its own `kids/item/<kind>:<path>` in `settings.json` (DB-T08), stamped
-with its `at` rather than the file's time, so a player's edit keeps the player's time. A removal is a tombstone.
-`cardsettings.Merge` merges the card's `kids-edits.txt` before anything else, so the player's edits are in
-`settings.json` from the same sync, before the sync step deletes the file: another computer that sees the card
-next can't miss them. Arriving items are applied with the winning time (`kids.Settings.Adopt`). A card's Kids Mode
-items are checked like the rest: a bad path, a volume out of range or a PIN that isn't a salt and a hash is
-dropped. The PIN's hash travels: any computer can reset it.
+**Between computers** each item travels as its own `kids/item/<kind>:<name in lower case>` in `settings.json`
+(DB-T08), stamped with its `at` rather than the file's time, so a player's edit keeps the player's time. A removal
+is a tombstone. `cardsettings.Merge` merges the card's `kids-edits.txt` before anything else, so the player's edits
+are in `settings.json` from the same sync, before the sync step deletes the file: another computer that sees the
+card next can't miss them. Arriving items are applied with the winning time (`kids.Settings.Adopt`). A card's Kids
+Mode items are checked like the rest: a name the player couldn't use, a volume out of range or a PIN that isn't a
+salt and a hash is dropped. The PIN's hash travels, so any computer can reset it.

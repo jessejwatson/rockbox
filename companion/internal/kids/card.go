@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"quaver/internal/config"
+	"quaver/internal/device"
 )
 
 // The files on the card, in /.quaver (KM-T01's contract).
@@ -25,7 +26,7 @@ const (
 	CfgFile   = "kids.cfg"       // the settings, written by the companion
 	EditsFile = "kids-edits.txt" // the player's edits, until a sync merges them
 	StateFile = "kids.state"     // the player's state: on or off, used today
-	// CfgVersion is kids.cfg's format.
+	// CfgVersion is kids.cfg's format: its first line is "quaver-kids 1".
 	CfgVersion = 1
 )
 
@@ -40,45 +41,59 @@ func EditsPath(mount string) string { return cardPath(mount, EditsFile) }
 // StatePath is kids.state on the card at mount.
 func StatePath(mount string) string { return cardPath(mount, StateFile) }
 
-// Cfg is kids.cfg's contents: "name: value" lines, as the player's
-// settings_parseline reads them. Items missing from the card (onCard says
-// whether one is there; nil for all) are left out, not removed: they come
-// back when a sync puts them on the card again.
-func (s *Settings) Cfg(onCard func(Item) bool) []byte {
-	var b bytes.Buffer
-	b.WriteString("# Kids Mode, written by quaver at each sync: change it with quaver kids\n")
-	b.WriteString("# or in quaver's Kids Mode screen. Edits here are lost.\n")
-	fmt.Fprintf(&b, "version: %d\n", CfgVersion)
+// The player keeps up to MaxItems allowed items and MaxNames bytes of
+// their names (KM-T01); kids.cfg has no more.
+const (
+	MaxItems = 1000
+	MaxNames = 48 << 10
+)
+
+// Cfg is kids.cfg's contents (KM-T01): "quaver-kids 1", then a line per
+// setting and per allowed item. Items not on the card (onCard; nil for
+// all) are left out, not removed: they come back when a sync puts them on
+// the card. left is how many were left out because the player keeps no
+// more (MaxItems, MaxNames).
+func (s *Settings) Cfg(onCard func(Item) bool) (b []byte, left int) {
+	var w bytes.Buffer
+	fmt.Fprintf(&w, "quaver-kids %d\n", CfgVersion)
+	w.WriteString("# Kids Mode, written by quaver at each sync: change it with quaver kids\n")
+	w.WriteString("# or in quaver's Kids Mode screen. Edits here are lost.\n")
 	if p := s.PIN; p != nil && p.Valid() {
-		fmt.Fprintf(&b, "pin_salt: %s\npin_hash: %s\n", p.Salt, p.Hash)
+		fmt.Fprintf(&w, "pin %s %s\n", p.Salt, p.Hash)
 	}
 	if v := s.VolumeMax; v != nil {
-		fmt.Fprintf(&b, "volume_max: %d\n", *v)
+		fmt.Fprintf(&w, "volume_max %d\n", *v)
 	}
 	if s.DailyMinutes > 0 {
-		fmt.Fprintf(&b, "daily_minutes: %d\n", s.DailyMinutes)
+		fmt.Fprintf(&w, "daily_minutes %d\n", s.DailyMinutes)
 	}
 	if bt := s.Bedtime; bt != nil {
-		fmt.Fprintf(&b, "bedtime: %s\n", bt)
+		fmt.Fprintf(&w, "bedtime %s %s\n", bt.From, bt.To)
 	}
+	n, names := 0, 0
 	for _, k := range Kinds {
 		for _, it := range s.Allowed {
 			if it.Kind != k || !it.Valid() || onCard != nil && !onCard(it) {
 				continue
 			}
-			fmt.Fprintf(&b, "%s: %s\n", it.Kind, it.Path)
+			if n == MaxItems || names+len(it.Name)+1 > MaxNames {
+				left++
+				continue
+			}
+			n, names = n+1, names+len(it.Name)+1
+			fmt.Fprintf(&w, "allow %s %s\n", it.Kind, it.Name)
 		}
 	}
-	return b.Bytes()
+	return w.Bytes(), left
 }
 
-// OnCard says an item is on the card at mount: its folder, or a
-// playlist's file.
-func OnCard(mount string) func(Item) bool {
-	return func(it Item) bool {
-		fi, err := os.Stat(filepath.Join(mount, filepath.FromSlash(it.Path)))
-		return err == nil && fi.IsDir() == (it.Kind != Playlist)
+// OnCard says an item is on the card, from what's there (Available).
+func OnCard(avail []Item) func(Item) bool {
+	there := map[string]bool{}
+	for _, it := range avail {
+		there[it.Key()] = true
 	}
+	return func(it Item) bool { return there[it.Key()] }
 }
 
 // Edit is one of the player's edits: an item added or removed, and when.
@@ -88,18 +103,21 @@ type Edit struct {
 	Item Item
 }
 
-// ParseEdits reads kids-edits.txt: a line an edit, appended by the player,
+// ParseEdits reads kids-edits.txt (KM-T01): a line an edit, appended by
+// the player, in order,
 //
-//	<unix seconds> add|remove playlist|album|artist|podcast <path on the card>
+//	<seconds> + allow <kind> <name>      allowed
+//	<seconds> - allow <kind> <name>      taken out
 //
-// A line it can't read (one cut short as the player was switched off) is
-// left out: bad counts them.
+// the seconds being the player's clock, which is local wall-clock time. A
+// line of another kind is left out, as is one it can't read (cut short as
+// the player was switched off): bad counts those.
 func ParseEdits(r io.Reader) (edits []Edit, bad int, err error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 4096), 64<<10)
 	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
+		line := strings.TrimRight(sc.Text(), "\r")
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		e, ok := parseEdit(line)
@@ -113,8 +131,8 @@ func ParseEdits(r io.Reader) (edits []Edit, bad int, err error) {
 }
 
 func parseEdit(line string) (Edit, bool) {
-	f := strings.SplitN(line, " ", 4)
-	if len(f) != 4 {
+	f := strings.SplitN(line, " ", 5)
+	if len(f) != 5 || f[2] != "allow" {
 		return Edit{}, false
 	}
 	secs, err := strconv.ParseInt(f[0], 10, 64)
@@ -123,22 +141,24 @@ func parseEdit(line string) (Edit, bool) {
 	}
 	var e Edit
 	switch f[1] {
-	case "add":
+	case "+":
 		e.Add = true
-	case "remove":
+	case "-":
 	default:
 		return Edit{}, false
 	}
-	k, err := ParseKind(f[2])
+	k, err := ParseKind(f[3])
 	if err != nil {
 		return Edit{}, false
 	}
-	p, ok := CleanPath(f[3])
-	e.Item = Item{Kind: k, Path: p}
-	if !ok || !e.Item.Valid() {
+	it, ok := Item{Kind: k, Name: f[4]}.Clean()
+	if !ok {
 		return Edit{}, false
 	}
-	e.At = time.Unix(secs, 0).UTC()
+	e.Item = it
+	// the player's seconds are the local time's: the same wall clock here
+	t := time.Unix(secs, 0).UTC()
+	e.At = time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.Local)
 	return e, true
 }
 
@@ -146,28 +166,28 @@ func parseEdit(line string) (Edit, bool) {
 // clock wasn't set (a player with a flat clock battery says 1970 or 2000).
 var earliest = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 
-// ApplyEdits merges the player's edits into s: each one wins if it's later
-// than the item's last change here. An edit from a player whose clock
-// wasn't set, or is ahead of this computer's, counts as made at now (the
-// sync). It reports whether s changed.
+// ApplyEdits merges the player's edits into s, in their order: each one
+// wins if it's later than the item's last change here (one before them).
+// An edit from a player whose clock wasn't set, or is ahead of this
+// computer's, counts as made at now (the sync). The same edits applied
+// again change nothing. It reports whether s changed.
 func (s *Settings) ApplyEdits(edits []Edit, now time.Time) bool {
-	edits = slices.Clone(edits)
-	for i := range edits {
-		if edits[i].At.Before(earliest) || edits[i].At.After(now) {
-			edits[i].At = now
-		}
-	}
-	// in time order; at the same time, in the file's order
-	slices.SortStableFunc(edits, func(a, b Edit) int { return a.At.Compare(b.At) })
+	mine := map[string]bool{} // items these edits changed: the next one wins
 	changed := false
 	for _, e := range edits {
-		it := e.Item
-		it.At = stamp(e.At)
-		if s.Allows(it.Kind, it.Path) == e.Add {
+		it, at := e.Item, e.At
+		if at.Before(earliest) || at.After(now) {
+			at = now
+		}
+		it.At = stamp(at)
+		if s.Allows(it.Kind, it.Name) == e.Add {
 			continue // already so: the time it was made stays
 		}
-		if s.Put(it, e.Add) {
-			changed = true
+		if last := s.changedAt(it.Key()); !mine[it.Key()] && !last.IsZero() && !it.At.After(last) {
+			continue // changed here since
+		}
+		if s.set(it.Kind, it.Name, e.Add, it.At) == nil {
+			mine[it.Key()], changed = true, true
 		}
 	}
 	return changed
@@ -212,11 +232,11 @@ func MergeEdits(mount string, log *slog.Logger) (bool, error) {
 }
 
 // Sync is Kids Mode's part of a sync to the card at mount: the player's
-// edits are merged into the settings, kids.cfg is written (atomically),
-// and only then is kids-edits.txt removed. A computer where Kids Mode
-// isn't set up leaves the card's alone: another computer may have set it
-// up there.
-func Sync(mount string, log *slog.Logger) error {
+// edits are merged into the settings, kids.cfg is written (atomically)
+// with the items in avail (what's on the card: Available), and only then is
+// kids-edits.txt removed. A computer where Kids Mode isn't set up leaves
+// the card's alone: another computer may have set it up there.
+func Sync(mount string, avail []Item, log *slog.Logger) error {
 	if !There() {
 		return nil
 	}
@@ -236,43 +256,48 @@ func Sync(mount string, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	wrote, err := WriteCard(mount, s)
+	wrote, left, err := WriteCard(mount, s, avail)
 	if err != nil {
 		return err
 	}
 	if log != nil && (wrote || changed) {
 		log.Info("kids: Kids Mode's settings written to the card", "allowed", len(s.Allowed), "player_edits", changed, "pin", s.PIN.String())
 	}
+	if log != nil && left > 0 {
+		log.Warn("kids: more is allowed than the player keeps: some was left out", "left_out", left, "max_items", MaxItems)
+	}
 	return nil
 }
 
 // WriteCard writes kids.cfg to the card at mount if it isn't what's there,
-// then removes kids-edits.txt, whose edits are in it now.
-func WriteCard(mount string, s *Settings) (bool, error) {
-	b := s.Cfg(OnCard(mount))
+// then removes kids-edits.txt, whose edits are in it now. left is how many
+// items the player keeps no room for.
+func WriteCard(mount string, s *Settings, avail []Item) (wrote bool, left int, err error) {
+	b, left := s.Cfg(OnCard(avail))
 	p := CfgPath(mount)
-	wrote := false
 	if old, err := os.ReadFile(p); err != nil || !bytes.Equal(old, b) {
 		if err := config.WriteAtomic(p, b, 0o644); err != nil {
-			return false, fmt.Errorf("kids.cfg wasn't written: %w", err)
+			return false, left, fmt.Errorf("kids.cfg wasn't written: %w", err)
 		}
 		wrote = true
 	}
 	if err := os.Remove(EditsPath(mount)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return wrote, err
+		return wrote, left, err
 	}
-	return wrote, nil
+	return wrote, left, nil
 }
 
-// State is the player's kids.state: whether Kids Mode is on, and how long
-// it has played today.
+// State is the player's kids.state (KM-T01): the companion reads it, and
+// never writes or deletes it (that turns Kids Mode off).
 type State struct {
-	On   bool
-	Day  string        // YYYY-MM-DD, the player's
-	Used time.Duration // played on Day
+	On    bool
+	Day   string        // YYYY-MM-DD, the player's
+	Used  time.Duration // played on Day
+	Extra int           // minutes the PIN added on Day
 }
 
-// ReadState reads the card's kids.state; nil if there's none.
+// ReadState reads the card's kids.state; nil if there's none, or it isn't
+// one.
 func ReadState(mount string) (*State, error) {
 	b, err := os.ReadFile(StatePath(mount))
 	if errors.Is(err, os.ErrNotExist) {
@@ -284,109 +309,145 @@ func ReadState(mount string) (*State, error) {
 	return ParseState(b), nil
 }
 
-// ParseState reads kids.state's "name: value" lines; unknown ones are
-// left out.
+// ParseState reads kids.state's lines; unknown ones are left out. nil if
+// it doesn't start "quaver-kids-state 1".
 func ParseState(b []byte) *State {
-	st := &State{}
+	var st *State
 	for l := range strings.Lines(string(b)) {
-		name, v, ok := strings.Cut(l, ":")
-		if !ok {
+		name, v, _ := strings.Cut(strings.TrimSpace(l), " ")
+		v = strings.TrimSpace(v)
+		if st == nil {
+			if name != "quaver-kids-state" || v != "1" {
+				return nil
+			}
+			st = &State{}
 			continue
 		}
-		v = strings.TrimSpace(v)
-		switch strings.TrimSpace(name) {
+		switch name {
 		case "on":
-			st.On = v == "1" || v == "on" || v == "yes"
-		case "day":
+			st.On = v == "1"
+		case "date":
 			st.Day = v
-		case "used_seconds":
+		case "used":
 			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 				st.Used = time.Duration(n) * time.Second
+			}
+		case "extra":
+			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+				st.Extra = n
 			}
 		}
 	}
 	return st
 }
 
-// Available are the items on the card at mount a child could be allowed:
-// its playlists, albums, artists and podcast shows, for the TUI's pickers
-// and the CLI. The Daily Briefing's show is one too.
+// Available are the items on the card at mount a child could be allowed,
+// for the TUI's pickers, the CLI and kids.cfg: its playlists, the albums
+// and artists of the songs Quaver put there (from state.json), and its
+// podcast shows. Sorted by kind, then label.
 func Available(mount string) ([]Item, error) {
-	var out []Item
-	dirs := func(rel string) []string {
-		ents, err := os.ReadDir(filepath.Join(mount, filepath.FromSlash(rel)))
-		if err != nil {
-			return nil
-		}
-		var l []string
-		for _, e := range ents {
-			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-				l = append(l, e.Name())
-			}
-		}
-		return l
+	st, err := device.LoadState(mount)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
 	}
+	return AvailableFrom(mount, st)
+}
+
+// AvailableFrom is Available with the songs from st (a sync's own; nil for
+// none).
+func AvailableFrom(mount string, st *device.State) ([]Item, error) {
 	if _, err := os.Stat(mount); err != nil {
 		return nil, err
+	}
+	seen := map[string]bool{}
+	var out []Item
+	add := func(k Kind, name string) {
+		it, ok := Item{Kind: k, Name: name}.Clean()
+		if ok && !seen[it.Key()] {
+			seen[it.Key()] = true
+			out = append(out, it)
+		}
 	}
 	ents, _ := os.ReadDir(filepath.Join(mount, "Playlists"))
 	for _, e := range ents {
 		ext := strings.ToLower(path.Ext(e.Name()))
 		if !e.IsDir() && !strings.HasPrefix(e.Name(), ".") && (ext == ".m3u8" || ext == ".m3u") {
-			out = append(out, Item{Kind: Playlist, Path: "/Playlists/" + e.Name()})
+			add(Playlist, "/Playlists/"+e.Name())
 		}
 	}
-	for _, a := range dirs("Music") {
-		out = append(out, Item{Kind: Artist, Path: "/Music/" + a})
-		for _, al := range dirs("Music/" + a) {
-			out = append(out, Item{Kind: Album, Path: "/Music/" + a + "/" + al})
+	if st != nil {
+		for _, so := range st.Songs {
+			artist := so.AlbumArtist
+			if artist == "" {
+				artist = so.Artist
+			}
+			if so.Album != "" && artist != "" {
+				add(Album, AlbumName(artist, so.Album))
+			}
+			add(Artist, so.Artist)
+			add(Artist, so.AlbumArtist)
 		}
 	}
-	for _, sh := range dirs("Podcasts") {
-		out = append(out, Item{Kind: Podcast, Path: "/Podcasts/" + sh})
+	ents, _ = os.ReadDir(filepath.Join(mount, "Podcasts"))
+	for _, e := range ents {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			add(Podcast, e.Name())
+		}
 	}
 	slices.SortStableFunc(out, func(a, b Item) int {
 		if a.Kind != b.Kind {
 			return slices.Index(Kinds, a.Kind) - slices.Index(Kinds, b.Kind)
 		}
-		return strings.Compare(strings.ToLower(a.Path), strings.ToLower(b.Path))
+		return strings.Compare(sortKey(a), sortKey(b))
 	})
-	return slices.DeleteFunc(out, func(it Item) bool { return !it.Valid() }), nil
+	return out, nil
 }
 
-// Match looks for an item on the card by what someone typed: its path, or
-// its name ("Abbey Road", "The Beatles/Abbey Road", a playlist's name
-// without .m3u8, an album without its year). One match is the item; none
-// or several are an error that says which.
-func Match(avail []Item, k Kind, typed string) (Item, error) {
-	typed = strings.TrimSpace(typed)
-	if strings.HasPrefix(typed, "/") {
-		p, ok := CleanPath(typed)
-		it := Item{Kind: k, Path: p}
-		if !ok || !it.Valid() {
-			return Item{}, fmt.Errorf("%q isn't a %s's place on the card (%s)", typed, k, where(k))
-		}
-		return it, nil
+// sortKey sorts an album by title, then artist.
+func sortKey(it Item) string {
+	if it.Kind == Album {
+		artist, album := SplitAlbum(it.Name)
+		return fold(album) + "\x00" + fold(artist)
 	}
-	norm := func(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
-	want := norm(typed)
+	return fold(it.Label())
+}
+
+// ErrNotFound is Match's error when nothing matches (its text is empty).
+var ErrNotFound = errors.New("")
+
+// Match finds an item by what someone typed among avail (what's on the
+// card, or what's allowed): a playlist's name or path, an album's title
+// or "artist/title", an artist's or show's name, ignoring case; whole, or
+// part of it ("Abbey Road" for "Abbey Road (Remastered)", "wiggles"). One match
+// is the item; none or several are an error that says which.
+func Match(avail []Item, k Kind, typed string) (Item, error) {
+	want := strings.ToLower(CleanName(typed))
 	var exact, loose []Item
 	for _, it := range avail {
 		if it.Kind != k {
 			continue
 		}
-		rel := strings.TrimPrefix(it.Path, "/")
-		_, rel, _ = strings.Cut(rel, "/") // without Music/, Playlists/, Podcasts/
-		base := path.Base(rel)
-		if k == Playlist {
-			base = strings.TrimSuffix(base, path.Ext(base))
-			rel = strings.TrimSuffix(rel, path.Ext(rel))
+		var names []string
+		switch k {
+		case Playlist:
+			names = []string{it.Name, it.Label(), path.Base(it.Name)}
+		case Album:
+			artist, album := SplitAlbum(it.Name)
+			names = []string{album, artist + "/" + album, artist + " / " + album, artist + " - " + album}
+		default:
+			names = []string{it.Name}
+		}
+		ex, lo := false, false
+		for _, n := range names {
+			n = strings.ToLower(n)
+			ex = ex || n == want
+			lo = lo || strings.Contains(n, want)
 		}
 		switch {
-		case norm(rel) == want || norm(base) == want:
+		case ex:
 			exact = append(exact, it)
-		case strings.HasPrefix(norm(base), want) || strings.HasPrefix(norm(rel), want):
-			loose = append(loose, it) // "Abbey Road" for "Abbey Road (1969)"
+		case lo && want != "":
+			loose = append(loose, it)
 		}
 	}
 	m := exact
@@ -395,13 +456,13 @@ func Match(avail []Item, k Kind, typed string) (Item, error) {
 	}
 	switch len(m) {
 	case 0:
-		return Item{}, fmt.Errorf("no %s %q on the card: quaver kids available lists them", k, typed)
+		return Item{}, fmt.Errorf("no %s %q found%w", k, typed, ErrNotFound)
 	case 1:
 		return m[0], nil
 	}
 	var names []string
 	for _, it := range m {
-		names = append(names, it.Path)
+		names = append(names, it.Label())
 	}
-	return Item{}, fmt.Errorf("%q is %d %ss on the card: give one's path (%s)", typed, len(m), k, strings.Join(names, ", "))
+	return Item{}, fmt.Errorf("%q is %d %ss: %s; say which", typed, len(m), k, strings.Join(names, "; "))
 }

@@ -28,16 +28,16 @@ func TestSyncWritesKidsCfg(t *testing.T) {
 		if err := s.SetPIN("1357"); err != nil {
 			return err
 		}
-		for _, p := range []string{"/Music/Alpha/First (2019)", "/Music/Zed/Gone"} {
-			if err := s.Allow(kids.Album, p); err != nil {
+		for _, a := range []string{"Alpha\tFirst", "Zed\tGone"} {
+			if err := s.Allow(kids.Album, a); err != nil {
 				return err
 			}
 		}
-		return s.Allow(kids.Artist, "/Music/Gamma")
+		return s.Allow(kids.Artist, "Gamma")
 	}); err != nil {
 		t.Fatal(err)
 	}
-	edit := fmt.Sprintf("%d add playlist /Playlists/Gym.m3u8\n%d remove artist /Music/Gamma\n", time.Now().Unix()-60, time.Now().Unix()-30)
+	edit := fmt.Sprintf("%d + allow playlist /Playlists/Gym.m3u8\n%d - allow artist Gamma\n", wall(-60*time.Second), wall(-30*time.Second))
 	if err := os.WriteFile(kids.EditsPath(e.card), []byte(edit), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestSyncWritesKidsCfg(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := string(b)
-	for _, want := range []string{"pin_hash: ", "album: /Music/Alpha/First (2019)\n", "playlist: /Playlists/Gym.m3u8\n"} {
+	for _, want := range []string{"quaver-kids 1\n", "\npin ", "allow album Alpha\tFirst\n", "allow playlist /Playlists/Gym.m3u8\n"} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("kids.cfg hasn't %q:\n%s", want, cfg)
 		}
@@ -61,7 +61,13 @@ func TestSyncWritesKidsCfg(t *testing.T) {
 		t.Error("the edits are still on the card")
 	}
 	s, _ := kids.Load()
-	if !s.Allows(kids.Album, "/Music/Zed/Gone") || !s.Allows(kids.Playlist, "/Playlists/Gym.m3u8") || s.Allows(kids.Artist, "/Music/Gamma") {
+	if !s.Allows(kids.Album, "Zed\tGone") || !s.Allows(kids.Playlist, "/Playlists/Gym.m3u8") || s.Allows(kids.Artist, "Gamma") {
 		t.Errorf("settings after the sync: %+v", s.Allowed)
 	}
+}
+
+// wall is now+d as the player's clock says it: local wall-clock seconds.
+func wall(d time.Duration) int64 {
+	l := time.Now().Add(d)
+	return time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), l.Minute(), l.Second(), 0, time.UTC).Unix()
 }

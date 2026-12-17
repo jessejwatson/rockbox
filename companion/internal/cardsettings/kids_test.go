@@ -46,7 +46,7 @@ func (c *computer) kidsSettings() *kids.Settings {
 func (c *computer) allowed() []string {
 	var out []string
 	for _, it := range c.kidsSettings().Allowed {
-		out = append(out, string(it.Kind)+" "+it.Path)
+		out = append(out, string(it.Kind)+" "+it.Name)
 	}
 	slices.Sort(out)
 	return out
@@ -65,13 +65,19 @@ func playerEdit(t *testing.T, card, line string) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	fmt.Fprintf(f, "%d %s\n", clock.Unix(), line)
+	fmt.Fprintf(f, "%d %s\n", wall(clock), line)
+}
+
+// wall is t as the player's clock says it: local wall-clock seconds.
+func wall(t time.Time) int64 {
+	l := t.In(time.Local)
+	return time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), l.Minute(), l.Second(), 0, time.UTC).Unix()
 }
 
 const (
-	abbey  = "/Music/The Beatles/Abbey Road (1969)"
-	potato = "/Music/Wiggles/Hot Potato (2001)"
-	story  = "/Podcasts/Story Time"
+	abbey  = "The Beatles\tAbbey Road"
+	potato = "The Wiggles\tHot Potato"
+	story  = "Story Time"
 	car    = "/Playlists/Car songs.m3u8"
 )
 
@@ -92,7 +98,7 @@ func TestKidsTravel(t *testing.T) {
 	if bs, as := b.kidsSettings(), a.kidsSettings(); bs.DailyMinutes != 60 || *bs.PIN != *as.PIN {
 		t.Errorf("B's settings %+v", bs)
 	}
-	want(t, "received", r.Received, []string{"Kids Mode PIN", "Kids Mode album Abbey Road (1969), The Beatles", "Kids Mode daily limit"})
+	want(t, "received", r.Received, []string{"Kids Mode PIN", "Kids Mode album Abbey Road, The Beatles", "Kids Mode daily limit"})
 
 	// each adds one, apart
 	a.kids(func(s *kids.Settings) error { return s.Allow(kids.Podcast, story) })
@@ -107,8 +113,8 @@ func TestKidsTravel(t *testing.T) {
 	// the player removes one and adds one; A syncs and they're on the card
 	// at once, for B
 	clock = clock.Add(time.Hour)
-	playerEdit(t, card, "remove album "+abbey)
-	playerEdit(t, card, "add album "+potato)
+	playerEdit(t, card, "- allow album "+abbey)
+	playerEdit(t, card, "+ allow album "+potato)
 	a.merge(card)
 	b.merge(card)
 	all = []string{"album " + potato, "playlist " + car, "podcast " + story}
@@ -131,7 +137,7 @@ func TestKidsTravel(t *testing.T) {
 	old := clock.Add(10 * time.Minute)
 	a.kids(func(s *kids.Settings) error { return s.Remove(kids.Playlist, car) })
 	f, _ := os.OpenFile(kids.EditsPath(card), os.O_APPEND|os.O_WRONLY, 0o644)
-	fmt.Fprintf(f, "%d add playlist %s\n", old.Unix(), car)
+	fmt.Fprintf(f, "%d + allow playlist %s\n", wall(old), car)
 	f.Close()
 	a.merge(card)
 	b.merge(card)
@@ -145,14 +151,16 @@ func TestKidsTravel(t *testing.T) {
 func TestKidsHostileCard(t *testing.T) {
 	b, card := newComputer(t), newCard(t)
 	items := map[string]string{
-		"kids/item/album:/etc/passwd":       `{"kind":"album","path":"/etc/passwd"}`,
-		"kids/item/album:/Music/A/B":        `{"kind":"album","path":"/Music/A/C"}`,
-		"kids/item/artist:/Music/../x":      `{"kind":"artist","path":"/Music/../x"}`,
-		"kids/item/podcast:/Podcasts/Story": `{"kind":"podcast","path":"/Podcasts/Story"}`,
-		"kids/volume_max":                   `40`,
-		"kids/daily_minutes":                `"lots"`,
-		"kids/bedtime":                      `{"from":"25:00","to":"06:00"}`,
-		"kids/pin":                          `{"salt":"00","hash":"1234"}`,
+		"kids/item/album:no artist":          `{"kind":"album","name":"no artist"}`,
+		"kids/item/album:a\tb":               `{"kind":"album","name":"A\tC"}`,
+		"kids/item/podcast:../x":             `{"kind":"podcast","name":"../x"}`,
+		"kids/item/playlist:/etc/passwd":     `{"kind":"playlist","name":"/etc/passwd"}`,
+		"kids/item/artist:a\nallow artist b": `{"kind":"artist","name":"a\nallow artist b"}`,
+		"kids/item/podcast:story":            `{"kind":"podcast","name":"Story"}`,
+		"kids/volume_max":                    `40`,
+		"kids/daily_minutes":                 `"lots"`,
+		"kids/bedtime":                       `{"from":"25:00","to":"06:00"}`,
+		"kids/pin":                           `{"salt":"00","hash":"1234"}`,
 	}
 	d := newDoc()
 	for k, v := range items {
@@ -164,7 +172,7 @@ func TestKidsHostileCard(t *testing.T) {
 	}
 	b.merge(card)
 	s := b.kidsSettings()
-	want(t, "items", b.allowed(), []string{"podcast /Podcasts/Story"})
+	want(t, "items", b.allowed(), []string{"podcast Story"})
 	if s.VolumeMax != nil || s.DailyMinutes != 0 || s.Bedtime != nil || s.PIN != nil {
 		t.Errorf("settings from a hostile card: %+v", s)
 	}

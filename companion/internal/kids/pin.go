@@ -4,49 +4,53 @@ package kids
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 )
 
-// The PIN's hash, as the player checks it (KM-T01):
+// The PIN's hash, as the player checks it (KM-T01; Rockbox's core has no
+// SHA-256, so it's 64-bit FNV-1a, iterated):
 //
-//	h = SHA-256(salt || pin)
-//	then Rounds times: h = SHA-256(salt || h)
+//	text = salt + ":" + pin        the salt as its 16 lowercase hex digits
+//	h = fnv1a(text)
+//	Rounds times: h = fnv1a(h as 8 bytes, little-endian, then text)
 //
-// salt is SaltBytes random bytes and pin the digits as ASCII; both are
-// written in lowercase hex. The rounds make guessing every PIN from a
-// card's kids.cfg slower, but a four-digit PIN can still be found by
-// anyone with the card: it keeps a child out of the settings, not an
-// adult. The PIN itself is never kept, logged or written anywhere.
+// written as 16 lowercase hex digits. It keeps the PIN from being read in
+// an editor, no more: there are 10,000 PINs to try. The PIN itself is never
+// kept, logged or written anywhere.
 const (
-	Rounds    = 1000
-	SaltBytes = 16
-	MinPIN    = 4
-	MaxPIN    = 8
+	Rounds    = 10000
+	SaltBytes = 8
+	PINDigits = 4
+	fnvBasis  = 0xcbf29ce484222325
+	fnvPrime  = 0x100000001b3
 )
 
-// Hash is pin's hash with salt, both as bytes.
-func Hash(pin string, salt []byte) [sha256.Size]byte {
-	h := sha256.New()
-	h.Write(salt)
-	h.Write([]byte(pin))
-	var sum [sha256.Size]byte
-	h.Sum(sum[:0])
-	for range Rounds {
-		h.Reset()
-		h.Write(salt)
-		h.Write(sum[:])
-		h.Sum(sum[:0])
+func fnv1a(h uint64, b []byte) uint64 {
+	for _, c := range b {
+		h = (h ^ uint64(c)) * fnvPrime
 	}
-	return sum
+	return h
 }
 
-// CheckPIN says pin is a PIN the player accepts: MinPIN to MaxPIN digits.
+// Hash is pin's hash with salt (16 hex digits), as 16 hex digits.
+func Hash(pin, salt string) string {
+	text := []byte(salt + ":" + pin)
+	h := fnv1a(fnvBasis, text)
+	var le [8]byte
+	for range Rounds {
+		binary.LittleEndian.PutUint64(le[:], h)
+		h = fnv1a(fnv1a(fnvBasis, le[:]), text)
+	}
+	return fmt.Sprintf("%016x", h)
+}
+
+// CheckPIN says pin is a PIN the player accepts: PINDigits digits.
 func CheckPIN(pin string) error {
-	if len(pin) < MinPIN || len(pin) > MaxPIN {
-		return fmt.Errorf("a PIN is %d to %d digits", MinPIN, MaxPIN)
+	if len(pin) != PINDigits {
+		return fmt.Errorf("a PIN is %d digits", PINDigits)
 	}
 	for _, r := range pin {
 		if r < '0' || r > '9' {
@@ -65,8 +69,8 @@ func NewPIN(pin string) (*PIN, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return nil, err
 	}
-	sum := Hash(pin, salt)
-	return &PIN{Salt: hex.EncodeToString(salt), Hash: hex.EncodeToString(sum[:])}, nil
+	s := hex.EncodeToString(salt)
+	return &PIN{Salt: s, Hash: Hash(pin, s)}, nil
 }
 
 // SetPIN sets the PIN (also to reset a forgotten one: the player takes the
@@ -85,15 +89,12 @@ func (p *PIN) Matches(pin string) bool {
 	if p == nil || !p.Valid() {
 		return false
 	}
-	salt, _ := hex.DecodeString(p.Salt)
-	want, _ := hex.DecodeString(p.Hash)
-	sum := Hash(pin, salt)
-	return subtle.ConstantTimeCompare(sum[:], want) == 1
+	return CheckPIN(pin) == nil && subtle.ConstantTimeCompare([]byte(Hash(pin, p.Salt)), []byte(p.Hash)) == 1
 }
 
 // Valid says the salt and hash are lowercase hex of the right lengths.
 func (p *PIN) Valid() bool {
-	return isHex(p.Salt, SaltBytes) && isHex(p.Hash, sha256.Size)
+	return isHex(p.Salt, SaltBytes) && isHex(p.Hash, 8)
 }
 
 func isHex(s string, n int) bool {

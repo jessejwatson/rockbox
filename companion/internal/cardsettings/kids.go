@@ -3,6 +3,7 @@
 package cardsettings
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -33,7 +34,7 @@ func shareKids(key string, v any) (out any, ok, done bool) {
 	case strings.HasPrefix(key, keyKidsItem):
 		var it kids.Item
 		ok = as(v, &it) && it.Valid() && key == keyKidsItem+it.Key()
-		return kids.Item{Kind: it.Kind, Path: it.Path}, ok, true
+		return kids.Item{Kind: it.Kind, Name: it.Name}, ok, true
 	case key == keyKidsVolume:
 		var n int
 		ok = as(v, &n) && (&kids.Settings{VolumeMax: &n}).Validate() == nil
@@ -61,7 +62,7 @@ func (f *files) kidsItems(add func(string, any)) {
 		return
 	}
 	for _, it := range s.Allowed {
-		add(keyKidsItem+it.Key(), kids.Item{Kind: it.Kind, Path: it.Path})
+		add(keyKidsItem+it.Key(), kids.Item{Kind: it.Kind, Name: it.Name})
 	}
 	if s.VolumeMax != nil {
 		add(keyKidsVolume, *s.VolumeMax)
@@ -99,8 +100,12 @@ func (f *files) applyKids(key string, v any, it Item) {
 	s := f.kids
 	switch {
 	case strings.HasPrefix(key, keyKidsItem):
-		k, p, _ := strings.Cut(strings.TrimPrefix(key, keyKidsItem), ":")
-		s.Adopt(kids.Item{Kind: kids.Kind(k), Path: p, At: it.UpdatedAt}, v != nil)
+		k, name, _ := strings.Cut(strings.TrimPrefix(key, keyKidsItem), ":") // the name in lower case
+		var x kids.Item
+		if v != nil && as(v, &x) {
+			name = x.Name // as it was written
+		}
+		s.Adopt(kids.Item{Kind: kids.Kind(k), Name: name, At: it.UpdatedAt}, v != nil)
 	case key == keyKidsVolume:
 		s.VolumeMax = nil
 		var n int
@@ -131,9 +136,11 @@ func (f *files) applyKids(key string, v any, it Item) {
 func kidsLabel(key string, v []byte) string {
 	if strings.HasPrefix(key, keyKidsItem) {
 		var it kids.Item
-		k, p, _ := strings.Cut(strings.TrimPrefix(key, keyKidsItem), ":")
-		it.Kind, it.Path = kids.Kind(k), p
-		return "Kids Mode " + string(it.Kind) + " " + it.Name()
+		k, name, _ := strings.Cut(strings.TrimPrefix(key, keyKidsItem), ":")
+		if json.Unmarshal(v, &it) != nil || it.Name == "" {
+			it.Kind, it.Name = kids.Kind(k), name
+		}
+		return "Kids Mode " + string(it.Kind) + " " + it.Label()
 	}
 	switch key {
 	case keyKidsVolume:

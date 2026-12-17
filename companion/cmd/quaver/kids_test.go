@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"quaver/internal/config"
+	"quaver/internal/device"
 	"quaver/internal/kids"
 )
 
@@ -21,10 +22,14 @@ func TestKidsCommand(t *testing.T) {
 	if err := config.NewDevice("Kids").Save(card); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{"Music/The Beatles/Abbey Road (1969)", "Podcasts/Story Time", "Playlists"} {
+	for _, d := range []string{"Podcasts/Story Time", "Playlists"} {
 		if err := os.MkdirAll(filepath.Join(card, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	st := &device.State{Songs: map[string]device.SongState{"s1": {Path: "Music/a.flac", Artist: "The Beatles", Album: "Abbey Road"}}}
+	if err := st.Save(card); err != nil {
+		t.Fatal(err)
 	}
 	run := func(in string, args ...string) (string, error) {
 		t.Helper()
@@ -53,6 +58,9 @@ func TestKidsCommand(t *testing.T) {
 	if _, err := run("12\n12\n", "pin", "set"); err == nil {
 		t.Error("a short PIN was accepted")
 	}
+	if _, err := run("86420\n86420\n", "pin", "set"); err == nil {
+		t.Error("a 5-digit PIN was accepted")
+	}
 	out := ok("8642\n8642\n", "pin", "set")
 	if strings.Contains(out, "8642") || !strings.Contains(out, "PIN set") {
 		t.Errorf("pin set said:\n%s", out)
@@ -62,14 +70,20 @@ func TestKidsCommand(t *testing.T) {
 	}
 	ok("", "allow", "album", "abbey road", "--device", card)
 	ok("", "--device", card, "allow", "podcast", "Story Time")
-	ok("", "allow", "artist", "/Music/Wiggles") // a path: no card needed
-	if _, err := run("", "allow", "artist", "Nobody", "--device", card); err == nil {
-		t.Error("an artist not on the card was allowed")
+	if out := ok("", "allow", "artist", "The Wiggles"); !strings.Contains(out, "Not checked: no card is plugged in") {
+		t.Errorf("an artist allowed with no card:\n%s", out)
+	}
+	if out := ok("", "allow", "album", "The Wiggles/Hot Potato", "--device", card); !strings.Contains(out, "Not on the card: Hot Potato, The Wiggles") {
+		t.Errorf("an album not on the card:\n%s", out)
+	}
+	if _, err := run("", "allow", "album", "Big Red Car", "--device", card); err == nil {
+		t.Error("an album with no artist, not on the card, was allowed")
 	}
 	if _, err := run("", "allow", "song", "x", "--device", card); err == nil {
 		t.Error("a song kind was accepted")
 	}
-	ok("", "remove", "artist", "Wiggles") // by name, from what's allowed
+	ok("", "remove", "artist", "wiggles") // by name, from what's allowed
+	ok("", "remove", "album", "hot potato", "--device", card)
 	ok("", "volume", "-18dB")
 	ok("", "daily", "1h30m")
 	ok("", "bedtime", "19:30", "06:45")
@@ -81,7 +95,7 @@ func TestKidsCommand(t *testing.T) {
 	if !s.PIN.Matches("8642") || *s.VolumeMax != -18 || s.DailyMinutes != 90 || s.Bedtime.String() != "19:30-06:45" {
 		t.Errorf("settings %+v", s)
 	}
-	if out := ok("", "list"); !strings.Contains(out, "Abbey Road (1969), The Beatles") || !strings.Contains(out, "Story Time") || strings.Contains(out, "Wiggles") {
+	if out := ok("", "list"); !strings.Contains(out, "Abbey Road, The Beatles") || !strings.Contains(out, "Story Time") || strings.Contains(out, "Wiggles") {
 		t.Errorf("list:\n%s", out)
 	}
 	b, _ := os.ReadFile(kids.Path())
@@ -89,16 +103,16 @@ func TestKidsCommand(t *testing.T) {
 		t.Errorf("kids.yaml has the PIN:\n%s", b)
 	}
 
-	if err := os.WriteFile(kids.StatePath(card), []byte("on: 1\nday: 2026-12-17\nused_seconds: 2700\n"), 0o644); err != nil {
+	if err := os.WriteFile(kids.StatePath(card), []byte("quaver-kids-state 1\non 1\ndate 2026-12-17\nused 2700\nextra 15\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out = ok("", "status", "--device", card)
-	for _, want := range []string{"PIN:           set", "Allowed:       2", "-18 dB", "1 h 30 min a day", "19:30 to 06:45", "Kids Mode on, played 45 min on 2026-12-17"} {
+	for _, want := range []string{"PIN:           set", "Allowed:       2", "-18 dB", "1 h 30 min a day", "19:30 to 06:45", "Kids Mode on, played 45 min on 2026-12-17 (15 min added with the PIN)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("status hasn't %q:\n%s", want, out)
 		}
 	}
-	if out := ok("", "available", "--device", card); !strings.Contains(out, "* album     Abbey Road (1969), The Beatles") {
+	if out := ok("", "available", "--device", card); !strings.Contains(out, "* album     Abbey Road, The Beatles") {
 		t.Errorf("available:\n%s", out)
 	}
 	ok("", "volume", "off")

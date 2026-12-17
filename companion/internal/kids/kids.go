@@ -34,10 +34,10 @@ import (
 type Kind string
 
 const (
-	Playlist Kind = "playlist" // /Playlists/<name>.m3u8
-	Album    Kind = "album"    // /Music/<artist>/<album>
-	Artist   Kind = "artist"   // /Music/<artist>
-	Podcast  Kind = "podcast"  // /Podcasts/<show>
+	Playlist Kind = "playlist" // its path on the card: /Playlists/<name>.m3u8
+	Album    Kind = "album"    // "<album artist>\t<album>", by the songs' tags
+	Artist   Kind = "artist"   // the artist's name: a song's artist or album artist
+	Podcast  Kind = "podcast"  // the show's folder in /Podcasts
 )
 
 // Kinds are the kinds, in the order they're listed.
@@ -54,67 +54,128 @@ func ParseKind(s string) (Kind, error) {
 	return "", fmt.Errorf("%q isn't playlist, album, artist or podcast", s)
 }
 
-// Item is something a child may play: a folder (or, for a playlist, a
-// file) on the card, by its path from the card's root.
+// Item is something a child may play, named as the player finds it
+// (KM-T01): a playlist by its path on the card, an album by its album
+// artist and title tags, an artist by name, a podcast by its show's folder.
+// An item can be allowed before it's on the card: the player gets it once
+// it is.
 type Item struct {
 	Kind Kind   `yaml:"kind" json:"kind"`
-	Path string `yaml:"path" json:"path"`
+	Name string `yaml:"name" json:"name"`
 	// At is when it was allowed, or removed (in Removed): the later
 	// change wins, on this computer, another or the player.
 	At time.Time `yaml:"at" json:"-"`
 }
 
-// Key identifies an item: its kind and path.
-func (i Item) Key() string { return string(i.Kind) + ":" + i.Path }
+// MaxName is the longest name, in bytes: the player reads lines of up to
+// 600 bytes.
+const MaxName = 500
 
-// Name is the item for people: the playlist's, album's, artist's or show's
-// name ("Abbey Road (1969), The Beatles" for an album).
-func (i Item) Name() string {
-	base := path.Base(i.Path)
+// AlbumName is an album's name: its album artist (or, on songs without
+// one, their artist) and title, a tab between.
+func AlbumName(artist, album string) string { return CleanName(artist) + "\t" + CleanName(album) }
+
+// SplitAlbum is an album's artist and title.
+func SplitAlbum(name string) (artist, album string) {
+	artist, album, _ = strings.Cut(name, "\t")
+	return artist, album
+}
+
+// CleanName is a tag as the player compares it (KM-T01): a tab or a line
+// end in it is a space, other control characters go, and the ends are
+// trimmed.
+func CleanName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t' || r == '\n' || r == '\r':
+			return ' '
+		case r < 0x20 || r == 0x7f:
+			return -1
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(s)
+}
+
+// fold is a name as the player compares it: A to Z in any case.
+func fold(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}, s)
+}
+
+// Key identifies an item: its kind and name, ignoring A-Z's case.
+func (i Item) Key() string { return string(i.Kind) + ":" + fold(i.Name) }
+
+// Label is the item for people: a playlist's name without its folder and
+// .m3u8, an album as "Hot Potato, The Wiggles".
+func (i Item) Label() string {
 	switch i.Kind {
 	case Playlist:
+		base := path.Base(i.Name)
 		return strings.TrimSuffix(base, path.Ext(base))
 	case Album:
-		return base + ", " + path.Base(path.Dir(i.Path))
-	}
-	return base
-}
-
-// CleanPath is p as an item's path: from the root, with "/" between
-// folders, and no "." or ".." parts. ok is false if it's none (empty, or
-// the root).
-func CleanPath(p string) (string, bool) {
-	p = strings.TrimSpace(strings.ReplaceAll(p, `\`, "/"))
-	if p == "" || strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return "", false // a line of its own in kids.cfg
-	}
-	for _, part := range strings.Split(p, "/") {
-		if part == ".." {
-			return "", false
+		artist, album := SplitAlbum(i.Name)
+		if artist == "" {
+			return album
 		}
+		return album + ", " + artist
 	}
-	p = path.Clean("/" + p)
-	return p, p != "/"
+	return i.Name
 }
 
-// Valid says an item's path is where its kind is on the card. The player
-// checks this too: a card can be edited by anyone.
+// Clean is the item with its name as the player compares it; ok is false
+// if it isn't one (see Valid).
+func (i Item) Clean() (Item, bool) {
+	switch i.Kind {
+	case Album:
+		artist, album, ok := strings.Cut(i.Name, "\t")
+		if !ok {
+			return i, false
+		}
+		i.Name = AlbumName(artist, album)
+	case Playlist:
+		p := strings.ReplaceAll(CleanName(i.Name), `\`, "/")
+		for _, part := range strings.Split(p, "/") {
+			if part == ".." {
+				return i, false
+			}
+		}
+		if !strings.HasPrefix(p, "/") {
+			p = "/" + p
+		}
+		i.Name = path.Clean(p)
+	default:
+		i.Name = CleanName(i.Name)
+	}
+	return i, i.Valid()
+}
+
+// Valid says an item is one the player can find: a playlist an .m3u8 or
+// .m3u path from the card's root, an album an artist and a title, a show's
+// folder no path; each clean (CleanName) and at most MaxName bytes. The
+// player checks too: a card can be edited by anyone.
 func (i Item) Valid() bool {
-	p, ok := CleanPath(i.Path)
-	if !ok || p != i.Path {
+	n := i.Name
+	if n == "" || len(n) > MaxName {
 		return false
 	}
-	parts := strings.Split(strings.TrimPrefix(p, "/"), "/")
+	clean := func(s string) bool { return s != "" && CleanName(s) == s }
 	switch i.Kind {
 	case Playlist:
-		ext := strings.ToLower(path.Ext(p))
-		return len(parts) == 2 && strings.EqualFold(parts[0], "Playlists") && (ext == ".m3u8" || ext == ".m3u")
+		ext := strings.ToLower(path.Ext(n))
+		return clean(n) && strings.HasPrefix(n, "/") && path.Clean(n) == n && !strings.Contains(n, "/../") &&
+			(ext == ".m3u8" || ext == ".m3u")
 	case Album:
-		return len(parts) == 3 && strings.EqualFold(parts[0], "Music")
+		artist, album, ok := strings.Cut(n, "\t")
+		return ok && clean(artist) && clean(album)
 	case Artist:
-		return len(parts) == 2 && strings.EqualFold(parts[0], "Music")
+		return clean(n)
 	case Podcast:
-		return len(parts) == 2 && strings.EqualFold(parts[0], "Podcasts")
+		return clean(n) && !strings.ContainsAny(n, "/\\") && n != "." && n != ".."
 	}
 	return false
 }
@@ -154,8 +215,8 @@ type Settings struct {
 
 // The limits' ranges.
 const (
-	MinVolume   = -80 // dB
-	MaxVolume   = 6
+	MinVolume   = -74 // dB, the H2's range
+	MaxVolume   = 0
 	MaxMinutes  = 24 * 60
 	RemovedAge  = 90 * 24 * time.Hour // as cardsettings.TombstoneAge
 	maxFileSize = 1 << 20
@@ -204,7 +265,7 @@ func (s *Settings) Validate() error {
 	for _, l := range [][]Item{s.Allowed, s.Removed} {
 		for _, it := range l {
 			if !it.Valid() {
-				return fmt.Errorf("%s %q isn't a %s's place on the card", it.Kind, it.Path, it.Kind)
+				return fmt.Errorf("%s %q isn't a %s's name (%s)", it.Kind, it.Name, it.Kind, what(it.Kind))
 			}
 		}
 	}
@@ -296,9 +357,14 @@ var Now = time.Now
 
 func stamp(t time.Time) time.Time { return t.UTC().Truncate(time.Millisecond) }
 
-// Find is the allowed item of kind at p; ok is false if it isn't allowed.
-func (s *Settings) Find(k Kind, p string) (Item, bool) {
-	i := slices.IndexFunc(s.Allowed, func(it Item) bool { return it.Kind == k && it.Path == p })
+// Find is the allowed item of kind named name (ignoring A-Z's case); ok
+// is false if it isn't allowed.
+func (s *Settings) Find(k Kind, name string) (Item, bool) {
+	key := Item{Kind: k, Name: name}.Key()
+	if it, ok := (Item{Kind: k, Name: name}).Clean(); ok {
+		key = it.Key()
+	}
+	i := slices.IndexFunc(s.Allowed, func(it Item) bool { return it.Key() == key })
 	if i < 0 {
 		return Item{}, false
 	}
@@ -306,29 +372,44 @@ func (s *Settings) Find(k Kind, p string) (Item, bool) {
 }
 
 // Allows says a child may play the item.
-func (s *Settings) Allows(k Kind, p string) bool { _, ok := s.Find(k, p); return ok }
+func (s *Settings) Allows(k Kind, name string) bool { _, ok := s.Find(k, name); return ok }
 
-// Allow lets a child play the item at p (a path on the card: see
-// CleanPath). It's a change made now.
-func (s *Settings) Allow(k Kind, p string) error { return s.set(k, p, true, Now()) }
-
-// Remove takes the item out of what a child may play. It's a change made
-// now; one that isn't there is no change.
-func (s *Settings) Remove(k Kind, p string) error {
-	cp, _ := CleanPath(p)
-	if !s.Allows(k, cp) {
+// Allow lets a child play the item (see Item for its name). It's a change
+// made now; one already allowed is no change.
+func (s *Settings) Allow(k Kind, name string) error {
+	if _, err := check(k, name); err != nil {
+		return err
+	}
+	if s.Allows(k, name) {
 		return nil
 	}
-	return s.set(k, cp, false, Now())
+	return s.set(k, name, true, Now())
+}
+
+// Remove takes the item out of what a child may play. It's a change made
+// now; one that isn't allowed is no change.
+func (s *Settings) Remove(k Kind, name string) error {
+	if !s.Allows(k, name) {
+		return nil
+	}
+	return s.set(k, name, false, Now())
+}
+
+func check(k Kind, name string) (Item, error) {
+	it, ok := Item{Kind: k, Name: name}.Clean()
+	if !ok {
+		return it, fmt.Errorf("%q isn't a %s's name (%s)", name, k, what(k))
+	}
+	return it, nil
 }
 
 // set allows (on) or removes an item, as of at.
-func (s *Settings) set(k Kind, p string, on bool, at time.Time) error {
-	cp, ok := CleanPath(p)
-	it := Item{Kind: k, Path: cp, At: stamp(at)}
-	if !ok || !it.Valid() {
-		return fmt.Errorf("%q isn't a %s on the card (%s)", p, k, where(k))
+func (s *Settings) set(k Kind, name string, on bool, at time.Time) error {
+	it, err := check(k, name)
+	if err != nil {
+		return err
 	}
+	it.At = stamp(at)
 	s.Allowed = slices.DeleteFunc(s.Allowed, func(x Item) bool { return x.Key() == it.Key() })
 	s.Removed = slices.DeleteFunc(s.Removed, func(x Item) bool { return x.Key() == it.Key() })
 	if on {
@@ -349,30 +430,21 @@ func (s *Settings) changedAt(key string) time.Time {
 	return time.Time{}
 }
 
-// Put allows (on) or removes an item as of at, if that's later than its
-// last change. cardsettings uses it for another computer's change.
-func (s *Settings) Put(it Item, on bool) bool {
-	if at := s.changedAt(it.Key()); !at.IsZero() && !it.At.After(at) {
-		return false
-	}
-	return s.set(it.Kind, it.Path, on, it.At) == nil
-}
-
 // Expire forgets removed items older than RemovedAge.
 func (s *Settings) Expire(t time.Time) {
 	s.Removed = slices.DeleteFunc(s.Removed, func(x Item) bool { return t.Sub(x.At) > RemovedAge })
 }
 
-func where(k Kind) string {
+func what(k Kind) string {
 	switch k {
 	case Playlist:
-		return "/Playlists/<name>.m3u8"
+		return "its path on the card, /Playlists/NAME.m3u8"
 	case Album:
-		return "/Music/<artist>/<album>"
+		return "its album artist and title"
 	case Artist:
-		return "/Music/<artist>"
+		return "the artist's name"
 	}
-	return "/Podcasts/<show>"
+	return "the show's folder in /Podcasts"
 }
 
 // ParseVolume reads a volume cap: "-20", "-20dB" or "off" (nil).
@@ -454,26 +526,31 @@ func parseClock(s string) (string, error) {
 // the computers and the card. It reports whether s changed; an item
 // already so keeps its place in the list.
 func (s *Settings) Adopt(it Item, on bool) bool {
-	it.At = stamp(it.At)
-	if !it.Valid() {
+	at := stamp(it.At)
+	it, ok := it.Clean()
+	if !ok {
 		return false
 	}
+	it.At = at
 	l := &s.Removed
 	if on {
 		l = &s.Allowed
 	}
 	if i := slices.IndexFunc(*l, func(x Item) bool { return x.Key() == it.Key() }); i >= 0 {
-		if (*l)[i].At.Equal(it.At) {
+		if (*l)[i] == it {
 			return false
 		}
-		(*l)[i].At = it.At
+		(*l)[i] = it
 		return true
 	}
-	return s.set(it.Kind, it.Path, on, it.At) == nil
+	return s.set(it.Kind, it.Name, on, it.At) == nil
 }
 
 // ChangedAt is when the item was last allowed or removed here; zero if
 // never.
-func (s *Settings) ChangedAt(k Kind, p string) time.Time {
-	return s.changedAt(Item{Kind: k, Path: p}.Key())
+func (s *Settings) ChangedAt(k Kind, name string) time.Time {
+	if it, ok := (Item{Kind: k, Name: name}).Clean(); ok {
+		return s.changedAt(it.Key())
+	}
+	return time.Time{}
 }
