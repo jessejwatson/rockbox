@@ -19,7 +19,7 @@ import (
 //	  id: af_heart      # the engine's voice ("" its default)
 //	  rate: 1.0         # 0.5–2
 //	  region: australiaeast  # azure's
-//	  cloud_consent: true    # azure, google: this computer agreed (stays here)
+//	  cloud_consent: true    # azure, google: this computer agreed (in its profile)
 
 // settings are the voice: section's keys besides id.
 type settings struct {
