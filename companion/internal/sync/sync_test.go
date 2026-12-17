@@ -217,9 +217,14 @@ func TestInterruptedResume(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var mu gosync.Mutex
 	n := 0
-	e.srv.OnFile = func(string) bool {
+	var resumed map[string]bool // the songs asked for since the resume
+	e.srv.OnFile = func(id string) bool {
 		mu.Lock()
 		defer mu.Unlock()
+		if resumed != nil {
+			resumed[id] = true
+			return true
+		}
 		n++
 		if n == 3 {
 			cancel()
@@ -233,15 +238,26 @@ func TestInterruptedResume(t *testing.T) {
 	if e.exists(".quaver/sync.lock") {
 		t.Fatal("lock left after interrupt")
 	}
-	partial := len(e.state().Songs)
+	had := e.state().Songs
+	partial := len(had)
 	if partial >= 4 {
 		t.Fatal("nothing was interrupted")
 	}
-	e.srv.OnFile = nil
-	before := e.srv.Downloads
+	mu.Lock()
+	resumed = map[string]bool{}
+	mu.Unlock()
 	r := e.mustSync()
-	if len(e.state().Songs) != 4 || r.Added != 4-partial || e.srv.Downloads-before != 4-partial {
-		t.Fatalf("resume: partial %d, %+v, downloads %d", partial, r, e.srv.Downloads-before)
+	mu.Lock()
+	defer mu.Unlock()
+	// Which songs, not how many downloads: the server may still be handling
+	// a download the interrupt cancelled, of a song that's missing (B1-T73).
+	if len(e.state().Songs) != 4 || r.Added != 4-partial || len(resumed) != 4-partial {
+		t.Fatalf("resume: partial %d, %+v, asked for %v", partial, r, resumed)
+	}
+	for id := range had {
+		if resumed[id] {
+			t.Errorf("%s was on the card and downloaded again", id)
+		}
 	}
 }
 

@@ -180,6 +180,34 @@ func TestOldAgentHasNoVersion(t *testing.T) {
 }
 
 // Restart sends SIGTERM and waits for the service manager's new agent.
+// B1-T73: whoever reads while a new agent writes its records sees the one
+// before or the new one with its version, never the new one without.
+func TestReadDuringWritePID(t *testing.T) {
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	before := []byte(strconv.Itoa(os.Getppid()))
+	for n := 0; n < 100; n++ {
+		os.WriteFile(PIDPath(), before, 0o644)
+		os.Remove(InfoPath())
+		wrote := make(chan error, 1)
+		go func() { _, err := WritePID("new"); wrote <- err }()
+		for {
+			i := Read()
+			if i == nil {
+				t.Fatal("no agent")
+			}
+			if i.PID == os.Getpid() {
+				if i.Version != "new" {
+					t.Fatalf("the new agent without its version: %+v", i)
+				}
+				break
+			}
+		}
+		if err := <-wrote; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestRestartWaitsForNewAgent(t *testing.T) {
 	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
 	cmd := exec.Command("sleep", "30")

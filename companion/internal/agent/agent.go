@@ -387,18 +387,22 @@ func WritePID(version string) (func(), error) {
 		return nil, err
 	}
 	pid := os.Getpid()
-	if err := os.WriteFile(PIDPath(), []byte(strconv.Itoa(pid)), 0o644); err != nil {
-		return nil, err
-	}
+	// The pid last: Read finds the agent by it, and would take an agent whose
+	// version isn't written yet for one from before B1-T09 (B1-T73).
 	b, _ := json.Marshal(Info{PID: pid, Version: version, Started: time.Now()})
 	if err := config.WriteAtomic(InfoPath(), b, 0o644); err != nil {
+		return nil, err
+	}
+	if err := config.WriteAtomic(PIDPath(), []byte(strconv.Itoa(pid)), 0o644); err != nil {
 		return nil, err
 	}
 	return func() {
 		// only our own records: a newer agent may have replaced them
 		if i := Read(); i != nil && i.PID == pid {
 			os.Remove(PIDPath())
-			os.Remove(InfoPath())
+			if i.Version != "" { // else the version is a newer agent's, about to write its pid
+				os.Remove(InfoPath())
+			}
 		}
 	}, nil
 }
