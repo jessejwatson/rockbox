@@ -71,6 +71,25 @@ const Dir = "Sounds"
 // 10, the person's own all 50.
 func (s Sound) CardName() string { return fmt.Sprintf("%02d %s", s.number, s.Name) }
 
+// DisplayName is the name the player shows for a file in Dir: without the
+// "NN " in front and the extension (SFS-T01).
+func DisplayName(file string) string {
+	n := strings.TrimSuffix(file, filepath.Ext(file))
+	if len(n) > 3 && n[0] >= '0' && n[0] <= '9' && n[1] >= '0' && n[1] <= '9' && n[2] == ' ' {
+		return n[3:]
+	}
+	return n
+}
+
+// Audio says a file in Dir is one the player lists, by its name: also the
+// kinds Quaver doesn't copy, which someone may have put there.
+func Audio(file string) bool {
+	ext := strings.ToLower(filepath.Ext(file))
+	_, ok := kinds[ext]
+	return !strings.HasPrefix(file, ".") && (ok || slices.Contains([]string{".mp2", ".mp1", ".mpa", ".mp4", ".m4b", ".wma", ".wmv",
+		".asf", ".ac3", ".a52", ".tta", ".shn", ".spx", ".au", ".snd", ".mp+", ".mpp", ".rm", ".ra", ".mac", ".w64", ".vox", ".wve"}, ext))
+}
+
 // List is every sound there is, in the player's order, with the ones in
 // the person's folder extraDir ("" for none). Errors are problems with a
 // group: the others are still listed.

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"quaver/internal/config"
+	"quaver/internal/kids"
 	"quaver/internal/known"
 	"quaver/internal/sounds"
 )
@@ -302,5 +303,38 @@ func TestSoundsSettingsMerge(t *testing.T) {
 	}
 	if d, _ := config.LoadDevice(e.card); d.Sounds.Enabled || d.Lyrics {
 		t.Fatalf("%+v", d)
+	}
+}
+
+// A sound allowed in Kids Mode is in kids.cfg from the sync that puts it
+// on the card (SFS-T04).
+func TestSoundsInKidsCfg(t *testing.T) {
+	e, own := soundEnv(t)
+	put(t, filepath.Join(own, "My rain?.mp3"), "x") // "?" isn't allowed on the card
+	all, _ := sounds.List(own)
+	if err := kids.Update(func(s *kids.Settings) error {
+		for _, x := range all {
+			if x.ID != "pink" {
+				if err := s.Allow(kids.Sound, SoundName(x)); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.mustSync()
+	b, err := os.ReadFile(kids.CfgPath(e.card))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Brown noise", "White noise", "Fan", "My rain"} {
+		if !strings.Contains(string(b), "\nallow sound "+want+"\n") {
+			t.Errorf("no %q in:\n%s", want, b)
+		}
+	}
+	if strings.Contains(string(b), "Pink") {
+		t.Errorf("one that isn't allowed:\n%s", b)
 	}
 }

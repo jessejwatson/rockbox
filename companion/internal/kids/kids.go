@@ -38,10 +38,16 @@ const (
 	Album    Kind = "album"    // "<album artist>\t<album>", by the songs' tags
 	Artist   Kind = "artist"   // the artist's name: a song's artist or album artist
 	Podcast  Kind = "podcast"  // the show's folder in /Podcasts
+	Sound    Kind = "sound"    // the name the player shows: its file's in /Sounds, without number and extension
 )
 
+// AllSounds is the Sound that stands for all of them, also those added
+// later (SFS-T04): "allow sounds" in the card's files. No file can have
+// the name: FAT has no "*".
+const AllSounds = "*"
+
 // Kinds are the kinds, in the order they're listed.
-var Kinds = []Kind{Playlist, Album, Artist, Podcast}
+var Kinds = []Kind{Playlist, Album, Artist, Podcast, Sound}
 
 // ParseKind reads a kind, also plural (albums) or in capitals.
 func ParseKind(s string) (Kind, error) {
@@ -51,12 +57,13 @@ func ParseKind(s string) (Kind, error) {
 			return k, nil
 		}
 	}
-	return "", fmt.Errorf("%q isn't playlist, album, artist or podcast", s)
+	return "", fmt.Errorf("%q isn't playlist, album, artist, podcast or sound", s)
 }
 
 // Item is something a child may play, named as the player finds it
 // (KM-T01): a playlist by its path on the card, an album by its album
-// artist and title tags, an artist by name, a podcast by its show's folder.
+// artist and title tags, an artist by name, a podcast by its show's folder,
+// a sound by the name the player shows (several files may share it).
 // An item can be allowed before it's on the card: the player gets it once
 // it is.
 type Item struct {
@@ -123,6 +130,10 @@ func (i Item) Label() string {
 			return album
 		}
 		return album + ", " + artist
+	case Sound:
+		if i.Name == AllSounds {
+			return "all sounds"
+		}
 	}
 	return i.Name
 }
@@ -174,7 +185,7 @@ func (i Item) Valid() bool {
 		return ok && clean(artist) && clean(album)
 	case Artist:
 		return clean(n)
-	case Podcast:
+	case Podcast, Sound:
 		return clean(n) && !strings.ContainsAny(n, "/\\") && n != "." && n != ".."
 	}
 	return false
@@ -378,6 +389,11 @@ func (s *Settings) Find(k Kind, name string) (Item, bool) {
 // Allows says a child may play the item.
 func (s *Settings) Allows(k Kind, name string) bool { _, ok := s.Find(k, name); return ok }
 
+// AllowsSound says a child may play the sound: it's allowed, or all are.
+func (s *Settings) AllowsSound(name string) bool {
+	return s.Allows(Sound, AllSounds) || s.Allows(Sound, name)
+}
+
 // Allow lets a child play the item (see Item for its name). It's a change
 // made now; one already allowed is no change.
 func (s *Settings) Allow(k Kind, name string) error {
@@ -447,6 +463,8 @@ func what(k Kind) string {
 		return "its album artist and title"
 	case Artist:
 		return "the artist's name"
+	case Sound:
+		return "the name the player shows"
 	}
 	return "the show's folder in /Podcasts"
 }

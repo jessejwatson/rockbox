@@ -19,6 +19,7 @@ type tickItem struct {
 	name   string
 	detail string // an album's artist, a playlist's length
 	onCard bool
+	all    bool // stands for all of them: first in the list, and not counted
 }
 
 // tickData is a picker's items, loaded.
@@ -91,6 +92,9 @@ func (p *tickPicker) put(items []tickItem) {
 	}
 	sort.SliceStable(p.items, func(i, j int) bool {
 		a, b := p.items[i], p.items[j]
+		if a.all != b.all {
+			return a.all
+		}
 		if a.onCard != b.onCard {
 			return a.onCard
 		}
@@ -119,14 +123,17 @@ next:
 	return out
 }
 
-func (p *tickPicker) count() int {
-	n := 0
+func (p *tickPicker) count() (n, of int) {
 	for _, it := range p.items {
+		if it.all {
+			continue
+		}
+		of++
 		if p.has(it.id) {
 			n++
 		}
 	}
-	return n
+	return n, of
 }
 
 func (p *tickPicker) page(m *Model) int {
@@ -221,7 +228,8 @@ func (p *tickPicker) update(m *Model, msg tea.Msg) tea.Cmd {
 
 func (p *tickPicker) view(m *Model) string {
 	var b strings.Builder
-	head := fmt.Sprintf("%d allowed of %d", p.count(), len(p.items))
+	n, of := p.count()
+	head := fmt.Sprintf("%d allowed of %d", n, of)
 	if p.only {
 		head += " · only the ticked"
 	}
@@ -244,7 +252,7 @@ func (p *tickPicker) view(m *Model) string {
 		if it.detail != "" {
 			s += "  " + clip(it.detail, 32)
 		}
-		if p.marks && !it.onCard {
+		if p.marks && !it.onCard && !it.all {
 			s += "  (not on the card)"
 		}
 		b.WriteString(row(i == cur && !p.filter.Focused(), s))

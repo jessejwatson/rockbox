@@ -35,6 +35,10 @@ func SoundPath(s sounds.Sound) string {
 	return path.Join(sounds.Dir, CleanPart(s.CardName())+s.Ext)
 }
 
+// SoundName is the name the player shows for a sound once it's on the
+// card: Kids Mode allows it by that (SFS-T04).
+func SoundName(s sounds.Sound) string { return sounds.DisplayName(path.Base(SoundPath(s))) }
+
 func soundsLine(on, add, remove int) string {
 	if on == 0 && remove == 0 {
 		return ""

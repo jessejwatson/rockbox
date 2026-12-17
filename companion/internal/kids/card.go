@@ -19,6 +19,7 @@ import (
 
 	"quaver/internal/config"
 	"quaver/internal/device"
+	"quaver/internal/sounds"
 )
 
 // The files on the card, in /.quaver (KM-T01's contract).
@@ -91,19 +92,30 @@ func (s *Settings) Cfg(gen int, onCard func(Item) bool) (b []byte, left int) {
 				continue
 			}
 			n, names = n+1, names+len(it.Name)+1
-			fmt.Fprintf(&w, "allow %s %s\n", it.Kind, it.Name)
+			fmt.Fprintf(&w, "allow %s\n", it.line())
 		}
 	}
 	return w.Bytes(), left
 }
 
+// line is the item in the card's files, after "allow ".
+func (i Item) line() string {
+	if i.Kind == Sound && i.Name == AllSounds {
+		return "sounds"
+	}
+	return string(i.Kind) + " " + i.Name
+}
+
 // OnCard says an item is on the card, from what's there (Available).
+// "All sounds" always is: it's for those added later too.
 func OnCard(avail []Item) func(Item) bool {
 	there := map[string]bool{}
 	for _, it := range avail {
 		there[it.Key()] = true
 	}
-	return func(it Item) bool { return there[it.Key()] }
+	return func(it Item) bool {
+		return there[it.Key()] || it.Kind == Sound && it.Name == AllSounds // whichever there are
+	}
 }
 
 // Edit is one of the player's edits: an item added or removed, or a new
@@ -121,6 +133,8 @@ type Edit struct {
 //	<seconds> <generation> + allow <kind> <name>      allowed
 //	<seconds> <generation> - allow <kind> <name>      taken out
 //	<seconds> <generation> pin <salt> <hash>          the PIN changed
+//
+// and "allow sounds" (or "- allow sounds") for all sounds.
 //
 // The seconds are the player's clock, which may be anything: they're not
 // used. The generation is the one of the kids.cfg the player had loaded;
@@ -165,6 +179,9 @@ func parseEdit(line string) (Edit, bool) {
 		e.PIN = &PIN{Salt: salt, Hash: hash}
 		return e, e.PIN.Valid()
 	}
+	if op, ok := strings.CutSuffix(strings.TrimRight(rest, " "), " allow sounds"); ok {
+		rest = op + " allow " + string(Sound) + " " + AllSounds
+	}
 	f := strings.SplitN(rest, " ", 4)
 	if len(f) != 4 || f[1] != "allow" {
 		return Edit{}, false
@@ -177,7 +194,7 @@ func parseEdit(line string) (Edit, bool) {
 		return Edit{}, false
 	}
 	k, err := ParseKind(f[2])
-	if err != nil {
+	if err != nil || f[2] == "sounds" { // "sounds" has no name
 		return Edit{}, false
 	}
 	it, ok := Item{Kind: k, Name: f[3]}.Clean()
@@ -513,7 +530,7 @@ func ParseState(b []byte) *State {
 // Available are the items on the card at mount a child could be allowed,
 // for the TUI's pickers, the CLI and kids.cfg: its playlists, the albums
 // and artists of the songs Quaver put there (from state.json), and its
-// podcast shows. Sorted by kind, then label.
+// podcast shows, and its sounds. Sorted by kind, then label.
 func Available(mount string) ([]Item, error) {
 	st, err := device.LoadState(mount)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -563,6 +580,12 @@ func AvailableFrom(mount string, st *device.State) ([]Item, error) {
 			add(Podcast, e.Name())
 		}
 	}
+	ents, _ = os.ReadDir(filepath.Join(mount, sounds.Dir))
+	for _, e := range ents {
+		if !e.IsDir() && sounds.Audio(e.Name()) {
+			add(Sound, sounds.DisplayName(e.Name()))
+		}
+	}
 	slices.SortStableFunc(out, func(a, b Item) int {
 		if a.Kind != b.Kind {
 			return slices.Index(Kinds, a.Kind) - slices.Index(Kinds, b.Kind)
@@ -593,7 +616,7 @@ func Match(avail []Item, k Kind, typed string) (Item, error) {
 	want := strings.ToLower(CleanName(typed))
 	var exact, loose []Item
 	for _, it := range avail {
-		if it.Kind != k {
+		if it.Kind != k || k == Sound && it.Name == AllSounds {
 			continue
 		}
 		var names []string
