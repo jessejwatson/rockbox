@@ -26,6 +26,9 @@ type Options struct {
 	// IdleClose is how long a local owner keeps serving once it has no
 	// sync, no client following one, and was released.
 	IdleClose time.Duration
+	// OnLocal, if set, is told when this process becomes the owner: in
+	// Connect, or later in Conn.Sync.
+	OnLocal func(*Local)
 }
 
 func (o *Options) defaults() {
@@ -47,6 +50,25 @@ func (o *Options) defaults() {
 type Conn struct {
 	*Client
 	Local *Local // nil when another process owns the syncs
+	opts  Options
+}
+
+// Sync is Client.Sync. An owner that stopped serving since Connect (another
+// quaver that finished its sync, or exited) took no request: this reaches,
+// or becomes, the next one (B1-T73). Don't use c from elsewhere meanwhile.
+func (c *Conn) Sync(mount string, confirm bool) (*Stream, error) {
+	for i := 0; ; i++ {
+		st, err := c.Client.Sync(mount, confirm)
+		if !errors.Is(err, ErrNoOwner) || c.opts.Path == "" || i >= 5 {
+			return st, err
+		}
+		n, err := Connect(c.opts)
+		if err != nil {
+			return nil, err
+		}
+		c.Close()
+		*c = *n
+	}
 }
 
 // Close releases the connection: a local owner stops serving once its syncs
@@ -69,11 +91,11 @@ func Connect(o Options) (*Conn, error) {
 		switch {
 		case err == nil && cl.Hello.Kind == "agent" && cl.Hello.Version != o.Version && o.Version != "dev":
 			if n := restartAgent(cl, o); n != nil {
-				return &Conn{Client: n}, nil
+				return &Conn{Client: n, opts: o}, nil
 			}
 			continue // gone without a successor: become the owner
 		case err == nil:
-			return &Conn{Client: cl}, nil
+			return &Conn{Client: cl, opts: o}, nil
 		case !errors.Is(err, ErrNoOwner):
 			return nil, err
 		}
@@ -90,7 +112,10 @@ func Connect(o Options) (*Conn, error) {
 			l.Shutdown(time.Second)
 			return nil, err
 		}
-		return &Conn{Client: cl, Local: l}, nil
+		if o.OnLocal != nil {
+			o.OnLocal(l)
+		}
+		return &Conn{Client: cl, Local: l, opts: o}, nil
 	}
 	return nil, ErrBusy
 }
@@ -179,14 +204,14 @@ func (l *Local) closeWhenIdle(after time.Duration) {
 		l.mu.Lock()
 		released := l.released
 		l.mu.Unlock()
-		if !released || len(l.Owner.Active()) > 0 || l.Server.Streaming() > 0 {
+		if !released || !l.Server.Idle() {
 			idle = time.Time{}
 			continue
 		}
 		if idle.IsZero() {
 			idle = time.Now()
 		}
-		if time.Since(idle) >= after {
+		if time.Since(idle) >= after && l.Server.CloseIfIdle() {
 			l.close()
 			return
 		}

@@ -155,7 +155,7 @@ func (e *Env) connect() (*control.Conn, error) {
 		deps.UpdateFirmware = firmware.Hook(deps.Log) // B1-T21
 	}
 	e.mu.Unlock()
-	c, err := control.Connect(control.Options{Version: e.Version, Kind: "tui", Owner: control.Config{
+	return control.Connect(control.Options{Version: e.Version, Kind: "tui", Owner: control.Config{
 		Open: func(ctx context.Context, mount string) (*qsync.Session, error) {
 			if _, err := (&cardsettings.Store{Log: deps.Log}).Merge(mount); err != nil && deps.Log != nil { // DB-T08
 				deps.Log.Warn("couldn't merge the card's settings", "mount", mount, "err", err)
@@ -172,13 +172,11 @@ func (e *Env) connect() (*control.Conn, error) {
 		},
 		Notify: e.Cfg.Agent.Notify,
 		Log:    deps.Log,
-	}})
-	if err == nil && c.Local != nil {
+	}, OnLocal: func(l *control.Local) {
 		e.mu.Lock()
-		e.locals = append(e.locals, c.Local)
+		e.locals = append(e.locals, l)
 		e.mu.Unlock()
-	}
-	return c, err
+	}})
 }
 
 // logger is the sync log (one file for the TUI's lifetime), or nil.
