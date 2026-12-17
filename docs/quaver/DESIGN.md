@@ -1949,6 +1949,19 @@ and the skin draws whatever row is at each place:
 - **An empty line in a list draw writes nothing** (`skin_render.c`): the list area is already clear, and the name
   viewports of neighbouring places overlap (12 px apart, 23 px tall), so an empty one would clear the bottom of the
   name above it.
+- **A clean slide (KM-T06).** Every frame is a whole list draw, so a slide's frames have to look exactly like the rest
+  layouts on either side of them. Two things didn't:
+  - **The selection.** It blinked off for the slide and came back on the new row. Now `home_wheel()` selects the row it
+    moves to *before* the slide, and the frames draw the selected row as at rest: `rowsel.bmp`, the 9-segment
+    `framesel.bmp` at the row's size, with `row1sel`–`row3sel` for the card's edge. The plain row's name is in the
+    accent. So the selection moves at once and slides into place with its row.
+  - **The fade.** It was drawn last, over 142–160 px, so a row at 148 px (where a row sits at rest) lost its top
+    border for that frame. Now the fade is drawn after the places above the card's edge (112–136 px) and before the
+    rest, so it fades only the rows that pass under the card.
+
+  A row's name is still drawn only when its whole line fits. So the plain last row (*Settings*, *Leave Kids Mode*)
+  shows only its icon below 196 px while it slides in. `docs/quaver/screenshots/home/slide-*` are the frames before
+  and after.
 
 The names and icons come from the menu (`callback_get_item_name`, `callback_get_item_icon`), so a new Home item needs
 no skin change. Kids Mode's icon is the footprints (`Icon_Preset`), *Leave Kids Mode*'s the arrow back

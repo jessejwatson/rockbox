@@ -24,11 +24,15 @@
 # Home's slide to Settings (B1-T51): a row and its icon cut off at the
 # card's edge in each frame, and the fade under the card
 %xl(row,row.bmp,0,0)
+%xl(rowsel,rowsel.bmp,0,0)
 %xl(row1,row.bmp,0,-6)
+%xl(row1sel,rowsel.bmp,0,-6)
 %xl(icon1,titles.bmp,0,3,32)
 %xl(row2,row.bmp,0,-18)
+%xl(row2sel,rowsel.bmp,0,-18)
 %xl(icon2,titles.bmp,0,-9,32)
 %xl(row3,row.bmp,0,-30)
+%xl(row3sel,rowsel.bmp,0,-30)
 %xl(icon3,titles.bmp,0,-21,32)
 %xl(fade,fade.bmp,0,0)
 #
@@ -81,74 +85,87 @@
 %?and(%if(%Lt,=,Quaver),%if(%Qh,<,3),%if(%Qq(7),=,4))<%QH(7)>
 #
 # The slide's frames (%Qh 3): the rows wherever they are, cut off
-# at the card's edge (the fade on top) or the bottom of the screen
+# at the card's edge (the fade on top) or the bottom of the screen,
+# the selected one in the accent
 # 112 px
 %Vl(i,16,112,288,12,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(0),=,1))<%xd(row3)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(0),>,0),%if(%Qq(0),<,3))<%?if(%Qq(0),=,2)<%xd(row3sel)|%xd(row3)>>
 %Vl(i,30,112,24,3,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(0),>,0))<%xd(icon3,%Qz(0))>
 # 124 px
 %Vl(i,16,112,288,24,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(1),=,1))<%xd(row2)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(1),>,0),%if(%Qq(1),<,3))<%?if(%Qq(1),=,2)<%xd(row2sel)|%xd(row2)>>
 %Vl(i,30,112,24,15,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(1),>,0))<%xd(icon2,%Qz(1))>
 # 136 px
 %Vl(i,16,112,288,36,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(2),=,1))<%xd(row1)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(2),>,0),%if(%Qq(2),<,3))<%?if(%Qq(2),=,2)<%xd(row1sel)|%xd(row1)>>
 %Vl(i,30,115,24,24,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(2),>,0))<%xd(T,%Qz(2))>
 %Vl(i,66,116,220,23,3)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(2),>,0))<%QH(2)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(2),>,0),%if(%Qq(2),<,4))<%QH(2)>
+%Vl(i,66,116,220,23,3)%Vb(F4F4F1)%Vf(FF6A2B)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(2),=,4))<%QH(2)>
+%Vl(i,16,112,288,18,-)%Vb(F4F4F1)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3))<%xd(fade)>
 # 148 px
 %Vl(i,16,118,288,42,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(3),=,1))<%xd(row)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(3),>,0),%if(%Qq(3),<,3))<%?if(%Qq(3),=,2)<%xd(rowsel)|%xd(row)>>
 %Vl(i,30,127,24,24,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(3),>,0))<%xd(T,%Qz(3))>
 %Vl(i,66,128,220,23,3)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(3),>,0))<%QH(3)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(3),>,0),%if(%Qq(3),<,4))<%QH(3)>
+%Vl(i,66,128,220,23,3)%Vb(F4F4F1)%Vf(FF6A2B)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(3),=,4))<%QH(3)>
 # 160 px
 %Vl(i,16,130,288,42,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(4),=,1))<%xd(row)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(4),>,0),%if(%Qq(4),<,3))<%?if(%Qq(4),=,2)<%xd(rowsel)|%xd(row)>>
 %Vl(i,30,139,24,24,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(4),>,0))<%xd(T,%Qz(4))>
 %Vl(i,66,140,220,23,3)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(4),>,0))<%QH(4)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(4),>,0),%if(%Qq(4),<,4))<%QH(4)>
+%Vl(i,66,140,220,23,3)%Vb(F4F4F1)%Vf(FF6A2B)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(4),=,4))<%QH(4)>
 # 172 px
 %Vl(i,16,142,288,42,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(5),=,1))<%xd(row)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(5),>,0),%if(%Qq(5),<,3))<%?if(%Qq(5),=,2)<%xd(rowsel)|%xd(row)>>
 %Vl(i,30,151,24,24,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(5),>,0))<%xd(T,%Qz(5))>
 %Vl(i,66,152,220,23,3)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(5),>,0))<%QH(5)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(5),>,0),%if(%Qq(5),<,4))<%QH(5)>
+%Vl(i,66,152,220,23,3)%Vb(F4F4F1)%Vf(FF6A2B)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(5),=,4))<%QH(5)>
 # 184 px
 %Vl(i,16,154,288,42,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(6),=,1))<%xd(row)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(6),>,0),%if(%Qq(6),<,3))<%?if(%Qq(6),=,2)<%xd(rowsel)|%xd(row)>>
 %Vl(i,30,163,24,24,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(6),>,0))<%xd(T,%Qz(6))>
 %Vl(i,66,164,220,23,3)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(6),>,0))<%QH(6)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(6),>,0),%if(%Qq(6),<,4))<%QH(6)>
+%Vl(i,66,164,220,23,3)%Vb(F4F4F1)%Vf(FF6A2B)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(6),=,4))<%QH(6)>
 # 196 px
 %Vl(i,16,166,288,42,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(7),=,1))<%xd(row)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(7),>,0),%if(%Qq(7),<,3))<%?if(%Qq(7),=,2)<%xd(rowsel)|%xd(row)>>
 %Vl(i,30,175,24,24,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(7),>,0))<%xd(T,%Qz(7))>
 %Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(121212)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(7),>,0))<%QH(7)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(7),>,0),%if(%Qq(7),<,4))<%QH(7)>
+%Vl(i,66,176,220,23,3)%Vb(F4F4F1)%Vf(FF6A2B)
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(7),=,4))<%QH(7)>
 # 208 px
 %Vl(i,16,178,288,32,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(8),=,1))<%xd(row)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(8),>,0),%if(%Qq(8),<,3))<%?if(%Qq(8),=,2)<%xd(rowsel)|%xd(row)>>
 %Vl(i,30,187,24,23,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(8),>,0))<%xd(T,%Qz(8))>
 # 220 px
 %Vl(i,16,190,288,20,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(9),=,1))<%xd(row)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(9),>,0),%if(%Qq(9),<,3))<%?if(%Qq(9),=,2)<%xd(rowsel)|%xd(row)>>
 %Vl(i,30,199,24,11,-)%Vb(F4F4F1)
 %?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(9),>,0))<%xd(T,%Qz(9))>
 # 232 px
 %Vl(i,16,202,288,8,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(10),=,1))<%xd(row)>
-%Vl(i,16,112,288,18,-)%Vb(F4F4F1)
-%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3))<%xd(fade)>
+%?and(%if(%Lt,=,Quaver),%if(%Qh,=,3),%if(%Qq(10),>,0),%if(%Qq(10),<,3))<%?if(%Qq(10),=,2)<%xd(rowsel)|%xd(row)>>
 #
 # The resume card (B1-T58): selected, above the selected item, and
 # under "Jump to bottom"
