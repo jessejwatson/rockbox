@@ -1858,8 +1858,8 @@ KM-T01's core decides what may play; this is what a child sees and how a parent 
 `apps/quaver_kids_ui.c`, with the Home items in `apps/root_menu.c` and the database parts in `apps/tagtree.c`.
 
 **Home's items.** `QUAVER_ROOT_MENU` is `wps, database, podcasts, briefing, kids, settings`: *Kids Mode* is in Home's
-hidden part between *Daily Briefing* and *Settings* (not in Settings). OK on it is `quaver_kids_screen()`: it turns Kids
-Mode on, and Home is rebuilt. While Kids Mode is on, `quaver_home_items()` swaps Home's items for its own list:
+hidden part between *Daily Briefing* and *Settings* (not in Settings). OK on it is `quaver_kids_screen()`: it asks (with the counts) and turns
+Kids Mode on, and Home is rebuilt. While Kids Mode is on, `quaver_home_items()` swaps Home's items for its own list:
 
 | Item | Shows | Hidden while |
 |---|---|---|
