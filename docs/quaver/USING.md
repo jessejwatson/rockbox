@@ -394,6 +394,39 @@ Podcasts/<Show>/<YYYY-MM-DD> <Title>.chapters   one "<start in ms><tab><title>" 
 
 The player reads up to 4000 bytes of a description and 16000 of an episode's notes, and up to 500 chapters.
 
+### Kids Mode
+
+Kids Mode gives a child only the music and podcasts you allowed, with a volume cap, a daily time limit and a
+bedtime if you set them. You choose what's allowed, the PIN and the limits in the companion (*Kids Mode* in the
+terminal UI, or `quaver kids`); the player also lets you add and remove items itself (below). Leaving Kids Mode needs
+the PIN; turning it on doesn't.
+
+**Turning it on.** On Home, keep turning past *Podcasts* (as for *Settings*): *Kids Mode* is the row above
+*Settings*, under *Daily Briefing* when there is one. OK on it turns Kids Mode on and goes Home. Without a PIN set in
+the companion it says so and stays off.
+
+**The kids Home.** While Kids Mode is on, Home has:
+
+- **Player**: the card, as usual. Only allowed songs and episodes play, so it only ever shows one of those.
+- **Music**: the allowed playlists, albums and artists that are on the card, in one list from A to Z, each with
+  what it is under its name (*Playlist*, *Album · Artist*, *Artist*). A playlist opens its songs; an artist opens their
+  albums, and an album its songs, as in *Music → Artists*. BACK from there comes back to this list. An artist is
+  listed by the name *Music → Artists* has (the album artist).
+- **Podcasts**: the allowed shows only, with their episodes as usual. The resume card at the top is there only for
+  an allowed show's episode.
+- Hidden past *Podcasts*: **Leave Kids Mode**, which asks for the PIN.
+
+*Music* or *Podcasts* is hidden while nothing in it is allowed. With nothing allowed at all, Home has the card and
+*Leave Kids Mode*, and *Music* says *Nothing here yet. Ask a grown-up.* if it's opened with nothing of its list on the
+card. *Settings*, *Daily Briefing* and *Kids Mode* itself aren't on the kids Home, and hold OK opens no menu, so
+nothing can be deleted or edited.
+
+**Adding and removing on the player.** With Kids Mode off, hold OK on a playlist (*Music → Playlists*), an album or
+an artist (in any of Music's lists), or a show (in *Podcasts*): the menu's first row is **Add to Kids Mode**, or
+**Remove from Kids Mode** if it's allowed already. It changes the list at once, and the companion takes the change
+into its own list at the next sync (the player writes it to `/.quaver/kids-edits.txt`). An album is allowed with its
+album artist, as *Music → Albums* shows it.
+
 ### Play history and scrobbles
 
 *Settings → Advanced → Playback Settings → Logging* (`play log`) is on by default. The player writes each song you play to

@@ -863,6 +863,59 @@ void quaver_kids_after_usb(void);
 void quaver_kids_event(void);
 bool quaver_kids_may_start(const char *path);
 
+/* Kids Mode's screens (KM-T02), apps/quaver_kids_ui.c. Home (apps/
+ * root_menu.c): a Kids Mode row in its hidden part, above Settings (it's
+ * quaver_kids_screen()); while Kids Mode is on, Home's items are the card,
+ * Music (quaver_kids_music_screen()), Podcasts (the allowed shows only)
+ * and, hidden, Leave Kids Mode; Music and Podcasts are hidden while
+ * nothing in them is allowed. */
+#define QUAVER_KIDS_NAME       "Kids Mode"
+#define QUAVER_KIDS_LEAVE_NAME "Leave Kids Mode"
+/* Music: the allowed playlists, albums and artists on the card, A to Z.
+ * Returns where to go (GO_TO_ROOT, GO_TO_WPS). Nothing on the card: "Nothing
+ * here yet. Ask a grown-up." and Home. */
+int quaver_kids_music_screen(void);
+/* the allowed playlists, albums and artists, whether on the card or not:
+ * Home hides Music without any */
+int quaver_kids_music_rows(void);
+/* %Qd for Music's rows ("Playlist", "Album · <artist>", "Artist"); NULL
+ * for another list's */
+struct gui_synclist;
+const char *quaver_kids_detail(const struct gui_synclist *l, int item,
+                               char *buf, size_t size);
+/* An artist (album NULL) or an album opened in the database browser
+ * (apps/root_menu.c): GO_TO_PREVIOUS after BACK at its top, else where to */
+int quaver_kids_browse(const char *artist, const char *album);
+#ifdef HAVE_TAGCACHE
+/* apps/tagtree.c for quaver_kids_browse(): the browser placed at Music →
+ * Artists → artist (→ album), with BACK there leaving it (tree.c asks
+ * _floor()); 0, -1 not in the database, -2 the database refused (a
+ * commit). _close() puts it back at Music's top. _find(): the album's (or
+ * the artist's) tag seek, as _open() needs, or -1 / -2; seeks: [artist,
+ * album]. _row(): the album or artist a database row is, for the quick
+ * add: its kind (QUAVER_KIDS_*), or -1 for another row. */
+struct tree_context;
+int quaver_tagtree_kids_open(struct tree_context *c, const char *artist,
+                             const char *album);
+bool quaver_tagtree_kids_floor(struct tree_context *c);
+void quaver_tagtree_kids_close(struct tree_context *c);
+int quaver_tagtree_kids_find(const char *artist, const char *album, int *seeks);
+int quaver_tagtree_kids_row(struct tree_context *c, char *name, size_t name_size,
+                            char *artist, size_t artist_size);
+#endif
+/* The parent's quick add on hold-OK menus while Kids Mode is off: the
+ * menu's item is set first (_set(), the kind, the name as kids.cfg has it,
+ * the album artist for an album); _valid() says whether to show the row
+ * (an item, and Kids Mode off), _label() is "Add to Kids Mode" or "Remove
+ * from Kids Mode", _toggle() does it (quaver_kids_edit()) and says so.
+ * quaver_kids_menu(title): a menu of that one row (a podcast show's):
+ * ACTION_REDRAW, ACTION_STD_CANCEL (Home asked for) or ACTION_TREE_WPS. */
+void quaver_kids_target_set(int kind, const char *name, const char *artist);
+bool quaver_kids_target_valid(void);
+const char *quaver_kids_target_label(void);
+bool quaver_kids_target_toggle(void);
+int quaver_kids_menu(const char *title);
+
 #endif /* QUAVER */
 
 #endif /* _QUAVER_H_ */

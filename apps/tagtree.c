@@ -64,6 +64,7 @@
 #include "root_menu.h"
 #include "playlist_viewer.h"
 #include "file.h"
+#include "metadata.h"
 #endif
 
 #define str_or_empty(x) (x ? x : "(NULL)")
@@ -2200,6 +2201,191 @@ int quaver_tagtree_open(struct tree_context *c)
     return GO_TO_PREVIOUS;
 }
 #endif
+
+/* Kids Mode (KM-T02): an allowed artist's albums, or an album's songs,
+ * opened in the database browser as Music → Artists → the artist (→ the
+ * album) would be, with BACK at that level leaving the browser. */
+static int kids_floor = -1; /* the level BACK leaves from; -1: not open */
+
+/* the seek of name among tag's values (filtered by another tag's seek,
+ * filter_tag -1 for none), ignoring case; -1 if none, -2 if the database
+ * refused (a commit) */
+static int kids_seek(int tag, const char *name, int filter_tag, int filter_seek)
+{
+    struct tagcache_search tcs;
+    char buf[128];
+    int seek = -1;
+
+    if (!tagcache_search(&tcs, tag))
+        return -2;
+    if (filter_tag >= 0)
+        tagcache_search_add_filter(&tcs, filter_tag, filter_seek);
+    while (tagcache_get_next(&tcs, buf, sizeof(buf)))
+    {
+        if (!strcasecmp(tcs.result, name))
+        {
+            seek = tcs.result_seek;
+            break;
+        }
+    }
+    tagcache_search_finish(&tcs);
+    return seek;
+}
+
+/* Root's Artists row: albumartist, then album, then the songs */
+static int kids_artists_row(void)
+{
+    struct menu_root *root = menus[rootmenu];
+    for (int i = 0; root && i < root->itemcount; i++)
+    {
+        struct search_instruction *si = &root->items[i]->si;
+        if (root->items[i]->type == menu_next && si->tagorder_count == 3
+            && si->tagorder[0] == tag_albumartist && si->tagorder[1] == tag_album)
+            return i;
+    }
+    return -1;
+}
+
+/* one level down, as tagtree_enter() does for a row with this seek */
+static void kids_down(struct tree_context *c, int seek, const char *title)
+{
+    table_history[c->dirlevel] = c->currtable;
+    extra_history[c->dirlevel] = c->currextra;
+    selected_item_history[c->dirlevel] = 0;
+    c->dirlevel++;
+    csi->result_seek[c->currextra] = seek;
+    c->currextra++;
+    strmemccpy(current_title[c->currextra], title, sizeof(current_title[0]));
+}
+
+int quaver_tagtree_kids_find(const char *artist, const char *album, int *seeks)
+{
+    int a = kids_seek(tag_albumartist, artist, -1, 0);
+    if (a < 0 || !album)
+    {
+        if (seeks)
+            seeks[0] = a;
+        return a;
+    }
+    int b = kids_seek(tag_album, album, tag_albumartist, a);
+    if (seeks)
+    {
+        seeks[0] = a;
+        seeks[1] = b;
+    }
+    return b;
+}
+
+int quaver_tagtree_kids_open(struct tree_context *c, const char *artist,
+                             const char *album)
+{
+    int seeks[2];
+    int row = kids_artists_row();
+    if (row < 0)
+        return -1;
+    int r = quaver_tagtree_kids_find(artist, album, seeks);
+    if (r < 0)
+        return r;
+
+    /* the root, then its Artists row */
+    c->dirlevel = 0;
+    c->currtable = TABLE_ROOT;
+    c->currextra = rootmenu;
+    menu = menus[rootmenu];
+    table_history[0] = TABLE_ROOT;
+    extra_history[0] = rootmenu;
+    selected_item_history[0] = 0;
+    c->dirlevel = 1;
+    csi = &menu->items[row]->si;
+    c->currtable = TABLE_NAVIBROWSE;
+    c->currextra = 0;
+    strmemccpy(current_title[0], P2STR(menu->items[row]->name),
+               sizeof(current_title[0]));
+
+    kids_down(c, seeks[0], artist);
+    if (album)
+        kids_down(c, seeks[1], album);
+    max_history_level = c->dirlevel;
+    c->selected_item = 0;
+    c->dirfull = false;
+    loaded_entries_crc = 0;
+    kids_floor = c->dirlevel;
+    return 0;
+}
+
+bool quaver_tagtree_kids_floor(struct tree_context *c)
+{
+    return kids_floor >= 0 && c->dirlevel <= kids_floor;
+}
+
+void quaver_tagtree_kids_close(struct tree_context *c)
+{
+    kids_floor = -1;
+    c->dirlevel = 0;
+    c->currtable = TABLE_ROOT;
+    c->currextra = rootmenu;
+    c->selected_item = 0;
+    c->dirfull = false;
+    max_history_level = 0;
+    loaded_entries_crc = 0;
+}
+
+/* The album or artist a database row is (the parent's quick add): what
+ * the row lists, and its first song's tags */
+int quaver_tagtree_kids_row(struct tree_context *c, char *name, size_t name_size,
+                            char *artist, size_t artist_size)
+{
+    static struct mp3entry id3;
+    char path[MAX_PATH];
+
+    if (c->currtable != TABLE_NAVIBROWSE || !csi
+        || c->currextra >= csi->tagorder_count || c->selected_item < c->special_entry_count)
+        return -1;
+    int tag = csi->tagorder[c->currextra];
+    int kind;
+    if (tag == tag_albumartist || tag == tag_artist)
+        kind = QUAVER_KIDS_ARTIST;
+    else if (tag == tag_album)
+        kind = QUAVER_KIDS_ALBUM;
+    else
+        return -1;
+    struct tagentry *dptr = tagtree_get_entry(c, c->selected_item);
+    if (!dptr || dptr->newtable == TABLE_PLAYTRACK)
+        return -1;
+    if (!tagtree_get_subentry_filename(path, sizeof(path)))
+        return -1;
+    /* the database's copy in RAM, else the file's own tags */
+#if defined(HAVE_TC_RAMCACHE) && defined(HAVE_DIRCACHE)
+    if (!tagcache_fill_tags(&id3, path))
+#endif
+    {
+        int fd = open(path, O_RDONLY);
+        memset(&id3, 0, sizeof(id3));
+        bool ok = fd >= 0 && get_metadata(&id3, fd, path);
+        if (fd >= 0)
+            close(fd);
+        if (!ok)
+            return -1;
+    }
+    const char *aa = id3.albumartist;
+    if (!aa || !*aa || !strcmp(aa, UNTAGGED))
+        aa = id3.artist;
+    if (!aa || !*aa || !strcmp(aa, UNTAGGED))
+        return -1;
+    if (kind == QUAVER_KIDS_ARTIST)
+    {
+        strmemccpy(name, tag == tag_artist && id3.artist ? id3.artist : aa, name_size);
+        artist[0] = '\0';
+    }
+    else
+    {
+        if (!id3.album)
+            return -1;
+        strmemccpy(name, id3.album, name_size);
+        strmemccpy(artist, aa, artist_size);
+    }
+    return kind;
+}
 
 /* quaver (B1-T58): Music's own list shows its resume card, the first row */
 bool quaver_tagtree_card(struct tree_context *c)

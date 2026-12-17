@@ -116,6 +116,11 @@ static void rootmenu_track_changed_callback(unsigned short id, void* param)
     struct mp3entry *id3 = ((struct track_event *)param)->id3;
     strmemccpy(current_track_path, id3->path, MAX_PATH);
 }
+#if defined(QUAVER) && defined(HAVE_TAGCACHE)
+/* quaver (KM-T02): Kids Mode browsed the database (it shares the tree
+ * context and the database browser's state): Music opens at its top */
+static bool quaver_db_forget;
+#endif
 static int browser(void* param)
 {
     int ret_val;
@@ -296,6 +301,14 @@ static int browser(void* param)
                 return GO_TO_PREVIOUS;
             }
             filter = SHOW_ID3DB;
+#ifdef QUAVER
+            if (quaver_db_forget)
+            {
+                quaver_db_forget = false;
+                last_db_dirlevel = 0;
+                last_db_selection = 0;
+            }
+#endif
             last_ft_dirlevel = tc->dirlevel;
             tc->dirlevel = last_db_dirlevel;
             tc->selected_item = last_db_selection;
@@ -469,6 +482,71 @@ static int briefing_screen(void *param)
     (void)param;
     return quaver_briefing_play();
 }
+
+/* quaver (KM-T02): Home's Kids Mode row, and Leave Kids Mode on the kids
+ * Home (quaver_kids_screen(), KM-T01, asks and goes Home) */
+static int kids_screen(void *param)
+{
+    (void)param;
+    quaver_kids_screen();
+    return GO_TO_ROOT;
+}
+
+#ifdef HAVE_TAGCACHE
+/* quaver (KM-T02): Home → Music while Kids Mode is on */
+static int kids_music_screen(void *param)
+{
+    (void)param;
+    return quaver_kids_music_screen();
+}
+
+/* An allowed artist (album NULL) or album opened in the database browser,
+ * as browser() opens Music: GO_TO_PREVIOUS (BACK at the top), or where to */
+int quaver_kids_browse(const char *artist, const char *album)
+{
+    struct tree_context *tc = tree_get_context();
+    int ret;
+
+    if (!tagcache_is_usable()
+        || (tagcache_get_commit_step() > 0 && !quaver_db_wait()))
+    {
+        splash(HZ * 2, ID2P(LANG_TAGCACHE_BUSY));
+        return GO_TO_PREVIOUS;
+    }
+    tagtree_reload_if_pending(tc);
+    if (!tagtree_ready())
+        return GO_TO_PREVIOUS;
+
+    int ft_dirlevel = tc->dirlevel;
+    quaver_db_forget = true;
+    ret = quaver_tagtree_kids_open(tc, artist, album);
+    if (ret < 0)
+    {
+        tc->dirlevel = ft_dirlevel;
+        if (ret == -2)
+            splash(HZ * 2, ID2P(LANG_TAGCACHE_BUSY));
+        else
+            splash(HZ * 2, "It's not on this player any more");
+        return GO_TO_PREVIOUS;
+    }
+    struct browse_context browse = {
+        .dirfilter = SHOW_ID3DB,
+        .icon = Icon_NOICON,
+        .root = "/",
+    };
+    push_current_activity(ACTIVITY_DATABASEBROWSER);
+    ret = rockbox_browse(&browse);
+    if (ret == GO_TO_WPS || ret == GO_TO_PREVIOUS_MUSIC || ret == GO_TO_PLUGIN)
+        pop_current_activity_without_refresh();
+    else
+        pop_current_activity();
+    quaver_tagtree_kids_close(tc);
+    tc->dirlevel = ft_dirlevel;
+    if (ret == GO_TO_PREVIOUS_MUSIC)    /* hold BACK: Now Playing */
+        ret = GO_TO_WPS;
+    return ret;
+}
+#endif /* HAVE_TAGCACHE */
 #endif
 
 static int miscscrn(void * param)
@@ -576,6 +654,11 @@ static const struct root_items items[] = {
 #ifdef QUAVER
     [GO_TO_QUAVER_PODCASTS] = { podcasts_screen, NULL, NULL },
     [GO_TO_QUAVER_BRIEFING] = { briefing_screen, NULL, NULL },
+
+    [GO_TO_QUAVER_KIDS] = { kids_screen, NULL, NULL },
+#ifdef HAVE_TAGCACHE
+    [GO_TO_QUAVER_KIDS_MUSIC] = { kids_music_screen, NULL, NULL },
+#endif
 #endif
 
 };
@@ -629,10 +712,21 @@ MENUITEM_RETURNVALUE(menu_, ID2P(LANG_SETTINGS), GO_TO_MAINMENU,
 /* quaver (B1-T51): Podcasts on Home; Line's and Orbit's icon strips have a
  * broadcast mast at Icon_Radio_screen */
 MENUITEM_RETURNVALUE(quaver_podcasts, QUAVER_PODCASTS_NAME,
-                     GO_TO_QUAVER_PODCASTS, NULL, Icon_Radio_screen);
+                     GO_TO_QUAVER_PODCASTS, item_callback, Icon_Radio_screen);
 /* quaver (DB-T14): Daily Briefing, hidden without one (item_callback) */
 MENUITEM_RETURNVALUE(quaver_briefing, QUAVER_BRIEFING_NAME,
                      GO_TO_QUAVER_BRIEFING, item_callback, Icon_Voice);
+/* quaver (KM-T02): Kids Mode. Home's hidden part has Kids Mode above
+ * Settings; while it's on, Home is Player, Music (the allowed music),
+ * Podcasts (the allowed shows) and, hidden, Leave Kids Mode. */
+MENUITEM_RETURNVALUE(kids_item, QUAVER_KIDS_NAME, GO_TO_QUAVER_KIDS,
+                     NULL, Icon_Questionmark);
+MENUITEM_RETURNVALUE(kids_leave_item, QUAVER_KIDS_LEAVE_NAME,
+                     GO_TO_QUAVER_KIDS, NULL, Icon_Questionmark);
+#ifdef HAVE_TAGCACHE
+MENUITEM_RETURNVALUE(kids_music_item, QUAVER_MUSIC_NAME,
+                     GO_TO_QUAVER_KIDS_MUSIC, item_callback, Icon_Audio);
+#endif
 #endif
 MENUITEM_RETURNVALUE(bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
                         GO_TO_RECENTBMARKS,  item_callback,
@@ -656,6 +750,43 @@ MENUITEM_FUNCTION(reboot_item, 0, "Reboot",
 #endif
 
 struct menu_item_ex root_menu_;
+#ifdef QUAVER
+/* quaver (KM-T02): the kids Home's items, in Home's places: the card,
+ * Music, Podcasts and the hidden part */
+static const struct menu_item_ex *kids_home[] = {
+    &wps_item,
+#ifdef HAVE_TAGCACHE
+    &kids_music_item,
+#endif
+    &quaver_podcasts, &kids_leave_item,
+};
+static const struct menu_item_ex **adult_home;
+static int adult_home_flags;
+
+/* Home's items for Kids Mode on or off, as Home opens: true if they
+ * changed */
+static bool quaver_home_items(void)
+{
+    bool kids = quaver_kids_active();
+    bool shown = root_menu_.submenus == kids_home;
+    if (kids == shown)
+        return false;
+    if (kids)
+    {
+        adult_home = root_menu_.submenus;
+        adult_home_flags = root_menu_.flags;
+        root_menu_.submenus = kids_home;
+        root_menu_.flags = (adult_home_flags & ~(MENU_COUNT_MASK << MENU_COUNT_SHIFT))
+                         | MENU_ITEM_COUNT(ARRAYLEN(kids_home));
+    }
+    else
+    {
+        root_menu_.submenus = adult_home;
+        root_menu_.flags = adult_home_flags;
+    }
+    return true;
+}
+#endif
 static struct menu_callback_with_desc root_menu_desc = {
         item_callback,
 #ifdef QUAVER
@@ -687,6 +818,7 @@ static struct menu_table menu_table[] = {
 #ifdef QUAVER
     { "podcasts", &quaver_podcasts }, /* quaver (B1-T51) */
     { "briefing", &quaver_briefing }, /* quaver (DB-T14) */
+    { "kids", &kids_item }, /* quaver (KM-T02) */
 #endif
 #if defined(CREATIVE_ZVx) && !defined(SIMULATOR)
     { "reboot", &reboot_item },
@@ -826,6 +958,21 @@ static int item_callback(int action,
             /* quaver (DB-T14): only with a briefing on the card */
             if (this_item == &quaver_briefing && !quaver_briefing_available())
                 return ACTION_EXIT_MENUITEM;
+            /* quaver (KM-T02): the kids Home hides a row with nothing
+             * allowed in it */
+            if (this_item == &quaver_podcasts)
+            {
+                if (quaver_kids_active()
+                    && quaver_kids_count(QUAVER_KIDS_PODCAST) == 0)
+                    return ACTION_EXIT_MENUITEM;
+            }
+#ifdef HAVE_TAGCACHE
+            else if (this_item == &kids_music_item)
+            {
+                if (quaver_kids_music_rows() == 0)
+                    return ACTION_EXIT_MENUITEM;
+            }
+#endif
 #endif
         break;
     }
@@ -836,16 +983,20 @@ static int get_selection(int last_screen)
 {
     int i;
     int len = ARRAYLEN(root_menu__);
+    const struct menu_item_ex **home =
+        (const struct menu_item_ex **)root_menu__;
 #ifdef QUAVER
     /* quaver: Home fills only some of the slots; the rest are NULL, and
      * BACK to Home from a screen that isn't on it (Files, Plugins, the
      * Playlists screen) looked at them */
     len = MENU_GET_COUNT(root_menu_.flags);
+    /* (KM-T02): Kids Mode's Home, or the usual one */
+    home = (const struct menu_item_ex **)root_menu_.submenus;
 #endif
     for(i=0; i < len; i++)
     {
-        if (((root_menu__[i]->flags&MENU_TYPE_MASK) == MT_RETURN_VALUE) &&
-            (root_menu__[i]->value == last_screen))
+        if (((home[i]->flags&MENU_TYPE_MASK) == MT_RETURN_VALUE) &&
+            (home[i]->value == last_screen))
         {
             return i;
         }
@@ -1181,6 +1332,13 @@ void root_menu(void)
             case MENU_SELECTED_EXIT:
                 /* fall through */
             case GO_TO_ROOT:
+#ifdef QUAVER
+                /* quaver (KM-T02): Kids Mode on or off: its Home, from
+                 * the top */
+                if (quaver_home_items())
+                    selected = 0;
+                else
+#endif
                 if (last_screen != GO_TO_ROOT)
                     selected = get_selection(last_screen);
                 global_status.last_screen = GO_TO_ROOT; /* We've returned to ROOT */
@@ -1255,6 +1413,9 @@ void root_menu(void)
                         case GO_TO_RECENTBMARKS:
                         case GO_TO_SHORTCUTMENU:
                         case GO_TO_QUAVER_PODCASTS: /* quaver (B1-T51) */
+#ifdef HAVE_TAGCACHE
+                        case GO_TO_QUAVER_KIDS_MUSIC: /* quaver (KM-T02) */
+#endif
                             next_screen = wps_from;
                             break;
                         case GO_TO_QUAVER_BRIEFING:

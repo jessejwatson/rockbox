@@ -858,6 +858,12 @@ static int dirbrowse(void)
 
             case ACTION_STD_CANCEL:
                 exit_to_new_screen(0);
+#if defined(HAVE_TAGCACHE) && defined(QUAVER)
+                /* quaver (KM-T02): BACK at the top of the artist or album
+                 * Kids Mode's Music opened: back to that list */
+                if (id3db && quaver_tagtree_kids_floor(&tc))
+                    return exit_to_new_screen(GO_TO_PREVIOUS);
+#endif
                 if (*tc.dirfilter > NUM_FILTER_MODES && tc.dirlevel < 1) {
                     exit_func = true;
                     break;

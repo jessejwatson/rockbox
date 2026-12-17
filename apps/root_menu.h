@@ -68,6 +68,11 @@ enum {
     GO_TO_QUAVER_PODCASTS, /* quaver (B1-T51): Home → Podcasts; last, so
                               the stock numbers don't move */
     GO_TO_QUAVER_BRIEFING, /* quaver (DB-T14): Home → Daily Briefing */
+    GO_TO_QUAVER_KIDS,     /* quaver (KM-T02): Home → Kids Mode, and Leave
+                              Kids Mode */
+#ifdef HAVE_TAGCACHE
+    GO_TO_QUAVER_KIDS_MUSIC, /* quaver (KM-T02): Kids Mode's Music */
+#endif
 #endif
 };
 #ifndef PLUGIN

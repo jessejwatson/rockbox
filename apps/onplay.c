@@ -68,7 +68,7 @@
 #endif
 #include "language.h"
 #ifdef QUAVER
-#include "quaver.h" /* quaver: Kids Mode (KM-T01) */
+#include "quaver.h" /* quaver: Kids Mode (KM-T01), Add to Kids Mode (KM-T02) */
 #endif
 
 static int onplay_result = ONPLAY_OK;
@@ -1295,9 +1295,73 @@ MENUITEM_FUNCTION(view_playlist_item, 0, ID2P(LANG_VIEW),
                   view_playlist,
                   onplaymenu_callback, Icon_Playlist);
 
+#ifdef QUAVER
+/* quaver (KM-T02): the parent's quick add, on a playlist's, an album's and
+ * an artist's menu while Kids Mode is off (apps/quaver_kids_ui.c) */
+static int kids_toggle(void)
+{
+    quaver_kids_target_toggle();
+    return 1;   /* the menu closes */
+}
+static char *kids_item_name(int selected_item, void *data,
+                            char *buffer, size_t buffer_len)
+{
+    (void)selected_item; (void)data; (void)buffer; (void)buffer_len;
+    return (char *)quaver_kids_target_label();
+}
+static int kids_item_callback(int action, const struct menu_item_ex *this_item,
+                              struct gui_synclist *this_list)
+{
+    (void)this_item; (void)this_list;
+    if (action == ACTION_REQUEST_MENUITEM && !quaver_kids_target_valid())
+        return ACTION_EXIT_MENUITEM;
+    return action;
+}
+MENUITEM_FUNCTION_DYNTEXT(kids_item, MENU_FUNC_CHECK_RETVAL, kids_toggle,
+                          kids_item_name, NULL, NULL, kids_item_callback,
+                          Icon_NOICON);
+
+/* the item the menu is for, if Kids Mode can list it */
+static void kids_target(int from_context)
+{
+    quaver_kids_target_set(-1, NULL, NULL);
+    if (quaver_kids_active() || !selected_file.path)
+        return;
+#ifdef HAVE_TAGCACHE
+    if (from_context == CONTEXT_ID3DB)
+    {
+        char name[MAX_PATH], artist[128];
+        if (!(selected_file.attr & ATTR_DIRECTORY))
+            return;
+        int kind = quaver_tagtree_kids_row(tree_get_context(), name, sizeof(name),
+                                           artist, sizeof(artist));
+        if (kind >= 0)
+            quaver_kids_target_set(kind, name, artist);
+        return;
+    }
+#endif
+    if ((selected_file.attr & FILE_ATTR_MASK) == FILE_ATTR_M3U)
+    {
+        /* as kids.cfg has it: "/Playlists/Bedtime.m3u8", where the browser
+         * may give "/Playlists//Bedtime.m3u8" */
+        char path[MAX_PATH];
+        const char *s = selected_file.path;
+        size_t n = 0;
+        for (; *s && n < sizeof(path) - 1; s++)
+            if (*s != '/' || n == 0 || path[n - 1] != '/')
+                path[n++] = *s;
+        path[n] = '\0';
+        quaver_kids_target_set(QUAVER_KIDS_PLAYLIST, path, NULL);
+    }
+}
+#endif
+
 /* used when onplay() is not called in the CONTEXT_WPS context */
 MAKE_ONPLAYMENU( tree_onplay_menu, ID2P(LANG_ONPLAY_MENU_TITLE),
            onplaymenu_callback, Icon_file_view_menu,
+#ifdef QUAVER
+           &kids_item, /* quaver (KM-T02) */
+#endif
            &view_playlist_item, &tree_playlist_menu, &cat_playlist_menu,
            &rename_file_item, &clipboard_cut_item, &clipboard_copy_item,
            &clipboard_paste_item, &delete_file_item, &delete_dir_item,
@@ -1718,6 +1782,10 @@ int onplay(char* file, int attr, int from_context, bool hotkey, int customaction
         return ONPLAY_START_PLAY;
     }
 
+#ifdef QUAVER
+    if (from_context != CONTEXT_WPS)
+        kids_target(from_context); /* quaver (KM-T02) */
+#endif
     push_current_activity(ACTIVITY_CONTEXTMENU);
     if (from_context == CONTEXT_WPS)
         menu = &wps_onplay_menu;
