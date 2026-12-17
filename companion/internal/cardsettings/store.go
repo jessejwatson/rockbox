@@ -20,6 +20,7 @@ import (
 
 	"quaver/internal/config"
 	"quaver/internal/keychain"
+	"quaver/internal/kids"
 )
 
 // MaxSkew is how far ahead a card's times may be before the log says so.
@@ -145,9 +146,14 @@ func held(cfg *config.Config) func(string) bool {
 func (s *Store) stamp(sd *side, f *files) bool {
 	now, skip := s.now(), held(f.cfg)
 	at := func(key string) time.Time {
+		if t := f.kidsAt(key); !t.IsZero() && !t.After(now) {
+			return t // when it was allowed or removed, on the player too
+		}
 		p := config.Path()
 		if fromBriefing(key) {
 			p = briefPath()
+		} else if fromKids(key) {
+			p = kids.Path()
 		}
 		if fi, err := os.Stat(p); err == nil && fi.ModTime().Before(now) {
 			return fi.ModTime().UTC().Truncate(time.Millisecond)
@@ -327,6 +333,11 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 		return nil, err
 	}
 	defer unlock()
+	// the player's Kids Mode edits (KM-T03) first, so they travel now: the
+	// sync removes kids-edits.txt once kids.cfg has them
+	if _, err := kids.MergeEdits(mount, s.log()); err != nil {
+		s.log().Warn("kids: the player's Kids Mode edits weren't read", "mount", mount, "err", err)
+	}
 	f, err := readFiles()
 	if err != nil {
 		return nil, err
@@ -378,7 +389,7 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 	for k := range sd.Removed { // the others' to keep on the card, not this one's to put back
 		delete(sd.Doc.Items, k)
 	}
-	cfgWas, briefWas := f.snapshot()
+	cfgWas, briefWas, kidsWas := f.snapshot()
 	if how == modeMerge {
 		s.separate(sd, card, f)
 	} else {
@@ -391,6 +402,9 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 	old, _ := yaml.Marshal(f.brief)
 	okWas := f.briefingOK()
 	f.apply(sd.Doc, func(k string) bool { return skip(k) || sd.Removed[k] })
+	if f.kids != nil {
+		f.kids.Expire(now)
+	}
 	if err := f.briefingOK(); err != nil && okWas == nil {
 		// from a newer quaver, or edited by hand: the briefing here stays
 		// as it is until this version can read the card's
@@ -424,7 +438,7 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 
 	// this computer first: if it stops here, the card's copy is as it was
 	// and the next merge does the rest
-	cfgNow, briefNow := f.snapshot()
+	cfgNow, briefNow, kidsNow := f.snapshot()
 	if !bytes.Equal(cfgWas, cfgNow) {
 		if err := f.cfg.SaveLocked(); err != nil {
 			return nil, err
@@ -432,6 +446,11 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 	}
 	if !bytes.Equal(briefWas, briefNow) {
 		if err := f.writeBrief(); err != nil {
+			return nil, err
+		}
+	}
+	if !bytes.Equal(kidsWas, kidsNow) && f.kids != nil {
+		if err := f.kids.SaveLocked(); err != nil {
 			return nil, err
 		}
 	}
@@ -477,10 +496,13 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 }
 
 // snapshot is the files' contents, to see whether apply changed them.
-func (f *files) snapshot() (cfg, brief []byte) {
+func (f *files) snapshot() (cfg, brief, kidsYAML []byte) {
 	cfg, _ = json.Marshal(f.cfg)
 	brief, _ = json.Marshal(f.brief)
-	return cfg, brief
+	if f.kids != nil {
+		kidsYAML, _ = f.kids.Bytes()
+	}
+	return cfg, brief, kidsYAML
 }
 
 func (d *Doc) clone() *Doc { return merge(d, newDoc()) }
@@ -507,7 +529,7 @@ func diff(a, b map[string]json.RawMessage) []string {
 	for k, v := range a {
 		if _, ok := b[k]; !ok {
 			l := label(k, v)
-			if strings.HasPrefix(k, keyServer) || strings.HasPrefix(k, keyPodcast) || strings.HasPrefix(k, keySection) {
+			if strings.HasPrefix(k, keyServer) || strings.HasPrefix(k, keyPodcast) || strings.HasPrefix(k, keySection) || strings.HasPrefix(k, keyKidsItem) {
 				l += " removed"
 			}
 			out = append(out, l)
@@ -560,7 +582,7 @@ func (s *Store) override(sd *side, card *Doc, how mode, skip func(string) bool) 
 
 // known says this version has the kind of item: others are carried along.
 func known(k string) bool {
-	for _, p := range []string{keyServer, keyPodcast, keySetting, keySection, keyBrief} {
+	for _, p := range []string{keyServer, keyPodcast, keySetting, keySection, keyBrief, keyKids} {
 		if strings.HasPrefix(k, p) {
 			return true
 		}

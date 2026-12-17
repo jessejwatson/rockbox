@@ -626,7 +626,8 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 		s.podcastChapters, // the episodes' chapters (B1-T61)
 		s.makeBriefing,    // the Daily Briefing (DB-T01), after the podcasts
 		s.lyrics,          // 9. lyrics
-		func(context.Context) error { return s.playlists() }, // 10. playlists
+		func(context.Context) error { return s.playlists() },     // 10. playlists
+		func(context.Context) error { s.kidsMode(); return nil }, // Kids Mode's kids.cfg (KM-T03), after what's on the card is
 	}
 	for _, fn := range steps {
 		err := s.step(ctx, fn)

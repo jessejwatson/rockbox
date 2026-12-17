@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"quaver/internal/config"
+	"quaver/internal/kids"
+)
+
+// KM-T03: quaver kids sets up Kids Mode; the PIN is asked twice and only
+// its hash kept.
+func TestKidsCommand(t *testing.T) {
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	t.Setenv("QUAVER_LOG_DIR", t.TempDir())
+	card := t.TempDir()
+	if err := config.NewDevice("Kids").Save(card); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"Music/The Beatles/Abbey Road (1969)", "Podcasts/Story Time", "Playlists"} {
+		if err := os.MkdirAll(filepath.Join(card, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(in string, args ...string) (string, error) {
+		t.Helper()
+		old := kidsIn
+		kidsIn = strings.NewReader(in)
+		defer func() { kidsIn = old }()
+		var w bytes.Buffer
+		err := kidsCmd(&w, args)
+		return w.String(), err
+	}
+	ok := func(in string, args ...string) string {
+		t.Helper()
+		out, err := run(in, args...)
+		if err != nil {
+			t.Fatalf("quaver kids %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		return out
+	}
+
+	if out := ok("", "status"); !strings.Contains(out, "isn't set up") {
+		t.Errorf("status before:\n%s", out)
+	}
+	if _, err := run("1234\n4321\n", "pin", "set"); err == nil || kids.There() {
+		t.Error("different PINs were accepted")
+	}
+	if _, err := run("12\n12\n", "pin", "set"); err == nil {
+		t.Error("a short PIN was accepted")
+	}
+	out := ok("8642\n8642\n", "pin", "set")
+	if strings.Contains(out, "8642") || !strings.Contains(out, "PIN set") {
+		t.Errorf("pin set said:\n%s", out)
+	}
+	if out := ok("8642\n8642\n", "pin", "set"); !strings.Contains(out, "PIN changed") {
+		t.Errorf("a second pin set (a reset) said:\n%s", out)
+	}
+	ok("", "allow", "album", "abbey road", "--device", card)
+	ok("", "--device", card, "allow", "podcast", "Story Time")
+	ok("", "allow", "artist", "/Music/Wiggles") // a path: no card needed
+	if _, err := run("", "allow", "artist", "Nobody", "--device", card); err == nil {
+		t.Error("an artist not on the card was allowed")
+	}
+	if _, err := run("", "allow", "song", "x", "--device", card); err == nil {
+		t.Error("a song kind was accepted")
+	}
+	ok("", "remove", "artist", "Wiggles") // by name, from what's allowed
+	ok("", "volume", "-18dB")
+	ok("", "daily", "1h30m")
+	ok("", "bedtime", "19:30", "06:45")
+
+	s, err := kids.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.PIN.Matches("8642") || *s.VolumeMax != -18 || s.DailyMinutes != 90 || s.Bedtime.String() != "19:30-06:45" {
+		t.Errorf("settings %+v", s)
+	}
+	if out := ok("", "list"); !strings.Contains(out, "Abbey Road (1969), The Beatles") || !strings.Contains(out, "Story Time") || strings.Contains(out, "Wiggles") {
+		t.Errorf("list:\n%s", out)
+	}
+	b, _ := os.ReadFile(kids.Path())
+	if strings.Contains(string(b), "8642") {
+		t.Errorf("kids.yaml has the PIN:\n%s", b)
+	}
+
+	if err := os.WriteFile(kids.StatePath(card), []byte("on: 1\nday: 2026-12-17\nused_seconds: 2700\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out = ok("", "status", "--device", card)
+	for _, want := range []string{"PIN:           set", "Allowed:       2", "-18 dB", "1 h 30 min a day", "19:30 to 06:45", "Kids Mode on, played 45 min on 2026-12-17"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("status hasn't %q:\n%s", want, out)
+		}
+	}
+	if out := ok("", "available", "--device", card); !strings.Contains(out, "* album     Abbey Road (1969), The Beatles") {
+		t.Errorf("available:\n%s", out)
+	}
+	ok("", "volume", "off")
+	ok("", "bedtime", "off")
+	ok("", "daily", "off")
+	s, _ = kids.Load()
+	if s.VolumeMax != nil || s.Bedtime != nil || s.DailyMinutes != 0 {
+		t.Errorf("not off: %+v", s)
+	}
+}

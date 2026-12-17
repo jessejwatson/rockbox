@@ -76,6 +76,9 @@ Usage:
   quaver briefing [enable|disable|add|remove|move|set|about|preview|list]
                               the Daily Briefing: a spoken episode made at each
                               sync (quaver briefing help)
+  quaver kids [status|list|available|allow|remove|volume|daily|bedtime|pin set]
+                              Kids Mode: what a child may play on the player, the
+                              limits and the PIN (quaver kids help)
   quaver config [list|get NAME|set NAME VALUE]
                               the companion's options on this computer, e.g.
                               auto_update_firmware on (quaver config help)
@@ -168,6 +171,8 @@ func run(args []string) error {
 		return podcastCmd(os.Stdout, args)
 	case "briefing":
 		return briefingCmd(os.Stdout, args)
+	case "kids":
+		return kidsCmd(os.Stdout, args) // KM-T03
 	case "update-check":
 		return updateCheckCmd(os.Stdout)
 	case "help", "-h", "--help":
