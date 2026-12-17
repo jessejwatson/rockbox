@@ -112,7 +112,7 @@ func TestSoundsPreview(t *testing.T) {
 	f.env.PlaySound = func(ctx context.Context, p string) error { played = p; return nil }
 	soundRowAt(t, m, "Pink noise")
 	bpress(t, m, "p")
-	if filepath.Base(played) != "pink-1.flac" || m.err != "" || m.top().(*soundsScreen).busy != "" {
+	if filepath.Base(played) != "pink-2.flac" || m.err != "" || m.top().(*soundsScreen).busy != "" {
 		t.Fatalf("played %q, err %q", played, m.err)
 	}
 	s := m.top().(*soundsScreen)

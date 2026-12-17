@@ -24,7 +24,8 @@ func TestSoundsNeverScrobbled(t *testing.T) {
 			"1700000100:180000:180000:/sounds/put there by hand.mp3\n"+
 			"1700000200:150000:200000:/Music/Sounds/White noise.flac\n"), 0o644)
 	os.WriteFile(filepath.Join(m, LogName), []byte("#AUDIOSCROBBLER/1.1\n#TZ/UTC\n"+
-		"Quaver\t\tBrown noise\t\t180\tL\t1700000300\t\n"+
+		"Sounds\t\tBrown noise\t\t180\tL\t1700000300\t\n"+
+		"Quaver\t\tBrown noise\t\t180\tL\t1700000350\t\n"+ // as it was tagged before
 		"<Untagged>\t\t50 My rain.mp3\t-1\t180\tL\t1700000400\t\n"+
 		"Field Recordings\tRain\tMy rain\t1\t180\tL\t1700000500\t\n"+
 		"Disclosure\tSettle\tBrown noise\t1\t200\tL\t1700000600\t\n"+
@@ -40,7 +41,7 @@ func TestSoundsNeverScrobbled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Sounds != 5 || res.Submitted != 2 || !slices.Equal(api.scrobbled, []string{"s1", "s2"}) {
+	if res.Sounds != 6 || res.Submitted != 2 || !slices.Equal(api.scrobbled, []string{"s1", "s2"}) {
 		t.Fatalf("%+v, scrobbled %v", res, api.scrobbled)
 	}
 	if !slices.Equal(api.searched, []string{"Disclosure Brown noise"}) { // a song, only not on the card

@@ -14,13 +14,15 @@ import (
 // repeat, for 7 to 13 MB. Only tests change it.
 var Seconds = 180
 
-// noiseVersion goes up when the noises (or Seconds) change, so that the
+// noiseVersion goes up when the noises (or Seconds, or their tags) change, so that the
 // caches and the cards get the new ones.
-const noiseVersion = "1"
+const noiseVersion = "2"
 
-// The noises' artist tag and credit: scrobbling knows them by these.
+// The noises' artist tag, which the player shows under the name, and
+// credit: scrobbling knows them by these. OldArtist was version 1's tag.
 const (
-	Artist       = "Quaver"
+	Artist       = "Sounds"
+	OldArtist    = "Quaver"
 	MadeByQuaver = "Made by Quaver"
 )
 

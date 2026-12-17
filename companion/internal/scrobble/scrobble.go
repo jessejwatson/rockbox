@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -156,9 +157,9 @@ type Index struct {
 	podTitle map[string]bool
 	podFile  map[string]bool
 	// sounds on the card (SFS-T02), by file name, and by title with the
-	// artist it must have ("" for any)
+	// artists it may have (none: any)
 	soundFile  map[string]bool
-	soundTitle map[string]string
+	soundTitle map[string][]string
 }
 
 // PodcastDir is the card's podcast folder: nothing played from it is
@@ -195,8 +196,8 @@ func (ix *Index) IsSound(e Entry) bool {
 	if e.Artist == Untagged {
 		return ix.soundFile[norm(e.Title)]
 	}
-	artist, ok := ix.soundTitle[norm(e.Title)]
-	if !ok || artist != "" && artist != norm(e.Artist) {
+	artists, ok := ix.soundTitle[norm(e.Title)]
+	if !ok || len(artists) > 0 && !slices.Contains(artists, norm(e.Artist)) {
 		return false
 	}
 	_, song := ix.byTags[norm(e.Artist)+"\x00"+norm(e.Album)+"\x00"+norm(e.Title)]
@@ -207,7 +208,7 @@ func (ix *Index) IsSound(e Entry) bool {
 func NewIndex(st *device.State) *Index {
 	ix := &Index{byTags: map[string]string{}, byFile: map[string]string{}, byPath: map[string]string{},
 		podTitle: map[string]bool{}, podFile: map[string]bool{},
-		soundFile: map[string]bool{}, soundTitle: map[string]string{}}
+		soundFile: map[string]bool{}, soundTitle: map[string][]string{}}
 	for id, s := range st.Songs {
 		ix.byTags[norm(s.Artist)+"\x00"+norm(s.Album)+"\x00"+norm(s.Title)] = id
 		ix.byFile[norm(path.Base(s.Path))] = id
@@ -221,11 +222,11 @@ func NewIndex(st *device.State) *Index {
 	}
 	for _, s := range st.Sounds {
 		ix.soundFile[norm(path.Base(s.Path))] = true
-		artist := ""
+		var artists []string
 		if s.Credit == sounds.MadeByQuaver {
-			artist = norm(sounds.Artist)
+			artists = []string{norm(sounds.Artist), norm(sounds.OldArtist)} // plays from before the tag changed
 		}
-		ix.soundTitle[norm(s.Name)] = artist
+		ix.soundTitle[norm(s.Name)] = artists
 	}
 	return ix
 }

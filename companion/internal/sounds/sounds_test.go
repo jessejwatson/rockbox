@@ -21,7 +21,7 @@ func TestGeneratedFiles(t *testing.T) {
 	old := Seconds
 	Seconds = 6
 	defer func() { Seconds = old }()
-	stale := filepath.Join(CacheDir(), "generated", "brown-0.flac")
+	stale := filepath.Join(CacheDir(), "generated", "brown-1.flac")
 	os.MkdirAll(filepath.Dir(stale), 0o755)
 	os.WriteFile(stale, []byte("x"), 0o644)
 
@@ -45,7 +45,7 @@ func TestGeneratedFiles(t *testing.T) {
 		b, _ := os.ReadFile(p)
 		x, comments := decodeFLAC(t, b)
 		want, _ := Noises[i].Samples(6)
-		if !slices.Equal(x, want) || comments[0] != "TITLE="+s.Name {
+		if !slices.Equal(x, want) || !slices.Equal(comments, []string{"TITLE=" + s.Name, "ARTIST=Sounds"}) {
 			t.Errorf("%s: not the loop, or its tags are %q", s.ID, comments)
 		}
 		was, _ := os.Stat(p)

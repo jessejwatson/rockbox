@@ -338,3 +338,23 @@ func TestSoundsInKidsCfg(t *testing.T) {
 		t.Errorf("one that isn't allowed:\n%s", b)
 	}
 }
+
+// A noise from before its tags changed is replaced at the next sync.
+func TestSoundsOldVersionReplaced(t *testing.T) {
+	e, _ := soundEnv(t)
+	e.mustSync()
+	st := e.state()
+	old := st.Sounds["brown"]
+	p := filepath.Join(e.card, filepath.FromSlash(old.Path))
+	want, _ := os.ReadFile(p)
+	put(t, p, "version 1")
+	old.Version = "1"
+	st.Sounds["brown"] = old
+	if err := st.Save(e.card); err != nil {
+		t.Fatal(err)
+	}
+	e.mustSync()
+	if b, _ := os.ReadFile(p); len(want) == 0 || string(b) != string(want) || e.state().Sounds["brown"].Version == "1" {
+		t.Fatalf("not replaced: %d bytes, %+v", len(b), e.state().Sounds["brown"])
+	}
+}
