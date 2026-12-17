@@ -2982,28 +2982,45 @@ change for the card (`config.OnSave`).
 iterated FNV-1a hash are kept, so `quaver kids pin set` is also the reset: the player takes the new hash at the next
 sync. Kevin's test vectors are in `kids_test.go`.
 
+**Generations.** `kids.cfg` has a `generation N` line after `quaver-kids 1`. N goes up by one each time a computer
+writes a `kids.cfg` that differs from the card's, carrying on from the card's (another computer's) number. The
+player writes the generation of the `kids.cfg` it had loaded on each edit line (0 if it had none):
+
+```
+<seconds> <generation> + allow <kind> <name>
+<seconds> <generation> - allow <kind> <name>
+```
+
+The companion keeps when each generation was written (its own clock) in `/.quaver/kids-generations.txt`,
+`<generation> <RFC 3339 time>` lines, the last 100; the player doesn't read it. It's written before `kids.cfg`, so an
+edit made on a generation always finds its time. A line without the generation (`<seconds> + allow …`) is read too,
+as an unknown generation.
+
 **At each sync**, as its last step after the playlists (`sync.Session.kidsMode`, `kids.Sync`):
 1. the player's edits are merged into `kids.yaml`;
-2. `kids.cfg` is written atomically (a temporary file, flushed, renamed), only if it differs. Items not on the card
-   now are left out of it, but stay in `kids.yaml`, and return when they're synced again. Past the player's 1,000
-   items or 48 KB of names, the rest are left out and logged;
-3. only then is `kids-edits.txt` deleted. If `kids.cfg` can't be written, the edits stay for the next sync.
+2. the settings are exchanged with the card's `settings.json` (`cardsettings.Merge`, as at the sync's start), so the
+   player's edits are there before their file goes, and another computer that sees the card next has them;
+3. `kids.cfg` is written atomically (a temporary file, flushed, renamed) in the next generation, only if it differs.
+   Items not on the card now are left out of it, but stay in `kids.yaml`, and return when they're synced again. Past
+   the player's 1,000 items or 48 KB of names, the rest are left out and logged;
+4. only then is `kids-edits.txt` deleted. If `kids.cfg` can't be written, the edits stay for the next sync.
 
-`kids.state` is only read (`quaver kids status`). A computer where Kids Mode isn't set up (no `kids.yaml`) leaves
-the card's files alone: another computer may have set it up with settings sync off. Kids Mode's step never fails a
-sync: a problem is logged, and the player keeps the `kids.cfg` it has.
+The edits are merged only there, once a sync: not at the other times the settings are exchanged (the agent seeing a
+card, the terminal UI every few seconds). `kids.state` is only read (`quaver kids status`). A computer where Kids Mode
+isn't set up (no `kids.yaml`) leaves the card's files alone: another computer may have set it up with settings sync
+off. Kids Mode's step never fails a sync: a problem is logged, and the player keeps the `kids.cfg` it has.
 
-**Merging, last writer wins.** Each allowed or removed item has its own time, `at`. The player's edits are applied
-in their order; one wins if it's later than the item's last change on this computer (a later line about the same
-item always follows an earlier one). The player's seconds are its local wall-clock time, read as this computer's
-local time. An edit with a time before 2020 (a player whose clock wasn't set) or after the computer's clock counts
-as made at the sync. Lines that can't be read (one cut short when the player was switched off, or of a kind this
-version doesn't know) are left out and logged. The same edits merged twice change nothing.
+**Merging the player's edits.** The player's clock isn't used: it may be unset, or years off. An edit wins unless a
+computer changed its item after the generation the player had was written: the player didn't know of that change,
+and the computer's wins. An edit on generation 0 (the player had no `kids.cfg`), or on a generation whose time isn't
+known, loses to any change a computer made to the item, and goes in for an item no computer has changed. Of an item's
+edits that win, the last in the file decides. An applied edit counts as made when its generation was written (a new
+item's, at the merge), so the same edits merged again change nothing, and a parent's change made since still wins
+over them. Lines that can't be read (one cut short when the player was switched off, or of a kind this version
+doesn't know) are left out and logged.
 
 **Between computers** each item travels as its own `kids/item/<kind>:<name in lower case>` in `settings.json`
-(DB-T08), stamped with its `at` rather than the file's time, so a player's edit keeps the player's time. A removal
-is a tombstone. `cardsettings.Merge` merges the card's `kids-edits.txt` before anything else, so the player's edits
-are in `settings.json` from the same sync, before the sync step deletes the file: another computer that sees the
-card next can't miss them. Arriving items are applied with the winning time (`kids.Settings.Adopt`). A card's Kids
-Mode items are checked like the rest: a name the player couldn't use, a volume out of range or a PIN that isn't a
-salt and a hash is dropped. The PIN's hash travels, so any computer can reset it.
+(DB-T08), stamped with its `at` rather than the file's time. A removal is a tombstone. Arriving items are applied with
+the winning time (`kids.Settings.Adopt`). A card's Kids Mode items are checked like the rest: a name the player
+couldn't use, a volume out of range or a PIN that isn't a salt and a hash is dropped. The PIN's hash travels, so any
+computer can reset it.

@@ -5,9 +5,12 @@ package cardsettings
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,9 +56,17 @@ func (c *computer) allowed() []string {
 }
 
 // playerEdit appends a line to the card's kids-edits.txt, as the player
-// does, at the computers' clock.
+// does: on the kids.cfg it has, its clock years off.
 func playerEdit(t *testing.T, card, line string) {
 	t.Helper()
+	gen := 0
+	if b, err := os.ReadFile(kids.CfgPath(card)); err == nil {
+		for l := range strings.Lines(string(b)) {
+			if n, ok := strings.CutPrefix(strings.TrimSpace(l), "generation "); ok {
+				gen, _ = strconv.Atoi(n)
+			}
+		}
+	}
 	p := kids.EditsPath(card)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
@@ -65,13 +76,29 @@ func playerEdit(t *testing.T, card, line string) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	fmt.Fprintf(f, "%d %s\n", wall(clock), line)
+	fmt.Fprintf(f, "%d %d %s\n", 1000+rand.Intn(1000), gen, line) // 1970
 }
 
-// wall is t as the player's clock says it: local wall-clock seconds.
-func wall(t time.Time) int64 {
-	l := t.In(time.Local)
-	return time.Date(l.Year(), l.Month(), l.Day(), l.Hour(), l.Minute(), l.Second(), 0, time.UTC).Unix()
+// sync is a sync's Kids Mode step on the computer: the player's edits,
+// the card's settings, kids.cfg (everything counts as on the card).
+func (c *computer) sync(card string) {
+	c.t.Helper()
+	s := c.store()
+	clock = clock.Add(time.Minute)
+	save, saveNow := config.OnSave, kids.Now
+	defer func() { config.OnSave, kids.Now = save, saveNow }()
+	kids.Now = c.now
+	config.OnSave = func() {
+		c.touch(kids.Path())
+		if err := s.record(); err != nil {
+			c.t.Error(err)
+		}
+	}
+	st, _ := kids.Load()
+	all := append(slices.Clone(st.Allowed), st.Removed...)
+	if err := kids.Sync(card, all, func() error { _, err := s.Merge(card); return err }, nil); err != nil {
+		c.t.Fatal(err)
+	}
 }
 
 const (
@@ -110,39 +137,56 @@ func TestKidsTravel(t *testing.T) {
 	want(t, "A's items", a.allowed(), all)
 	want(t, "B's items", b.allowed(), all)
 
-	// the player removes one and adds one; A syncs and they're on the card
-	// at once, for B
+	// the player, on the kids.cfg A's sync wrote, removes one and adds
+	// one; A's next sync merges them and they're on the card at once, for B
+	b.kids(func(s *kids.Settings) error { return s.Allow(kids.Album, potato) })
+	b.merge(card)
+	a.sync(card)
 	clock = clock.Add(time.Hour)
 	playerEdit(t, card, "- allow album "+abbey)
+	playerEdit(t, card, "- allow album "+potato)
 	playerEdit(t, card, "+ allow album "+potato)
-	a.merge(card)
+	a.sync(card)
+	if _, err := os.Stat(kids.EditsPath(card)); err == nil {
+		t.Error("the edits are still on the card")
+	}
 	b.merge(card)
 	all = []string{"album " + potato, "playlist " + car, "podcast " + story}
 	want(t, "A's items after the player's edits", a.allowed(), all)
 	want(t, "B's items after the player's edits", b.allowed(), all)
-	if got := b.kidsSettings().ChangedAt(kids.Album, abbey); !got.Equal(clock.Add(-2 * time.Minute).Truncate(time.Second)) {
-		t.Errorf("the removal's time on B %v: the player's, %v", got, clock.Add(-2*time.Minute).Truncate(time.Second))
-	}
 
-	// B adds it back later than the player removed it; the player's
-	// edit, still on the card, doesn't undo that
+	// B adds it back; the player, on the older kids.cfg, takes it out
+	// again: it didn't know of B's change, so B's stays. What the player
+	// changed that no computer did since goes in.
 	b.kids(func(s *kids.Settings) error { return s.Allow(kids.Album, abbey) })
 	b.merge(card)
+	playerEdit(t, card, "- allow album "+abbey)
+	playerEdit(t, card, "- allow podcast "+story)
+	b.sync(card)
 	a.merge(card)
-	all = []string{"album " + abbey, "album " + potato, "playlist " + car, "podcast " + story}
-	want(t, "A's items after B's add", a.allowed(), all)
+	all = []string{"album " + abbey, "album " + potato, "playlist " + car}
+	want(t, "A's items after B's add and the player's edits", a.allowed(), all)
+	want(t, "B's items", b.allowed(), all)
 
-	// the player's edit made before a computer's change loses to it, even
-	// when that computer syncs the card first
-	old := clock.Add(10 * time.Minute)
-	a.kids(func(s *kids.Settings) error { return s.Remove(kids.Playlist, car) })
-	f, _ := os.OpenFile(kids.EditsPath(card), os.O_APPEND|os.O_WRONLY, 0o644)
-	fmt.Fprintf(f, "%d + allow playlist %s\n", wall(old), car)
-	f.Close()
-	a.merge(card)
-	b.merge(card)
-	if b.kidsSettings().Allows(kids.Playlist, car) || a.kidsSettings().Allows(kids.Playlist, car) {
-		t.Error("the player's older add won over A's removal")
+	// a parent's change made after the player's edit was merged isn't
+	// undone if the edits are merged again (a sync stopped before removing
+	// them; the terminal UI merges every few seconds)
+	playerEdit(t, card, "- allow playlist "+car)
+	edits, _ := os.ReadFile(kids.EditsPath(card))
+	a.sync(card)
+	if a.kidsSettings().Allows(kids.Playlist, car) {
+		t.Error("the player's removal didn't go in")
+	}
+	a.kids(func(s *kids.Settings) error { return s.Allow(kids.Playlist, car) })
+	for range 3 {
+		if err := os.WriteFile(kids.EditsPath(card), edits, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		a.merge(card)
+		a.sync(card)
+	}
+	if !a.kidsSettings().Allows(kids.Playlist, car) {
+		t.Error("an old edit, merged again, undid a parent's later change")
 	}
 }
 

@@ -1609,8 +1609,9 @@ player gets it once a sync puts it on the card.
   the new PIN at that sync; until then the old one still works on the player.
 - **Changes on the player.** Out of Kids Mode, "Add to Kids Mode" on the player
   allows something (or takes it out) there and then. The next sync brings those
-  changes to the computer. If the same thing was changed on the player and on a
-  computer, the later change wins.
+  changes to the computer. If you changed the same thing on a computer since
+  the player's last sync, the computer's change wins. The player's clock
+  doesn't matter.
 - **Something no longer on the card** (an album not synced any more) is left
   out of what the player gets, but stays allowed. It's allowed again when a
   sync puts it back on the card.
@@ -2022,6 +2023,7 @@ anything itself.
 | Kids Mode: what's allowed, the limits and the PIN's hash | `~/.config/quaver/kids.yaml` |
 | Kids Mode for the player | `.quaver/kids.cfg` on the card, written at each sync |
 | Kids Mode changes made on the player, until the next sync | `.quaver/kids-edits.txt` on the card |
+| When each version of `kids.cfg` was written | `.quaver/kids-generations.txt` on the card |
 | The player's Kids Mode: on or off, played today | `.quaver/kids.state` on the card |
 | Daily Briefing: the speech engine and voices (`quaver briefing voice setup`) | `~/.local/share/quaver/tts/` (or `$XDG_DATA_HOME/quaver/tts/`) |
 | Logs (macOS) | `~/Library/Logs/quaver/` |

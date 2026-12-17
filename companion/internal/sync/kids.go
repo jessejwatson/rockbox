@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package sync
 
-import "quaver/internal/kids"
+import (
+	"quaver/internal/cardsettings"
+	"quaver/internal/kids"
+)
 
 // kidsMode writes Kids Mode's settings to the card as kids.cfg, with the
 // player's edits merged in (KM-T03). Items not on the card now are left
@@ -14,7 +17,13 @@ func (s *Session) kidsMode() {
 	s.albumArtists()
 	avail, err := kids.AvailableFrom(s.Mount, s.State)
 	if err == nil {
-		err = kids.Sync(s.Mount, avail, s.Log)
+		// the player's edits go to the card's settings.json before
+		// kids-edits.txt goes: the next computer to see the card has them
+		share := func() error {
+			_, err := (&cardsettings.Store{Log: s.Log}).Merge(s.Mount)
+			return err
+		}
+		err = kids.Sync(s.Mount, avail, share, s.Log)
 	}
 	if err != nil {
 		s.Log.Warn("kids: Kids Mode's settings weren't written to the card", "err", err)
