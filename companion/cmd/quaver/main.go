@@ -67,7 +67,7 @@ Usage:
   quaver settings status|pull|push [--device PATH | --card NAME]
                               the companion's settings on the card, shared with
                               your other computers (not passwords: see vault)
-  quaver vault [status|create|unlock|change-passphrase|reset|repair]
+  quaver vault [status|create|unlock|change-passphrase|reset|repair|remove-server]
                               passwords and private links, encrypted on the
                               card with a passphrase (quaver vault help)
   quaver update-check         check now for a newer quaver (CLI commands say so

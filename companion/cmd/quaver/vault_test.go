@@ -100,6 +100,30 @@ func TestVaultCmd(t *testing.T) {
 	keyring.MockInit()
 	good("open on this computer", a, line+"\n", "unlock")
 
+	// remove-server (SET-T04)
+	bad("run it in a terminal to be asked, or add --yes", a, "y\n", "remove-server", "home")
+	bad("no such server", a, "", "remove-server", "Work", "--yes")
+	bad("usage", a, "", "remove-server", "--yes")
+	good("Home (jo at https://m.example) is removed from H2", a, "", "remove-server", "home", "--yes")
+	if _, err := keychain.Default.Stored(acc); err == nil {
+		t.Error("the password is still here")
+	}
+	if c, _ := config.Load(); len(c.Servers) != 0 {
+		t.Error("the server is still here")
+	}
+	keyring.MockInit()
+	bad("locked on this computer", b, "", "remove-server", "home", "--yes")
+	os.Remove(vault.Path(card))
+	os.Remove(config.BackupPath(vault.Path(card)))
+	bad("has no vault", b, "", "remove-server", "home", "--yes")
+
+	// what's left off is named, without its address
+	t.Setenv("QUAVER_CONFIG_DIR", b)
+	cfg, _ = config.Load()
+	cfg.Podcasts.Subscribe("Paid", "https://p.example/x?auth=hunter2")
+	cfg.Save()
+	good("podcast Paid: its address has a login in it", b, "", "status")
+
 	// turned off, nothing is written
 	t.Setenv("QUAVER_CONFIG_DIR", a)
 	cfg, _ = config.Load()

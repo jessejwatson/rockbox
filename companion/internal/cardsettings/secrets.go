@@ -84,6 +84,8 @@ func takeSecret(key string, v any) (any, bool) {
 		var s secret
 		ok := as(v, &s) && s.Value != "" && (s.Kind == keychain.KindPassword || s.Kind == keychain.KindAPIKey)
 		return s, ok
+	case strings.HasPrefix(key, keyRemoved):
+		return takeRemoved(key, v)
 	case strings.HasPrefix(key, keyPrivate):
 		return v, strings.HasPrefix(key, keyPrivate+keyBrief) || strings.HasPrefix(key, keyPrivate+keySection)
 	case strings.HasPrefix(key, keyServer), strings.HasPrefix(key, keyPodcast), strings.HasPrefix(key, keyBrief):

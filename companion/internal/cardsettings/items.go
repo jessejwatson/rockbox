@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"slices"
 	"sort"
@@ -71,6 +72,8 @@ func share(key string, v any) (out any, held []string, ok bool) {
 		}
 	}
 	switch {
+	case strings.HasPrefix(key, keyRemoved): // only the vault says so
+		return nil, nil, false
 	case strings.HasPrefix(key, keyServer):
 		var s server
 		if !as(v, &s) || !isHTTP(s.URL) || secretURL(s.URL) ||
@@ -513,12 +516,20 @@ func labelOf(key string, v json.RawMessage) string {
 	_ = json.Unmarshal(v, &m)
 	str := func(k, or string) string {
 		if s, _ := m[k].(string); s != "" {
-			return s
+			or = s
+		}
+		if secretURL(or) { // a show without a title has its address as one
+			if u, err := url.Parse(strings.TrimSpace(strings.Split(or, "|")[0])); err == nil && u.Host != "" {
+				return "at " + u.Host
+			}
+			return "with a private address"
 		}
 		return or
 	}
 	_, rest, _ := strings.Cut(key, "/")
 	switch {
+	case strings.HasPrefix(key, keyRemoved):
+		return removedLabel(key, v)
 	case strings.HasPrefix(key, keySecret):
 		return secretLabel(key)
 	case strings.HasPrefix(key, keyPrivate):
