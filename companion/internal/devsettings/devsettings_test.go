@@ -475,3 +475,31 @@ func TestPowerButton(t *testing.T) {
 		t.Fatal("invalid value queued")
 	}
 }
+
+// USA-T12: the player saves to config.cfg.new and .resume.cfg.new and
+// renames them only at its next boot: those are its settings now.
+func TestReadSavedSinceBoot(t *testing.T) {
+	mount := t.TempDir()
+	os.MkdirAll(filepath.Join(mount, ".rockbox"), 0o755)
+	os.WriteFile(ConfigPath(mount), []byte("backlight timeout: 15\nbrightness: 70\n"), 0o644)
+	os.WriteFile(ResumePath(mount), []byte("volume: -40\n"), 0o644)
+	s, err := Read(mount)
+	if v, _ := s.Current.Get("backlight timeout"); err != nil || v != "15" {
+		t.Fatal(v, err)
+	}
+	os.WriteFile(ConfigPath(mount)+".new", []byte("backlight timeout: 60\n"), 0o644)
+	os.WriteFile(ResumePath(mount)+".new", []byte("volume: -30\n"), 0o644)
+	s, err = Read(mount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.Current.Get("backlight timeout"); v != "60" {
+		t.Fatal("config.cfg.new not read:", v)
+	}
+	if _, ok := s.Current.Get("brightness"); ok { // back to its default: not in the new file
+		t.Fatal("config.cfg read under config.cfg.new")
+	}
+	if v, _ := s.Current.Get("volume"); v != "-30" {
+		t.Fatal(".resume.cfg.new not read:", v)
+	}
+}

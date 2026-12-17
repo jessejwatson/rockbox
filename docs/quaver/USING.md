@@ -633,6 +633,10 @@ it before anything else, then cleared here:
 - player settings to `.quaver/pending-settings.cfg`, which the player applies
   as usual (see "Settings from your Mac").
 
+The newest change wins: a player setting you also changed on the player after
+this computer last saw it keeps the player's value, and the sync says so
+("Kept the player's newer Theme (Orbit)").
+
 If the card's `device.yaml` was changed meanwhile on another computer, only the
 settings you changed here replace its values; the rest stays as the other
 computer left it, and the log says so. In *Device settings*, `x` drops the

@@ -28,6 +28,7 @@ type playerSettings struct {
 	name    string
 	state   *devsettings.State
 	applied *devsettings.Applied
+	kept    []known.Kept      // changes the last sync dropped: the player's were newer (USA-T12)
 	edits   map[string]string // config name -> value, not queued yet
 }
 
@@ -85,6 +86,12 @@ func (p *playerSettings) reload(m *Model) {
 		m.fail(err)
 	}
 	p.applied = a
+	p.kept = nil
+	if m.env.Cards != nil && p.id != "" {
+		if c, err := m.env.Cards.Get(p.id); err == nil && c != nil {
+			p.kept = c.Kept
+		}
+	}
 	p.n = len(p.items())
 }
 
@@ -218,6 +225,9 @@ func (p *playerSettings) view(m *Model) string {
 		for _, r := range a.Rejected {
 			b.WriteString(sErr.Render(fmt.Sprintf("  ✗ %s: %s", r.Name, r.Reason)) + "\n")
 		}
+	}
+	if len(p.kept) > 0 { // USA-T12: the newest change wins
+		b.WriteString(sText.Render("  "+known.KeptSummary(p.kept)+": changed on the player after this computer's change, so this computer's was dropped.") + "\n")
 	}
 	sec := ""
 	items := p.items()

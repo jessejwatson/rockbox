@@ -361,6 +361,9 @@ func printDone(w io.Writer, res *qsync.Result) {
 	for _, x := range res.Warnings {
 		fmt.Fprintln(w, "Warning: "+x.Summary())
 	}
+	if res.PlayerKept != "" { // USA-T12: the player's newer settings
+		fmt.Fprintln(w, "Player settings: "+res.PlayerKept+"; this computer's changes to them were dropped.")
+	}
 	if res.PodcastNote != "" { // B1-T45
 		fmt.Fprintln(w, "Podcasts: none, because "+res.PodcastNote+".")
 	}

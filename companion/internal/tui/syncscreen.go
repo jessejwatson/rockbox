@@ -618,6 +618,9 @@ func (s *syncScreen) doneView(b *strings.Builder, width int) {
 		}
 		// B1-T44: set when this sync downloaded episodes from their hosts
 		// (qsync.CacheTip): one dim line, not a notification
+		if s.result.PlayerKept != "" { // USA-T12: the player's newer settings
+			b.WriteString("\n" + sText.Render("  Player settings: "+s.result.PlayerKept+"; this computer's changes to them were dropped.") + "\n")
+		}
 		if s.result.PodcastNote != "" { // B1-T45: why no episodes came
 			b.WriteString("\n" + sText.Render("  Podcasts: none, because "+s.result.PodcastNote+".") + "\n")
 		}
