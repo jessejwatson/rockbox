@@ -2781,3 +2781,63 @@ test. Rerunning `TestRealOllama` on real hardware (the Mac timings, a home serve
 - `quaver briefing writer …`: sets `writer:` (`setWriter` encodes `ai.Settings`). The cloud choices print
   `ai.PrivacyNotice` and ask y/N (or `--yes`), then set `cloud_consent`. The key goes in `keychain.Default` as
   `briefing@<url>`, read without echo on a terminal.
+
+## Companion: after the briefing (DB-T05)
+
+**The file contract** (with the firmware, DB-T10): `/.quaver/briefing-next.m3u8`. It's UTF-8 with one absolute card
+path per line, in play order. Lines starting with `#` are ignored, except that an optional first line,
+`#QUAVER-KIND:music` or `#QUAVER-KIND:podcast`, says which speed to use and whether to resume a saved position.
+Each sync writes it fresh with `config.WriteAtomic`. A missing or empty file means "do nothing after the
+briefing", and the companion removes the file rather than leaving it empty.
+
+```
+#QUAVER-KIND:music
+/Music/Khruangbin/Mordechai/01 First Class.mp3
+/Music/Khruangbin/Mordechai/02 Time (You and I).mp3
+```
+
+**Where it runs.** `briefing.Env.AfterWrite` is called by `briefing.Run` once the script is written and before the
+episode is made. The sync (`makeBriefing`) and `sync.MakeBriefing` (a briefing outside a sync, without the plan's
+metadata) set it to `Session.briefingAfter`. It loads `after.Settings` (the `after:` map), builds the
+candidates, calls `after.Choose`, writes the file, and appends `Up next: <label>` to `Script.Notes`, which become
+the episode's notes sidecar. A dry run only logs the pick. When the briefing is off or missing (`makeBriefing`),
+or `mode: none`, the file is removed. A failure is a warning, and the briefing goes ahead without a pick.
+
+**A briefing prepared ahead of time** (DB-T07: `briefing.Prepare`, then `Deliver` or a sync's `BriefingReady`) is
+picked for once it's on the card (`Session.afterDelivered`), when the card's contents are known. Its facts
+aren't kept, so the pick knows only the day. Its `Up next` line replaces any in the notes on the card, so a
+briefing delivered twice says it once.
+
+**Candidates** (`afterCandidates`), only what's on the card:
+- **Songs:** `state.json`'s songs, with this sync's plan metadata: genre, year, disc and track, duration, and
+  OpenSubsonic's `played` and `playCount`. `subsonic.Song` and `Album` gained those fields. The album artist keeps
+  an album's songs together.
+- **Episodes:** `State.Podcasts` whose files exist, with `podcasts.state`'s played flag, position and length.
+- **Playlists:** each `/Playlists/*.m3u8` as the player has it (`playlist.Read`), keeping only entries whose files
+  exist.
+
+**The pick** (`internal/briefing/after`):
+- **`mode: none`:** nothing is picked.
+- **`playlist`:** always by rule, cut to `length` if one is given.
+- **`music` and `podcast`:** go to the AI writer's provider when the writer is `ai` and `pick` isn't `rules`. The
+  `quaver briefing after podcast` command sets `pick: rules` unless `--pick ai` is given; the newest unplayed
+  episode is what most people want.
+- **The AI is shown a compact numbered list:**
+  - albums `a1… | artist — album | year | genre | N songs, M min | last played …`, at most 200;
+  - songs `s1…`, at most 250, used when the length is in songs;
+  - episodes `e1… | show — title | published | length, position`, at most 40, unplayed, never the briefing's own
+    show.
+- **A big library is sampled:** 60% are the least recently played, and the rest is a per-day spread.
+- **The rest of the prompt:** the rules, About me, the day (date and part of day), and the briefing's weather and
+  calendar lines.
+- **The reply** is `{"ids":[…],"reason":…}`, with a JSON schema. `validate` keeps known ids once each and cuts to
+  the length. Ids not in the list are dropped, so the model can never name a path. If the reply isn't JSON, has no
+  known id, or the model is unavailable, `RulePick` is used instead.
+- **`RulePick`:**
+  - Music: albums by least recently played (never first), with ties ordered by a per-day hash, so the pick varies
+    by day but is the same if a sync runs twice. Christmas, Xmas and holiday albums are skipped outside December.
+    The length then decides how much: albums (whole albums, to about the minutes), or songs (shuffled by day,
+    leaving out songs played in the last 7 days).
+  - Podcast: the newest unplayed episode. With a length in minutes, enough episodes to fill it (one of unknown
+    length counts as 30 minutes).
+- **`length`:** "one album" by default; also "N albums", "N songs", "N minutes", "an hour" or a Go duration.

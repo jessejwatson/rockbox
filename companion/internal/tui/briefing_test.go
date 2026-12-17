@@ -285,6 +285,10 @@ func (slowWriter) Write(ctx context.Context, f briefing.Facts, p briefing.Profil
 
 // Writer: template or AI, where, the model; Test; the cloud notice.
 func TestBriefingWriter(t *testing.T) {
+	// as in a build without the AI writer (the sync links it since DB-T05)
+	old := briefing.NewAIWriter
+	briefing.NewAIWriter = nil
+	t.Cleanup(func() { briefing.NewAIWriter = old })
 	m, _ := newBriefingModel(t)
 	toRow(t, m, "Test the writer")
 	bpress(t, m, "enter")
@@ -304,7 +308,6 @@ func TestBriefingWriter(t *testing.T) {
 		t.Fatal(m.err)
 	}
 	briefing.NewAIWriter = func(briefing.WriterConfig) (briefing.Writer, error) { return slowWriter{}, nil }
-	defer func() { briefing.NewAIWriter = nil }()
 	m.err = ""
 	bpress(t, m, "enter")
 	if !strings.Contains(m.status, "(ai:tiny writer)") {

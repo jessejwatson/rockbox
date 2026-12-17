@@ -27,16 +27,9 @@ temporary card folder.
 | `TestBriefingEndToEndDegrades` | **The writer fails:** with `writer: ai` and no AI writer or no Ollama, the template writer's script is spoken.<br>**The voice isn't installed:** the system voice speaks it.<br>**The voice fails while speaking:** the sync still finishes, and the card keeps the briefing it had.<br>**The briefing is turned off:** nothing is spoken, and the card's briefing stays. |
 | `TestBriefingEndToEndOutsideASync` | `sync.MakeBriefing`, which DB-T07's schedule runs, puts the same files on the card and replaces the one before. |
 | `TestBriefingEndToEndAI` | DB-T02. Uses a fake Ollama. **The prompt:** it holds the facts and About me. **The AI script:** it is the one spoken. **Ollama stops:** the template's script is spoken the next day. |
-| `TestBriefingEndToEndAfter` | Build tag `briefing_after`, until DB-T05 (#128) is merged. **The list:** `/.quaver/briefing-next.m3u8` starts with `#QUAVER-KIND:music`, and lists only files on the card and never the briefing. **The notes:** they say *Up next*. **The briefing is turned off:** the list is removed. |
-| `TestBriefingEndToEndScheduled` | Skipped until DB-T07 (#127) is merged. Then it should check that a scheduled briefing is delivered to a held card, or at that day's sync. |
+| `TestBriefingEndToEndAfter` | DB-T05. **The list:** `/.quaver/briefing-next.m3u8` starts with `#QUAVER-KIND:music`, and lists only files on the card and never the briefing. **The notes:** they say *Up next*. **A briefing prepared ahead of time (DB-T07):** delivered at a sync, it gets its pick then, with *Up next* once in its notes, even when delivered again. **The briefing is turned off:** the list is removed. |
+| `TestBriefingEndToEndScheduled` | DB-T07. **Held overnight:** a sync at 21:00 with a 05:30 schedule leaves the card unmounted, not ejected, with *Briefing at 05:30* on the USB screen. **At 05:30:** the card is mounted again, the morning's briefing is made and delivered (that day's calendar), the screen says *Done* and the card is ejected. Not at 05:29. **No card at 05:30:** the briefing is made then and delivered at the 07:00 sync, without being spoken again. |
 
-To run the tagged ones on a branch that has those parts:
-
-```sh
-(cd companion && go test -tags briefing_after ./internal/sync -run EndToEnd -v)
-```
-
-When each part is merged, remove its tag, or its `t.Skip`.
 
 ## In the simulator (by hand)
 

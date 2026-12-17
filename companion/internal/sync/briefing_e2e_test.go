@@ -179,6 +179,7 @@ func (e *e2e) sync(at time.Time) *Result {
 		return &briefing.Env{HTTP: e.world.Client(), URLs: briefing.BaseURLs{Geocoding: e.world.URL, Forecast: e.world.URL}}
 	}
 	d.BriefingVoices = func() []voice.Engine { return []voice.Engine{e.engine, &voice.Fake{ID: voice.Piper}, e.fb} }
+	d.BriefingReady = e.ready
 	e.engine.Said = nil
 	s, err := Open(context.Background(), e.card, e.srv.Client(), d, false)
 	if err != nil {

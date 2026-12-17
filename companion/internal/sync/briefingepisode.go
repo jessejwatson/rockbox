@@ -92,6 +92,7 @@ func MakeBriefing(ctx context.Context, mount string, cfg *briefing.Config, deps 
 		env.Produce = func(ctx context.Context, f briefing.Facts, sc briefing.Script) error {
 			return s.produceBriefing(ctx, f, sc, cfg)
 		}
+		env.AfterWrite = s.afterWrite(cfg) // DB-T05: what plays after it
 		s.Progress(Event{Phase: PhaseBriefing, File: BriefingWriting})
 		return briefing.Run(ctx, cfg, env, mount, s.Now())
 	})
@@ -119,12 +120,21 @@ func PrepareBriefing(ctx context.Context, f briefing.Facts, sc briefing.Script, 
 
 // DeliverBriefing is briefing.Deliver: the briefing prepared in dir put on
 // the card at mount, which it locks (device.ErrLocked if a sync is
-// running). cfg isn't needed: what was said and how is in dir.
+// running). What was said and how is in dir; cfg chooses what plays
+// after it (DB-T05), picked now that the card's contents are known.
 func DeliverBriefing(ctx context.Context, mount, dir string, cfg *briefing.Config, log *slog.Logger) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return onCard(mount, Deps{Log: log}, func(s *Session) error { return s.deliverBriefing(dir) })
+	return onCard(mount, Deps{Log: log}, func(s *Session) error {
+		if err := s.deliverBriefing(dir); err != nil {
+			return err
+		}
+		if cfg != nil {
+			s.afterDelivered(ctx, cfg) // DB-T05
+		}
+		return nil
+	})
 }
 
 // onCard runs do with a session on the card at mount outside a sync: the

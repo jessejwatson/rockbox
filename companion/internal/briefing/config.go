@@ -200,6 +200,10 @@ type Env struct {
 	Log *slog.Logger
 	// NewOnCard is this sync's new episodes and albums (the sync sets it).
 	NewOnCard NewOnCard
+	// AfterWrite, if set, runs once the script is written and before the
+	// episode is made: the sync picks what plays after the briefing there
+	// and adds "Up next: …" to the notes (DB-T05).
+	AfterWrite func(ctx context.Context, f Facts, s *Script)
 	// Geocode, weather and the rest default to the real services; tests
 	// point them at fakes (BaseURLs).
 	URLs BaseURLs
