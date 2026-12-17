@@ -242,6 +242,6 @@ func (c *voiceConsent) update(m *Model, msg tea.Msg) tea.Cmd {
 func (c *voiceConsent) view(m *Model) string {
 	return sText.Render("  "+c.choice.ID+" ("+c.choice.Label+")") + "\n\n" +
 		sAccent.Render(indent(wrap(c.choice.Cloud, 76), "  ")) + "\n\n" +
-		sDim.Render("  Agreeing is this computer's answer only: it isn't copied to the card. The key is given in a terminal:\n"+
-			"  quaver briefing voice cloud "+c.choice.Engine+" (it's kept in the keychain, never in briefing.yaml).") + "\n"
+		sDim.Render("  Agreeing is this computer's answer: it's in its profile, and each computer that uses it is asked again.\n  The key is given in a terminal:\n"+
+			"  quaver briefing voice cloud "+c.choice.Engine+" (it's kept in the keychain, and on the player only encrypted).") + "\n"
 }

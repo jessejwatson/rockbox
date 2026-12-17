@@ -429,7 +429,7 @@ func (s *briefingScreen) rows(m *Model) []brow {
 				return sDim.Render(ai.PrivacyNotice(providerLabel(as.Provider), as.Where()))
 			}})
 			add(brow{group: "Writer", dim: true, value: func() string {
-				return sDim.Render("The API key is in the keychain: quaver briefing writer cloud " + as.Provider + " --key")
+				return sDim.Render("The API key is in the keychain, and on the player only encrypted (v on Home): quaver briefing writer cloud " + as.Provider + " --key")
 			}})
 			add(brow{group: "Writer", label: "Sending it", value: func() string {
 				if writerSettings(*w).CloudConsent {

@@ -11,26 +11,106 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"quaver/internal/cardsettings"
 	"quaver/internal/config"
 	"quaver/internal/keychain"
 	"quaver/internal/subsonic"
 )
 
-type servers struct{ list }
+type servers struct {
+	list
+	p       *playerState // whether one can be removed everywhere; nil: not looked yet
+	confirm *config.Server
+	busy    bool
+}
+
+// removedMsg is the end of removing one everywhere (SET-T03).
+type removedMsg struct {
+	s     *servers
+	name  string
+	syncs string // a player that syncs from it
+	err   error
+}
 
 func newServers(m *Model) *servers { return &servers{} }
 
 func (s *servers) title() string { return "Servers" }
-func (s *servers) keys() string  { return "↑/↓ move · a add · enter/e edit · d sign out" }
+func (s *servers) keys() string {
+	return "↑/↓ move · a add · enter/e edit · d sign out here · x remove everywhere"
+}
+
+func (s *servers) init(m *Model) tea.Cmd    { return loadPlayer(m.env, s, "") }
+func (s *servers) refresh(m *Model) tea.Cmd { return s.init(m) }
+
+// capturing: a question is about one server, and esc answers it.
+func (s *servers) capturing() bool { return s.confirm != nil || s.busy }
+
+// removeEverywhere takes a server, with its password, off the player and
+// every computer.
+func (s *servers) removeEverywhere(m *Model, sv config.Server) tea.Cmd {
+	s.busy = true
+	env, mount := m.env, s.p.mount
+	return func() tea.Msg {
+		out := removedMsg{s: s, name: sv.Name}
+		out.err = env.onPlayer(mount, func(st *cardsettings.Store, mount string) error {
+			_, err := st.RemoveServerEverywhere(mount, sv)
+			return err
+		})
+		if d, err := config.LoadDevice(mount); mount != "" && err == nil && config.SameFeed(d.Server, sv.URL) && d.Username == sv.Username {
+			out.syncs = cardName(mount)
+		}
+		return out
+	}
+}
 
 func (s *servers) update(m *Model, msg tea.Msg) tea.Cmd {
 	s.n = len(m.env.Cfg.Servers)
 	s.cursor = min(s.cursor, max(s.n-1, 0)) // a card may have removed some (DB-T08)
+	switch msg := msg.(type) {
+	case playerMsg:
+		s.p = &msg.p
+		return nil
+	case removedMsg:
+		s.busy = false
+		if msg.err != nil {
+			m.err = inTUI(msg.err.Error())
+			return nil
+		}
+		_, err := m.env.Cfg.Reload()
+		m.fail(err)
+		m.status = msg.name + " is removed here. " + upper(s.p.otherComputers()) + " will drop it at the next connection with the player." + s.p.later()
+		if msg.syncs != "" {
+			m.status += "\n" + msg.syncs + " syncs from it: choose another server in its device settings (e on Home)."
+		}
+		return nil
+	}
 	k, ok := msg.(tea.KeyMsg)
-	if !ok || s.move(k) {
+	if !ok || s.busy {
+		return nil
+	}
+	if sv := s.confirm; sv != nil {
+		s.confirm = nil
+		if k.String() != "y" {
+			m.status = "Kept."
+			return nil
+		}
+		return s.removeEverywhere(m, *sv)
+	}
+	if s.move(k) {
 		return nil
 	}
 	switch k.String() {
+	case "x":
+		if s.n == 0 || s.p == nil {
+			return nil
+		}
+		m.status, m.err = "", ""
+		if why := s.p.cantRemove(); why != "" {
+			m.err = "Can't remove it everywhere from here: " + why + "."
+			return nil
+		}
+		sv := m.env.Cfg.Servers[s.cursor]
+		s.confirm = &sv
 	case "a":
 		return m.push(newServerForm(m, -1))
 	case "e", "enter":
@@ -66,7 +146,23 @@ func (s *servers) view(m *Model) string {
 		if _, err := m.env.Keys.Get(keychain.Account(srv.Username, srv.URL)); err != nil {
 			state = "no saved credential"
 		}
-		b.WriteString(row(i == s.cursor, fmt.Sprintf("%-14s %s · %s · %s", srv.Name, srv.URL, srv.Username, state)))
+		b.WriteString(row(i == s.cursor, fmt.Sprintf("%-14s %s · %s · %s", srv.Name, config.HideLogin(srv.URL), srv.Username, state)))
+		if c := s.confirm; c != nil && config.ServerKey(*c) == config.ServerKey(srv) {
+			b.WriteString(sAccent.Render(indent(wrap(fmt.Sprintf("Remove %s everywhere? It goes from this computer and the player, with its password, and from %s "+
+				"when they next see the player with the passphrase entered.%s To leave only this computer, use d instead. y remove everywhere · any other key keep",
+				srv.Name, s.p.otherComputers(), s.p.later()), 84), "    ")) + "\n")
+		}
+	}
+	if s.busy {
+		b.WriteString(sAccent.Render("  Removing…") + "\n")
+	}
+	if len(m.env.Cfg.Servers) > 0 && s.p != nil {
+		b.WriteString("\n" + sDim.Render("  d signs out on this computer only.") + "\n")
+		l := "x removes a server from all your computers."
+		if why := s.p.cantRemove(); why != "" {
+			l = "Removing one from all your computers isn't possible from here: " + why + " (v on Home: Sync to player)."
+		}
+		b.WriteString(sDim.Render(indent(wrap(l, 84), "  ")) + "\n")
 	}
 	return b.String()
 }
@@ -295,7 +391,8 @@ func (f *serverForm) view(m *Model) string {
 	if goos == "linux" { // B1-T55: no keyring on a server
 		where = "in the system keyring (or, without one, a file only you can read)"
 	}
-	b.WriteString("\n" + sDim.Render("  Sign in with: "+auth+". Credentials are stored "+where+", never on the card.") + "\n")
+	b.WriteString("\n" + sDim.Render("  Sign in with: "+auth+". Credentials are stored "+where+".") + "\n" +
+		sDim.Render("  On the player they're only encrypted, once you choose a passphrase (v on Home).") + "\n")
 	if f.testing {
 		b.WriteString(sAccent.Render("  Testing the connection…") + "\n")
 	}

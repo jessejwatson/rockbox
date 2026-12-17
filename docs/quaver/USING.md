@@ -2256,6 +2256,15 @@ passwords arrive and leave with every sync. The newest change to each one wins.
   server, news feed or web address with a login in it stays on this computer.
   `quaver vault status` names each one and says why, and so does the sync, once.
 
+In the terminal UI it's all in **Sync to player** (`v` on Home): what's on the
+player and what isn't, and why; creating, entering, changing and resetting the
+passphrase; and profiles. When a player whose passphrase this computer doesn't
+have is plugged in, Home says so on one line: `v` to enter it, `x` not now. It
+doesn't ask again until quaver is opened again. Servers has `x` to remove a
+server everywhere, next to `d`, which signs out on this computer only. Everything
+but entering a player's passphrase works with the player unplugged too: the
+change goes across the next time it's plugged in.
+
 A sync never stops to ask for the passphrase. If the vault is locked, the rest
 syncs and quaver tells you once. On a server without a terminal, give the
 passphrase on standard input, or name a file that has it:
@@ -2343,6 +2352,31 @@ enable the profile the computer had. About me doesn't come back if
 before you enabled the old one can go: `quaver profile delete`.
 
 With `sync_settings_to_card` off, profiles aren't on the player either.
+
+In the terminal UI: `v` on Home, then *Profiles*. `enter` on a profile shows
+what's in it and what enabling it would change here, and `y` enables it. On the
+profile you use, it shows what waits for your OK, and `y` agrees. `n`, `c`, `r`
+and `d` make, copy, rename and delete one.
+
+### Set up a second computer
+
+Say the Mac has everything, and you're adding a Linux laptop.
+
+1. **On the Mac**, with the player plugged in: open `quaver`, press `v` (Sync to
+   player), choose *Create a passphrase*, and type one twice, or press `ctrl+g`
+   to have one made. Write it down. Your passwords and private links go on the
+   player, encrypted.
+2. **Install quaver on the laptop** and plug the player in there. Open `quaver`:
+   your servers, podcasts and briefing arrive by themselves. Home says the
+   player has passwords on it: press `v` and type the passphrase. That's the
+   only time this laptop asks for it.
+3. The laptop now has the servers' passwords and the private links. It has a
+   profile of its own, with its own settings. To use the Mac's settings instead
+   (say it's replacing the Mac): Sync to player, *Profiles*, the Mac's profile,
+   read what it changes, then `y`.
+4. From now on, a change on either reaches the other through the player.
+
+The command line does the same: `quaver vault unlock` and `quaver profile`.
 
 ### Card format
 
