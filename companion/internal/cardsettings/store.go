@@ -585,7 +585,7 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 				vs.sd.Seen[k] = v
 			}
 		}
-		if vs.card != nil && (vs.v.Stale || len(diff(vaultWas.values(), vs.sd.Doc.values())) > 0) {
+		if vs.card != nil && (vs.sd.Met[vs.v.ID].IsZero() || vs.v.Stale || len(diff(vaultWas.values(), vs.sd.Doc.values())) > 0) {
 			if vs.sd.Met == nil {
 				vs.sd.Met = map[string]time.Time{}
 			}

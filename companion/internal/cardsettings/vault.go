@@ -552,6 +552,13 @@ func (s *Store) VaultStatus(mount string) (*VaultStatus, error) {
 		if err != nil {
 			return nil, err
 		}
+		if local != nil {
+			sd, err := loadSide()
+			if err != nil {
+				return nil, err
+			}
+			local.Computer = sd.Computer
+		}
 		if f.cfg.SyncSettingsOn() {
 			out.LeftOff = f.leftOff(vs)
 		}

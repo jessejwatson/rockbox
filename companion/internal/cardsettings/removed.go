@@ -215,7 +215,10 @@ func (f *files) leftOff(vs *vaultSide) []LeftOff {
 	var out []LeftOff
 	for k, v := range secret {
 		if vs.sd != nil {
-			if met := vs.sd.Met[vs.v.ID]; !met.IsZero() && !met.Before(vs.sd.Doc.Items[k].UpdatedAt) {
+			// another computer's change came from a vault; this one's time is
+			// by the same clock as met
+			it := vs.sd.Doc.Items[k]
+			if met := vs.sd.Met[vs.v.ID]; !met.IsZero() && (it.UpdatedBy != vs.sd.Computer || !met.Before(it.UpdatedAt)) {
 				continue // it's in there
 			}
 		}

@@ -336,6 +336,22 @@ func TestLeftOff(t *testing.T) {
 	b.edit(func(c *config.Config) { c.Podcasts.Subscribe("Later", "https://pods.example/l?token=SECRET-l") })
 	want(t, "one new", names(b.merge(card).LeftOff), []string{"podcast Later: its address has a login in it"})
 	noSecrets(t, card, a, b)
+
+	// a computer that only ever got settings from the vault, and whose clock
+	// is behind (a new computer sets it back): they're on it
+	c := newVComputer(t)
+	c.unlock(card, pass2)
+	a.edit(func(c *config.Config) { c.Podcasts.Subscribe("More", "https://pods.example/o?token=SECRET-o") })
+	a.merge(card)
+	c.merge(card)
+	a.do(func(s *Store) (*Report, error) { return s.ChangeVaultPassphrase(card, pass) })
+	want(t, "nothing of C's is left off", names(c.merge(card).LeftOff), []string(nil))
+	c.edit(func(c *config.Config) { c.Podcasts.Subscribe("C's", "https://pods.example/c?token=SECRET-c") })
+	one := []string{"podcast C's: its address has a login in it"}
+	want(t, "but a new one is", names(c.merge(card).LeftOff), one)
+	if st, err := c.store().VaultStatus(card); err != nil || !slices.Equal(names(st.LeftOff), one) {
+		t.Errorf("%v %v", err, names(st.LeftOff))
+	}
 }
 
 // briefing.yaml stays private when it's edited after a vault's links came.
