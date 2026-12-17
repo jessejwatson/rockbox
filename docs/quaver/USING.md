@@ -1771,7 +1771,7 @@ player gets it once a sync puts it on the card.
 
 Sounds for sleeping or concentrating, which loop on the player without a gap:
 brown, pink and white noise and a fan, which Quaver makes itself (nothing is
-downloaded), and your own files.
+downloaded), recordings from nature, and your own files.
 
 It's off until you turn it on, for each card:
 
@@ -1780,6 +1780,7 @@ quaver sounds on              # the four noises, and everything in your folder
 quaver sounds list            # the sounds, their sizes, what's on the card
 quaver sounds remove white    # take one off
 quaver sounds add fan         # choose one (this also turns Sounds on)
+quaver sounds add rain        # one of the nature sounds
 quaver sounds preview brown   # play 10 seconds on this computer
 quaver sounds off             # take them all off the card
 ```
@@ -1792,6 +1793,16 @@ In the terminal UI it's the Sounds screen (`n` on Home): space chooses a sound,
 `p` plays 10 seconds of it, and the total is at the bottom. Changes are saved as
 you make them. For a card that isn't plugged in, they're saved on the computer
 for its next sync.
+
+**Nature sounds.** Light rain, rain on a roof, distant thunder, ocean
+waves, a stream, a crackling fire, night crickets and morning birdsong. They take
+about 35 to 80 MB each, and about 520 MB for all eight. They're real recordings from
+[Freesound](https://freesound.org), free to use (CC0 or CC BY), made to loop
+without a gap. None is chosen until you choose it: `quaver sounds add rain`, or
+space in the Sounds screen. Each is downloaded the first time a sync or a preview
+needs it, then kept on the computer. If the download fails, the sync
+says so, does the rest, and tries again next time. The recordists are in
+*Sounds → About* on the player.
 
 **Your own sounds.** Give Quaver a folder on your computer:
 

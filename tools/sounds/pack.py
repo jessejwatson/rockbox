@@ -213,7 +213,7 @@ def fetch(args):
     os.makedirs(CACHE, exist_ok=True)
     original = bool(os.environ.get("FREESOUND_OAUTH_TOKEN"))
     bad = []
-    for snd in pack["sounds"] + pack.get("alternates", []):
+    for snd in pack["sounds"] + (pack.get("alternates", []) if args.alternates else []):
         for src in snd["sources"]:
             sid = str(src["id"])
             meta = get(f"/sounds/{sid}/", {"fields": fields()})
@@ -340,6 +340,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch")
     f.add_argument("--update", action="store_true", help="take a source whose file changed")
+    f.add_argument("--alternates", action="store_true", help="the second choices too")
     s = sub.add_parser("search")
     s.add_argument("query")
     s.add_argument("--min-seconds", type=int, default=300)

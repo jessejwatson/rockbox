@@ -3730,7 +3730,7 @@ they were changed.
 
 | File | What it is |
 |---|---|
-| `tools/sounds/pack.json` | The choice: each sound's source, the part used, the stretches left out, its limits, and why it was chosen. `alternates` are second choices; they aren't in the pack |
+| `tools/sounds/pack.json` | The choice: each sound's source, the part used, the stretches left out, its limits, and why it was chosen. `alternates` are second choices; they aren't in the pack, and `fetch` takes them only with `--alternates` |
 | `tools/sounds/sources.lock.json` | Each source as fetched: page, author, licence, SHA-256, and whether it's the original or a preview |
 | `tools/sounds/pack.py` | `fetch`, `build` and `search` |
 | `tools/sounds/loops.py` | The processing; `test_loops.py` tests it on synthetic sound |
