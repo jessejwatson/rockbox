@@ -30,7 +30,7 @@ type class string
 const (
 	shared  class = "shared"  // in .quaver/settings.json, for every computer
 	secret  class = "secret"  // in the vault (SET-T01), for every computer
-	profile class = "profile" // in a profile in the vault (SET-T02)
+	private class = "profile" // in a profile in the vault (SET-T02)
 	here    class = "here"    // this computer's only, on purpose: why says it
 )
 
@@ -241,12 +241,12 @@ var fieldClasses = map[string]fieldClass{
 	"config.podcasts.subscriptions[].title":    {shared, ""},
 	"config.podcasts.subscriptions[].feed_url": {shared, ""},
 	"config.podcasts.cache":                    {shared, ""},
-	"config.update_feed":                       {profile, ""},
-	"config.agent.auto_sync":                   {profile, ""},
-	"config.agent.auto_mount":                  {profile, ""},
-	"config.agent.notify":                      {profile, ""},
-	"config.agent.watch_paths":                 {profile, ""},
-	"config.sounds.extra_dir":                  {profile, ""},
+	"config.update_feed":                       {private, ""},
+	"config.agent.auto_sync":                   {private, ""},
+	"config.agent.auto_mount":                  {private, ""},
+	"config.agent.notify":                      {private, ""},
+	"config.agent.watch_paths":                 {private, ""},
+	"config.sounds.extra_dir":                  {private, ""},
 	"config.sync_settings_to_card":             {here, "says whether this computer's settings travel at all"},
 	"config.sync_about_to_card":                {here, "says whether About me may leave this computer"},
 
@@ -276,14 +276,14 @@ var fieldClasses = map[string]fieldClass{
 	"briefing.sections[].timeout":        {shared, ""},
 	"briefing.sections[].calendars":      {secret, ""},
 	"briefing.sections[instapaper].url":  {secret, ""},
-	"briefing.sections[].command":        {profile, ""},
-	"briefing.sections[].shell":          {profile, ""},
+	"briefing.sections[].command":        {private, ""},
+	"briefing.sections[].shell":          {private, ""},
 	// a section that runs a program is in the profile whole
-	"briefing.sections[command].id":      {profile, ""},
-	"briefing.sections[command].kind":    {profile, ""},
-	"briefing.sections[command].enabled": {profile, ""},
-	"briefing.sections[command].title":   {profile, ""},
-	"briefing.sections[command].timeout": {profile, ""},
+	"briefing.sections[command].id":      {private, ""},
+	"briefing.sections[command].kind":    {private, ""},
+	"briefing.sections[command].enabled": {private, ""},
+	"briefing.sections[command].title":   {private, ""},
+	"briefing.sections[command].timeout": {private, ""},
 
 	"briefing.profile.about":        {shared, ""}, // unless sync_about_to_card is off
 	"briefing.profile.name":         {shared, ""},
@@ -298,20 +298,20 @@ var fieldClasses = map[string]fieldClass{
 	"briefing.writer.timeout":       {shared, ""},
 	"briefing.writer.max_words":     {shared, ""},
 	"briefing.writer.max_articles":  {shared, ""},
-	"briefing.writer.url":           {profile, ""},
-	"briefing.writer.cloud_consent": {profile, ""},
+	"briefing.writer.url":           {private, ""},
+	"briefing.writer.cloud_consent": {private, ""},
 	"briefing.voice.engine":         {shared, ""},
 	"briefing.voice.id":             {shared, ""},
 	"briefing.voice.rate":           {shared, ""},
 	"briefing.voice.region":         {shared, ""},
-	"briefing.voice.cloud_consent":  {profile, ""},
+	"briefing.voice.cloud_consent":  {private, ""},
 	"briefing.after.mode":           {shared, ""},
 	"briefing.after.rules":          {shared, ""},
 	"briefing.after.length":         {shared, ""},
 	"briefing.after.playlist":       {shared, ""},
 	"briefing.after.pick":           {shared, ""},
-	"briefing.schedule.at":          {profile, ""},
-	"briefing.schedule.days":        {profile, ""},
+	"briefing.schedule.at":          {private, ""},
+	"briefing.schedule.days":        {private, ""},
 
 	"kids.allowed[].kind": {shared, ""},
 	"kids.allowed[].name": {shared, ""},

@@ -224,7 +224,9 @@ func Apply(v Values, cfg *config.Config, brief map[string]any, r Rules) map[stri
 				m[k] = x
 			}
 		}
-		out[p] = m
+		if out[p] = m; len(m) == 0 && len(brief[p].(map[string]any)) > 0 {
+			delete(out, p) // nothing but the settings of the profile before
+		}
 	}
 	for name, b := range v {
 		p, k, ok := strings.Cut(strings.TrimPrefix(name, briefPrefix), "/")
