@@ -279,8 +279,13 @@ static const struct tag_info legal_tags[] =
     TAG(SKIN_TOKEN_QUAVER_ART_ROUND,         "Qu" , "I", SKIN_REFRESH_STATIC|NOBREAK),
     /* quaver (KM-T07): Line's Home's list layer, drawn by the firmware
      * (apps/quaver_home.c): %QD(1) the muted text colour, %QD(2) the
-     * accent (their viewport's %Vf), then %QD(0) draws */
+     * accent (their viewport's %Vf), then %QD(0) draws. B1-T74: %QD(3),
+     * in a status bar viewport, the card's progress while nothing plays */
     TAG(SKIN_TOKEN_QUAVER_HOME_DRAW,         "QD" , "I", SKIN_REFRESH_DYNAMIC),
+    /* quaver (B1-T74): what Home's Player resumes while nothing plays
+     * (nothing while something does, or if there's none): %QP(1) its
+     * title, %QP(2) the artist, %QP(3) the album; %?QP(1)<…|…> tells */
+    TAG(SKIN_TOKEN_QUAVER_LAST,              "QP" , "I", SKIN_REFRESH_DYNAMIC),
     /* quaver (KM-T02): Kids Mode, %if(%QK,=,2): 1 on, 2 on with nothing
      * allowed */
     TAG(SKIN_TOKEN_QUAVER_KIDS,              "QK" , "", SKIN_REFRESH_DYNAMIC),

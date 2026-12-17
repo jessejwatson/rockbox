@@ -63,6 +63,9 @@
 #endif
 #include "gui/list.h"
 #include "root_menu.h"
+#include "button.h"
+#include "kernel.h"
+#include "misc.h"
 #include "quaver.h"
 
 #define ART_R_X8    (5 * 8)     /* the cover's corner radius, 1/8 px */
@@ -78,9 +81,17 @@ struct card {
     char art_key[MAX_PATH];     /* the track it was decoded for */
     bool art_tried;             /* decoded, or failed for good */
     int art_w, art_h;
-    fb_data art[CARD_ART * CARD_ART];
+    int art_px;                 /* art's size: art_px squared */
+    fb_data *art;
 };
-static struct card cards[QUAVER_CARD_KINDS];
+static fb_data art_music[CARD_ART * CARD_ART],
+               art_podcast[CARD_ART * CARD_ART],
+               art_last[CARD_ART_LAST * CARD_ART_LAST];
+static struct card cards[QUAVER_CARD_KINDS] = {
+    [QUAVER_CARD_MUSIC]   = { .art = art_music,   .art_px = CARD_ART },
+    [QUAVER_CARD_PODCAST] = { .art = art_podcast, .art_px = CARD_ART },
+    [QUAVER_CARD_LAST]    = { .art = art_last,    .art_px = CARD_ART_LAST },
+};
 
 static struct card *card_of(int kind)
 {
@@ -102,6 +113,24 @@ static void fmt_left(char *buf, size_t size, long pos, long len)
  * card draws (the position moves while it plays) */
 static bool fetch(int kind, struct card *c)
 {
+    if (kind == QUAVER_CARD_LAST)       /* Orbit's Home (B1-T74) */
+    {
+        const struct quaver_resume_info *i = quaver_resume_last();
+        if (!i)
+            return false;
+        strmemccpy(c->path, i->path, sizeof(c->path));
+        strmemccpy(c->cover, i->cover, sizeof(c->cover));
+        strmemccpy(c->title, i->title, sizeof(c->title));
+        if (i->artist[0] && i->album[0] && strcmp(i->artist, i->album))
+            snprintf(c->detail, sizeof(c->detail), "%s \xc2\xb7 %s",
+                     i->artist, i->album);
+        else
+            strmemccpy(c->detail, i->artist[0] ? i->artist : i->album,
+                       sizeof(c->detail));
+        c->pos = i->elapsed;
+        c->len = i->length;
+        return true;
+    }
     static struct quaver_resume_info r;
     if (!(kind == QUAVER_CARD_MUSIC ? quaver_resume_music_get(&r)
                                     : quaver_resume_podcast_get(&r)))
@@ -125,25 +154,29 @@ static bool fetch(int kind, struct card *c)
 
 /* --- the cover ---------------------------------------------------------- */
 
+static bool decode_no_memory;   /* the last decode() couldn't allocate */
+
 /* the decoder's buffer: struct bitmap, the pixels, the JPEG overhead */
 static int decode(int fd, struct card *c, const struct mp3_albumart *aa,
                   bool bmp_file)
 {
 #ifdef HAVE_JPEG
-    size_t size = sizeof(struct bitmap) + sizeof(c->art) + JPEG_DECODE_OVERHEAD
-                  + 64;
+    size_t size = sizeof(struct bitmap) + c->art_px * c->art_px * sizeof(fb_data)
+                  + JPEG_DECODE_OVERHEAD + 64;
 #else
-    size_t size = sizeof(struct bitmap) + sizeof(c->art) + 64;
+    size_t size = sizeof(struct bitmap) + c->art_px * c->art_px * sizeof(fb_data)
+                  + 64;
 #endif
     if (audio_status())        /* never while something plays (B1-T31) */
         return -1;
     int h = core_alloc(size);
+    decode_no_memory = h <= 0;
     if (h <= 0)
         return -1;
     char *buf = core_get_data_pinned(h);
     struct bitmap *bm = (struct bitmap *)ALIGN_UP((uintptr_t)buf, sizeof(long));
-    bm->width = CARD_ART;
-    bm->height = CARD_ART;
+    bm->width = c->art_px;
+    bm->height = c->art_px;
     bm->data = (unsigned char *)(bm + 1);
 #if (LCD_DEPTH > 1)
     bm->maskdata = NULL;
@@ -166,7 +199,7 @@ static int decode(int fd, struct card *c, const struct mp3_albumart *aa,
         rc = read_bmp_fd(fd, bm, max, format, NULL);
     (void)bmp_file;
     if (rc > 0 && bm->width > 0 && bm->height > 0
-        && bm->width <= CARD_ART && bm->height <= CARD_ART)
+        && bm->width <= c->art_px && bm->height <= c->art_px)
     {
         c->art_w = bm->width;
         c->art_h = bm->height;
@@ -227,30 +260,16 @@ static bool load_art_file(struct card *c)
     return !file_first && c->cover[0] && decode_file(c, c->cover);
 }
 
-/* The playing track's: playback's album art (decoded already, at a skin's
- * size), averaged down to fit CARD_ART. No allocation. */
-static bool copy_playing_art(struct card *c)
+/* src averaged down to fit px x px, into dst */
+static bool fit_art(const struct bitmap *src_bm, int px, fb_data *dst,
+                    int *w, int *h)
 {
-#ifdef HAVE_ALBUMART
-    struct bitmap *best = NULL;
-    for (int slot = 0; slot < 4; slot++)
-    {
-        int hid = playback_current_aa_hid(slot);
-        struct bitmap *bm;
-        if (hid < 0 || bufgetdata(hid, 0, (void **)&bm) <= 0 || !bm
-            || bm->width <= 0 || bm->height <= 0)
-            continue;
-        if (!best || bm->width > best->width)
-            best = bm;
-    }
-    if (!best)
-        return false;
-    int sw = best->width, sh = best->height;
+    int sw = src_bm->width, sh = src_bm->height;
     int s = MAX(sw, sh);
-    int dw = (sw * CARD_ART + s / 2) / s, dh = (sh * CARD_ART + s / 2) / s;
+    int dw = (sw * px + s / 2) / s, dh = (sh * px + s / 2) / s;
     if (dw < 1 || dh < 1)
         return false;
-    const fb_data *src = (const fb_data *)best->data;
+    const fb_data *src = (const fb_data *)src_bm->data;
     for (int y = 0; y < dh; y++)
     {
         int y0 = y * sh / dh, y1 = MAX((y + 1) * sh / dh, y0 + 1);
@@ -267,12 +286,33 @@ static bool copy_playing_art(struct card *c)
                     b += RGB_UNPACK_BLUE(p);
                     n++;
                 }
-            c->art[y * dw + x] = FB_SCALARPACK(LCD_RGBPACK(r / n, g / n, b / n));
+            dst[y * dw + x] = FB_SCALARPACK(LCD_RGBPACK(r / n, g / n, b / n));
         }
     }
-    c->art_w = dw;
-    c->art_h = dh;
+    *w = dw;
+    *h = dh;
     return true;
+}
+
+/* The playing track's: playback's album art (decoded already, at a skin's
+ * size), averaged down to fit the card's. No allocation. */
+static bool copy_playing_art(struct card *c)
+{
+#ifdef HAVE_ALBUMART
+    struct bitmap *best = NULL;
+    for (int slot = 0; slot < 4; slot++)
+    {
+        int hid = playback_current_aa_hid(slot);
+        struct bitmap *bm;
+        if (hid < 0 || bufgetdata(hid, 0, (void **)&bm) <= 0 || !bm
+            || bm->width <= 0 || bm->height <= 0)
+            continue;
+        /* the card's own size as it is, else the largest */
+        if (!best || (best->width != c->art_px &&
+                      (bm->width == c->art_px || bm->width > best->width)))
+            best = bm;
+    }
+    return best && fit_art(best, c->art_px, c->art, &c->art_w, &c->art_h);
 #else
     (void)c;
     return false;
@@ -298,6 +338,92 @@ static void load_art(struct card *c)
     c->art_tried = false;               /* try the file when it stops */
     if (id3 && !strcmp(id3->path, c->path) && copy_playing_art(c))
         c->art_tried = true;
+}
+
+/* --- Home's cover while nothing plays (B1-T74) --------------------------- */
+
+struct bitmap *quaver_card_last_art(void)
+{
+    static struct bitmap bm;
+    const struct card *c = &cards[QUAVER_CARD_LAST];
+    const struct quaver_resume_info *i = quaver_resume_last();
+    if (!i || c->art_w <= 0 || strcmp(c->art_key, i->path)
+        || global_settings.album_art == AA_OFF)
+        return NULL;
+    memset(&bm, 0, sizeof(bm));
+    bm.width = c->art_w;
+    bm.height = c->art_h;
+    bm.data = (unsigned char *)c->art;
+    return &bm;
+}
+
+void quaver_card_last_forget(void)
+{
+    cards[QUAVER_CARD_LAST].art_key[0] = '\0';
+}
+
+static void last_art_for(struct card *c, const char *path)
+{
+    if (!strcmp(c->art_key, path))
+        return;
+    strmemccpy(c->art_key, path, sizeof(c->art_key));
+    c->art_w = c->art_h = 0;
+    c->art_tried = false;
+}
+
+/* After the action update has pushed the screen (the status bar's handler
+ * is registered first): the first Home after power on doesn't wait for the
+ * cover. */
+void quaver_card_last_tick(void)
+{
+    static unsigned int shown;
+    static bool was_stopped;
+    static long next_try;
+    struct card *c = &cards[QUAVER_CARD_LAST];
+
+    if (audio_status())
+    {
+        /* kept as it plays, so it's there at once when playback stops */
+        const struct mp3entry *id3 = audio_current_track();
+        was_stopped = false;
+        if (!id3 || !id3->path[0])
+            return;
+        last_art_for(c, id3->path);
+        if (!c->art_tried && copy_playing_art(c))
+            c->art_tried = true;
+        return;
+    }
+    if (get_current_activity() != ACTIVITY_MAINMENU)
+        return;
+#ifdef HAVE_LCD_ENABLE
+    /* the status bar, the card's text, isn't drawn while the screen is off */
+    if (!lcd_active())
+        return;
+#endif
+    const struct quaver_resume_info *i = quaver_resume_last();
+    bool redraw = !was_stopped || shown != quaver_resume_last_serial();
+    was_stopped = true;
+    shown = quaver_resume_last_serial();
+    if (i)
+    {
+        last_art_for(c, i->path);
+        if (!c->art_tried && !quaver_is_sound(i->path) &&
+            !TIME_BEFORE(current_tick, next_try))
+        {
+            strmemccpy(c->path, i->path, sizeof(c->path));
+            strmemccpy(c->cover, i->cover, sizeof(c->cover));
+            decode_no_memory = false;
+            if (load_art_file(c))
+                redraw = true;
+            else
+                c->art_w = c->art_h = 0;
+            /* a database commit holds the memory: again later */
+            c->art_tried = !decode_no_memory;
+            next_try = decode_no_memory ? current_tick + HZ : current_tick;
+        }
+    }
+    if (redraw)
+        button_queue_post(BUTTON_REDRAW, 0);
 }
 
 /* --- the API ------------------------------------------------------------ */
@@ -365,6 +491,15 @@ int quaver_card_kind(const struct gui_synclist *l)
 #endif
     if (quaver_podcasts_card(l))
         return QUAVER_CARD_PODCAST;
+    /* B1-T74: Orbit's Home draws Player as a card while nothing plays and
+     * there's something to resume (Line's is apps/quaver_home.c) */
+    if (global_settings.quaver_theme == QUAVER_THEME_ORBIT && quaver_home_list(l))
+    {
+        struct card *c = &cards[QUAVER_CARD_LAST];
+        c->valid = fetch(QUAVER_CARD_LAST, c);
+        if (c->valid)
+            return QUAVER_CARD_LAST;
+    }
     return QUAVER_CARD_NONE;
 }
 
@@ -381,7 +516,10 @@ const char *quaver_card_detail(const struct gui_synclist *l, int item)
 
 bool quaver_card_has_cover(const struct gui_synclist *l)
 {
-    struct card *c = card_of(quaver_card_kind(l));
+    int kind = quaver_card_kind(l);
+    struct card *c = card_of(kind);
+    if (kind == QUAVER_CARD_LAST)
+        return quaver_card_last_art() != NULL;
     return c && c->valid && c->art_w > 0;
 }
 
@@ -511,22 +649,29 @@ void quaver_card_draw(int what, const struct gui_synclist *l,
         case QUAVER_CARD_DRAW_COVER:
         {
             int s = MIN(MIN(w, h), CARD_ART);
-            if (c->art_w > 0 && c->art_w >= s - 1 && c->art_h >= s - 1)
+            const fb_data *art = c->art;
+            int aw = c->art_w, ah = c->art_h;
+            if (c == &cards[QUAVER_CARD_LAST])  /* Line's size: made smaller */
+            {
+                static fb_data small[CARD_ART * CARD_ART];
+                const struct bitmap *bm = quaver_card_last_art();
+                art = small;
+                if (!bm || !fit_art(bm, CARD_ART, small, &aw, &ah))
+                    aw = ah = 0;
+            }
+            if (aw > 0 && aw >= s - 1 && ah >= s - 1)
             {
                 /* a square cover fills the tile */
-                display->bitmap_part(c->art, (c->art_w - s) / 2,
-                                     (c->art_h - s) / 2, STRIDE(SCREEN_MAIN,
-                                     c->art_w, c->art_h), 0, 0, s, s);
+                display->bitmap_part(art, (aw - s) / 2, (ah - s) / 2,
+                                     STRIDE(SCREEN_MAIN, aw, ah), 0, 0, s, s);
             }
             else
             {
                 display->set_foreground(fg);
                 display->fillrect(0, 0, s, s);
-                if (c->art_w > 0)
-                    display->bitmap_part(c->art, 0, 0, STRIDE(SCREEN_MAIN,
-                                         c->art_w, c->art_h),
-                                         (s - c->art_w) / 2, (s - c->art_h) / 2,
-                                         c->art_w, c->art_h);
+                if (aw > 0)
+                    display->bitmap_part(art, 0, 0, STRIDE(SCREEN_MAIN, aw, ah),
+                                         (s - aw) / 2, (s - ah) / 2, aw, ah);
             }
             fill_corners(display, bg, FILL_OUTSIDE, 0, 0, s, s, ART_R_X8, 0);
             display->set_foreground(fg);

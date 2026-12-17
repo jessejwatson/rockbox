@@ -255,6 +255,9 @@ func TestItemShowNext(t *testing.T) {
 	if rs.Show("wps") != "On" || rs.Show("root") != "Off" || rs.Show("files") != "Off" || rs.Next("files", 1) != "wps" {
 		t.Fatal("resume on power on")
 	}
+	if rs.Default != "root" { // B1-T74: the player starts on Home
+		t.Fatal("resume on power on is Off by default:", rs.Default)
+	}
 	st, _ := LookupItem("screen-timeout")
 	if st.Show("off") != "Never" || st.Show("on") != "Always" || st.Show("90") != "1.5 min" || st.Show("4500") != "1¼ h" {
 		t.Fatal("screen timeout")

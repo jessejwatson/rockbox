@@ -614,7 +614,7 @@ static int parse_quaver_home_draw(struct skin_element *element,
 {
     (void)wps_data;
     int n = element->params_count > 0 ? get_param(element, 0)->data.number : -1;
-    if (n < 0 || n > 2)
+    if (n < 0 || n > 3)
         return WPS_ERROR_INVALID_PARAM;
     token->value.i = n;
     return 0;
@@ -2545,6 +2545,7 @@ static int skin_element_callback(struct skin_element* element, void* data)
                 case SKIN_TOKEN_QUAVER_ART_ROUND:  /* quaver (B1-T66) */
                     function = parse_quaver_show_cover;
                     break;
+                case SKIN_TOKEN_QUAVER_LAST:       /* quaver (B1-T74) */
                 case SKIN_TOKEN_QUAVER_HOME_DRAW:  /* quaver (KM-T07) */
                     function = parse_quaver_home_draw;
                     break;

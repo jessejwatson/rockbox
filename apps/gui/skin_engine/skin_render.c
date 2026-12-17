@@ -100,6 +100,7 @@ static unsigned quaver_card_pending;
 /* quaver (KM-T07): %QD(0) in this viewport: Line's Home drawn after its
  * lines, as the card's drawings are */
 static bool quaver_home_pending;
+static bool quaver_home_progress_pending;   /* %QD(3), B1-T74 */
 #else
 #define LIST_DRAW() false
 #endif
@@ -239,7 +240,12 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
             break;
         /* quaver (KM-T07): Line's Home's list layer (apps/quaver_home.c) */
         case SKIN_TOKEN_QUAVER_HOME_DRAW:
-            if (do_refresh && LIST_DRAW())
+            if (token->value.i == 3)    /* the status bar's (B1-T74) */
+            {
+                if (do_refresh && !LIST_DRAW())
+                    quaver_home_progress_pending = true;
+            }
+            else if (do_refresh && LIST_DRAW())
             {
                 if (token->value.i)
                     quaver_home_colour(token->value.i,
@@ -848,7 +854,8 @@ static struct bitmap *quaver_skin_bitmap(struct wps_data *data,
     return &img->bm;
 }
 
-static void quaver_home_draw_skin(struct gui_wps *gwps, struct viewport *vp)
+static void quaver_home_draw_skin(struct gui_wps *gwps, struct viewport *vp,
+                                  bool progress)
 {
     struct wps_data *data = gwps->data;
     struct quaver_home_images im = {
@@ -870,6 +877,13 @@ static void quaver_home_draw_skin(struct gui_wps *gwps, struct viewport *vp)
             im.art = bm;
     }
 #endif
+    if (progress)
+    {
+        quaver_home_progress(gwps->display, vp, &im);
+        return;
+    }
+    if (!im.art)    /* nothing plays: what OK resumes (B1-T74) */
+        im.art = quaver_card_last_art();
     quaver_home_draw(gwps->display, vp, &im);
 }
 #endif
@@ -999,7 +1013,12 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
     if (quaver_home_pending)
     {
         quaver_home_pending = false;
-        quaver_home_draw_skin(gwps, &skin_viewport->vp);
+        quaver_home_draw_skin(gwps, &skin_viewport->vp, false);
+    }
+    if (quaver_home_progress_pending)
+    {
+        quaver_home_progress_pending = false;
+        quaver_home_draw_skin(gwps, &skin_viewport->vp, true);
     }
 #endif
     wps_display_images(gwps, &skin_viewport->vp);

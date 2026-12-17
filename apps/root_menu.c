@@ -449,6 +449,16 @@ static int wpsscrn(void* param)
     }
 #endif
 
+#ifdef QUAVER
+    /* quaver (B1-T74): Now Playing closed as playback stopped
+     * (do_wps_exit(), the only GO_TO_PREVIOUS* here), and a database
+     * commit took the memory it played from: back in Now Playing after it,
+     * not Home. Not after BACK in UTL-T22's wait (GO_TO_ROOT). */
+    while ((ret_val == GO_TO_PREVIOUS || ret_val == GO_TO_PREVIOUS_BROWSER)
+           && quaver_resume_after_commit())
+        ret_val = gui_wps_show();
+#endif
+
     if (ret_val == GO_TO_PLAYLIST_VIEWER
         || ret_val == GO_TO_PLUGIN
         || ret_val == GO_TO_WPS

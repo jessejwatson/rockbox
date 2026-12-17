@@ -78,8 +78,9 @@ var Items = []Item{
 		Choices: []Choice{{"line", "Line"}, {"orbit", "Orbit"}}},
 
 	// stock "start in screen": On = Now Playing (wps), Off = the menu (root);
-	// other start screens (Advanced) show as Off, as on the player
-	{Key: "resume", Name: "start in screen", Section: "Behaviour", Label: "Resume on Power On", Default: "wps",
+	// other start screens (Advanced) show as Off, as on the player. Off by
+	// default since B1-T74 (it was On)
+	{Key: "resume", Name: "start in screen", Section: "Behaviour", Label: "Resume on Power On", Default: "root",
 		Choices: []Choice{{"root", "Off"}, {"wps", "On"}}, Other: "Off"},
 	// brightness range: firmware/export/config/erosqnative.h
 	{Key: "brightness", Name: "brightness", Section: "Behaviour", Label: "Screen Brightness", Min: 1, Max: 255, Step: 1, Default: "70"},

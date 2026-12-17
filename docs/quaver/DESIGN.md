@@ -166,10 +166,12 @@ became *Music* and *Podcasts* moved out of it to Home in B1-T51), in a list titl
 - **Icons:** frames of `titles.bmp`, the list titles' 24 px strip (Line's icons in the text colour).
 - **Art:** the cover with its corners rounded by `%Cd%Qu(7)` (B1-T66; it was `artmask.bmp`, see
   [Rounded album art](#rounded-album-art)). Without art, Now Playing's tile (`noart.bmp`).
-- **Nothing playing** (playback stopped: a new card, a cleared or finished playlist, or a restart with *Resume on
-  Power On* off): the tile, "Nothing playing", "Pick something in / Music or Podcasts", and the segments empty.
-  *Player* still does what it did: it resumes the last playlist if there is one, else opens Music
-  (`root_menu.c`). The skin can't tell those two apart without a new tag.
+- **Stopped, with something to resume** (B1-T74: after a restart, a stop, a sleep timer): what *Player*
+  resumes, with its cover, title, artist, album and the segments at its saved position. See
+  [Home's card while nothing plays](#homes-card-while-nothing-plays-b1-t74).
+- **Nothing playing** (nothing to resume: a new card, a cleared or finished playlist, the file gone): the tile,
+  "Nothing playing", "Pick something in / Music or Podcasts", and the segments empty. *Player* opens Music
+  (`root_menu.c`).
 - **Paused:** the song, as when playing.
 - **OK** is unchanged: *Player* opens Now Playing (or resumes, or opens Music), *Music*, *Podcasts* and
   *Settings* open them. *Podcasts* is `GO_TO_QUAVER_PODCASTS`, a root screen of its own (`root_menu.c`, appended
@@ -2106,7 +2108,69 @@ same since boot (`quaver_home_frames_line()`). KM-T07 was built without an H2 at
 read on one.
 
 **Orbit** has no card on Home (*Player* is an item of the ring like the rest), so nothing crowds its ring: KM-T07
-leaves it unchanged.
+leaves it unchanged. (B1-T74: while nothing plays, *Player* is drawn as a resume card when there's something to
+resume.)
+
+## Home's card while nothing plays (B1-T74)
+
+The player starts on Home, silent: stock's `start in screen` defaults to `root` (*Resume on Power On* Off) instead of
+USA-T01's `wps`. `config.cfg` only holds values that differ from the default, so a card that never changed it moves
+to Off, and one that turned it On by hand keeps On. The companion's default (`resume`, `devsettings/spec.go`) is the
+same.
+
+**What the card shows** is exactly what OK on *Player* does (`wpsscrn()`, `root_menu.c`), from
+`quaver_resume_last()` (`apps/quaver_resume.c`):
+
+1. A sound played last (`quaver_sounds_was_last()`, and Sounds can open, as in `wpsscrn()`): the sound, by its name,
+   with "Sounds" under it and no progress. OK opens Sounds.
+2. Stock's resume point (`global_status.resume_index` not -1): its track at `resume_elapsed`. Stock keeps only
+   the track's checksum (`resume_crc32`, a CRC-32 of its path), and its playlist isn't read until it's resumed. So the
+   path is the one kept by Quaver whose checksum it is:
+   - `/.quaver/last-played`, new: the path of whatever last played (a song, an episode, the briefing, a sound),
+     written when it changes (the action update);
+   - the episode (`/.quaver/last-episode`);
+   - the music (`last-music.state`): its song, or the song kept after it, `next`.
+
+   A song removed since: `music_check_files()` moves the music on to the next one that's still there, and stock does
+   the same when it resumes, at the same position. `last-music.state` now keeps the removed song's checksum
+   (`was: <crc>`), so the card shows that next song. If none of them is there any more, the card says "Nothing
+   playing".
+   An episode: `quaver_podcasts_tick()` moves it on to its own saved position if that's more than 2 s later
+   (`podcasts.state`), so the card shows that position too.
+3. Otherwise nothing: "Nothing playing".
+
+Kids Mode: only what `quaver_kids_allows_track()` allows, else "Nothing playing".
+
+**Cheap to draw.** The skin asks at each update. The answer is kept, and worked out again (tags read, files checked)
+only when what it depends on changes: B1-T57's generation (a save, a play, USB), the resume point, Kids Mode, and
+whether a sound played last. It's `NULL` while something plays: the card then shows playback's own track.
+
+**The cover** (`apps/quaver_card.c`, `QUAVER_CARD_LAST`): kept from playback's album art while the track plays
+(scaled to 78 px, no allocation), so it's there as soon as playback stops. After a restart it's read from the
+card once Home is on the screen: the cover file next to it, else its embedded art, at 78 px into a static buffer,
+through a `core_alloc()` taken only while nothing plays. If a database commit holds the memory, it tries again a
+second later. Then Home is drawn again (`BUTTON_REDRAW`), so the first Home after power on doesn't wait for it.
+While the screen is off, this waits until it's on. Orbit's 44 px card makes it smaller.
+
+**Skins.** `%QP(1)`, `%QP(2)`, `%QP(3)` give its title, artist and album, and nothing when there's nothing to resume
+or something plays. Line's group h (the card) and group c (the small card, the hidden part shown) show them in the
+`%?mp` stopped branch, and `%QD(3)` draws the segments at its position. The art is Home's own
+(`quaver_home_draw_skin()`, as when playing), so the slide's frames get it too. Orbit's Home: `quaver_card_kind()`
+makes *Player* (item 0) a resume card while nothing plays and there's something to resume, and its title is
+`%QP(1)` (the card's `%LT` would be "Player"). OK still goes through *Player*.
+
+**While playback is stopped without a restart** (a sleep timer, USB, the end of a stop): the same. After USB, the
+files are read again (`quaver_resume_after_usb()`), so a song removed by a sync is skipped, and the cover read again.
+
+**Why it used to play, then go to Home** (with *Resume on Power On* On): with *Light / Dark* Scheduled and a
+boundary passed while the player was off, it booted in the saved theme, started playing in Now Playing, then the
+first action update switched the theme (`quaver_appearance_tick()`). Loading a theme stops playback (stock's
+`settings_apply_skins()`), and Now Playing, with nothing playing, returned to Home. Reproduced in the simulator.
+The same happened at the boundary while you listened. Now the boot's switch is made in
+`quaver_pending_settings()`, before the first screen, and a switch while something plays starts it again at the same
+place (paused if it was). A second suspect, not reproduced: after a sync, the database's commit (with auto-update
+on) can take the playing track's buffer, which stops playback. `wpsscrn()` now waits for the commit
+(`quaver_resume_after_commit()`, the UTL-T22 wait) and goes back to Now Playing.
 
 ## Boot screen
 

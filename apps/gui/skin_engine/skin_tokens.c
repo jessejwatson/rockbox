@@ -1551,6 +1551,14 @@ const char *get_token_value(struct gui_wps *gwps,
             snprintf(buf, buf_size, "%d", state);
             return buf;
         }
+        /* quaver (B1-T74): what Home's Player resumes */
+        case SKIN_TOKEN_QUAVER_LAST:
+        {
+            const struct quaver_resume_info *last = quaver_resume_last();
+            const char *s = !last ? NULL : token->value.i == 1 ? last->title
+                          : token->value.i == 2 ? last->artist : last->album;
+            return s && *s ? s : NULL;
+        }
         /* quaver (B1-T62): the podcast chapter playing */
         case SKIN_TOKEN_QUAVER_CHAPTER:
             return quaver_chapter_title(quaver_chapter_current());

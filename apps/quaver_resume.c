@@ -34,6 +34,9 @@
  *       starting: TRACK_FINISH, in the audio thread).
  *   /.quaver/last-episode  the path of the episode played last; its
  *       position is podcasts.state's.
+ *   /.quaver/last-played  the path of whatever played last (B1-T74: a song,
+ *       an episode, the briefing, a sound), for Home's card while nothing
+ *       plays. Written as a track starts.
  *
  * Every file is written to a .tmp and renamed over the old one.
  *
@@ -70,6 +73,8 @@
 #include "tree.h"
 #include "root_menu.h"
 #include "metadata.h"
+#include "crc32.h"
+#include "pathfuncs.h"
 #ifdef HAVE_TAGCACHE
 #include "tagtree.h"
 #endif
@@ -84,6 +89,8 @@
 #define MUSIC_STATE_TMP   QUAVER_DATA_DIR "/last-music.state.tmp"
 #define LAST_EPISODE      QUAVER_DATA_DIR "/last-episode"
 #define LAST_EPISODE_TMP  QUAVER_DATA_DIR "/last-episode.tmp"
+#define LAST_PLAYED       QUAVER_DATA_DIR "/last-played"
+#define LAST_PLAYED_TMP   QUAVER_DATA_DIR "/last-played.tmp"
 
 #define NEXT_MAX    8
 #define SAVE_EVERY  (30 * HZ)
@@ -101,6 +108,8 @@ struct music_state {
     bool has;
     int index, display, count;
     unsigned long crc, elapsed, offset, length;
+    unsigned long was;      /* the crc of the song it was before its file
+                               went (music_check_files()), 0: the same */
     char label[QUAVER_RESUME_TEXT];
     char track[MAX_PATH];
     int next_count;
@@ -109,10 +118,12 @@ struct music_state {
 static struct music_state ms;
 
 static char episode[MAX_PATH];      /* the last episode, "" none */
+static char played[MAX_PATH];       /* the last track of any kind, "" none */
 static volatile unsigned int generation;
 static struct mutex mtx;            /* ms and its file: UI and audio thread */
 static bool loaded;
 static char line[MAX_PATH + 64];
+static char last_tags_of[MAX_PATH]; /* last_info's tags are this file's */
 static char live_track[MAX_PATH];   /* the song that plays, */
 static bool live_gone;              /* and its file isn't there */
 
@@ -161,6 +172,8 @@ static void music_load(void)
             ms.count = num(v);
         else if (!strcmp(line, "crc"))
             ms.crc = num(v);
+        else if (!strcmp(line, "was"))
+            ms.was = num(v);
         else if (!strcmp(line, "elapsed"))
             ms.elapsed = num(v);
         else if (!strcmp(line, "offset"))
@@ -199,6 +212,8 @@ static void music_write(void)
              "offset: %lu\nlength: %lu\nlabel: %s\ntrack: %s\n",
              ms.index, ms.display, ms.count, ms.crc, ms.elapsed, ms.offset,
              ms.length, ms.label, ms.track);
+    if (ms.was)
+        fdprintf(fd, "was: %lu\n", ms.was);
     for (int i = 0; i < ms.next_count; i++)
         fdprintf(fd, "next: %d\t%lu\t%s\n", ms.next[i].index,
                  ms.next[i].crc, ms.next[i].path);
@@ -222,6 +237,8 @@ static void music_check_files(void)
             continue;
         ms.display += n->index - ms.index;
         ms.index = n->index;
+        if (!ms.was)
+            ms.was = ms.crc;    /* stock's resume still names it */
         ms.crc = n->crc;
         ms.elapsed = ms.offset = ms.length = 0;
         strmemccpy(ms.track, n->path, sizeof(ms.track));
@@ -247,6 +264,29 @@ static void episode_load(void)
     close(fd);
 }
 
+/* a one-line file, through its .tmp */
+static void write_path(const char *tmp, const char *file, const char *path)
+{
+    remove(tmp);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd < 0)
+        return;
+    fdprintf(fd, "%s\n", path);
+    if (close(fd) == 0)
+        replace_file(tmp, file);
+}
+
+static void played_load(void)
+{
+    played[0] = '\0';
+    int fd = open(LAST_PLAYED, O_RDONLY);
+    if (fd < 0)
+        return;
+    if (read_line(fd, line, sizeof(line)) > 0)
+        strmemccpy(played, line, sizeof(played));
+    close(fd);
+}
+
 static void load(void)
 {
     if (loaded)
@@ -257,6 +297,7 @@ static void load(void)
     music_check_files();
     mutex_unlock(&mtx);
     episode_load();
+    played_load();
     generation++;
 }
 
@@ -270,6 +311,8 @@ void quaver_resume_after_usb(void)
 {
     loaded = false; /* a sync may have changed the files */
     live_track[0] = '\0';
+    last_tags_of[0] = '\0';  /* its tags or cover may have changed */
+    quaver_card_last_forget();
     load();
 }
 
@@ -564,6 +607,7 @@ static void music_follow(bool now)
         ms.display = snap.display;
         ms.count = snap.count;
         ms.crc = snap.crc;
+        ms.was = 0;
         ms.next_count = snap.next_count;
         memcpy(ms.next, snap.next, snap.next_count * sizeof(ms.next[0]));
         strmemccpy(ms.track, id3->path, sizeof(ms.track));
@@ -577,6 +621,17 @@ static void music_follow(bool now)
     next_save = current_tick + SAVE_EVERY;
 }
 
+/* B1-T74: whatever plays, for Home's card once nothing does */
+static void played_follow(void)
+{
+    const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+    if (!id3 || !id3->path[0] || !strcmp(id3->path, played))
+        return;
+    strmemccpy(played, id3->path, sizeof(played));
+    write_path(LAST_PLAYED_TMP, LAST_PLAYED, played);
+    generation++;
+}
+
 #ifdef SIMULATOR
 void quaver_resume_test_tick(void);
 #endif
@@ -588,6 +643,7 @@ void quaver_resume_tick(void)
     db_label_tick();
 #endif
     music_follow(false);
+    played_follow();
 #ifdef SIMULATOR
     quaver_resume_test_tick();
 #endif
@@ -624,14 +680,7 @@ void quaver_resume_episode_started(const char *path)
     if (!strcmp(path, episode))
         return;
     strmemccpy(episode, path, sizeof(episode));
-    remove(LAST_EPISODE_TMP);
-    int fd = open(LAST_EPISODE_TMP, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    if (fd >= 0)
-    {
-        fdprintf(fd, "%s\n", path);
-        if (close(fd) == 0)
-            replace_file(LAST_EPISODE_TMP, LAST_EPISODE);
-    }
+    write_path(LAST_EPISODE_TMP, LAST_EPISODE, episode);
     generation++;
 }
 
@@ -641,6 +690,35 @@ static struct quaver_resume_info music_info, podcast_info;
 static unsigned int music_gen = ~0u, podcast_gen = ~0u;
 static char music_tags_of[MAX_PATH];    /* music_info's tags are this file's */
 static struct mp3entry tags;
+
+/* i->path's tags and cover file into i (its length too, if not known) */
+static void read_tags(struct quaver_resume_info *i)
+{
+    i->title[0] = i->artist[0] = i->album[0] = i->cover[0] = '\0';
+    int fd = open(i->path, O_RDONLY);
+    bool ok = fd >= 0 && get_metadata(&tags, fd, i->path);
+    if (fd >= 0)
+        close(fd);
+    if (ok)
+    {
+        if (tags.title)
+            strmemccpy(i->title, tags.title, sizeof(i->title));
+        if (tags.artist)
+            strmemccpy(i->artist, tags.artist, sizeof(i->artist));
+        else if (tags.albumartist)
+            strmemccpy(i->artist, tags.albumartist, sizeof(i->artist));
+        if (tags.album)
+            strmemccpy(i->album, tags.album, sizeof(i->album));
+        if (!i->length)
+            i->length = tags.length;
+#ifdef HAVE_ALBUMART
+        if (!search_albumart_files(&tags, "", i->cover, sizeof(i->cover)))
+            i->cover[0] = '\0';
+#endif
+    }
+    if (!i->title[0])
+        base_name(i->path, i->title, sizeof(i->title), true);
+}
 
 static void music_info_build(void)
 {
@@ -667,30 +745,7 @@ static void music_info_build(void)
         return;
     /* the song's tags (once per song) */
     strmemccpy(music_tags_of, i->path, sizeof(music_tags_of));
-    i->title[0] = i->artist[0] = i->album[0] = i->cover[0] = '\0';
-    int fd = open(i->path, O_RDONLY);
-    bool ok = fd >= 0 && get_metadata(&tags, fd, i->path);
-    if (fd >= 0)
-        close(fd);
-    if (ok)
-    {
-        if (tags.title)
-            strmemccpy(i->title, tags.title, sizeof(i->title));
-        if (tags.artist)
-            strmemccpy(i->artist, tags.artist, sizeof(i->artist));
-        else if (tags.albumartist)
-            strmemccpy(i->artist, tags.albumartist, sizeof(i->artist));
-        if (tags.album)
-            strmemccpy(i->album, tags.album, sizeof(i->album));
-        if (!i->length)
-            i->length = tags.length;
-#ifdef HAVE_ALBUMART
-        if (!search_albumart_files(&tags, "", i->cover, sizeof(i->cover)))
-            i->cover[0] = '\0';
-#endif
-    }
-    if (!i->title[0])
-        base_name(i->path, i->title, sizeof(i->title), true);
+    read_tags(i);
 }
 
 bool quaver_resume_music_get(struct quaver_resume_info *info)
@@ -728,6 +783,162 @@ bool quaver_resume_podcast_get(struct quaver_resume_info *info)
         info->played = false;
     }
     return info->has;
+}
+
+/* --- what Home's Player resumes while nothing plays (B1-T74) ------------ */
+
+static struct quaver_resume_info last_info;
+static unsigned int last_serial;
+
+/* as playlist_get_filename_crc32() makes stock's resume_crc32 */
+static uint32_t path_crc(const char *path)
+{
+    const char *name = path;
+#ifdef HAVE_MULTIVOLUME
+    path_strip_volume(path, &name, false);
+    if (!name)
+        name = path;
+#endif
+    return crc_32(name, strlen(name), -1);
+}
+
+/* The file wpsscrn() (root_menu.c) would play or open, into path, and where
+ * stock starts it; false: none. Stock keeps only the track's checksum, and
+ * its playlist isn't read until it's resumed: the path is the one kept
+ * here that has that checksum. */
+static bool last_find(char *path, size_t size, unsigned long *elapsed)
+{
+    *elapsed = 0;
+    if ((!quaver_kids_active() || quaver_sounds_available()) &&
+        quaver_sounds_was_last())
+    {
+        strmemccpy(path, played, size);
+        return quaver_is_sound(path) && file_exists(path);
+    }
+    if (global_status.resume_index == -1)
+        return false;
+
+    const uint32_t crc = global_status.resume_crc32;
+    path[0] = '\0';
+    if (played[0] && path_crc(played) == crc)
+        strmemccpy(path, played, size);
+    else if (episode[0] && path_crc(episode) == crc)
+        strmemccpy(path, episode, size);
+    if (path[0] && file_exists(path))
+    {
+        *elapsed = global_status.resume_elapsed;
+        return true;
+    }
+    /* the music's song (the card is from before this version, or it turned
+     * off as the song changed), or the one after it if its file is gone:
+     * playback skips to that one, and starts it at the same position */
+    bool found = false;
+    mutex_lock(&mtx);
+    music_check_files();
+    if (ms.has && (uint32_t)ms.crc == crc)
+    {
+        strmemccpy(path, ms.track, size);
+        *elapsed = global_status.resume_elapsed;
+        found = true;
+    }
+    else if (ms.has && ms.was && (uint32_t)ms.was == crc)
+    {
+        strmemccpy(path, ms.track, size);
+        *elapsed = global_status.resume_elapsed;
+        found = true;
+    }
+    for (int i = 0; ms.has && !found && i < ms.next_count; i++)
+        if ((uint32_t)ms.next[i].crc == crc && file_exists(ms.next[i].path))
+        {
+            strmemccpy(path, ms.next[i].path, size);
+            *elapsed = global_status.resume_elapsed;
+            found = true;
+        }
+    mutex_unlock(&mtx);
+    return found;
+}
+
+static void last_build(void)
+{
+    static char path[MAX_PATH];
+    static struct quaver_resume_info ep;
+    struct quaver_resume_info *i = &last_info;
+    unsigned long elapsed;
+
+    i->has = last_find(path, sizeof(path), &elapsed) &&
+             (!quaver_kids_active() || quaver_kids_allows_track(path));
+    if (!i->has)
+        return;
+    if (strcmp(last_tags_of, path))
+    {
+        memset(i, 0, sizeof(*i));
+        i->has = true;
+        strmemccpy(i->path, path, sizeof(i->path));
+        strmemccpy(last_tags_of, path, sizeof(last_tags_of));
+        if (quaver_is_sound(path))      /* no tags: its name, no progress */
+        {
+            char name[MAX_PATH];
+            quaver_sound_name(strrchr(path, '/') + 1, name, sizeof(name));
+            strmemccpy(i->title, name, sizeof(i->title));
+            strmemccpy(i->artist, QUAVER_SOUNDS_NAME, sizeof(i->artist));
+        }
+        else
+            read_tags(i);
+    }
+    i->elapsed = elapsed;
+    if (quaver_is_episode(path) && quaver_podcasts_episode(path, &ep))
+    {
+        /* quaver_podcasts_tick(): on from its own position if it's later */
+        if (!ep.played && ep.elapsed > elapsed + 2000)
+            i->elapsed = ep.elapsed;
+        if (!i->artist[0])
+            strmemccpy(i->artist, ep.artist, sizeof(i->artist));
+        if (!i->cover[0])
+            strmemccpy(i->cover, ep.cover, sizeof(i->cover));
+        if (!i->length)
+            i->length = ep.length;
+    }
+}
+
+const struct quaver_resume_info *quaver_resume_last(void)
+{
+    /* what the answer depends on: the files are only looked at again when
+     * one of these changes (skins ask at every update) */
+    static struct {
+        unsigned int gen, kids_gen;
+        uint32_t crc, elapsed;
+        int index;
+        bool kids, sound, valid;
+    } key;
+
+    if (audio_status())
+        return NULL;
+    load();
+    bool kids = quaver_kids_active(), sound = quaver_sounds_was_last();
+    unsigned int kids_gen = kids ? quaver_kids_generation() : 0;
+    if (!key.valid || key.gen != generation || key.kids_gen != kids_gen ||
+        key.crc != global_status.resume_crc32 ||
+        key.elapsed != global_status.resume_elapsed ||
+        key.index != global_status.resume_index ||
+        key.kids != kids || key.sound != sound)
+    {
+        last_build();
+        last_serial++;
+        key.valid = true;
+        key.gen = generation;   /* (last_find() may have moved it on) */
+        key.kids_gen = kids_gen;
+        key.crc = global_status.resume_crc32;
+        key.elapsed = global_status.resume_elapsed;
+        key.index = global_status.resume_index;
+        key.kids = kids;
+        key.sound = sound;
+    }
+    return last_info.has ? &last_info : NULL;
+}
+
+unsigned int quaver_resume_last_serial(void)
+{
+    return last_serial;
 }
 
 int quaver_resume_music_play(void)
@@ -900,6 +1111,11 @@ void quaver_resume_test_tick(void)
     test_dump(fd, "music", &info);
     quaver_resume_podcast_get(&info);
     test_dump(fd, "podcast", &info);
+    const struct quaver_resume_info *last = quaver_resume_last();
+    if (last)
+        test_dump(fd, "last", last);
+    else
+        fdprintf(fd, "last: none\n");
     struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
     fdprintf(fd, "playing: %s @ %lu (index %d of %d)\n", id3 ? id3->path : "-",
              id3 ? id3->elapsed : 0, playlist_get_display_index(),

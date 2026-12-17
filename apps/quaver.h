@@ -491,6 +491,10 @@ struct quaver_home_images {
 void quaver_home_colour(int which, unsigned colour);
 void quaver_home_draw(struct screen *display, struct viewport *vp,
                       const struct quaver_home_images *im);
+/* %QD(3) (B1-T74): the card's progress at rest while nothing plays, over
+ * the viewport: where OK resumes. The skin's %pb draws a playing one's. */
+void quaver_home_progress(struct screen *display, struct viewport *vp,
+                          const struct quaver_home_images *im);
 int quaver_list_jump(void);  /* the list drawn last: enum quaver_jump */
 /* %Qn / %Qm: item starts with a track number ("03 Song", "3. Song",
  * "03 - Song", "2-03 Song") and neighbour (the next item, or the one
@@ -573,6 +577,9 @@ int quaver_open_root_screen(int screen);
 bool quaver_playlist_resume_oom(void);
 bool quaver_resume_wait(void);
 bool quaver_resume_retrying(void);
+/* B1-T74: Now Playing closed as a database commit took the playing track's
+ * memory: the same wait, then true once it plays again */
+bool quaver_resume_after_commit(void);
 /* (UTL-T29) BACK left the wait: the resume finishes in the background
  * (Player then returns to Home) */
 bool quaver_resume_pending(void);
@@ -805,6 +812,16 @@ bool quaver_resume_podcast_get(struct quaver_resume_info *info);
  * in the background). */
 int quaver_resume_music_play(void);
 int quaver_resume_podcast_play(void);
+/* B1-T74: what Home's Player resumes while nothing plays, exactly what
+ * wpsscrn() (root_menu.c) does on OK: stock's resume track (a song, an
+ * episode, the briefing) at the position it starts from, or the last sound
+ * if a sound played last (title: its name; no length; OK opens Sounds).
+ * NULL while something plays, and when there's nothing to resume (a new
+ * card, a finished playlist, the file gone, or Kids Mode doesn't allow
+ * it). UI thread. Cheap: the files are looked at again only when the
+ * answer may have changed; serial changes when they were. */
+const struct quaver_resume_info *quaver_resume_last(void);
+unsigned int quaver_resume_last_serial(void);
 /* Changes whenever either one's info changes (a save, a play, USB): a
  * card drawn from get() needs drawing again. */
 unsigned int quaver_resume_generation(void);
@@ -837,9 +854,11 @@ enum {
     QUAVER_CARD_NONE = 0,
     QUAVER_CARD_MUSIC,
     QUAVER_CARD_PODCAST,
+    QUAVER_CARD_LAST,       /* B1-T74: Home's, quaver_resume_last() */
     QUAVER_CARD_KINDS
 };
 #define CARD_ART          44   /* the cover, px (Line and Orbit) */
+#define CARD_ART_LAST     78   /* Home's, as its playing art (Line's %Cl) */
 #define CARD_BORDER_W     2    /* %Qo's border, px */
 #define CARD_BORDER_R_X8  (10 * 8)  /* its corner radius, 1/8 px */
 #define QUAVER_CUSTOMACTION_RESUME 0x72  /* Music's card (apps/tree.c) */
@@ -860,6 +879,14 @@ bool quaver_card_has_cover(const struct gui_synclist *l);
 enum { QUAVER_CARD_DRAW_COVER, QUAVER_CARD_DRAW_BORDER, QUAVER_CARD_DRAW_PROGRESS };
 void quaver_card_draw(int what, const struct gui_synclist *l,
                       struct screen *display, struct viewport *vp);
+/* B1-T74: Home's cover while nothing plays: kept from playback's album art
+ * as it plays, else read from the card once Home is on the screen, then
+ * Home is drawn again (last_tick: each action update). NULL: none (yet).
+ * _forget: after USB, the file may be another. */
+struct bitmap;
+struct bitmap *quaver_card_last_art(void);
+void quaver_card_last_tick(void);
+void quaver_card_last_forget(void);
 /* the lists with a card: Music's root (apps/tree.c), Podcasts' shows */
 bool quaver_tree_card(const struct gui_synclist *l);
 bool quaver_podcasts_card(const struct gui_synclist *l);
