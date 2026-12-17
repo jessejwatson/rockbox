@@ -81,7 +81,7 @@
 #include "backdrop.h"
 #include "statusbar-skinned.h"
 #ifdef QUAVER
-#include "quaver.h" /* quaver (KM-T02): QUAVER_HOME_POSITIONS */
+#include "quaver.h"
 #endif
 
 #define WPS_ERROR_INVALID_PARAM         -1
@@ -607,14 +607,14 @@ static int parse_quaver_show_cover(struct skin_element *element,
 #endif
 
 #ifdef QUAVER
-/* quaver (KM-T02): %QH(n), %Qq(n), %Qz(n): Line's Home row position */
-static int parse_quaver_home_row(struct skin_element *element,
-                                 struct wps_token *token,
-                                 struct wps_data *wps_data)
+/* quaver (KM-T07): %QD(n), Line's Home: 0 draw, 1 muted, 2 accent */
+static int parse_quaver_home_draw(struct skin_element *element,
+                                  struct wps_token *token,
+                                  struct wps_data *wps_data)
 {
     (void)wps_data;
     int n = element->params_count > 0 ? get_param(element, 0)->data.number : -1;
-    if (n < 0 || n >= QUAVER_HOME_POSITIONS)
+    if (n < 0 || n > 2)
         return WPS_ERROR_INVALID_PARAM;
     token->value.i = n;
     return 0;
@@ -2545,10 +2545,8 @@ static int skin_element_callback(struct skin_element* element, void* data)
                 case SKIN_TOKEN_QUAVER_ART_ROUND:  /* quaver (B1-T66) */
                     function = parse_quaver_show_cover;
                     break;
-                case SKIN_TOKEN_QUAVER_HOME_ROW_NAME:  /* quaver (KM-T02) */
-                case SKIN_TOKEN_QUAVER_HOME_ROW_STYLE:
-                case SKIN_TOKEN_QUAVER_HOME_ROW_ICON:
-                    function = parse_quaver_home_row;
+                case SKIN_TOKEN_QUAVER_HOME_DRAW:  /* quaver (KM-T07) */
+                    function = parse_quaver_home_draw;
                     break;
 #endif
                 case SKIN_TOKEN_DISABLE_THEME:

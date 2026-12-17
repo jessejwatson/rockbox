@@ -413,30 +413,65 @@ void quaver_list_reset(struct gui_synclist *l);
 void quaver_list_drawing(const struct gui_synclist *l);
 /* B1-T38: the list drawn last is Home's own (quaver_home_list()) */
 bool quaver_list_home_shown(void);
-/* Line's Home (B1-T51, DB-T14, KM-T02; apps/quaver_list.c): the card and
- * Music and Podcasts fill the page; the hidden part (Daily Briefing, Kids
- * Mode, Settings; or Leave Kids Mode) is under them, uncovered by the
- * wheel's extra travel past the page's last row (as for Jump to top), which
- * slides the rows up under the card in QUAVER_HOME_FRAMES frames. The rows
- * sit 48 px apart; the skin has QUAVER_HOME_POSITIONS places for a row,
- * tops 112 to 232 px, 12 px apart (148 and 196 hold the two rows at rest;
- * those above 142 are cut off at the card's edge during a slide).
+/* Line's Home (B1-T51, DB-T14, KM-T02, KM-T07; apps/quaver_list.c): the
+ * card and Music and Podcasts fill the page; the hidden part (Daily
+ * Briefing, Sounds, Kids Mode, Settings; or Leave Kids Mode) is under them,
+ * uncovered by the wheel's extra travel past the page's last row (as for
+ * Jump to top). KM-T07: as it opens the card shrinks to half its height
+ * (its art and title stay) and the rows slide up, one eased motion; a
+ * window of three rows then shows the hidden part. The rows sit 48 px
+ * apart, 6 px under the card.
  * %Qh, quaver_home_layout(): 0 when the list drawn last isn't Line's Home,
  * else: */
 #define QUAVER_HOME_CARD     1  /* the card selected */
-#define QUAVER_HOME_ROWS     2  /* a row selected */
-#define QUAVER_HOME_SLIDE    3  /* the rows sliding (a frame) */
-#define QUAVER_HOME_FRAMES   3
-#define QUAVER_HOME_FRAME_TICKS (HZ / 30)  /* a frame's time on screen */
-#define QUAVER_HOME_POSITIONS 11
-/* the row at position pos: its name (%QH(pos)), NULL if none; *style
- * (%Qq(pos)); *icon, titles.bmp's frame from 1 (%Qz(pos)) */
+#define QUAVER_HOME_ROWS     2  /* a row selected, the card whole */
+#define QUAVER_HOME_SLIDE    3  /* a frame of a slide: the firmware draws
+                                   the card's text too */
+#define QUAVER_HOME_COMPACT  4  /* the hidden part shown, the card small */
+/* A row's look */
 #define QUAVER_HOME_ROW           1  /* bordered */
 #define QUAVER_HOME_ROW_SEL       2  /* bordered, selected (the accent) */
 #define QUAVER_HOME_ROW_PLAIN     3  /* no border (the last hidden row) */
 #define QUAVER_HOME_ROW_PLAIN_SEL 4  /* ... selected: its name in the accent */
-const char *quaver_home_row(int pos, int *style, int *icon);
+/* What Line's Home draws now (quaver_home_scene(), NULL if it isn't the
+ * list drawn last): the card's shrink, 0 (whole) to QUAVER_HOME_K
+ * (compact), and the rows with their tops on the screen */
+#define QUAVER_HOME_K        256
+#define QUAVER_HOME_MAX_ROWS 12
+struct quaver_home_scene {
+    int k;
+    bool card_sel;
+    bool frame;                 /* %Qh 3 */
+    int nrows;
+    struct {
+        int16_t top;
+        int8_t style;           /* QUAVER_HOME_ROW_* */
+        int8_t icon;            /* titles.bmp's frame, from 1; 0 none */
+        char name[32];
+    } row[QUAVER_HOME_MAX_ROWS];
+};
+const struct quaver_home_scene *quaver_home_scene(void);
+/* the slides' frame times, a line of four, for the debug menu */
+const char *quaver_home_frames_line(int line, char *buf, size_t size);
 int quaver_home_layout(void);
+/* %QD(n), apps/quaver_home.c: Line's Home's list layer (the card's border
+ * and art, the rows, the fade; in a slide's frames the card's text and
+ * progress too), drawn by the firmware in a list draw, with the skin's own
+ * images, fonts and colours. %QD(1) and %QD(2) first give it the muted
+ * text colour and the accent (their viewport's %Vf); %QD(0) draws, in its
+ * viewport's %Vf (text) and %Vb (page). */
+struct bitmap;
+struct screen;
+struct viewport;
+struct quaver_home_images {
+    struct bitmap *frame, *framesel;    /* 9-segment borders */
+    struct bitmap *noart, *titles, *segon, *segoff, *fade;
+    int titles_h;                       /* a titles.bmp frame's height */
+    struct bitmap *art;                 /* the playing track's, or NULL */
+};
+void quaver_home_colour(int which, unsigned colour);
+void quaver_home_draw(struct screen *display, struct viewport *vp,
+                      const struct quaver_home_images *im);
 int quaver_list_jump(void);  /* the list drawn last: enum quaver_jump */
 /* %Qn / %Qm: item starts with a track number ("03 Song", "3. Song",
  * "03 - Song", "2-03 Song") and neighbour (the next item, or the one

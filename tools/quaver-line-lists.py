@@ -96,9 +96,10 @@ def font_width(name, text):
     return w
 
 
-# Home (the root menu, B1-T35, B1-T51) is drawn by its own viewports: list
-# viewports for the borders, the art and the rows (home_list()), status bar
-# viewports for the card's text and progress (home()); the other list
+# Home (the root menu, B1-T35, B1-T51, KM-T07): its list layer (the card's
+# border and art, the rows) is the firmware's, in a list viewport
+# (home_list()); status bar viewports draw the card's text and progress at
+# rest (home()); the other list
 # viewports draw nothing there. Its title is Quaver's name (QUAVER_NAME in
 # apps/quaver.h).
 HOME = '%if(%Lt,=,Quaver)'
@@ -229,23 +230,13 @@ def cards(c):
 # on).
 REDRAW = '%ss(0,0,%Lt)'
 
-# Home (B1-T51; KM-T02 made it any rows): %Qh, what it shows
-# (QUAVER_HOME_* in apps/quaver.h): the card selected (1), a row selected
-# (2), the rows sliding (3). The rows are drawn by position: 11 places for
-# a row's top, 112 to 232 px, 12 px apart (QH_POS0, QH_STEP); %QH(n) is
-# the name of the row there, %Qq(n) its look (1 bordered, 2 that selected,
-# 3 no border, 4 that selected: its name in the accent), %Qz(n) its icon's
-# frame in titles.bmp. At rest the rows are at 148 and 196 (positions 3
-# and 7); in a slide's frames anywhere, cut off at the card's edge or the
-# bottom of the screen.
-QH_CARD, QH_ROWS, QH_SLIDE = 1, 2, 3
-QH_POS0, QH_STEP, QH_POSITIONS = 112, 12, 11
-QH_FRAMES = 3         # QUAVER_HOME_FRAMES: a slide's offsets are 12 px apart
-SLIDE = 48            # the rows' pitch
-CARD_END = 142        # the card's lower edge: the slide is cut off there
-FADE_H = 18           # fade.bmp
-ROW1, ROW2 = 148, 196  # the rows' tops at rest
-SCREEN_H = 240
+# Home (B1-T51, KM-T02, KM-T07): %Qh, what it shows (QUAVER_HOME_* in
+# apps/quaver.h): the card selected (1), a row selected (2), a slide's
+# frame (3), the hidden part shown with the card small (4). The card's
+# border and art, the rows and the fade are drawn by the firmware
+# (apps/quaver_home.c) in every state; the skin draws the card's text at
+# rest: the whole card's (1, 2; home()) or the small card's (4).
+QH_CARD, QH_ROWS, QH_SLIDE, QH_COMPACT = 1, 2, 3, 4
 # Line's icons (titles.bmp, 1-based frames) for the resume card's no-art
 # tile: the note (Icon_Audio), the broadcast mast (Icon_Radio_screen)
 ICON_MUSIC, ICON_PODCASTS = 1, 29
@@ -255,161 +246,43 @@ def qh(op, v):
     return '%%if(%%Qh,%s,%d)' % (op, v)
 
 
-def pos_top(p):
-    return QH_POS0 + QH_STEP * p
-
-
-def cut_label(top):
-    """The frame number of the row.bmp / titles.bmp labels (home_images())
-    that cut off a row whose top is at top at the card's edge."""
-    k = (ROW1 - top) // QH_STEP
-    if top >= CARD_END or not 1 <= k <= QH_FRAMES or ROW1 - QH_STEP * k != top:
-        raise ValueError('no cut images for a row at %d' % top)
-    return k
-
-
 def home_list(c):
-    """Home's list viewports (B1-T35, B1-T51, KM-T02): borders, the card's
-    art, the rows' icons and names, and the slide's frames. They are all
-    drawn by a list draw, in this order, so the later ones are on top. The
-    card's own text and progress follow playback and are the status bar's
-    (home()).
-
-    The card stays put; under it, two rows at a time (positions 3 and 7),
-    the firmware's (apps/quaver_list.c): Music and Podcasts, then the hidden
-    part (Daily Briefing, Kids Mode, Settings; or Leave Kids Mode), which
-    the wheel's extra travel past the last row uncovers by sliding the rows
-    up. The hidden part's last row has no border: its name is in the accent
-    instead. A slide is drawn in three frames (%Qh 3), every row moving
-    together: those under the card's edge are row.bmp and titles.bmp cut
-    off there (an image drawn at a negative y in a viewport that starts
-    there), under the fade (fade.bmp); those at the bottom are cut off by
-    the viewport's height. A name is drawn only whole.
-
-    KM-T06: the selected row stays selected through a slide (rowsel.bmp,
-    the plain row's name in the accent), so its border doesn't blink off
-    and on; and the fade is drawn over the places above the card's edge
-    only, before the rows from 148 px down: a row there looks as it does
-    at rest, its top border not faded for a frame."""
-    a = HOME[1:]
-    out = ["#\n# Home (B1-T35, B1-T51): the borders of the card and the rows, in\n"
-           "# the accent on the selected one; then the card's cover or the\n"
-           "# no-art tile, with Now Playing's rounded corners\n"]
-    # the card
-    out.append('%%Vl(i,16,%d,288,112,-)%%Vb(%s)\n%%?%s<%%?%s<%%x9(G)|%%x9(F)>>\n'
-               % (30 - LIST_Y, c['bg'], a, qh('=', QH_CARD)[1:]))
-
-    def qq(p, op, v):
-        return '%%if(%%Qq(%d),%s,%d)' % (p, op, v)
-
-    # the rows at rest: a border unless the row is the plain one
-    for top in (ROW1, ROW2):
-        p = (top - QH_POS0) // QH_STEP
-        out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n'
-                   '%%?and(%s,%s,%s,%s)<%%?%s<%%x9(G)|%%x9(F)>>\n'
-                   % (top - LIST_Y, c['bg'], HOME, qh('<', QH_SLIDE),
-                      qq(p, '>', 0), qq(p, '<', 3), qq(p, '=', 2)[1:]))
-    # the art, rounded by %Qu (B1-T66): the page colour (%Vf) blended
-    # over its corners each time it's drawn
-    out.append('%%Vl(i,29,%d,78,78,-)%%Vb(%s)%%Vf(%s)\n%%?%s<%%?C<%%Cd%%Qu(%d)|%%xd(N)>>\n'
-               % (38 - LIST_Y, c['bg'], c['bg'], a, ART_R))
-
-    def icon(y, p, cond, label='T', h=24):
-        return ('%%Vl(i,30,%d,24,%d,-)%%Vb(%s)\n%%?and(%s,%s,%s)<%%xd(%s,%%Qz(%d))>\n'
-                % (y - LIST_Y, h, c['bg'], HOME, cond, qq(p, '>', 0), label, p))
-
-    def name(y, p, col, cond):
-        return ('%%Vl(i,66,%d,220,23,3)%%Vb(%s)%%Vf(%s)\n%%?and(%s,%s)<%%QH(%d)>\n'
-                % (y - LIST_Y, c['bg'], col, HOME, cond, p))
-
-    out.append('#\n# The rows at rest (%Qh 1-2): their icons, in the text colour,\n'
-               '# and names, the plain row\'s in the accent when it\'s selected\n')
-    rest = qh('<', QH_SLIDE)
-    for top in (ROW1, ROW2):
-        p = (top - QH_POS0) // QH_STEP
-        out.append(icon(top + 9, p, rest))
-        out.append(name(top + 10, p, c['fg'],
-                        '%s,%s,%s' % (rest, qq(p, '>', 0), qq(p, '<', 4))))
-        out.append(name(top + 10, p, ACC, '%s,%s' % (rest, qq(p, '=', 4))))
-
-    out.append('#\n# The slide\'s frames (%Qh 3): the rows wherever they are, cut off\n'
-               '# at the card\'s edge (the fade on top) or the bottom of the screen,\n'
-               '# the selected one in the accent\n')
-    f = qh('=', QH_SLIDE)
-
-    def names(y, p):
-        # only where there's a row: an empty name line would still clear
-        # its line, over the row above it
-        return (name(y, p, c['fg'], '%s,%s,%s' % (f, qq(p, '>', 0), qq(p, '<', 4)))
-                + name(y, p, ACC, '%s,%s' % (f, qq(p, '=', 4))))
-
-    def border(p, label):
-        # bordered (1, 2 selected); the plain row (3, 4) has none
-        return ('%%?and(%s,%s,%s,%s)<%%?%s<%%xd(%ssel)|%%xd(%s)>>\n'
-                % (HOME, f, qq(p, '>', 0), qq(p, '<', 3), qq(p, '=', 2)[1:], label, label))
-
-    faded = False
-    for p in range(QH_POSITIONS):
-        top = pos_top(p)
-        if top + 42 <= CARD_END or top >= SCREEN_H:
-            continue
-        if top >= ROW1 and not faded:
-            # the fade, over the rows sliding under the card only (KM-T06)
-            out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(fade)>\n'
-                       % (CARD_END - LIST_Y, FADE_H, c['bg'], HOME, f))
-            faded = True
-        out.append('# %d px\n' % top)
-        if top < CARD_END:
-            k = cut_label(top)
-            out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n'
-                       % (CARD_END - LIST_Y, top + 42 - CARD_END, c['bg']))
-            out.append(border(p, 'row%d' % k))
-            if top + 9 + 24 > CARD_END:
-                if top + 9 < CARD_END:
-                    out.append(icon(CARD_END, p, f, 'icon%d' % k, top + 9 + 24 - CARD_END))
-                else:
-                    out.append(icon(top + 9, p, f))
-            if top + 10 >= CARD_END:
-                out.append(names(top + 10, p))
-            continue
-        out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n'
-                   % (top - LIST_Y, min(42, SCREEN_H - top), c['bg']))
-        out.append(border(p, 'row'))
-        if top + 9 < SCREEN_H:
-            out.append(icon(top + 9, p, f, h=min(24, SCREEN_H - top - 9)))
-        if top + 10 + 23 <= SCREEN_H:
-            out.append(names(top + 10, p))
-    return ''.join(out)
-
-
-def home_images():
-    """The %xl lines for the slide: row.bmp and titles.bmp again at the
-    offsets that cut them off at the card's edge (the skin engine loads a
-    file once, however many labels use it). Labels of one or two letters
-    would be read as %xd(Aa), image A's subimage a."""
-    out = ['%xl(row,row.bmp,0,0)\n', '%xl(rowsel,rowsel.bmp,0,0)\n']
-    for k in range(1, QH_FRAMES + 1):
-        top = ROW1 - QH_STEP * k
-        out.append('%%xl(row%d,row.bmp,0,%d)\n' % (k, top - CARD_END))
-        out.append('%%xl(row%dsel,rowsel.bmp,0,%d)\n' % (k, top - CARD_END))
-        out.append('%%xl(icon%d,titles.bmp,0,%d,32)\n' % (k, top + 9 - CARD_END))
-    out.append('%xl(fade,fade.bmp,0,0)\n')
-    return ''.join(out)
+    """Home's list layer (B1-T35, B1-T51, KM-T02, KM-T07): the card's
+    border and art, the rows (their borders, icons and names) and the fade
+    over the rows under the card, drawn by the firmware (%QD,
+    apps/quaver_home.c) with this skin's images (F, G, N, T, S, O, fade),
+    fonts and colours: the muted text colour (%QD(1)) and the accent
+    (%QD(2)), each its viewport's %Vf, then the text and the page (%QD(0)).
+    A skin's viewports are fixed; the card shrinks and grows smoothly as
+    the hidden part opens and closes (KM-T07), so it is drawn there, in
+    every state alike: the frames on either side of a slide are the
+    layouts at rest. The card's own text and progress at rest follow
+    playback and are the status bar's (home())."""
+    return ('#\n# Home (B1-T35, KM-T07): the card\'s border and art, the rows and the\n'
+            '# fade, drawn by the firmware in these colours: the muted text, the\n'
+            '# accent, then the text on the page\n'
+            '%%Vl(i,0,0,1,1,-)%%Vb(%(bg)s)%%Vf(%(mute)s)\n%%?%(home)s<%%QD(1)>\n'
+            '%%Vl(i,0,0,1,1,-)%%Vb(%(bg)s)%%Vf(%(acc)s)\n%%?%(home)s<%%QD(2)>\n'
+            '%%Vl(i,0,0,320,%(h)d,-)%%Vb(%(bg)s)%%Vf(%(fg)s)\n%%?%(home)s<%%QD(0)>\n'
+            % dict(home=HOME[1:], h=240 - LIST_Y, **dict(c, acc=ACC)))
 
 
 def home(c):
     """Home's card (B1-T35): the Player item as a now-playing card in the
-    top 3/5. Its text and progress are the status bar's own viewports
-    (group h, shown only on Home), not list items: list items only redraw
-    on a button, and the card follows playback. They don't overlap the art
-    or the borders (home_list()). The other list viewports draw nothing on
-    Home (NOT_HOME)."""
+    top 3/5. Its text and progress are the status bar's own viewports, not
+    list items: list items only redraw on a button, and the card follows
+    playback. Group h is the whole card's (%Qh 1, 2); KM-T07: group c the
+    small card's while something plays (the title and the artist beside a
+    40 px art), group e its title alone when nothing does (%Qh 4). In a
+    slide's frames (%Qh 3) the firmware draws the text, where it moves.
+    They don't overlap the art or the borders (home_list()). The other list
+    viewports draw nothing on Home (NOT_HOME)."""
     return """#
 # Home (B1-T35): the card's text, by whether a song is loaded (%%it, else the
 # file name; %%?mp stopped), and its progress: Now Playing's segments cut to
 # 19 (262 px), so the card has 13 px margins; all empty when stopped. Shown
-# by the control viewport above. The borders, the art and the rows are list
-# viewports (above).
+# by the control viewport above. The borders, the art and the rows are the
+# firmware's (above).
 %%Vl(h,117,38,175,27,3)%%Vb(%(bg)s)%%Vf(%(fg)s)
 %%s%%?mp<%%?if(%%QK,=,2)<Nothing here yet|Nothing playing>|%%?it<%%it|%%fn>>%(redraw)s
 %%Vl(h,117,68,175,20,4)%%Vb(%(bg)s)%%Vf(%(mute)s)
@@ -418,6 +291,15 @@ def home(c):
 %%s%%?mp<%%?if(%%QK,=,2)<|Music or Podcasts>|%%?id<%%id|>>%(redraw)s
 %%Vl(h,29,124,262,10,-)%%Vb(%(bg)s)
 %%?mp<%%pb(0,0,262,10,nobar,backdrop,O)|%%pb(0,0,262,10,image,S,backdrop,O)>
+#
+# The small card (KM-T07), the hidden part shown: the title and the artist,
+# or the title alone, centred on the art, when nothing plays
+%%Vl(c,81,38,211,23,3)%%Vb(%(bg)s)%%Vf(%(fg)s)
+%%s%%?it<%%it|%%fn>%(redraw)s
+%%Vl(c,81,61,211,20,4)%%Vb(%(bg)s)%%Vf(%(mute)s)
+%%s%%?ia<%%ia|%%?iA<%%iA|>>%(redraw)s
+%%Vl(e,81,47,211,23,3)%%Vb(%(bg)s)%%Vf(%(fg)s)
+%%?if(%%QK,=,2)<Nothing here yet|Nothing playing>%(redraw)s
 """ % dict(redraw=REDRAW, **c)
 
 
@@ -485,13 +367,14 @@ def sbs(mode):
 %Cl(0,0,78,78,c,c)
 %xl(S,segon.bmp,0,0)
 %xl(O,segoff.bmp,0,0)
-# Home's slide to Settings (B1-T51): a row and its icon cut off at the
-# card's edge in each frame, and the fade under the card
-%s#
+# Home (KM-T07): the fade over the rows slid under the card, drawn by the
+# firmware with the images above
+%xl(fade,fade.bmp,0,0)
+#
 # Lists: one item fills the list area, so the selection stays in the middle
 # and %LT(offset) draws its neighbours (tools/quaver-line-lists.py says why
 # every viewport below is a one-branch conditional)
-''').replace('%s#', home_images() + '#'))
+'''))
     out.append('%%Vi(-,0,%d,320,%d,1)\n%%Lb(i,320,%d)\n' % (LIST_Y, 240 - LIST_Y, 240 - LIST_Y))
     title_big = 'and(%s,%%or(%s,%%and(%s,%s,%s)))' % (
         NOT_HOME, qj(QJ_BOTTOM, False), qj(QJ_ITEM, False), empty(lt(-1)), NO_HEADER)
@@ -510,9 +393,10 @@ def sbs(mode):
 %%V(281,13,16,7,-)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%bl(0,0,16,7,-,noborder)
 #
-# Home (B1-T35): its viewports
+# Home (B1-T35): its viewports, the whole card's text or (KM-T07) the
+# small card's
 %%V(319,0,1,1,-)%%Vb(%(bg)s)
-%%?%(home)s<%%Vd(h)>
+%%?%(home)s<%%?if(%%Qh,=,4)<%%?mp<%%Vd(e)|%%Vd(c)>|%%?if(%%Qh,<,3)<%%Vd(h)>>>
 ''' % dict(home=HOME[1:], big=title_big, up=title_up, **c))
 
     # Images first: hiding one clears its rectangle. Home's first of all: they

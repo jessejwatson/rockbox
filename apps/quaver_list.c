@@ -23,15 +23,14 @@
  * one (DB-T14), Kids Mode and Settings; Leave Kids Mode alone while Kids
  * Mode is on (KM-T02, whose Home may lack Music or Podcasts). The
  * selection stops at the page's last row, like at a list's last item; the
- * wheel's extra travel there (as for Jump to top) slides the rows up under
- * the card, uncovering the hidden part's first two rows (with only one
- * hidden row: the page's last row and it), and selects the first. The
- * hidden part shows two rows at a time: moving on past them slides the
- * rows up one more, and back the other way. One step back from the first
- * hidden row slides them all down again. KM-T02 made this one layout for
- * any rows: the skin draws, at each of its row positions, the row there
- * (%QH its name, %Qq its look, %Qz its icon), and %Qh says whether the
- * card is selected or the rows are sliding (quaver_home_layout()).
+ * wheel's extra travel there (as for Jump to top) opens the hidden part:
+ * the card shrinks to half its height (KM-T07: its art and title stay) as
+ * the rows slide up under it, one eased motion, and the hidden part's
+ * first row is selected. A window of three rows shows it then: moving on
+ * past them slides the rows up one more, and back the other way. One step
+ * back from the first hidden row closes it again, the card growing back.
+ * The firmware draws the list layer in every state (apps/quaver_home.c,
+ * from quaver_home_scene()); the skin, the card's text at rest.
  *
  * Track numbers. %Qn / %Qm split a track list's item ("03 Song") into its
  * number and the rest (quaver_list_split()).
@@ -57,6 +56,10 @@
 #include "lang.h"
 #include "language.h"
 #include "quaver.h"
+#include <stdio.h>
+#ifdef SIMULATOR
+#include <SDL.h>   /* the frames' time (KM-T07) */
+#endif
 
 /* A wheel step that comes sooner than this after the last one is part of
  * a spin: at an end it doesn't count towards a jump button, so a fast spin
@@ -90,18 +93,19 @@ static void jump_set(struct gui_synclist *l, int jump)
 
 /* Home's items: the card, then rows. The first rows are Music and Podcasts
  * (either may be missing in Kids Mode, KM-T02), the page's own; the rest
- * are the hidden part (Daily Briefing, Kids Mode, Settings; or Leave Kids
- * Mode), uncovered by the slide. The rows sit 48 px apart from ROW1, and a
- * two-row window shows them: home_first is the row at ROW1 once slid. The
- * skin draws whatever row is at each of its positions (%QH, %Qq, %Qz). */
-#define HOME_ROW1    148        /* the first row's top, steady */
+ * are the hidden part, uncovered by the slide. The rows sit 48 px apart,
+ * from ROW1 under the whole card, ROW1 - SHRINK under the small one, where
+ * a window of three shows them: home_first is the row at its top. */
+#define HOME_ROW1    148        /* the first row's top, the card whole */
 #define HOME_PITCH   48
-#define HOME_POS0    112        /* position 0's top; then 12 px apart */
-#define HOME_POS_STEP 12
+#define HOME_SHRINK  56         /* the card's height: 112, small 56 */
+#define HOME_WINDOW  3          /* the rows shown with the card small */
+#define HOME_SLIDE_MS 200       /* a slide's length */
 
 static int home_first;          /* the row (0: the first after the card)
-                                   at ROW1 once slid */
-static int home_anim = -1;      /* a slide's offset being drawn (px), or -1 */
+                                   at the window's top once slid */
+static bool home_anim;          /* a slide's frame is being drawn: */
+static int anim_k, anim_off;    /* the card's shrink, the rows' offset */
 
 static bool line_home(const struct gui_synclist *l)
 {
@@ -133,41 +137,135 @@ static int home_visible(const struct gui_synclist *l)
 }
 
 /* the window's first row as the slide first opens it: the hidden part's
- * first rows, or the last two rows if there's only one hidden */
+ * first rows, or the last three rows if fewer are hidden */
 static int home_base(int v, int rows)
 {
-    return MAX(0, MIN(v, rows - 2));
+    return MAX(0, MIN(v, rows - HOME_WINDOW));
 }
 
-/* The rows slide from one offset to another (up as the hidden part opens
- * or the window moves on, down as it closes), one frame at a time: each is
- * one list draw and the status bar's update, which pushes it to the
- * screen, as a wheel step does. Nothing is allocated per frame. */
-static void home_slide(struct gui_synclist *l, int from, int to)
+/* a clock for the frames' numbers (docs/quaver/DESIGN.md), and the time
+ * between two of its readings in us (a difference first, so it survives
+ * the counter wrapping) */
+static unsigned long home_clock(void)
 {
-    if (from == to)
-        return;
-    for (int i = 1; i <= QUAVER_HOME_FRAMES; i++)
+#if CONFIG_CPU == X1000
+    return __ost_read32();
+#elif defined(SIMULATOR)
+    return (unsigned long)SDL_GetPerformanceCounter();
+#else
+    return current_tick;
+#endif
+}
+
+static unsigned long home_us(unsigned long from, unsigned long to)
+{
+    unsigned long d = to - from;
+#if CONFIG_CPU == X1000
+    return d / OST_TICKS_PER_US;
+#elif defined(SIMULATOR)
+    return (unsigned long)((unsigned long long)d * 1000000ULL
+                           / SDL_GetPerformanceFrequency());
+#else
+    return d * (1000000UL / HZ);
+#endif
+}
+
+/* ease out (cubic): quick to answer the wheel, settling softly; x and the
+ * result 0 to 1024 */
+static int home_ease(int x)
+{
+    long y = 1024 - x;
+    return 1024 - (int)(y * y * y / (1024L * 1024));
+}
+
+/* the frames' draw time (one list draw and the status bar's update, which
+ * pushes it to the screen), us: the last slide's and all since boot. In
+ * the sim it's printed; on the player, System > Debug (Keep Out) > Quaver:
+ * Home slide frames shows it (quaver_home_frames_line()). */
+static struct { int frames; unsigned long sum, max; } home_frame_stats;
+static struct { int slides, frames; unsigned long sum, max; } home_frame_all;
+
+const char *quaver_home_frames_line(int line, char *buf, size_t size)
+{
+    const int n = home_frame_stats.frames, an = home_frame_all.frames;
+    switch (line)
     {
-        home_anim = from + (to - from) * i / (QUAVER_HOME_FRAMES + 1);
+        case 0:
+            snprintf(buf, size, "Last: %d frames in %d ms", n, HOME_SLIDE_MS);
+            break;
+        case 1:
+            snprintf(buf, size, "Last: %lu us avg, %lu us max",
+                     n ? home_frame_stats.sum / n : 0, home_frame_stats.max);
+            break;
+        case 2:
+            snprintf(buf, size, "All: %d slides, %d frames", home_frame_all.slides, an);
+            break;
+        default:
+            snprintf(buf, size, "All: %lu us avg, %lu us max",
+                     an ? home_frame_all.sum / an : 0, home_frame_all.max);
+            break;
+    }
+    return buf;
+}
+
+/* A slide, from one state to another: the card's shrink (0 to
+ * QUAVER_HOME_K) and the rows' offset (px, up), eased together over
+ * HOME_SLIDE_MS. Each frame is drawn for the time it is shown, so a slow
+ * frame doesn't slow the motion, only makes it coarser. Each is one list
+ * draw and the status bar's update, as a wheel step is. Nothing is
+ * allocated per frame. */
+static void home_slide(struct gui_synclist *l, int k0, int off0,
+                       int k1, int off1)
+{
+    if (k0 == k1 && off0 == off1)
+        return;
+    long dur = MAX(HOME_SLIDE_MS * HZ / 1000, 1);
+    long start = current_tick;
+    home_frame_stats.frames = 0;
+    home_frame_stats.sum = home_frame_stats.max = 0;
+    home_anim = true;
+    for (;;)
+    {
+        sleep(1);       /* the frame is for the next tick on */
+        long t = current_tick - start;
+        if (t >= dur)
+            break;
+        int e = home_ease(t * 1024 / dur);
+        anim_k = k0 + (k1 - k0) * e / 1024;
+        anim_off = off0 + (off1 - off0) * e / 1024;
+        unsigned long t0 = home_clock();
         gui_synclist_draw(l);
         send_event(GUI_EVENT_ACTIONUPDATE, NULL);
-        sleep(QUAVER_HOME_FRAME_TICKS);
+        unsigned long dt = home_us(t0, home_clock());
+        home_frame_stats.frames++;
+        home_frame_stats.sum += dt;
+        home_frame_stats.max = MAX(home_frame_stats.max, dt);
     }
-    home_anim = -1;
+    home_anim = false;
+    home_frame_all.slides++;
+    home_frame_all.frames += home_frame_stats.frames;
+    home_frame_all.sum += home_frame_stats.sum;
+    home_frame_all.max = MAX(home_frame_all.max, home_frame_stats.max);
+#ifdef SIMULATOR
+    printf("quaver home slide: %d frames, %lu us avg, %lu us max\n",
+           home_frame_stats.frames,
+           home_frame_stats.frames ? home_frame_stats.sum / home_frame_stats.frames : 0,
+           home_frame_stats.max);
+    fflush(stdout);
+#endif
 }
 
 /* A wheel step on Line's Home: one item at a time, whatever the wheel's
  * acceleration, and no wrapping (the hidden part stays hidden until the
  * slide). KM-T06: the item it moves to is selected first, so the slide's
- * frames show it selected as it moves into place (the selection doesn't
- * blink off for the slide and on again after it). */
+ * frames show it selected as it moves into place. */
 static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
 {
     int sel = l->selected_item;
     int v = home_visible(l);            /* the last item on the page */
     int rows = l->nb_items - 1;
     bool slid = sel > v;
+    const int K = QUAVER_HOME_K;
 
     if (dir < 0)
     {
@@ -175,7 +273,7 @@ static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
         if (sel == v + 1)               /* the hidden part closes */
         {
             gui_synclist_select_item(l, v);
-            home_slide(l, HOME_PITCH * home_first, 0);
+            home_slide(l, K, HOME_PITCH * home_first, 0, 0);
         }
         else if (slid)
         {
@@ -183,7 +281,7 @@ static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
             gui_synclist_select_item(l, sel - 1);
             if (row < home_first)
             {
-                home_slide(l, HOME_PITCH * home_first, HOME_PITCH * row);
+                home_slide(l, K, HOME_PITCH * home_first, K, HOME_PITCH * row);
                 home_first = row;
             }
         }
@@ -205,10 +303,11 @@ static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
         {
             int row = sel;              /* the row it moves to */
             gui_synclist_select_item(l, sel + 1);
-            if (row > home_first + 1)
+            if (row > home_first + HOME_WINDOW - 1)
             {
-                home_slide(l, HOME_PITCH * home_first, HOME_PITCH * (row - 1));
-                home_first = row - 1;
+                int first = row - (HOME_WINDOW - 1);
+                home_slide(l, K, HOME_PITCH * home_first, K, HOME_PITCH * first);
+                home_first = first;
             }
         }
         return true;
@@ -225,7 +324,7 @@ static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
     {
         home_first = home_base(v, rows);
         gui_synclist_select_item(l, v + 1);
-        home_slide(l, 0, HOME_PITCH * home_first);
+        home_slide(l, 0, 0, K, HOME_PITCH * home_first);
     }
     return true;
 }
@@ -307,61 +406,64 @@ void quaver_list_reset(struct gui_synclist *l)
  * the list: menu lists live on the stack */
 static bool shown_home;
 static int shown_home_layout;   /* %Qh, see quaver.h */
-/* what's at each of the skin's row positions (%QH, %Qq, %Qz) */
-#define HOME_NAME 32
-static struct {
-    int8_t style;               /* QUAVER_HOME_ROW_*, 0: no row */
-    int8_t icon;                /* titles.bmp's frame, from 1 */
-    char name[HOME_NAME];
-} home_pos[QUAVER_HOME_POSITIONS];
+static struct quaver_home_scene home_scene;
 
 static void home_layout(const struct gui_synclist *l)
 {
+    struct quaver_home_scene *sc = &home_scene;
     int sel = l->selected_item;
     int v = home_visible(l);
     int rows = l->nb_items - 1;
     bool slid = sel > v;
-    bool sliding = home_anim >= 0;
     int off = 0;
 
-    if (sliding)
-        off = home_anim;
+    sc->k = 0;
+    if (home_anim)
+    {
+        sc->k = anim_k;
+        off = anim_off;
+    }
     else if (slid)
     {
         /* back on Home on a hidden row, or the items changed: the window
          * shows it */
         int row = sel - 1;
-        home_first = MIN(MAX(home_first, row - 1), row);
-        home_first = MAX(0, MIN(home_first, rows - 2));
+        home_first = MIN(MAX(home_first, row - (HOME_WINDOW - 1)), row);
+        home_first = MAX(0, MIN(home_first, rows - HOME_WINDOW));
+        sc->k = QUAVER_HOME_K;
         off = HOME_PITCH * home_first;
     }
-    shown_home_layout = sliding ? QUAVER_HOME_SLIDE
+    sc->card_sel = sel == 0;
+    sc->frame = home_anim;
+    shown_home_layout = home_anim ? QUAVER_HOME_SLIDE
+                      : slid ? QUAVER_HOME_COMPACT
                       : sel == 0 ? QUAVER_HOME_CARD : QUAVER_HOME_ROWS;
 
-    memset(home_pos, 0, sizeof(home_pos));
-    for (int r = 0; r < rows; r++)
+    int row1 = HOME_ROW1 - HOME_SHRINK * sc->k / QUAVER_HOME_K;
+    sc->nrows = 0;
+    for (int r = 0; r < rows && sc->nrows < QUAVER_HOME_MAX_ROWS; r++)
     {
-        if (r >= v && !slid && !sliding)
+        if (r >= v && !slid && !home_anim)
             break;              /* the hidden part, not uncovered */
-        int top = HOME_ROW1 + HOME_PITCH * r - off;
-        if (top < HOME_POS0 || (top - HOME_POS0) % HOME_POS_STEP)
-            continue;
-        int p = (top - HOME_POS0) / HOME_POS_STEP;
-        if (p >= QUAVER_HOME_POSITIONS)
-            continue;
+        int top = row1 + HOME_PITCH * r - off;
+        if (top + HOME_PITCH < HOME_ROW1 - HOME_SHRINK || top >= LCD_HEIGHT)
+            continue;           /* under the card, or off the screen */
         int item = r + 1;
         /* the last of the hidden part (Settings, Leave Kids Mode) has no
          * border: its name is in the accent when it's selected */
         bool plain = item == l->nb_items - 1 && r >= v;
         bool on = item == sel;  /* in a slide's frames too (KM-T06) */
-        home_pos[p].style = plain ? (on ? QUAVER_HOME_ROW_PLAIN_SEL : QUAVER_HOME_ROW_PLAIN)
-                                  : (on ? QUAVER_HOME_ROW_SEL : QUAVER_HOME_ROW);
         int icon = l->callback_get_item_icon ?
                    l->callback_get_item_icon(item, l->data) : Icon_NOICON;
-        home_pos[p].icon = icon >= 0 ? icon + 1 : 0;
-        char buf[HOME_NAME];
-        strmemccpy(home_pos[p].name, home_item_name(l, item, buf, sizeof(buf)),
-                   HOME_NAME);
+        char buf[sizeof(sc->row[0].name)];
+        sc->row[sc->nrows].top = top;
+        sc->row[sc->nrows].style = plain ? (on ? QUAVER_HOME_ROW_PLAIN_SEL : QUAVER_HOME_ROW_PLAIN)
+                                         : (on ? QUAVER_HOME_ROW_SEL : QUAVER_HOME_ROW);
+        sc->row[sc->nrows].icon = icon >= 0 ? icon + 1 : 0;
+        strmemccpy(sc->row[sc->nrows].name,
+                   home_item_name(l, item, buf, sizeof(buf)),
+                   sizeof(sc->row[0].name));
+        sc->nrows++;
     }
 }
 
@@ -380,18 +482,9 @@ int quaver_home_layout(void)
     return shown_home ? shown_home_layout : 0;
 }
 
-const char *quaver_home_row(int pos, int *style, int *icon)
+const struct quaver_home_scene *quaver_home_scene(void)
 {
-    if (!shown_home || !shown_home_layout || pos < 0 || pos >= QUAVER_HOME_POSITIONS
-        || !home_pos[pos].style)
-    {
-        *style = 0;
-        *icon = 0;
-        return NULL;
-    }
-    *style = home_pos[pos].style;
-    *icon = home_pos[pos].icon;
-    return home_pos[pos].name;
+    return shown_home && shown_home_layout ? &home_scene : NULL;
 }
 
 bool quaver_list_home_shown(void)
