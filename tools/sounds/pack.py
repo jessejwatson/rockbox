@@ -193,8 +193,8 @@ def fetch(args):
                 "kind": kind, "sha256": digest, "duration_s": meta["duration"],
                 "samplerate": meta.get("samplerate"), "channels": meta.get("channels"),
             }
-            print(f"{snd['id']}: {meta['name']} by {meta['username']} ({lic}, {kind}) {digest[:12]}")
-    save(LOCK, lock)
+            save(LOCK, lock)  # after each, so a stopped fetch keeps what it has
+            print(f"{snd['id']}: {meta['name']} by {meta['username']} ({lic}, {kind}) {digest[:12]}", flush=True)
     for b in bad:
         print("ERROR", b, file=sys.stderr)
     return 1 if bad else 0
