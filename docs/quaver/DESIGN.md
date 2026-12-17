@@ -1709,6 +1709,108 @@ to 15% high while charging, some drain. In the sim, `/.quaver/battery-sim` is th
 such as `1 90 4020`), and the 10 minutes are 10 seconds. `tools/quaver-usb-block.py`'s last argument is the seconds to
 the next briefing.
 
+## Kids Mode (KM-T01)
+
+Only the music and podcasts a parent allowed, with a volume cap, a daily time limit and a bedtime. Turning it on is
+free; leaving it needs a 4-digit PIN, which is set in the companion. The player core is `apps/quaver_kids.c` (the API is
+in `apps/quaver.h`); Home and the quick add are KM-T02, the companion is KM-T03.
+
+### The files on the card
+
+All three are UTF-8 text with one item per line, `\n` line ends (`\r\n` is read too), up to 600 bytes a line. Blank
+lines, lines starting with `#` and lines with an unknown first word are skipped, so either side can add to them. Names
+are compared ignoring the case of A to Z. A tab or a line end inside a tag is written as a space, and the player
+compares its own tags the same way.
+
+**`/.quaver/kids.cfg`**: the companion writes it (to a temporary file, then renamed), the player only reads it.
+
+```
+quaver-kids 1
+pin 0123456789abcdef 9e9bcfa3f86b647d
+volume_max -20
+daily_minutes 90
+bedtime 19:30 06:30
+allow playlist /Playlists/Bedtime Songs.m3u8
+allow album The Wiggles<TAB>Hot Potato
+allow artist Justine Clarke
+allow podcast Story Time
+```
+
+| Line | Meaning | Missing or malformed |
+|---|---|---|
+| `quaver-kids 1` | The first line; the number changes only if old firmware would misread the file | The whole file is ignored, as if it weren't there |
+| `pin <salt> <hash>` | 16 hex digits each, see below | Kids Mode can't be turned on, and can be left without a PIN |
+| `volume_max <dB>` or `off` | The cap, a whole number of dB (the H2: -74 to 0) | No cap |
+| `daily_minutes <n>` | Playing time a day, 1 to 1440; `0` is no limit | No limit |
+| `bedtime HH:MM HH:MM` or `off` | No playback from the first time to the second, over midnight if it's the earlier one; the same time twice is off | Off |
+| `allow playlist <path>` | The absolute path on the card; every track in it may play | |
+| `allow album <album artist><TAB><album>` | The album artist tag, or the artist tag on a track without one | |
+| `allow artist <name>` | Tracks whose artist or album artist it is | |
+| `allow podcast <folder>` | The show's folder name in `/Podcasts` | |
+
+The player keeps up to 1,000 allowed items and 48 KB of names. Items past that aren't allowed.
+
+**`/.quaver/kids.state`**: the player's own (written to `kids.state.tmp`, then renamed). The companion may read it, and
+must not write or delete it: deleting it turns Kids Mode off.
+
+```
+quaver-kids-state 1
+on 1
+volume_limit 0
+date 2026-12-17
+used 3120
+extra 15
+bedtime_ok 2026-12-17
+tries 0
+```
+
+| Line | Meaning |
+|---|---|
+| `on 0\|1` | Kids Mode is on |
+| `volume_limit <dB>` | The user's own Volume Limit, put back when Kids Mode is left |
+| `date`, `used`, `extra` | The day, the seconds played on it and the minutes the PIN added; a new day starts both at 0 |
+| `bedtime_ok` | The evening (the date bedtime started on) the PIN allowed, `-` for none |
+| `tries` | Wrong PINs in a row, so a restart doesn't give five new ones |
+
+It's saved at once when Kids Mode or an allowance changes or a PIN is wrong, as playback pauses or stops, and at most
+every 60 s while it plays.
+
+**`/.quaver/kids-edits.txt`**: the parent's quick adds and removes on the player, appended in order. There is no header.
+The player counts them on top of `kids.cfg` straight away.
+
+```
+1765962000 + allow podcast Story Time
+1765962030 - allow album The Wiggles<TAB>Hot Potato
+```
+
+The number is the player's Unix time, which is local wall-clock seconds as in the play log. The companion applies the
+lines in order to its own list, writes the new `kids.cfg`, then deletes the file. Applying a line twice changes
+nothing, so a sync stopped between the two is harmless.
+
+### The PIN hash
+
+Rockbox's core has no SHA-256, so this is 64-bit FNV-1a, iterated. It keeps the PIN from being read in a text
+editor, no more: with 10,000 PINs to try, a computer finds it from any hash, and anyone who can edit the card can
+remove the files.
+
+```
+fnv1a(bytes):  h = 0xcbf29ce484222325
+               for each byte b:  h = ((h XOR b) * 0x100000001b3) mod 2^64
+text = salt + ":" + pin           ASCII; the salt as its 16 lowercase hex digits, the PIN as its 4 digits
+h = fnv1a(text)
+repeat 10000 times:  h = fnv1a(h as 8 bytes, little-endian, then text)
+hash = h as 16 lowercase hex digits
+```
+
+The salt is 8 random bytes, new each time the PIN is set. Test vectors (`tools/quaver-kids-pin.py --check`; with a PIN
+it prints a `pin` line):
+
+| Salt | PIN | Hash |
+|---|---|---|
+| `0123456789abcdef` | `1234` | `9e9bcfa3f86b647d` |
+| `0123456789abcdef` | `0000` | `7b6de6d1a99dafd2` |
+| `00000000deadbeef` | `9075` | `1e4d6a83c580307f` |
+
 ## Boot screen
 
 B1-T25. While Rockbox starts, the H2 shows the Quaver logo instead of the Rockbox one (`apps/quaver_boot.c`, called

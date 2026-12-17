@@ -773,6 +773,93 @@ void quaver_card_draw(int what, const struct gui_synclist *l,
 bool quaver_tree_card(const struct gui_synclist *l);
 bool quaver_podcasts_card(const struct gui_synclist *l);
 
+/* Kids Mode (KM-T01), apps/quaver_kids.c: only the music and podcasts the
+ * companion (or the parent, on the player) allowed, a volume cap, a daily
+ * time limit and bedtime. Turning it on is free; leaving it needs the PIN.
+ * The files and the PIN hash: docs/quaver/DESIGN.md, "Kids Mode".
+ *
+ * UI thread only, except quaver_kids_active(). None of it allocates, so all
+ * of it may be called while music plays. */
+#define QUAVER_KIDS_CFG       QUAVER_DATA_DIR "/kids.cfg"       /* companion's */
+#define QUAVER_KIDS_STATE     QUAVER_DATA_DIR "/kids.state"     /* player's */
+#define QUAVER_KIDS_EDITS     QUAVER_DATA_DIR "/kids-edits.txt" /* player adds,
+                                                          companion merges */
+/* posted to the button queue when a limit stops playback; every screen
+ * hands it to default_event_handler() (apps/misc.c), which shows why */
+#define SYS_QUAVER_KIDS       MAKE_SYS_EVENT(SYS_EVENT_CLS_MISC, 0x51)
+
+enum quaver_kids_kind {
+    QUAVER_KIDS_PLAYLIST = 0,   /* name: "/Playlists/Bedtime.m3u8" */
+    QUAVER_KIDS_ALBUM,          /* artist: the album artist; name: the album */
+    QUAVER_KIDS_ARTIST,         /* name: the artist (or album artist) */
+    QUAVER_KIDS_PODCAST,        /* name: the show's folder in /Podcasts */
+    QUAVER_KIDS_KINDS
+};
+struct quaver_kids_item {
+    int kind;                   /* enum quaver_kids_kind */
+    const char *name;
+    const char *artist;         /* albums; "" for the other kinds */
+};
+
+/* Kids Mode is on. Cheap: a flag in RAM. */
+bool quaver_kids_active(void);
+/* A 4-digit PIN is set in kids.cfg (without one it can't be turned on) */
+bool quaver_kids_has_pin(void);
+/* Turns it on (true at once if it was on) or off, saves that, and applies
+ * or lifts the limits. On needs a PIN in kids.cfg: false, and nothing
+ * changes, without one; it stops what plays if that isn't allowed. Off
+ * doesn't ask for the PIN: call quaver_kids_pin_prompt() first, or use
+ * quaver_kids_leave(). The screens above should then go Home
+ * (quaver_home_request()). */
+bool quaver_kids_set(bool on);
+/* The way out: the PIN screen, then off. True once it's off. */
+bool quaver_kids_leave(void);
+/* Settings > Kids Mode: the menu item's function. While off it asks to turn
+ * it on; while on it is quaver_kids_leave(). Goes Home after a change. */
+int quaver_kids_screen(void);
+
+/* The PIN dial, full screen: the wheel moves round the digits, OK enters
+ * one, BACK deletes the last or, with none, cancels. why is drawn in the
+ * ring ("Leave Kids Mode"), up to about 30 characters on two lines. True if
+ * the PIN was right, or if none is set; false if cancelled or USB was
+ * plugged in (the USB screen has then run). Five wrong tries, counted over
+ * restarts, make it wait a minute. */
+bool quaver_kids_pin_prompt(const char *why);
+
+/* What's allowed: kids.cfg's list with kids-edits.txt on top, in the files'
+ * order. Works with Kids Mode off too (for the parent's add and remove).
+ * The strings stay valid until quaver_kids_generation() changes (an edit,
+ * or USB): read the items again then. */
+int quaver_kids_count(int kind);
+bool quaver_kids_item(int kind, int i, struct quaver_kids_item *item);
+unsigned int quaver_kids_generation(void);
+/* The item itself is on the list, ignoring case (A to Z) */
+bool quaver_kids_listed(int kind, const char *name, const char *artist);
+/* A track may play: its show is allowed; or its album, artist or album
+ * artist (from its tags) is; or it's in an allowed playlist. Says what the
+ * list says whether or not Kids Mode is on. path is absolute. Reads the
+ * file's tags and perhaps the playlists when the answer isn't known yet:
+ * for one track, not for each row of a list. */
+bool quaver_kids_allows_track(const char *path);
+/* The parent's quick add (true) and remove: changes the list now and adds
+ * the line to kids-edits.txt for the companion. artist: albums only (the
+ * album artist), else NULL. False while Kids Mode is on, or if the file
+ * can't be written or the list is full. Already so: true, nothing
+ * written. */
+bool quaver_kids_edit(bool add, int kind, const char *name, const char *artist);
+
+/* Seconds left to play today, -1 with no daily limit */
+long quaver_kids_seconds_left(void);
+
+/* Its hooks: quaver_init(), each action update, after USB; quaver_kids_event
+ * for SYS_QUAVER_KIDS (apps/misc.c); playlist_start() (apps/playlist.c) asks
+ * quaver_kids_may_start() before it plays path */
+void quaver_kids_init(void);
+void quaver_kids_tick(void);
+void quaver_kids_after_usb(void);
+void quaver_kids_event(void);
+bool quaver_kids_may_start(const char *path);
+
 #endif /* QUAVER */
 
 #endif /* _QUAVER_H_ */
