@@ -1889,6 +1889,10 @@ Podcasts starts with *Add to Kids Mode* or *Remove from Kids Mode* (`quaver_kids
 to `kids-edits.txt`. A database row's kind comes from the browser's level (`quaver_tagtree_kids_row()`): the artist
 and album of its first song (album artist, or artist when that's empty).
 
+| Kids Home, Line | Music | Leave, Line dark | Orbit | Orbit dark | Nothing allowed | Adult hidden part | Quick add |
+|---|---|---|---|---|---|---|---|
+| ![](screenshots/kids/kids-home-line-light.png) | ![](screenshots/kids/kids-music-line-light.png) | ![](screenshots/kids/kids-leave-line-dark.png) | ![](screenshots/kids/kids-home-orbit-light.png) | ![](screenshots/kids/kids-home-orbit-dark.png) | ![](screenshots/kids/kids-empty-line-light.png) | ![](screenshots/kids/adult-hidden-line-light.png) | ![](screenshots/kids/quick-add-line-light.png) |
+
 ### Line's Home with any rows
 
 B1-T51's Home had four items and DB-T14's five, and each layout was literal in the skin (`%Qh` 1–12). Kids Mode adds

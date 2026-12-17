@@ -87,8 +87,10 @@
  * (apps/quaver_briefing_next.c); "briefing" is GO_TO_QUAVER_BRIEFING. Playlists and
  * Favourites are in Music (apps/quaver-tagnavi.config); Files, Plugins,
  * System and Shortcuts live in Settings > Advanced. "podcasts" is
- * root_menu.c's own menu_table entry, GO_TO_QUAVER_PODCASTS. */
-#define QUAVER_ROOT_MENU "wps, database, podcasts, briefing, settings"
+ * root_menu.c's own menu_table entry, GO_TO_QUAVER_PODCASTS. KM-T02:
+ * "kids", Kids Mode, between Daily Briefing and Settings (GO_TO_QUAVER_KIDS);
+ * while Kids Mode is on, root_menu.c swaps in the kids Home's own items. */
+#define QUAVER_ROOT_MENU "wps, database, podcasts, briefing, kids, settings"
 #define QUAVER_PLAYER_NAME   "Player"
 #define QUAVER_MUSIC_NAME    "Music"
 #define QUAVER_PODCASTS_NAME "Podcasts"

@@ -654,7 +654,6 @@ static const struct root_items items[] = {
 #ifdef QUAVER
     [GO_TO_QUAVER_PODCASTS] = { podcasts_screen, NULL, NULL },
     [GO_TO_QUAVER_BRIEFING] = { briefing_screen, NULL, NULL },
-
     [GO_TO_QUAVER_KIDS] = { kids_screen, NULL, NULL },
 #ifdef HAVE_TAGCACHE
     [GO_TO_QUAVER_KIDS_MUSIC] = { kids_music_screen, NULL, NULL },
