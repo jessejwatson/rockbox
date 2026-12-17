@@ -13,6 +13,9 @@ their licences, and build the loops, the manifest and the credits.
   pack.py search QUERY     list Freesound sounds for QUERY with an allowed
                            licence, longest first, to choose from
 
+Every request to Freesound is counted in .requests, at most BUDGET in any
+24 hours, and a 429 from it ends the run.
+
 The API needs FREESOUND_API_KEY; the original files need an OAuth2 token,
 FREESOUND_OAUTH_TOKEN (without it, the high-quality previews are used,
 and the lock says so). Building needs only the cache: the sources are
@@ -20,14 +23,15 @@ pinned by their SHA-256, so a build is reproducible.
 """
 import argparse
 import concurrent.futures
+import fcntl
 import hashlib
 import http.client
 import json
 import os
 import shutil
 import sys
+import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -55,6 +59,83 @@ def licence(url):
     return LICENCES.get(u.path.strip("/"))
 
 
+# ---- requests, and their budget ----
+
+# Freesound allows a user 500 requests a day with downloads (each range is
+# one, and the API's lookups count too), over the last 24 hours, not from
+# midnight; and 30 a minute. We stay far below.
+BUDGET = 150  # requests in any 24 hours
+DAY = 24 * 60 * 60
+PER_MINUTE = 20
+REQUESTS = os.path.join(HERE, ".requests")  # when each was sent; not in the cache, so clearing that keeps the count
+
+
+class Stopped(Exception):
+    """No more requests in this run."""
+
+
+class Throttled(Stopped):
+    """Freesound's request limit (429): asking again only waits longer."""
+
+
+class OverBudget(Stopped):
+    """Our own limit."""
+
+
+class Budget(urllib.request.BaseHandler):
+    """Counts every request in a file before it's sent (a redirect's and a
+    retry's too, whether it succeeds or not), and refuses the ones past BUDGET
+    in 24 hours. After a 429 nothing more is sent."""
+
+    handler_order = 1  # before the request is sent
+
+    def __init__(self, path=None):
+        self.path = path or REQUESTS
+        self.stop = threading.Event()
+
+    def sent(self, now=None):
+        """When each request of the last 24 hours was sent. A line that can't
+        be read is an error: a count that may be too low is no budget."""
+        now = time.time() if now is None else now
+        if not os.path.exists(self.path):
+            return []
+        with open(self.path) as f:
+            at = [float(line.split()[0]) for line in f if line.strip()]
+        return [t for t in at if t > now - DAY]
+
+    def http_request(self, req):
+        while True:
+            if self.stop.is_set():
+                raise Throttled("Freesound's limit was reached")
+            with open(self.path + ".lock", "w") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)  # other threads and other runs
+                now = time.time()
+                at = self.sent(now)
+                if len(at) >= BUDGET:
+                    more = time.strftime("%d %b %H:%M", time.localtime(sorted(at)[len(at) - BUDGET] + DAY))
+                    raise OverBudget(f"{len(at)} requests to Freesound in the last 24 hours, of {BUDGET}: the next can go at {more}")
+                minute = [t for t in at if t > now - 60]
+                if len(minute) < PER_MINUTE:
+                    with open(self.path, "a") as f:
+                        u = urllib.parse.urlparse(req.full_url)  # no query: nothing secret
+                        f.write(f"{now:.3f} {u.hostname}{u.path} {req.get_header('Range', '')}\n")
+                        f.flush()
+                        os.fsync(f.fileno())
+                    return req
+                wait = min(minute) + 60 - now
+            time.sleep(max(0.1, wait))
+
+    https_request = http_request
+
+    def http_error_429(self, req, fp, code, msg, hdrs):
+        self.stop.set()
+        raise Throttled(f"{req.full_url}: {fp.read(500).decode(errors='replace')}")
+
+
+budget = Budget()
+opener = urllib.request.build_opener(budget)
+
+
 def get(path, params=None, oauth=False, raw=False):
     params = dict(params or {})
     headers = {"User-Agent": "quaver-sounds-pack"}
@@ -67,7 +148,7 @@ def get(path, params=None, oauth=False, raw=False):
     if params:
         url += ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with opener.open(req, timeout=120) as r:
         body = r.read()
     return body if raw else json.loads(body)
 
@@ -101,16 +182,11 @@ def save(path, v):
 
 
 PARTS = 8  # connections a download: Freesound sends each about 75 KB/s or more
-TRIES = 3  # a piece's requests. Freesound allows 500 download requests a day,
-#            and each range is one, so a file is a few big pieces, not many small ones
+TRIES = 3  # a piece's requests: each is one of the budget's
 
 
 class NoRanges(Exception):
     """The server sends the whole file only."""
-
-
-class Throttled(Exception):
-    """Freesound's request limit: asking again only waits longer."""
 
 
 def missing(parts, size):
@@ -144,12 +220,7 @@ def download(url, path, oauth=False):
 
     def ask(a, b):  # [a, b)
         req = urllib.request.Request(url, headers=head | {"Range": f"bytes={a}-{b - 1}"})
-        try:
-            r = urllib.request.urlopen(req, timeout=120)
-        except urllib.error.HTTPError as e:
-            if e.code == 429:
-                raise Throttled(f"{url}: {e.read(500).decode(errors='replace')}") from None
-            raise
+        r = opener.open(req, timeout=120)
         if r.status != 206:
             r.close()
             raise NoRanges(url)
@@ -160,7 +231,7 @@ def download(url, path, oauth=False):
             size = int(r.headers["Content-Range"].rpartition("/")[2])
     except NoRanges:  # one connection, from the start
         req = urllib.request.Request(url, headers=head)
-        with urllib.request.urlopen(req, timeout=120) as r, open(path + ".tmp", "wb") as f:
+        with opener.open(req, timeout=120) as r, open(path + ".tmp", "wb") as f:
             shutil.copyfileobj(r, f, 1 << 20)
             want = r.headers["Content-Length"]
         if want and os.path.getsize(path + ".tmp") != int(want):
@@ -176,6 +247,8 @@ def download(url, path, oauth=False):
             try:
                 with ask(a, b) as r, open(os.path.join(parts, f"{a:012d}"), "wb") as f:
                     while a < b:
+                        if budget.stop.is_set():  # a 429 for another piece
+                            raise Throttled("Freesound's limit was reached")
                         body = r.read(min(1 << 18, b - a))
                         if not body:
                             raise OSError(f"{url}: cut short")
@@ -213,9 +286,16 @@ def fetch(args):
     os.makedirs(CACHE, exist_ok=True)
     original = bool(os.environ.get("FREESOUND_OAUTH_TOKEN"))
     bad = []
-    for snd in pack["sounds"] + (pack.get("alternates", []) if args.alternates else []):
+    sounds = pack["sounds"] + (pack.get("alternates", []) if args.alternates else [])
+    for snd in [s for s in sounds if not args.only or s["id"] in args.only]:
         for src in snd["sources"]:
             sid = str(src["id"])
+            old = lock.get(sid)
+            if not args.update and old and old["kind"] == "original":
+                path = os.path.join(CACHE, old["file"])
+                if os.path.exists(path) and sha256(path) == old["sha256"]:
+                    print(f"{snd['id']}: {old['name']} is here already", flush=True)
+                    continue  # its licence was checked when it was fetched
             meta = get(f"/sounds/{sid}/", {"fields": fields()})
             lic = licence(meta["license"])
             if lic is None:
@@ -223,7 +303,6 @@ def fetch(args):
                 continue
             kind = "original" if original else "preview-hq-ogg"
             path = os.path.join(CACHE, f"{sid}.{meta['type']}" if original else f"{sid}.preview.ogg")
-            old = lock.get(sid)
             if not (old and os.path.exists(path) and sha256(path) == old["sha256"]):
                 download(API + f"/sounds/{sid}/download/" if original else meta["previews"]["preview-hq-ogg"],
                          path, oauth=original)
@@ -258,6 +337,12 @@ def search(args):
         lic = licence(s["license"]) or s["license"]
         print(f'{s["id"]:>8} {s["duration"]:7.0f}s {s.get("samplerate") or 0:>6} {s["type"]:5} '
               f'{lic:10} r{s.get("avg_rating") or 0:.1f} {s["name"]} by {s["username"]}')
+    return 0
+
+
+def spent(args):
+    at = budget.sent()
+    print(f"{len(at)} of {BUDGET} requests to Freesound in the last 24 hours")
     return 0
 
 
@@ -341,6 +426,8 @@ def main():
     f = sub.add_parser("fetch")
     f.add_argument("--update", action="store_true", help="take a source whose file changed")
     f.add_argument("--alternates", action="store_true", help="the second choices too")
+    f.add_argument("--only", nargs="*", metavar="ID", help="just these sounds")
+    sub.add_parser("budget", help="how many requests Freesound had in the last 24 hours")
     s = sub.add_parser("search")
     s.add_argument("query")
     s.add_argument("--min-seconds", type=int, default=300)
@@ -350,11 +437,11 @@ def main():
     b.add_argument("--only", nargs="*")
     b.add_argument("--previews", action="store_true", help="also from previews, to try a sound: not for a release")
     a = ap.parse_args()
-    return {"fetch": fetch, "search": search, "build": build}[a.cmd](a)
+    return {"fetch": fetch, "search": search, "build": build, "budget": spent}[a.cmd](a)
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Throttled as e:
-        sys.exit(f"ERROR Freesound's limit is reached; what arrived is kept, so fetch again later. {e}")
+    except Stopped as e:
+        sys.exit(f"ERROR stopped, and what arrived is kept, so fetch again later: {e}")

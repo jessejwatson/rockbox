@@ -3736,10 +3736,17 @@ they were changed.
 | `tools/sounds/loops.py` | The processing; `test_loops.py` tests it on synthetic sound |
 | `companion/internal/sounds/nature.json` | The companion's built-in list, written by `build`: release, id, title, file, size, SHA-256, credit |
 
-**Fetching.** `pack.py fetch` asks Freesound's API for each sound's licence; one that isn't allowed is an error and isn't downloaded. Files
-come in parts that are kept, so an interrupted fetch goes on where it stopped. It needs `FREESOUND_API_KEY`, and for the
-originals an OAuth2 token, `FREESOUND_OAUTH_TOKEN`, which lasts 24 hours. Without the token it takes the previews, and
-the lock says so. A source that later changes on Freesound is an error, unless `--update` is given.
+**Fetching.** `pack.py fetch` asks Freesound's API for each sound's licence; one that isn't allowed is an error and isn't
+downloaded. A file comes in about eight pieces that are kept, so an interrupted fetch goes on where it stopped, and an
+original is checked by Freesound's MD5. One that's here already needs no request. Fetching needs `FREESOUND_API_KEY`,
+and for the originals an OAuth2 token, `FREESOUND_OAUTH_TOKEN`, which lasts 24 hours. Without the token it takes the
+previews, and the lock says so: `build` refuses those unless `--previews` is given, to try a sound. A file that isn't
+the one in the lock is an error; `--update` asks again for every source, and takes the ones that changed.
+
+**The request budget.** Freesound allows a user 500 requests a day with downloads, counted over the last 24 hours (not
+from midnight). Each range is one, and so are the API's lookups. `pack.py` writes every request, also retries and
+redirects, to `tools/sounds/.requests` (not in git) before sending it, and stops at 150 in any 24 hours and slows down at
+20 a minute. A 429 ends the run at once, with no retry. `pack.py budget` shows the count.
 
 **Processing**, for each sound:
 
