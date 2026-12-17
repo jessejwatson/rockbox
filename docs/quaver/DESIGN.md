@@ -2898,6 +2898,108 @@ send speeds (`/.quaver/pending-settings.cfg` has none), so it's firmware only.
 the path is a static buffer, and the folder is read only from the UI thread (Home's menu and OK).
 
 
+## Player: Sleep & Focus Sounds (SFS-T01)
+
+Sounds that loop for as long as you want, from Home's hidden part, with a timer that fades them out. The player side
+is `apps/quaver_sounds.c`; the companion writes the card (SFS-T02 the generated noises, SFS-T03 the nature pack).
+
+**The card contract.**
+
+```
+/Sounds/<NN ><Name>.<ext>   one file per sound, directly in /Sounds (no subfolders). "NN " (exactly two digits
+                            and a space, once, after the extension is cut: sounds.DisplayName()) sorts it and isn't
+                            shown: "50 01 Sea.wav" is "01 Sea", "7 Up.flac" stays "7 Up". Sorted by the whole file
+                            name, case-insensitive: two files can share a number. The companion's own: 01-04 the
+                            generated noises, 10 and up the nature pack, 50 the person's own files.
+/Sounds/credits.txt         B1-T59's text format: a title line, a second line (may be empty), a blank line, then the
+                            text (UTF-8, one line a sound). The list's last row, About; no row without it.
+/.quaver/sounds.state       the player's: "sound: <file>" (the last one played), "timer: <0-7>" (the Timer row's
+                            choice), "active: 1" while the playlist is a sound's, and "volume: <dB>" only while the
+                            timer's fade has the volume down (see below).
+```
+
+Any audio file Rockbox plays is listed (`FILE_ATTR_AUDIO`), up to 64 sounds and 4 KB of names. No index or metadata
+file: the list's names come from the file names. The companion's noises carry Vorbis comments for Line's Home card (which
+shows the playing track's tags, else its file name): `TITLE` the name, `ARTIST` `Sounds`. `database.ignore` isn't needed (the database's scan paths are `/Music:/Playlists`) but
+does no harm.
+
+**The format: FLAC.** Measured in the simulator: a 10 s 441 Hz sine (a whole number of cycles, so a perfect loop in
+the source), played on repeat, with SDL's disk audio driver capturing the output; `tools/quaver-loopcheck.py` flags a
+discontinuity where the sine's second difference jumps (residual `x[n] - 2cos(w)x[n-1] + x[n-2]` over 1% of the
+amplitude).
+
+| Format | At each loop point | Why |
+|--------|--------------------|-----|
+| FLAC 16-bit | nothing (residual 2.6 at most, as anywhere in the tone) | lossless, and Rockbox's FLAC decoder is sample-exact |
+| Ogg Vorbis q5 | residual 50 | the encoder's own: ffmpeg's decode of the file, looped, steps too (63) |
+| MP3 LAME 192k | residual 51, the loop 10.046 s long | the same (41), even with LAME's gapless header |
+| Opus 128k | residual 1741, the loop 6.5 ms short: a click | Rockbox's Opus decoder trims too much at the start |
+
+So the companion writes FLAC: 44.1 kHz, 16-bit, mono or stereo, at least 30 s (1-5 min), the loop made in the source
+(the end flows into the start, no silence or fade at either end), about -20 LUFS as heard. No tags are needed. Lossy
+files people add play, with a small step at each loop.
+
+**Looping without touching Repeat.** Repeat One loops gaplessly too (the same measurement), but it's
+`global_settings.repeat_mode`, and any `settings_save()` while a sound plays would write it to `config.cfg`. Instead
+a sound plays as a playlist of the same file three times; at each action update, when fewer than two copies are left
+after the one playing, `quaver_sounds_tick()` adds one at the end (`playlist_insert_track(..., sync)`). That's an
+ordinary gapless track change to the playback engine, and the playlist change (a flush and reload of the tracks after
+the current one) comes right after a copy starts, long before the next change. Measured as above: no discontinuity
+over 6 loops. The playlist grows by one entry a loop: a 3 min sound over 8 h is 160 entries.
+
+- **Not a short play:** a sound shorter than 2 s, or one the user skipped, would trip UTL-T18's short-play guard;
+  `short_play_track_finish()` skips paths under `/Sounds`.
+- **Not resumed at power on:** with `active: 1`, Home's *Player* opens *Sounds* instead of resuming (`wpsscrn()`).
+  While a sound plays, *Player* (and hold BACK) open Sounds' own Now Playing (`quaver_sounds_now_playing()`), not the
+  theme's.
+
+**The timer** is the stock sleep timer, so what happens at 0 is stock's (`handle_sleep_timer()`: off on battery;
+with a charger or USB, pause and backlight off). `quaver_sleep_set()` (`apps/quaver_sleep.c`) sets it as the Now
+Playing menu's Sleep Timer does, so that menu shows the same timer. The Timer row's choice is kept in `sounds.state`
+and starts the timer when a sound starts with no timer running; changed while a sound plays, it restarts from now.
+*Until 07:00* is the seconds to the next 07:00 by the clock, up to 24 h (over the Sleep Timer setting's 12 h, the
+setting says Off and the timer still runs).
+
+**The fade.** Over the timer's last 60 s, while a sound plays, `quaver_sounds_tick()` lowers the volume linearly in
+dB from the volume set to the lowest (`sound_set_volume()`), and pauses at 2 s left, before the stock timer acts.
+`sound_set_volume()` also stores what it's given as `global_status.volume`, the volume to save, so the fade keeps the
+volume it started from and puts it back: a second after the pause (a pause fades out on its own, and the full volume
+would be heard in its tail), or at once if the timer is cancelled while playing. The volume buttons in the fade move
+the volume it fades from. If the player turns off in the fade, `sounds.state`'s `volume:` brings it back at the next
+start (`quaver_sounds_init()`). Measured: about 1 dB a second from -20 dB, silence at the end, no step.
+
+**Sounds' Now Playing** is drawn by `quaver_sounds.c` in the theme's look (`quaver_get_look()`, the skin fonts
+already loaded, as the picker): *SOUNDS*, the name, the timer, *Playing* / *Paused*. The WPS context's actions: play,
+PREV / NEXT change sound (a new playlist), the wheel and volume buttons the volume, seeks ignored, BACK and MENU back
+to the list, hold MENU Home.
+
+**Not music.** Paths under `/Sounds` (`quaver_is_sound()`):
+
+- Music's resume card and the music to resume (`apps/quaver_resume.c`) ignore them, as episodes; playing a sound
+  saves the music it replaces first (`quaver_resume_music_save()`).
+- Speed: a fourth kind, `QUAVER_SPEED_SOUND`, always 1x, never saved (`quaver_speed_kind_of()`); the Now Playing
+  menu has no *Speed*, *Like* or *Add to playlist* for it.
+- Scrobbles: Rockbox's core writes every track to `playback.log`, so the companion drops `/Sounds` as it drops
+  `/Podcasts` (SFS-T02/T03).
+- Podcasts and the database never see `/Sounds`.
+
+**The Home item.** `sounds` in `QUAVER_ROOT_MENU` between `briefing` and `kids` (`wps, database, podcasts,
+briefing, sounds, kids, settings`), `GO_TO_QUAVER_SOUNDS`, *Sounds* with `Icon_EQ` (the strips' waveform, and its
+frame in Line's `titles.bmp`; no new art). `item_callback` hides it unless `quaver_sounds_available()`: one `opendir`
+that stops at the first sound, cached, read again after USB (`quaver_pending_settings_after_usb()`). BACK from the
+theme's Now Playing opened from it goes back to Sounds (`wps_from`). No skin change: Line's Home takes its hidden rows
+from the menu (KM-T02, "Line's Home with any rows"), so it's a row between *Daily Briefing* and *Kids Mode*; Orbit's
+ring shows it the same way. It isn't on the kids Home, and in Kids Mode *Player* doesn't open Sounds.
+
+**Home's card** (Line) shows the skins' track, `get_wps_state()->id3`, which the theme's Now Playing sets from track
+events it registers the first time it opens. Sounds don't open it, so `play_sound()` points it at the playing slot
+(`audio_current_track()`, which stays the one playing through the loop's track changes) and asks for a redraw.
+
+**Constraints.** Quaver-side code only; the marked touches to `apps/root_menu.c` and `apps/root_menu.h` are in
+[UPSTREAM-CHANGES.md](UPSTREAM-CHANGES.md). Nothing is allocated: the names, the credits (8 KB) and the state are
+static, and everything runs on the UI thread.
+
+
 ## Companion: the scheduled briefing (DB-T07)
 
 **Config.** `schedule:` in `briefing.yaml` (`Config.ScheduleOf`, `SetSchedule`) holds `at: "HH:MM"` (in the

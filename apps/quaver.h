@@ -84,17 +84,20 @@
 /* Home (root menu, B1-T51): Player (Line's Now Playing card), Music (the
  * database), Podcasts (apps/quaver_podcasts.c), Settings. DB-T14: Daily
  * Briefing above Settings, only when one is on the card
- * (apps/quaver_briefing_next.c); "briefing" is GO_TO_QUAVER_BRIEFING. Playlists and
+ * (apps/quaver_briefing_next.c); "briefing" is GO_TO_QUAVER_BRIEFING.
+ * SFS-T01: Sounds after it, only with sounds (apps/quaver_sounds.c);
+ * "sounds" is GO_TO_QUAVER_SOUNDS. Playlists and
  * Favourites are in Music (apps/quaver-tagnavi.config); Files, Plugins,
  * System and Shortcuts live in Settings > Advanced. "podcasts" is
  * root_menu.c's own menu_table entry, GO_TO_QUAVER_PODCASTS. KM-T02:
- * "kids", Kids Mode, between Daily Briefing and Settings (GO_TO_QUAVER_KIDS);
+ * "kids", Kids Mode, between Sounds and Settings (GO_TO_QUAVER_KIDS);
  * while Kids Mode is on, root_menu.c swaps in the kids Home's own items. */
-#define QUAVER_ROOT_MENU "wps, database, podcasts, briefing, kids, settings"
+#define QUAVER_ROOT_MENU "wps, database, podcasts, briefing, sounds, kids, settings"
 #define QUAVER_PLAYER_NAME   "Player"
 #define QUAVER_MUSIC_NAME    "Music"
 #define QUAVER_PODCASTS_NAME "Podcasts"
 #define QUAVER_BRIEFING_NAME "Daily Briefing"
+#define QUAVER_SOUNDS_NAME "Sounds"   /* SFS-T01 */
 
 /* Music rows that aren't database views (apps/quaver-tagnavi.config):
  *   "Playlists"  %playlists            the playlist catalogue (/Playlists)
@@ -272,6 +275,7 @@ void quaver_power_wake(void);
  * 1-5min, every 5 min to 1h, then every 15 min to 12h. OK starts the timer
  * from now (Off stops it), BACK leaves it, hold OK sets Off. */
 void quaver_sleep_changed(int seconds);    /* the setting's callback */
+void quaver_sleep_set(int seconds);  /* SFS-T01: starts (0 stops) and saves it */
 int quaver_sleep_value(void);
 const char *quaver_sleep_format(char *buf, size_t size, int seconds,
                                 const char *unit);  /* "1h 15min" */
@@ -547,7 +551,8 @@ long quaver_podcasts_resume_pos(const char *path);
 #define QUAVER_SPEED_MUSIC    0
 #define QUAVER_SPEED_PODCAST  1
 #define QUAVER_SPEED_BRIEFING 2
-#define QUAVER_SPEED_KINDS    3
+#define QUAVER_SPEED_SOUND    3     /* SFS-T01: always 1x, not set */
+#define QUAVER_SPEED_KINDS    4
 #define QUAVER_BRIEFING_SHOW  "Daily Briefing"  /* its folder in /Podcasts */
 struct track_event;
 bool quaver_is_briefing(const char *path);
@@ -623,6 +628,27 @@ bool quaver_podcasts_show_notes(const char *path);
 bool quaver_text_viewer(const char *title, const char *meta,
                         const char *text);
 bool quaver_text_viewer_open(void);    /* one is showing (no nesting) */
+/* apps/quaver_podcasts.c: a text file into buf (NUL-ended, no CRs; false
+ * if missing or empty), and B1-T59's sidecar split: two header lines into
+ * *l1 and *l2, the text after the blank line returned (NULL if none) */
+bool quaver_read_text(const char *path, char *buf, size_t size);
+const char *quaver_split_sidecar(char *buf, const char **l1, const char **l2);
+
+/* Sleep & Focus Sounds (SFS-T01), apps/quaver_sounds.c: /Sounds on the
+ * card, a Home item (hidden without sounds: available, read once and
+ * again after USB or forget), its screen, and Sounds' Now Playing (Home's
+ * Player while a sound plays). tick: each action update (the loop's
+ * copies, the timer's fade); was_last: the playlist is a sound's (not
+ * resumed at power on). */
+bool quaver_is_sound(const char *path);
+bool quaver_sounds_available(void);
+void quaver_sounds_forget(void);
+int quaver_sounds_screen(void);
+int quaver_sounds_now_playing(void);
+bool quaver_sounds_playing(void);
+bool quaver_sounds_was_last(void);
+void quaver_sounds_init(void);
+void quaver_sounds_tick(void);
 
 /* B1-T62, apps/quaver_chapters.c: the playing episode's chapters (the
  * companion's "<file>.chapters", ".chapters" in place of the audio

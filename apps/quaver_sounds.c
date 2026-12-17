@@ -1,0 +1,773 @@
+/***************************************************************************
+ *             __________               __   ___.
+ *   Open      \______   \ ____   ____ |  | _\_ |__   _______  ___
+ *   Source     |       _//  _ \_/ ___\|  |/ /| __ \ /  _ \  \/  /
+ *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
+ *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
+ *                     \/            \/     \/    \/            \/
+ *
+ * Quaver: Sleep & Focus Sounds (SFS-T01), the player's half.
+ *
+ * The card (the contract; the companion writes it, SFS-T02/T03):
+ *   /Sounds/<Name>.flac   one file per sound, already made to loop: its
+ *                         last sample flows into its first. An optional
+ *                         sort prefix "NN " is hidden ("01 Brown
+ *                         noise.flac" shows as "Brown noise"). FLAC:
+ *                         docs/quaver/DESIGN.md says why. Any format the
+ *                         player plays is listed, but only FLAC is gapless.
+ *   /Sounds/credits.txt   credits and licences (B1-T59's text format: a
+ *                         title line, a second line, a blank line, the
+ *                         text), shown as the list's last row, About.
+ *   /.quaver/sounds.state the player's: "sound: <file>" (the last one),
+ *                         "timer: <0-7>" (the Timer row's choice) and
+ *                         "active: 1" while the playlist is a sound's.
+ *
+ * Home → Sounds (a Home item, hidden without sounds) lists them, then
+ * Timer and About. OK on a sound plays it, looping until it's stopped or
+ * the timer ends, and opens Sounds' own Now Playing: the name, the timer
+ * and play / pause; PREV / NEXT change sound, the wheel and the volume
+ * buttons set the volume.
+ *
+ * Looping. A sound plays as a playlist of the same file, several times,
+ * and each time one starts another is added at the end, so there are
+ * always copies ahead. Moving from one copy to the next is an ordinary
+ * gapless track change, and the user's Repeat setting is left alone (a
+ * Repeat One that a settings save could write to config.cfg). Measured in
+ * the simulator with a looped sine: no gap and no click with FLAC.
+ *
+ * The timer is the stock sleep timer (apps/quaver_sleep.c sets it, as the
+ * Now Playing menu's Sleep Timer does): what it does at the end (turn off,
+ * or pause while charging) is stock's. While a sound plays, its last 60 s
+ * fade the volume down (sound_set_volume(); the saved volume isn't
+ * touched) and the sound pauses just before the end, then the volume is
+ * set back for next time.
+ *
+ * Sounds aren't music: not in the database (its scan paths are /Music and
+ * /Playlists), not on Music's resume card or kept as the music to resume,
+ * not Liked or added to playlists, always 1x (QUAVER_SPEED_SOUND), not
+ * counted as damaged short plays, and not resumed at power on.
+ *
+ * Nothing is allocated: the names, the credits and the state are static.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
+ * KIND, either express or implied.
+ *
+ ****************************************************************************/
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include "string-extra.h"
+#include "config.h"
+#include "system.h"
+#include "kernel.h"
+#include "file.h"
+#include "dir.h"
+#include "action.h"
+#include "audio.h"
+#include "sound.h"
+#include "playback.h"
+#include "playlist.h"
+#include "settings.h"
+#include "misc.h"
+#include "filetypes.h"
+#include "root_menu.h"
+#include "gui/list.h"
+#include "lcd.h"
+#include "font.h"
+#include "viewport.h"
+#include "screen_access.h"
+#include "powermgmt.h"
+#include "timefuncs.h"
+#include "lang.h"
+#include "splash.h"
+#include "gui/wps.h"
+#include "gui/skin_engine/skin_engine.h"
+#include "quaver.h"
+
+#define SOUNDS_DIR      "/Sounds"
+#define CREDITS_FILE    SOUNDS_DIR "/credits.txt"
+#define STATE_FILE      QUAVER_DATA_DIR "/sounds.state"
+#define STATE_TMP       QUAVER_DATA_DIR "/sounds.state.tmp"
+#define MAX_SOUNDS      64
+#define POOL_SIZE       4096
+#define COPIES          3       /* the copies ahead of the one playing */
+#define FADE_S          60      /* the timer's fade, its last seconds */
+#define CREDITS_SIZE    8192
+
+static char pool[POOL_SIZE];        /* the file names, NUL-ended */
+static uint16_t sounds[MAX_SOUNDS]; /* offsets in pool, sorted */
+static int count;
+static int known = -1;              /* -1 not read, 0 none, 1 some */
+
+/* the state */
+static char last_sound[MAX_PATH];   /* a file name in /Sounds */
+static int timer_choice;            /* index into timer_min[] */
+static bool active;                 /* the playlist is a sound's */
+static bool state_read;
+/* the timer's fade: the volume it started from (sound_set_volume() keeps
+ * every value it's given as the volume to save), and the last one it set */
+static bool fading;
+static int fade_base, fade_set;
+
+/* the Timer row: Off, minutes, and until 07:00 (-1) */
+static const short timer_min[] = { 0, 15, 30, 45, 60, 90, 120, -1 };
+#define TIMER_COUNT ((int)ARRAYLEN(timer_min))
+#define MORNING_H   7
+
+bool quaver_is_sound(const char *path)
+{
+    return path && !strncasecmp(path, SOUNDS_DIR "/", sizeof(SOUNDS_DIR));
+}
+
+/* --- the files ----------------------------------------------------------- */
+
+static bool sound_listed(DIR *d, struct dirent *e)
+{
+    return e->d_name[0] != '.' && !(dir_get_info(d, e).attribute & ATTR_DIRECTORY)
+        && (filetype_get_attr(e->d_name) & FILE_ATTR_MASK) == FILE_ATTR_AUDIO
+        && sizeof(SOUNDS_DIR) + strlen(e->d_name) < MAX_PATH;
+}
+
+static int cmp_name(const void *a, const void *b)
+{
+    return strcasecmp(pool + *(const uint16_t *)a, pool + *(const uint16_t *)b);
+}
+
+static void load_sounds(void)
+{
+    size_t used = 0;
+    count = 0;
+    DIR *d = opendir(SOUNDS_DIR);
+    if (d)
+    {
+        struct dirent *e;
+        while ((e = readdir(d)) && count < MAX_SOUNDS)
+        {
+            if (!sound_listed(d, e))
+                continue;
+            size_t n = strlen(e->d_name) + 1;
+            if (used + n > sizeof(pool))
+                break;
+            memcpy(pool + used, e->d_name, n);
+            sounds[count++] = used;
+            used += n;
+        }
+        closedir(d);
+    }
+    qsort(sounds, count, sizeof(sounds[0]), cmp_name);
+    known = count > 0;
+}
+
+bool quaver_sounds_available(void)
+{
+    if (known < 0)
+    {
+        /* Home asks: is there one at all (stops at the first) */
+        known = 0;
+        DIR *d = opendir(SOUNDS_DIR);
+        if (d)
+        {
+            struct dirent *e;
+            while (!known && (e = readdir(d)))
+                if (sound_listed(d, e))
+                    known = 1;
+            closedir(d);
+        }
+    }
+    return known > 0;
+}
+
+void quaver_sounds_forget(void)
+{
+    known = -1;
+}
+
+/* "01 Brown noise.flac" → "Brown noise": the sort prefix, exactly two
+ * digits and a space, once, and the extension go. The companion's
+ * sounds.DisplayName() is the same: Kids Mode's kids.cfg names sounds by it
+ * ("50 01 Sea.wav" is "01 Sea", "7 Up.flac" stays "7 Up"). */
+static const char *sound_name(const char *file, char *buf, size_t size)
+{
+    strmemccpy(buf, file, size);
+    char *dot = strrchr(buf, '.');
+    if (dot)
+        *dot = '\0';
+    if (strlen(buf) > 3 && isdigit((unsigned char)buf[0]) &&
+        isdigit((unsigned char)buf[1]) && buf[2] == ' ')
+        memmove(buf, buf + 3, strlen(buf + 3) + 1);
+    return buf;
+}
+
+static const char *path_file(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
+
+/* --- the state ----------------------------------------------------------- */
+
+static void state_load(void)
+{
+    static char line[MAX_PATH + 16];
+    if (state_read)
+        return;
+    state_read = true;
+    int fd = open(STATE_FILE, O_RDONLY);
+    if (fd < 0)
+        return;
+    while (read_line(fd, line, sizeof(line)) > 0)
+    {
+        if (!strncmp(line, "sound: ", 7))
+            strmemccpy(last_sound, line + 7, sizeof(last_sound));
+        else if (!strncmp(line, "timer: ", 7))
+        {
+            int t = atoi(line + 7);
+            timer_choice = t >= 0 && t < TIMER_COUNT ? t : 0;
+        }
+        else if (!strncmp(line, "active: ", 8))
+            active = atoi(line + 8) != 0;
+        else if (!strncmp(line, "volume: ", 8))
+        {
+            /* turned off while fading: the volume from before the fade */
+            fading = true;
+            fade_base = atoi(line + 8);
+        }
+    }
+    close(fd);
+}
+
+static void state_save(void)
+{
+    remove(STATE_TMP);
+    int fd = open(STATE_TMP, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd < 0)
+        return;
+    fdprintf(fd, "# Quaver sounds\nsound: %s\ntimer: %d\nactive: %d\n",
+             last_sound, timer_choice, active ? 1 : 0);
+    if (fading)     /* while the volume is the fade's */
+        fdprintf(fd, "volume: %d\n", fade_base);
+    if (close(fd) == 0)
+        rename(STATE_TMP, STATE_FILE);
+}
+
+/* --- the timer ----------------------------------------------------------- */
+
+/* seconds from now to MORNING_H:00, today's or tomorrow's */
+static int until_morning(void)
+{
+    struct tm *tm = get_time();
+    int now = tm->tm_hour * 3600 + tm->tm_min * 60 + tm->tm_sec;
+    int left = MORNING_H * 3600 - now;
+    return left > 0 ? left : left + 24 * 3600;
+}
+
+static const char *timer_format(int idx, char *buf, size_t size)
+{
+    int m = timer_min[idx];
+    if (m < 0)
+        snprintf(buf, size, "Until %02d:00", MORNING_H);
+    else if (m == 0)
+        strmemccpy(buf, str(LANG_OFF), size);
+    else
+        quaver_sleep_format(buf, size, m * 60, NULL);
+    return buf;
+}
+
+/* the stock sleep timer for the Timer row's choice (Off stops it) */
+static void timer_start(void)
+{
+    int m = timer_min[timer_choice];
+    quaver_sleep_set(m < 0 ? until_morning() : m * 60);
+}
+
+/* --- playing ------------------------------------------------------------- */
+
+static const struct mp3entry *playing_sound(void)
+{
+    const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+    return id3 && quaver_is_sound(id3->path) ? id3 : NULL;
+}
+
+bool quaver_sounds_playing(void)
+{
+    return playing_sound() != NULL;
+}
+
+/* Sound i plays, from the start, as COPIES copies of its file; the timer
+ * starts if it's set and isn't running */
+static bool play_sound(int i)
+{
+    char path[MAX_PATH];
+    const char *file = pool + sounds[i];
+
+    snprintf(path, sizeof(path), SOUNDS_DIR "/%s", file);
+    const struct mp3entry *id3 = playing_sound();
+    if (id3 && !strcmp(id3->path, path))
+    {
+        if (audio_status() & AUDIO_STATUS_PAUSE)
+            audio_resume();
+        return true;
+    }
+    /* a sound's playlist is nothing to lose: no "Erase current playlist?" */
+    if (!id3 && !active && !warn_on_pl_erase())
+        return false;
+    /* the music this replaces, kept for Music's resume card (B1-T57) */
+    quaver_resume_music_save();
+    if (playlist_create(NULL, NULL) < 0)
+        return false;
+    for (int c = 0; c < COPIES; c++)
+        if (playlist_insert_track(NULL, path, PLAYLIST_INSERT_LAST,
+                                  false, false) < 0)
+            return false;
+    playlist_sync(NULL);
+    playlist_set_modified(NULL, false);
+    strmemccpy(last_sound, file, sizeof(last_sound));
+    active = true;
+    state_save();
+    playlist_start(0, 0, 0);
+    /* The skins' track (Line's Home card) is set by the theme's Now
+     * Playing's track events, registered the first time it opens; Sounds
+     * don't open it. The playing slot: it stays the one playing. */
+    get_wps_state()->id3 = audio_current_track();
+    skin_request_full_update(WPS);
+    if (timer_choice && !get_sleep_timer_active())
+        timer_start();
+    return true;
+}
+
+/* the sound playing (or paused) in the list, -1 if none */
+static int sound_index(const char *file)
+{
+    for (int i = 0; i < count; i++)
+        if (!strcmp(pool + sounds[i], file))
+            return i;
+    return -1;
+}
+
+/* --- each action update (quaver.c) --------------------------------------- */
+
+/* The volume back as it was before the fade. Paused or stopped, a second
+ * later: a pause fades out on its own, and a louder volume would be heard
+ * in its tail. */
+static void fade_end(void)
+{
+    static long quiet_since;
+    if (!fading)
+        return;
+    if (!audio_status() || (audio_status() & AUDIO_STATUS_PAUSE))
+    {
+        if (!quiet_since)
+            quiet_since = current_tick | 1;
+        if (!TIME_AFTER(current_tick, quiet_since + HZ))
+            return;
+    }
+    quiet_since = 0;
+    fading = false;
+    sound_set_volume(fade_base);
+    status_save(false);
+    state_save();
+}
+
+void quaver_sounds_tick(void)
+{
+    const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+
+    state_load();
+    if (id3 && id3->path[0] && !quaver_is_sound(id3->path))
+    {
+        /* something else plays: the playlist isn't a sound's any more */
+        fade_end();
+        if (active)
+        {
+            active = false;
+            state_save();
+        }
+        return;
+    }
+    if (!id3 || !id3->path[0])
+    {
+        fade_end();
+        return;
+    }
+
+    /* Looping: copies ahead of the one playing. Added as a copy starts
+     * (the next one is already there), so the flush and reload a playlist
+     * change makes is long before the track change. */
+    int left = playlist_amount() - playlist_get_display_index();
+    if (left < COPIES - 1)
+    {
+        playlist_insert_track(NULL, id3->path, PLAYLIST_INSERT_LAST,
+                              false, true);
+        /* not a change of the user's: playing something else after it
+         * doesn't ask "Erase current playlist?" */
+        playlist_set_modified(NULL, false);
+    }
+
+    /* The timer's fade: from the volume set to the lowest, in the dB
+     * steps of the volume setting, over the last FADE_S seconds; paused
+     * at the end, then the volume as it was */
+    if (!get_sleep_timer_active() || (audio_status() & AUDIO_STATUS_PAUSE))
+    {
+        fade_end();
+        return;
+    }
+    int secs = get_sleep_timer();
+    if (secs > FADE_S)
+    {
+        fade_end();
+        return;
+    }
+    if (secs <= 2)     /* the stock timer's end is next: stop first */
+    {
+        audio_pause();
+        return;
+    }
+    if (!fading)
+    {
+        fading = true;
+        fade_base = fade_set = global_status.volume;
+        state_save();   /* the volume to come back to, if it turns off */
+    }
+    else if (global_status.volume != fade_set)
+    {
+        /* the volume buttons in the fade: they move what it fades from */
+        fade_base = MAX(sound_min(SOUND_VOLUME),
+                        MIN(sound_max(SOUND_VOLUME),
+                            fade_base + global_status.volume - fade_set));
+    }
+    int vmin = sound_min(SOUND_VOLUME);
+    int v = fade_base + (vmin - fade_base) * (FADE_S - secs) / FADE_S;
+    if (v != fade_set || global_status.volume != fade_set)
+    {
+        sound_set_volume(v);
+        fade_set = global_status.volume;  /* as limited */
+    }
+}
+
+void quaver_sounds_init(void)
+{
+    state_load();
+    if (fading)         /* turned off in a fade: its volume back */
+    {
+        fading = false;
+        global_status.volume = fade_base;
+        setvol();
+        state_save();
+    }
+}
+
+/* Power on with the last playlist a sound's: not resumed (Home instead),
+ * and Home's Player resumes the music instead (quaver.h) */
+bool quaver_sounds_was_last(void)
+{
+    state_load();
+    return active;
+}
+
+/* --- Sounds' Now Playing ------------------------------------------------- */
+
+#define FONT_TITLE_LINE   FONT_DIR "/23-Inter-SemiBold.fnt"
+#define FONT_CAPS_LINE    FONT_DIR "/13-Inter-MediumCaps.fnt"
+#define FONT_TITLE_ORBIT  FONT_DIR "/23-InterDisplay-SemiBold.fnt"
+#define FONT_CAPS_ORBIT   FONT_DIR "/14-JetBrainsMono-Medium.fnt"
+
+static void put_centre(const char *s, int y, int font, unsigned colour)
+{
+    int w = 0, h;
+    font_getstringsize(s, &w, &h, font);
+    lcd_setfont(font);
+    lcd_set_foreground(colour);
+    lcd_set_drawmode(DRMODE_FG);
+    lcd_putsxy(MAX(0, (LCD_WIDTH - w) / 2), y, s);
+    lcd_set_drawmode(DRMODE_SOLID);
+}
+
+static void np_draw(const struct quaver_look *l, int top, int title, int caps)
+{
+    char name[MAX_PATH], line[48], left[24];
+    const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+    bool paused = audio_status() & AUDIO_STATUS_PAUSE;
+
+    lcd_set_foreground(l->bg);
+    lcd_fillrect(0, top, LCD_WIDTH, LCD_HEIGHT - top);
+
+    put_centre("SOUNDS", top + 26, caps, l->muted);
+    sound_name(id3 ? path_file(id3->path) : last_sound, name, sizeof(name));
+    /* a long name in the UI's own font size: cut, not wrapped */
+    int w, h;
+    font_getstringsize(name, &w, &h, title);
+    if (w > LCD_WIDTH - 24)
+    {
+        size_t n = strlen(name);
+        while (n > 1 && w > LCD_WIDTH - 40)
+        {
+            do n--; while (n > 1 && ((unsigned char)name[n] & 0xc0) == 0x80);
+            name[n] = '\0';
+            font_getstringsize(name, &w, &h, title);
+        }
+        strlcat(name, "\xe2\x80\xa6", sizeof(name));
+    }
+    put_centre(name, top + 80, title, l->fg);
+
+    if (get_sleep_timer_active())
+    {
+        int secs = get_sleep_timer();
+        if (secs <= FADE_S && !paused)
+            snprintf(line, sizeof(line), "Fading out");
+        else
+            snprintf(line, sizeof(line), "Timer: %s left",
+                     quaver_sleep_format(left, sizeof(left), MAX(secs, 1), NULL));
+    }
+    else
+        strmemccpy(line, "Timer: Off", sizeof(line));
+    put_centre(line, top + 118, caps, l->muted);
+    put_centre(paused ? "PAUSED" : "PLAYING", top + 150, caps,
+               paused ? l->muted : l->acc);
+    lcd_update_rect(0, top, LCD_WIDTH, LCD_HEIGHT - top);
+}
+
+/* Returns 0 (back to the list), GO_TO_ROOT (Home, USB) or GO_TO_WPS
+ * (hold BACK: nothing else to show, the same) */
+static int now_playing(void)
+{
+    struct quaver_look l;
+    static struct viewport vp;  /* zeroed: the main frame buffer */
+    struct viewport ui, *last;
+    int title, caps, to = 0;
+    bool done = false;
+
+    quaver_get_look(&l);
+    viewport_set_defaults(&ui, SCREEN_MAIN);
+    if (l.style == QUAVER_THEME_ORBIT)
+    {
+        title = quaver_loaded_font(FONT_TITLE_ORBIT);
+        caps = quaver_loaded_font(FONT_CAPS_ORBIT);
+    }
+    else
+    {
+        title = quaver_loaded_font(FONT_TITLE_LINE);
+        caps = quaver_loaded_font(FONT_CAPS_LINE);
+    }
+    viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
+    viewport_set_fullscreen(&vp, SCREEN_MAIN);
+    vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
+    last = lcd_set_viewport(&vp);
+
+    while (!done)
+    {
+        if (!audio_status())
+            break;      /* stopped: the timer, or stopped elsewhere */
+        lcd_set_viewport(&vp);
+        np_draw(&l, ui.y, title, caps);
+        int action = get_action(CONTEXT_WPS, HZ / 2);
+        const struct mp3entry *id3 = playing_sound();
+        int i = id3 ? sound_index(path_file(id3->path)) : -1;
+        switch (action)
+        {
+            case ACTION_WPS_PLAY:
+                if (audio_status() & AUDIO_STATUS_PAUSE)
+                    audio_resume();
+                else
+                    audio_pause();
+                break;
+            case ACTION_WPS_SKIPNEXT:
+                if (count > 1 && i >= 0)
+                    play_sound((i + 1) % count);
+                break;
+            case ACTION_WPS_SKIPPREV:
+                if (count > 1 && i >= 0)
+                    play_sound((i + count - 1) % count);
+                break;
+            case ACTION_WPS_VOLUP:
+                adjust_volume(1);
+                break;
+            case ACTION_WPS_VOLDOWN:
+                adjust_volume(-1);
+                break;
+            case ACTION_WPS_BROWSE:         /* BACK: the list */
+            case ACTION_WPS_QUICKSCREEN:    /* MENU: the same */
+                done = true;
+                break;
+            case ACTION_WPS_MENU:           /* hold MENU: Home */
+                to = GO_TO_ROOT;
+                done = true;
+                break;
+            case ACTION_WPS_STOP:
+                audio_stop();
+                done = true;
+                break;
+            case ACTION_NONE:
+            case ACTION_WPS_SEEKBACK:       /* no seeking in a loop */
+            case ACTION_WPS_SEEKFWD:
+            case ACTION_WPS_STOPSEEK:
+                break;
+            default:
+                if (default_event_handler(action) == SYS_USB_CONNECTED)
+                {
+                    to = GO_TO_ROOT;
+                    done = true;
+                }
+                break;
+        }
+    }
+    lcd_set_viewport(last);
+    viewportmanager_theme_undo(SCREEN_MAIN, true);
+    return to;
+}
+
+/* Home's Player while a sound plays; BACK goes to the Sounds list */
+int quaver_sounds_now_playing(void)
+{
+    if (count == 0)
+        load_sounds();
+    int to = now_playing();
+    return to ? to : GO_TO_QUAVER_SOUNDS;
+}
+
+/* --- the Sounds screen ---------------------------------------------------- */
+
+static char credits[CREDITS_SIZE];
+static bool has_credits;
+static const char *credits_title, *credits_meta, *credits_text;
+
+static const char *row_name(int i, void *data, char *buf, size_t size)
+{
+    char v[24];
+    (void)data;
+    if (i < count)
+        return sound_name(pool + sounds[i], buf, size);
+    if (i == count)
+    {
+        snprintf(buf, size, "Timer: %s", timer_format(timer_choice, v, sizeof(v)));
+        return buf;
+    }
+    return "About";
+}
+
+static enum themable_icons row_icon(int i, void *data)
+{
+    (void)data;
+    return i < count ? Icon_Audio : i == count ? Icon_Menu_setting
+                                               : Icon_Questionmark;
+}
+
+static bool timer_pick(void)
+{
+    struct quaver_picker p = {
+        .lang = LANG_SLEEP_TIMER,
+        .count = TIMER_COUNT,
+        .idx = timer_choice,
+        .zero_off = true,
+        .format = timer_format,
+    };
+    switch (quaver_picker(&p))
+    {
+        case QUAVER_PICK_SET:
+            timer_choice = p.idx;
+            break;
+        case QUAVER_PICK_RESET:     /* hold OK: Off */
+            timer_choice = 0;
+            break;
+        case QUAVER_PICK_USB:
+            return true;
+        default:
+            return false;
+    }
+    state_save();
+    /* a sound playing: the timer from now (Off stops it) */
+    if (quaver_sounds_playing())
+        timer_start();
+    return false;
+}
+
+static void credits_load(void)
+{
+    has_credits = quaver_read_text(CREDITS_FILE, credits, sizeof(credits));
+    if (!has_credits)
+        return;
+    credits_text = quaver_split_sidecar(credits, &credits_title, &credits_meta);
+    if (!credits_text)     /* one or two lines only: the text is them */
+    {
+        has_credits = quaver_read_text(CREDITS_FILE, credits, sizeof(credits));
+        credits_title = "About";
+        credits_meta = NULL;
+        credits_text = credits;
+    }
+    if (!credits_title || !*credits_title)
+        credits_title = "About";
+    if (credits_meta && !*credits_meta)
+        credits_meta = NULL;
+}
+
+int quaver_sounds_screen(void)
+{
+    struct simplelist_info info;
+    int sel = 0;
+
+    state_load();
+    load_sounds();
+    if (!count)
+    {
+        splash(HZ * 2, "No sounds \xe2\x80\x94 add them in the Quaver app");
+        return GO_TO_PREVIOUS;
+    }
+    credits_load();
+    const struct mp3entry *id3 = playing_sound();
+    int i = sound_index(id3 ? path_file(id3->path) : last_sound);
+    if (i >= 0)
+        sel = i;
+    while (1)
+    {
+        simplelist_info_init(&info, "Sounds", count + 1 + has_credits, NULL);
+        info.get_name = row_name;
+        info.get_icon = row_icon;
+        info.selection = sel;
+        bool usb = simplelist_show_list(&info);
+        if (usb || quaver_home_take())
+            return GO_TO_ROOT;
+        if (info.selection == -2)       /* hold BACK: Now Playing */
+        {
+            quaver_hold_back_take();
+            if (quaver_sounds_playing())
+            {
+                int to = now_playing();
+                if (to)
+                    return to;
+                continue;
+            }
+            return GO_TO_WPS;
+        }
+        if (info.selection < 0)
+            return GO_TO_PREVIOUS;
+        sel = info.selection;
+        int to = 0;
+        if (sel < count)
+        {
+            if (play_sound(sel))
+                to = now_playing();
+            /* back on the sound that plays (PREV / NEXT may have moved) */
+            id3 = playing_sound();
+            if (id3 && (i = sound_index(path_file(id3->path))) >= 0)
+                sel = i;
+        }
+        else if (sel == count)
+            to = timer_pick() ? GO_TO_ROOT : 0;
+        else
+        {
+            to = quaver_text_viewer(credits_title, credits_meta, credits_text)
+                 ? GO_TO_ROOT : 0;
+            if (!to && quaver_hold_back_take())
+                to = GO_TO_WPS;
+        }
+        if (!to && quaver_home_take())
+            to = GO_TO_ROOT;
+        if (to)
+            return to;
+    }
+}

@@ -280,6 +280,10 @@ static bool np_playing(void)
     return audio_status() && audio_current_track();
 }
 
+#ifdef HAVE_PITCHCONTROL
+static int speed_kind(void);
+#endif
+
 static void np_build(struct np_menu *m)
 {
     bool playing = np_playing();
@@ -296,6 +300,15 @@ static void np_build(struct np_menu *m)
             continue;
         if (i == NP_CHAPTERS && !(playing && quaver_chapters()))
             continue;
+        /* SFS-T01: a sound isn't music: no Like or playlists, and no
+         * speed while one plays (or played last) */
+        if ((i == NP_LIKE || i == NP_ADD) && playing &&
+            quaver_is_sound(audio_current_track()->path))
+            continue;
+#ifdef HAVE_PITCHCONTROL
+        if (i == NP_SPEED && speed_kind() == QUAVER_SPEED_SOUND)
+            continue;
+#endif
 #ifndef HAVE_PITCHCONTROL
         if (i == NP_SPEED)
             continue;
@@ -568,6 +581,7 @@ void quaver_speed_init(void)
                global_status.quaver_podcast_speed : PITCH_SPEED_100;
     speed[QUAVER_SPEED_BRIEFING] = global_status.quaver_briefing_speed > 0 ?
                global_status.quaver_briefing_speed : PITCH_SPEED_100;
+    speed[QUAVER_SPEED_SOUND] = PITCH_SPEED_100;    /* SFS-T01: never set */
     speed_apply(speed_kind_saved());
 #endif
 }
@@ -614,6 +628,8 @@ static bool np_speed(void)
     }
 
     int kind = speed_kind();
+    if (kind == QUAVER_SPEED_SOUND)
+        return false;   /* SFS-T01: sounds play at 1x (no row for them) */
     /* it opens at the nearest step (a bookmark or the pitch screen can set
      * a speed between them) */
     int32_t now = MAX(SPEED_MIN, MIN(speed[kind], SPEED_MAX));

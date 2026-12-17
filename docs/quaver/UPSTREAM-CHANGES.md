@@ -221,6 +221,7 @@ self-contained.
 | `apps/gui/bitmap/list-skinned.c` | KM-T02 | `%Qd` asks `quaver_kids_detail()` first (Kids Mode's *Music* rows) |
 | `apps/gui/skin_engine/skin_render.c` | KM-T02 | Under `#ifdef QUAVER`: in a skinned-list draw, an empty line isn't written (its clear would cut into an earlier viewport's text; Line's Home's overlapping row places) |
 | `apps/gui/skin_engine/skin_parser.c`, `skin_tokens.c`, `lib/skin_parser/tag_table.c`, `tag_table.h` | KM-T02 | `%QH(n)`, `%Qq(n)`, `%Qz(n)` (Line's Home: the row at place *n*, its look and icon, `quaver_home_row()`) and `%QK` (Kids Mode on, or on with nothing allowed) |
+| `apps/root_menu.c`, `apps/root_menu.h` | SFS-T01 | Under `#ifdef QUAVER`: Home's *Sounds* item (`sounds` in `menu_table`, `GO_TO_QUAVER_SOUNDS` last, `sounds_screen()` runs `quaver_sounds_screen()`); `item_callback` hides it without sounds (`quaver_sounds_available()`); `wpsscrn()` opens Sounds' own Now Playing while a sound plays, and Sounds instead of resuming a sound's playlist; BACK on Now Playing opened from it goes back to it (`wps_from`). `QUAVER_ROOT_MENU` gains `sounds` between `briefing` and `kids` |
 
 ## Known issues
 

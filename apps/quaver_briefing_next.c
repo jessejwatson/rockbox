@@ -137,6 +137,8 @@ int quaver_speed_kind_of(const char *path)
         return list_kind;
     if (quaver_is_briefing(path))
         return QUAVER_SPEED_BRIEFING;
+    if (quaver_is_sound(path))
+        return QUAVER_SPEED_SOUND;  /* SFS-T01: always 1x */
     return quaver_is_episode(path) ? QUAVER_SPEED_PODCAST : QUAVER_SPEED_MUSIC;
 }
 

@@ -434,6 +434,35 @@ an artist (in any of Music's lists), or a show (in *Podcasts*): the menu's first
 into its own list at the next sync (the player writes it to `/.quaver/kids-edits.txt`). An album is allowed with its
 album artist, as *Music → Albums* shows it.
 
+### Sounds
+
+**Sounds**, on Home's hidden part between *Daily Briefing* and *Kids Mode*, plays sleep and focus sounds (noise, rain, a fan) that loop without a
+break until you stop them or the timer ends. They come from `/Sounds` on the card: the companion puts them there. The
+item is only on Home when there's at least one sound.
+
+- **The list:** each sound by name, then *Timer* and *About*. OK on a sound plays it and opens its Now Playing. A
+  sound loops with no gap and no click, however long it plays.
+- **Timer:** *Off*, *15min*, *30min*, *45min*, *1h*, *1h 30min*, *2h* or *Until 07:00*. OK opens the picker
+  (as the Now Playing menu's *Sleep Timer*); hold OK there for Off. It's remembered: the next sound you play starts it.
+  Changed while a sound plays, it starts again from now. Over the last minute the sound fades out, then it stops, and
+  the player does what its sleep timer does: it turns off, or with a charger or USB in it pauses and turns the screen
+  off. The volume is back to what it was the next time you play anything.
+- **About:** the credits and licences of the sounds (`/Sounds/credits.txt`), if the companion wrote them.
+- **Now Playing:** the sound's name, the time left on the timer (*Fading out* in the last minute), and *Playing* or
+  *Paused*. PLAY pauses and plays, PREV and NEXT change to the previous or next sound, and the wheel and the volume
+  buttons set the volume. There's no progress bar and no seeking. BACK goes back to the list; hold MENU goes Home.
+  Home's *Player* opens this screen while a sound plays, and in Line Home's card shows the sound
+  (*Brown noise*, *Sounds*).
+
+Sounds aren't music: they're not in Music's database (Songs, Albums, Shuffle All), on Music's or Podcasts' resume
+card, or kept as the music to resume. They always play at 1x, can't be liked or added to playlists, and aren't
+resumed at power on: *Player* opens *Sounds* instead. Playing a sound replaces what was playing; Music's resume card
+still has your music.
+
+Your own sounds: put a file in `/Sounds` (FLAC loops without a gap; MP3, Ogg and Opus click once each loop, because
+lossy formats can't end exactly where they begin). A number and a space at the start of the name sort it and aren't
+shown: `05 My rain.flac` shows as *My rain*.
+
 ### Play history and scrobbles
 
 *Settings → Advanced → Playback Settings → Logging* (`play log`) is on by default. The player writes each song you play to
@@ -523,6 +552,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 40 | Kids Mode | On the computer: a PIN, one album, *volume -30*, *daily 2*, no bedtime; sync. Play a song that isn't allowed. Home's hidden *Kids Mode*, *Turn On*, Yes: Home, and the song stops. *Player*: it doesn't play. Play a song from the album: the volume stops at -30 dB. Turn off and on: still in Kids Mode. After 2 minutes of playing: it pauses, *That's all for today*. OK: the dial; turn the wheel both ways, past 0: the highlight keeps up, a digit a click. A wrong PIN: the dots shake, *Try again*; five: *Wait 0:59*. Then the right PIN, *+15 min*: the song goes on. On the computer, set *bedtime* from an hour ago to an hour from now and sync: playing shows *It's bedtime*; the PIN allows it. *Leave Kids Mode*, the PIN, *Leave Kids Mode*: *Kids Mode is off*, and the volume goes past -30 dB. | |
 | 41 | Kids Mode Home and the quick add | On the computer: a PIN, one playlist, one album, one artist, one show; sync. *Theme*: Line, Light. With Kids Mode off, open *Music → Artists*, hold OK on an artist that isn't allowed: the menu's first row is *Add to Kids Mode*; OK: *Added to Kids Mode*. Hold OK again: *Remove from Kids Mode*. Do the same on an album (*Music → Albums*), a playlist (*Music → Playlists*) and a show (*Podcasts*, hold OK on the show). Then Home, turn past *Podcasts*: *Kids Mode* (footprints) between *Daily Briefing* (if any) and *Settings*; OK, *Turn On*, Yes: Home is *Player*, *Music*, *Podcasts*, and turning past *Podcasts* slides up *Leave Kids Mode* (an arrow, its name in the accent) alone. *Music*: the allowed playlist, albums and artists, A to Z, each with *Playlist*, *Album · artist* or *Artist* under it, including the ones added on the player. OK on the artist: their albums, then songs; BACK, BACK: this list; BACK: Home. OK on the playlist: its songs; a song plays. *Podcasts*: the allowed shows only. Hold OK anywhere: no menu. *Leave Kids Mode*: the PIN dial; the right PIN, then *Leave Kids Mode*: *Kids Mode is off*, the full Home. On the computer, allow nothing (keep the PIN), sync, turn Kids Mode on: the card says *Nothing here yet* / *Ask a grown-up*, with no rows; turning past it: *Leave Kids Mode*. Allow only a show: Home is *Player*, *Podcasts*. Repeat in Line Dark, Orbit Light and Dark (the same items on the ring) and one other colour. Sync: the companion has the adds and removes made on the player (`/.quaver/kids-edits.txt` is gone). | |
 | 42 | Kids Mode: change the PIN | Home's hidden *Kids Mode*, *Change PIN*: the current PIN, then two different new ones: *PINs differ*. Then the same one twice: *PIN changed*. Turn Kids Mode on, and turn off and on: the old PIN says *Try again*, the new one leaves. Sync with the updated companion: the new PIN still works. | |
+| 43 | Sounds | Put `01 Brown noise.flac` and `02 Rain.flac` (loops of at least 30 s; any test tone will do) and a `credits.txt` (`About Sounds`, `Quaver`, a blank line, then a line per sound) in `/Sounds`, turn the player on. *Theme*: Orbit, Dark: *Sounds* on the ring between *Daily Briefing* (or *Podcasts*) and *Kids Mode*, with a waveform icon. OK: the big title *Sounds*, *Brown noise*, *Rain*, *Timer: Off*, *About*. OK on *Brown noise*: *SOUNDS*, *Brown noise*, *Timer: Off*, *PLAYING*. Listen across several loops, with headphones, at a quiet volume: no gap or click where it starts again. The wheel and the volume buttons set the volume; PLAY pauses and plays; NEXT: *Rain*; PREV: *Brown noise*; holding them doesn't seek. BACK: the list, on *Brown noise*. *Timer*: OK, turn to *15min*, OK: *Timer: 15min*; on Now Playing *Timer: 14min left*, counting down. In the last minute: *Fading out*, the sound fades to silence; at 0 the player turns off (on battery) or pauses with the screen off (on a charger). Turn it on: the volume is what it was before the fade, *Player* opens *Sounds*, the timer is still *15min*. *Until 07:00*: Now Playing shows the hours left until 7 in the morning. Hold OK on the picker: *Off*. *About*: the credits; BACK: the list. Play a sound, then Home → *Music*: no sound in Songs or Albums, and the resume card is the music from before; Home → *Podcasts*: the resume card is an episode, not a sound. Play a song after a sound: MENU → *Speed* is the music speed; with a sound playing there's no Speed, *Like* or *Add to playlist*. Delete `/Sounds` over USB, unplug: no *Sounds* on Home. *Theme*: Line, Dark: turn past *Podcasts* (slowly, as in row 39): *Daily Briefing* and *Sounds* (a waveform) come up together; on: *Sounds* in the accent; on: the rows move up one, *Sounds* and *Kids Mode*; on: *Kids Mode* and *Settings*. OK on *Sounds* as above. Line and Orbit, Light and Dark, and one other colour. | |
 
 ## Companion
 

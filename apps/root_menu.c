@@ -373,6 +373,18 @@ static int wpsscrn(void* param)
     int ret_val = GO_TO_PREVIOUS;
     int audstatus = audio_status();
     (void)param;
+#ifdef QUAVER
+    /* quaver (SFS-T01): a sound has its own Now Playing; a sound's
+     * playlist isn't resumed here, Sounds opens instead. Not in Kids
+     * Mode: Sounds isn't on the kids Home (and a sound can't play) */
+    if (!quaver_kids_active())
+    {
+        if (quaver_sounds_playing())
+            return quaver_sounds_now_playing();
+        if (!audstatus && quaver_sounds_was_last())
+            return GO_TO_QUAVER_SOUNDS;
+    }
+#endif
     push_current_activity(ACTIVITY_WPS);
 
 #ifdef HAVE_PITCHCONTROL
@@ -547,6 +559,13 @@ int quaver_kids_browse(const char *artist, const char *album)
     return ret;
 }
 #endif /* HAVE_TAGCACHE */
+/* quaver (SFS-T01): Home → Sounds, its list and its own Now Playing */
+static int sounds_screen(void *param)
+{
+    (void)param;
+    int ret = quaver_sounds_screen();
+    return ret == GO_TO_PREVIOUS ? GO_TO_ROOT : ret;
+}
 #endif
 
 static int miscscrn(void * param)
@@ -658,6 +677,7 @@ static const struct root_items items[] = {
 #ifdef HAVE_TAGCACHE
     [GO_TO_QUAVER_KIDS_MUSIC] = { kids_music_screen, NULL, NULL },
 #endif
+    [GO_TO_QUAVER_SOUNDS] = { sounds_screen, NULL, NULL },
 #endif
 
 };
@@ -727,6 +747,10 @@ MENUITEM_RETURNVALUE(kids_leave_item, QUAVER_KIDS_LEAVE_NAME,
 MENUITEM_RETURNVALUE(kids_music_item, QUAVER_MUSIC_NAME,
                      GO_TO_QUAVER_KIDS_MUSIC, item_callback, Icon_Audio);
 #endif
+/* quaver (SFS-T01): Sounds, hidden without any (item_callback); the strips'
+ * waveform (Icon_EQ), Music has the note */
+MENUITEM_RETURNVALUE(quaver_sounds, QUAVER_SOUNDS_NAME,
+                     GO_TO_QUAVER_SOUNDS, item_callback, Icon_EQ);
 #endif
 MENUITEM_RETURNVALUE(bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
                         GO_TO_RECENTBMARKS,  item_callback,
@@ -819,6 +843,7 @@ static struct menu_table menu_table[] = {
     { "podcasts", &quaver_podcasts }, /* quaver (B1-T51) */
     { "briefing", &quaver_briefing }, /* quaver (DB-T14) */
     { "kids", &kids_item }, /* quaver (KM-T02) */
+    { "sounds", &quaver_sounds },     /* quaver (SFS-T01) */
 #endif
 #if defined(CREATIVE_ZVx) && !defined(SIMULATOR)
     { "reboot", &reboot_item },
@@ -973,6 +998,9 @@ static int item_callback(int action,
                     return ACTION_EXIT_MENUITEM;
             }
 #endif
+            /* quaver (SFS-T01): only with a sound on the card */
+            if (this_item == &quaver_sounds && !quaver_sounds_available())
+                return ACTION_EXIT_MENUITEM;
 #endif
         break;
     }
@@ -1416,6 +1444,7 @@ void root_menu(void)
 #ifdef HAVE_TAGCACHE
                         case GO_TO_QUAVER_KIDS_MUSIC: /* quaver (KM-T02) */
 #endif
+                        case GO_TO_QUAVER_SOUNDS:   /* quaver (SFS-T01) */
                             next_screen = wps_from;
                             break;
                         case GO_TO_QUAVER_BRIEFING:
