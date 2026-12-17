@@ -107,7 +107,7 @@ func (s *briefingScreen) scheduleRows(m *Model, add func(brow)) {
 		}})
 	add(brow{group: "When", label: "Next run", dim: true, value: func() string { return nextRunLabel(c, sched, m.env.Now()) }})
 	add(brow{group: "When", dim: true, value: func() string {
-		v := sDim.Render("The schedule stays on this computer: it isn't copied to the card. A scheduled briefing covers the day it's made.")
+		v := sDim.Render("The schedule is in this computer's profile: another computer uses it only if you enable it there. A scheduled briefing covers the day it's made.")
 		if m.env.AgentRunning != nil && !m.env.AgentRunning() {
 			v += "\n    " + sAccent.Render("The agent makes it, and it isn't running: quaver agent install (Linux), brew services start quaver (Mac).")
 		}

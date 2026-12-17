@@ -2694,6 +2694,38 @@ and that nothing private changes `settings.json`. The fields that stay
 here: `sync_settings_to_card` and `sync_about_to_card`, which say what may travel. Kids Mode's `at` times and its
 removed items travel as the items' own times and tombstones.
 
+## Companion TUI: Sync to player (SET-T03)
+
+The terminal UI's side of the vault and profiles (`internal/tui/player.go`, `passphrase.go`, `profiles.go`). It
+calls `cardsettings.Store` as the commands do, with the UI's keychain (`Env.store`).
+
+- **Sync to player** (`v` on Home, and Home's last line) says what's on the player and what isn't: the settings, the
+  passwords and private links (the vault's state), and `VaultStatus.LeftOff`. Its actions follow the state: create
+  (no vault), enter the passphrase or start again (locked), change it or open Profiles (open), write it again or
+  start again (damaged).
+- **Locked.** `mergeCards`, the UI's look at the cards every two seconds, keeps each card's `Report.Vault` in
+  `Model.cards`. Home shows one line under a locked card (`v` enter the passphrase, `x` not now). `x` is kept in
+  `Model.notNow` until quaver closes, or until the vault is open here (a later change of passphrase is news).
+  Nothing pops up. `v` on such a card opens the prompt over Sync to player.
+- **The passphrase** is typed into a masked field and lives in the prompt only until `enter`: then the field
+  and the first copy are cleared before the work starts (a `tea.Cmd`, since a key takes a moment to make).
+  `passphraseMsg` carries only the error. A generated one (`vault.Generate`) is shown on the prompt until it's
+  used or replaced, and never again. Errors say what happened, never what was typed.
+- **Unplugged**, every action runs on `Store.Unplugged`: an empty folder in the temp directory stands in for the
+  card, and gets this computer's copies as a new card does (`cardsettings/status.go`). What changes there is in
+  this computer's copies, and the next merge takes it to the real player. Afterwards it removes what the merge
+  noted about the stand-in (`last`, `told`, `told_left`, and when the vault was `met`), so a real card is still
+  told and listed as before. Entering a player's passphrase needs the player: its key comes from the salt in its file.
+- **Messages** from the packages name commands (`quaver vault unlock`); `inTUI` puts "press v on Home" in their
+  place.
+- **Servers**: `d` signs out here only, as before (DB-T08). `x` is `RemoveServerEverywhere`, offered only with an
+  open vault, otherwise the screen says why. Its question names the other computers (`Store.Computers`: the names
+  in `settings.json`).
+- **Profiles** lists them (this computer's marked ●, and who uses each), and `enter` shows one with
+  `Store.Offer`: what's in it, then what enabling it changes here, by kind, the serious first. `y` is
+  `Store.Enable`, which is refused if the profile changed since it was shown; on the one in use it agrees to
+  what waits. `n`, `c`, `r` and `d` are `NewProfile`, `CopyProfile`, `RenameProfile` and `DeleteProfile`.
+
 ## Companion: mounting the card on a Linux server (B1-T70)
 
 On a server nothing mounts the player: the agent does it with udisks (B1-T55). Someone following the install

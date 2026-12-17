@@ -72,6 +72,8 @@ type playerState struct {
 	syncing     bool
 	vault       cardsettings.VaultStatus
 	others      []string // the other computers
+	profile     string   // the one this computer uses (an open vault's)
+	waiting     bool     // and it has changes that wait for an OK here
 	err         error
 }
 
@@ -106,10 +108,23 @@ func (e *Env) player(prefer string) (p playerState) {
 	p.off = !cfg.SyncSettingsOn()
 	look := func(st *cardsettings.Store, mount string) error {
 		v, err := st.VaultStatus(mount)
-		if err == nil {
-			p.vault = *v
+		if err != nil {
+			return err
 		}
-		return err
+		p.vault = *v
+		if v.State != vault.Open {
+			return nil
+		}
+		ps, err := st.Profiles(mount)
+		if err != nil {
+			return err
+		}
+		for _, x := range ps.List {
+			if x.ID == ps.Enabled {
+				p.profile, p.waiting = x.Name, len(ps.Waiting) > 0
+			}
+		}
+		return nil
 	}
 	switch {
 	case p.mount == "" && p.off:
@@ -155,10 +170,16 @@ func (p *playerState) cantRemove() string {
 }
 
 // commands are what the packages below say to type. Here it's a key.
-var commands = regexp.MustCompile(`quaver vault [a-z-]+`)
+var (
+	commands = regexp.MustCompile(`quaver vault [a-z-]+`)
+	profiles = regexp.MustCompile(`quaver profile [a-z]+( "[^"]*")?`)
+)
 
 // inTUI puts the UI's own way in a message made for the command line.
-func inTUI(s string) string { return commands.ReplaceAllString(s, "press v on Home") }
+func inTUI(s string) string {
+	s = profiles.ReplaceAllString(s, "press v on Home, then Profiles")
+	return commands.ReplaceAllString(s, "press v on Home")
+}
 
 func names(l []string) string {
 	switch len(l) {
@@ -325,6 +346,14 @@ func (s *playerScreen) actions(_ *Model) {
 		add("Enter the passphrase…", func(m *Model) tea.Cmd { return m.push(s.unlock()) })
 		reset("Forgotten it? Start again with a new one…")
 	case vault.Open:
+		l := "Profiles: this computer's own settings…"
+		if p.profile != "" {
+			l = "Profiles: this computer uses " + p.profile + "…"
+		}
+		if p.waiting {
+			l += " changes wait for your OK"
+		}
+		add(l, func(m *Model) tea.Cmd { return m.push(newProfiles(p)) })
 		add("Change the passphrase…", func(m *Model) tea.Cmd {
 			return m.push(&confirm{name: "Change the passphrase", text: "You don't need the old one for this.\n" +
 				"On " + p.otherComputers() + ": they go on working with what they have, and share nothing more until the new passphrase is entered on each.\n" +

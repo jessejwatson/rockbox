@@ -236,7 +236,7 @@ func TestBriefingSchedule(t *testing.T) {
 	toRow(t, m, "Scheduled run")
 	v := plain(m.View())
 	for _, want := range []string{"06:00", "On days", "every day", "Next run", "Fri 18 Dec 06:00  (in 23h 0m)",
-		"The schedule stays on this computer: it isn't copied to the card.", "The agent makes it, and it isn't running"} {
+		"The schedule is in this computer's profile: another computer uses it only if you enable it there.", "The agent makes it, and it isn't running"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("no %q:\n%s", want, v)
 		}

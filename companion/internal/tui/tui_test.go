@@ -21,6 +21,7 @@ import (
 	"quaver/internal/device"
 	"quaver/internal/fakesub"
 	"quaver/internal/keychain"
+	"quaver/internal/profile"
 	"quaver/internal/subsonic"
 	qsync "quaver/internal/sync"
 )
@@ -99,6 +100,8 @@ func key(s string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyEsc}
 	case "down":
 		return tea.KeyMsg{Type: tea.KeyDown}
+	case "backspace":
+		return tea.KeyMsg{Type: tea.KeyBackspace}
 	case "ctrl+g":
 		return tea.KeyMsg{Type: tea.KeyCtrlG}
 	case "ctrl+s":
@@ -127,7 +130,10 @@ func TestScreensRenderLightAndDark(t *testing.T) {
 		}
 		screens := []screen{newServers(m), newServerForm(m, -1), newServerForm(m, 0), newSettings(m, f.card),
 			newSetup(m, f.fresh), newSyncScreen(m, f.card), newUpdates(m, f.card), newPlayerSettings(m, f.card),
-			newPodcasts(m), newPodcastSearch(m), newPodcastForm(m, formFeedURL), newPodcastForm(m, formOPML)}
+			newPodcasts(m), newPodcastSearch(m), newPodcastForm(m, formFeedURL), newPodcastForm(m, formOPML),
+			newPlayerScreen(m, f.card), newPassphrase(&playerState{}, "Create a passphrase", "", nil),
+			newProfiles(&playerState{}), newOffer(newProfiles(&playerState{}), profile.Profile{Name: "Studio"}),
+			&confirm{name: "Change the passphrase", text: "Sure?"}}
 		for _, s := range screens {
 			m.stack = []screen{m.stack[0], s}
 			if out := m.View(); !strings.Contains(out, s.title()) {

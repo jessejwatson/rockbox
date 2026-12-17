@@ -67,7 +67,7 @@ func TestBriefingVoicePicker(t *testing.T) {
 	}
 	bpress(t, m, "enter")
 	if v := capture(t, m, "16-voice-consent"); !strings.Contains(v, notice) || !strings.Contains(v, "quaver briefing voice cloud azure") ||
-		!strings.Contains(v, "isn't copied to the card") {
+		!strings.Contains(v, "each computer that uses it is asked again") {
 		t.Fatal(v)
 	}
 	bpress(t, m, "n")
