@@ -297,6 +297,10 @@ type Report struct {
 	// Missing are private fields that just arrived without their value
 	// ("calendars for briefing section Work").
 	Missing []string
+	// Consent are the briefing's parts whose cloud provider the card
+	// changed ("writer cloud anthropic"): the go-ahead given here was for
+	// another one, so it's off until someone here agrees again.
+	Consent []string
 	// Skew is how far ahead of this computer's clock the card's times are,
 	// if more than MaxSkew.
 	Skew time.Duration
@@ -343,6 +347,11 @@ func (r *Report) Notes(keys keychain.Store) []string {
 			}
 		}
 		out = append(out, fmt.Sprintf("Enter the password for server %s (Servers, e)%s.", s.Name, how))
+	}
+	for _, p := range r.Consent {
+		part, _, _ := strings.Cut(p, " ")
+		out = append(out, "Another computer changed the cloud service of the briefing's "+part+". Nothing is sent to it from this one until you agree: "+
+			"quaver briefing "+p)
 	}
 	for _, m := range r.Missing {
 		out = append(out, "Add the "+m+link+".")
@@ -525,6 +534,13 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 			return nil, err
 		}
 	}
+	st, err := consentMoved(old, f)
+	if err != nil {
+		return nil, err
+	}
+	if st != nil {
+		r.Consent = st.parts
+	}
 	after, private := f.items()
 	r.Received = diff(before, after)
 	var secrets map[string]json.RawMessage
@@ -558,6 +574,11 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 	cfgNow, briefNow, kidsNow := f.snapshot()
 	if !bytes.Equal(cfgWas, cfgNow) {
 		if err := f.cfg.SaveLocked(); err != nil {
+			return nil, err
+		}
+	}
+	if st != nil { // before the briefing: a consent is never left on by a stop
+		if err := saveProfileState(st.State); err != nil {
 			return nil, err
 		}
 	}

@@ -268,3 +268,72 @@ func TestProfileNotInTheOpen(t *testing.T) {
 		}
 	}
 }
+
+// The provider travels in the open, the go-ahead doesn't: one given for
+// OpenAI isn't good for the provider a card brings.
+func TestConsentOffWhenTheCardChangesTheProvider(t *testing.T) {
+	card, v := newCard(t), &memVault{}
+	a, b := newComputer(t), newComputer(t)
+	with := func(provider, engine string) string {
+		return "enabled: true\nwriter: {kind: ai, provider: " + provider + ", cloud_consent: true}\nvoice: {engine: " + engine + ", cloud_consent: true}\n"
+	}
+	agreed := func(c *computer, part string) bool {
+		m, _ := c.briefing()[part].(map[string]any)
+		return m["cloud_consent"] == true
+	}
+	a.brief(with("openai-compatible", "azure"))
+	b.brief(with("openai-compatible", "azure"))
+	a.merge(card)
+	if r := b.merge(card); len(r.Consent) != 0 || !agreed(b, "writer") {
+		t.Fatalf("the same provider: %+v", r)
+	}
+	b.profiles(v)
+	a.brief(with("anthropic", "azure"))
+	a.merge(card)
+	r := b.merge(card)
+	if !slices.Equal(r.Consent, []string{"writer cloud anthropic"}) || agreed(b, "writer") || !agreed(b, "voice") {
+		t.Errorf("another provider: %+v, writer %v voice %v", r, agreed(b, "writer"), agreed(b, "voice"))
+	}
+	if n := strings.Join(r.Notes(nil), "\n"); !strings.Contains(n, "quaver briefing writer cloud anthropic") {
+		t.Errorf("notes: %s", n)
+	}
+	if r := b.merge(card); len(r.Consent) != 0 || agreed(b, "writer") {
+		t.Errorf("again: %+v", r)
+	}
+	if a.merge(card); !agreed(a, "writer") {
+		t.Error("a, who agreed to it, was turned off")
+	}
+	b.profiles(v)
+	// agreed here: it stays on
+	b.brief(with("anthropic", "azure"))
+	b.merge(card)
+	if b.profiles(v); !agreed(b, "writer") {
+		t.Error("agreed, but off")
+	}
+	// to a local writer: off too, but there's nothing to ask
+	a.brief("enabled: true\nwriter: {kind: ai, provider: local}\nvoice: {engine: azure, cloud_consent: true}\n")
+	a.merge(card)
+	if r := b.merge(card); len(r.Consent) != 0 || agreed(b, "writer") || b.briefing()["writer"].(map[string]any)["provider"] != "local" {
+		t.Errorf("local: %+v, %v", r, b.briefing())
+	}
+}
+
+// Addresses with a login or a token in them are the vault's: never in the open.
+func TestSecretAddressesNotInTheOpen(t *testing.T) {
+	card := newCard(t)
+	a := newComputer(t)
+	a.edit(func(c *config.Config) {
+		c.Servers = []config.Server{{Name: "Home", URL: "https://me:hunter2@music.example", Username: "me"}}
+		c.Podcasts.Subscribe("Members", "https://pod.example/rss?token=hunter2")
+		c.UpdateFeed = "https://me:hunter2@feed.example"
+	})
+	a.brief("enabled: true\nsections:\n- {id: n, kind: news, enabled: true, url: \"https://n.example/rss?auth=hunter2\"}\n" +
+		"- {id: u, kind: url, enabled: true, url: \"https://u.example/x?api_key=hunter2\"}\n" +
+		"- {id: c, kind: calendar, enabled: true, calendars: [\"https://cal.example/hunter2.ics\"]}\n" +
+		"- {id: i, kind: instapaper, enabled: true, url: \"https://insta.example/rss/hunter2\"}\n")
+	a.merge(card)
+	b, err := os.ReadFile(Path(card))
+	if err != nil || bytes.Contains(b, []byte("hunter2")) {
+		t.Errorf("%v\n%s", err, b)
+	}
+}

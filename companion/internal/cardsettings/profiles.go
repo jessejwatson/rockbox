@@ -11,6 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
+	"quaver/internal/briefing/ai"
+	"quaver/internal/briefing/voice"
 	"quaver/internal/config"
 	"quaver/internal/profile"
 )
@@ -80,6 +84,38 @@ func saveProfileState(st *profile.State) error {
 		return err
 	}
 	return config.WriteAtomic(ProfileStatePath(), append(b, '\n'), 0o600)
+}
+
+// moved is the profile state after a consent was turned off, and where.
+type moved struct {
+	*profile.State
+	parts []string
+}
+
+// consentMoved turns off a go-ahead to a cloud provider when the card's
+// settings brought another one (f.brief, from old's). nil: none was.
+func consentMoved(old []byte, f *files) (*moved, error) {
+	var was map[string]any
+	if err := yaml.Unmarshal(old, &was); err != nil {
+		return nil, err
+	}
+	st, err := loadProfileState()
+	if err != nil {
+		return nil, err
+	}
+	parts := profile.Moved(st, was, f.brief)
+	if len(parts) == 0 {
+		return nil, nil
+	}
+	out := &moved{State: st}
+	for _, p := range parts { // a local one sends nothing: nothing to ask
+		m, _ := f.brief[p].(map[string]any)
+		to, _ := m[map[string]string{"writer": "provider", "voice": "engine"}[p]].(string)
+		if p == "writer" && to != "" && to != ai.ProviderLocal || p == "voice" && voice.IsCloud(to) {
+			out.parts = append(out.parts, p+" cloud "+to)
+		}
+	}
+	return out, nil
 }
 
 // own is this computer with its files, for one exchange of profiles. The

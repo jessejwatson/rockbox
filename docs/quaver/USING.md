@@ -1022,8 +1022,9 @@ or `w`, as on the card screens.
     others: `mon,wed,fri`, `tue-thu`.
   - *Next run* says when the next scheduled briefing is made. It says *none*
     while the briefing is off.
-  - The schedule stays on this computer: it isn't copied to the card's
-    settings, so each computer has its own. The screen warns you when the
+  - The schedule is in this computer's
+    [profile](#profiles-each-computers-own-settings), so each computer has its
+    own unless they share one. The screen warns you when the
     agent, which makes scheduled briefings, isn't running.
 - **Sections:** the sections in order, each with a checkbox (space turns one
   on or off).
@@ -1431,7 +1432,7 @@ voice:
   id: af_heart       # the engine's voice (quaver briefing voices)
   rate: 1.0          # 0.5 to 2
   # region: australiaeast   # azure: the Speech resource's region
-  # cloud_consent: true     # azure, google: agreed on this computer (stays here)
+  # cloud_consent: true     # azure, google: agreed on this computer (in its profile)
 ```
 
 #### Briefing sections from any address or program
@@ -1535,7 +1536,8 @@ AI writer's script is checked against. Printing nothing is fine (there's
 nothing to say); an exit code other than 0 leaves the section out, and the
 last line of its error output is in the warning.
 
-Program sections belong to this computer only. They're never put on a card.
+Program sections belong to this computer. They're on the player only in its
+encrypted [profile](#profiles-each-computers-own-settings).
 
 In `briefing.yaml`, the two kinds look like this:
 
@@ -2153,10 +2155,10 @@ both stay.
 | Travels | Stays on each computer (in italics: travels [encrypted](#passwords-and-private-links) if you set a passphrase) |
 | --- | --- |
 | podcast subscriptions and pre-download | *passwords and API keys* |
-| the briefing: sections, About me, writer and voice choices, after | *calendar (ICS) links, the Instapaper feed, API keys and header values in the briefing*, the AI writer's address, the briefing's schedule, agreeing to a cloud voice |
-| servers: name, URL and username | `auto_sync`, `notify`, `watch_paths`, `auto_mount`, `update_feed`, file paths and caches |
-| `channel`, `auto_update_firmware`, `update_check` | briefing sections that run a command |
-| Kids Mode: what's allowed, the limits, the PIN's hash | |
+| the briefing: sections, About me, writer and voice choices, after | *calendar (ICS) links, the Instapaper feed, API keys and header values in the briefing* |
+| servers: name, URL and username | *what differs between computers, in each one's [profile](#profiles-each-computers-own-settings): folders, the briefing's schedule and programs, `auto_sync`, `notify`, `update_feed`* |
+| `channel`, `auto_update_firmware`, `update_check` | which profile it uses |
+| Kids Mode: what's allowed, the limits, the PIN's hash | `sync_settings_to_card`, `sync_about_to_card` |
 
 On a new computer, run `quaver` and plug in the card. Without a passphrase, it
 asks for what doesn't travel: the password of each server (**Servers**, `e`) and the link of each
@@ -2251,8 +2253,9 @@ passphrase on standard input, or name a file that has it:
 QUAVER_VAULT_PASSPHRASE_FILE=/run/secrets/quaver-vault quaver vault unlock
 ```
 
-An AI writer's key is for one address, which each computer sets for itself: the
-key arrives, and is used once you set the same address there.
+An AI writer's key is for one address, which is in each computer's
+[profile](#profiles-each-computers-own-settings): the key arrives, and is used once
+the same address is set there.
 
 To stop using the vault, delete `.quaver/vault.json` and `vault.json.bak` from
 the card, and `~/.config/quaver/vault.json` from each computer. Otherwise the
@@ -2261,6 +2264,71 @@ next sync puts it back.
 If you also use an older companion and chose shows by name for a card, it no
 longer recognises a podcast whose address has a login in it, and takes its
 episodes off the card. Upgrade it to put them back.
+
+### Profiles: each computer's own settings
+
+Some settings only make sense on one computer. A laptop and a server differ in
+whether they sync by themselves, where your folders are and what the briefing
+runs. Each computer keeps these in a **profile**, saved on the player and
+encrypted. Another computer can enable it, and a wiped one can have it back.
+
+A profile has:
+- `auto_sync`, `auto_mount`, `notify` and `watch_paths`
+- the folder of your own sounds (`sounds.extra_dir`)
+- the briefing's schedule
+- briefing sections that run a program, and their place among the others
+- the address of the briefing's AI writer, such as the local Ollama
+- agreeing to send the briefing to a cloud writer or voice
+- `update_feed`, where firmware and companion updates come from
+
+Profiles are in the same encrypted vault as your passwords, so they need a
+passphrase: `quaver vault create` on the first computer, `quaver vault unlock` on
+the others (see [Passwords and private links](#passwords-and-private-links)).
+Without one, or while the vault is locked, each computer goes on working with its
+own settings. They just aren't on the player.
+
+Once it's open, each computer gets a profile with its own name and the settings it
+has, and nothing about how it works changes. A profile from another computer is
+never used until you enable it.
+
+```
+quaver profile                        the profiles, and which computers use them
+quaver profile show Server            what's in one, and what it would change here
+quaver profile enable Server          use it here: shows the changes, then asks
+quaver profile new Laptop             a new one for this computer, with its settings now
+quaver profile copy Server Spare      copy one; the copy isn't enabled
+quaver profile rename Spare Attic
+quaver profile delete Attic
+```
+
+Two computers with the same name get two profiles. Then use the start of the
+id, which the list shows.
+
+- **Before you enable one**, read what it shows. Where updates would come from is
+  first, then the programs it would run, where the briefing would be sent, its
+  schedule and its folders. `--yes` skips the question, not the list.
+- **Your earlier settings** stay in the profile you had. Enable that to go back.
+- **Two computers can share a profile.** A change on one reaches the other at its
+  next sync, and the newer change of each setting wins. To stop sharing, run
+  `quaver profile new NAME` on one of them.
+- **Two things always need your OK on each computer**, even in a shared profile: a
+  new `update_feed`, and sending the briefing to another cloud provider or
+  address. Until you agree, the computer keeps its update address and sends
+  nothing to the new provider. `quaver profile` says what's waiting, and
+  `quaver profile enable` with the name of the profile you already use shows it
+  and asks.
+- **A shared briefing schedule** makes every computer that uses the profile write
+  the briefing. The first one that day goes on the player.
+- **A folder or program this computer doesn't have** is kept in the settings. You
+  see a note, and syncing goes on.
+- **Deleting a profile another computer uses** takes nothing from it: it keeps its
+  settings in a new profile of its own.
+
+**A new or wiped computer.** Plug in the player, run `quaver vault unlock`, then
+enable the profile the computer had. About me doesn't come back if `sync_about_to_card` was off: it was
+only on that computer.
+
+With `sync_settings_to_card` off, profiles aren't on the player either.
 
 ### Card format
 
@@ -2279,6 +2347,7 @@ anything itself.
 | Card settings | `.quaver/device.yaml` on the card (the copy before the last save: `device.yaml.bak`) |
 | Settings shared between your computers | `.quaver/settings.json` on the card (the copy before the last save: `settings.json.bak`) |
 | This computer's copy of them, with when each changed | `~/.config/quaver/settings-sync.json` |
+| Which profile this computer uses | `~/.config/quaver/profile.json` |
 | Sync state | `.quaver/state.json` on the card (the copy before the last save: `state.json.bak`) |
 | Player settings waiting to be applied | `.quaver/pending-settings.cfg` on the card |
 | What the player did with them | `.quaver/settings-applied.json` on the card |
@@ -2309,7 +2378,7 @@ auto_update_firmware: false   # see Automatic firmware updates
 # sync_settings_to_card: false  # settings don't travel (see Several computers)
 # sync_about_to_card: false     # About me doesn't
 # sounds:
-#   extra_dir: /home/me/Sleep   # your own sounds (see Sounds); never travels
+#   extra_dir: /home/me/Sleep   # your own sounds (see Sounds); in this computer's profile
 agent:
   auto_sync: true
   notify: true
