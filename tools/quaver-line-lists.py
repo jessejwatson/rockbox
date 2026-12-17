@@ -284,7 +284,13 @@ def home_list(c):
     together: those under the card's edge are row.bmp and titles.bmp cut
     off there (an image drawn at a negative y in a viewport that starts
     there), under the fade (fade.bmp); those at the bottom are cut off by
-    the viewport's height. A name is drawn only whole."""
+    the viewport's height. A name is drawn only whole.
+
+    KM-T06: the selected row stays selected through a slide (rowsel.bmp,
+    the plain row's name in the accent), so its border doesn't blink off
+    and on; and the fade is drawn over the places above the card's edge
+    only, before the rows from 148 px down: a row there looks as it does
+    at rest, its top border not faded for a frame."""
     a = HOME[1:]
     out = ["#\n# Home (B1-T35, B1-T51): the borders of the card and the rows, in\n"
            "# the accent on the selected one; then the card's cover or the\n"
@@ -327,37 +333,52 @@ def home_list(c):
         out.append(name(top + 10, p, ACC, '%s,%s' % (rest, qq(p, '=', 4))))
 
     out.append('#\n# The slide\'s frames (%Qh 3): the rows wherever they are, cut off\n'
-               '# at the card\'s edge (the fade on top) or the bottom of the screen\n')
+               '# at the card\'s edge (the fade on top) or the bottom of the screen,\n'
+               '# the selected one in the accent\n')
     f = qh('=', QH_SLIDE)
-    for p in range(QH_POSITIONS):
+
+    def names(y, p):
         # only where there's a row: an empty name line would still clear
         # its line, over the row above it
-        here = '%s,%s' % (f, qq(p, '>', 0))
+        return (name(y, p, c['fg'], '%s,%s,%s' % (f, qq(p, '>', 0), qq(p, '<', 4)))
+                + name(y, p, ACC, '%s,%s' % (f, qq(p, '=', 4))))
+
+    def border(p, label):
+        # bordered (1, 2 selected); the plain row (3, 4) has none
+        return ('%%?and(%s,%s,%s,%s)<%%?%s<%%xd(%ssel)|%%xd(%s)>>\n'
+                % (HOME, f, qq(p, '>', 0), qq(p, '<', 3), qq(p, '=', 2)[1:], label, label))
+
+    faded = False
+    for p in range(QH_POSITIONS):
         top = pos_top(p)
         if top + 42 <= CARD_END or top >= SCREEN_H:
             continue
+        if top >= ROW1 and not faded:
+            # the fade, over the rows sliding under the card only (KM-T06)
+            out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(fade)>\n'
+                       % (CARD_END - LIST_Y, FADE_H, c['bg'], HOME, f))
+            faded = True
         out.append('# %d px\n' % top)
-        border = '%s,%s' % (f, qq(p, '=', 1))
         if top < CARD_END:
             k = cut_label(top)
-            out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(row%d)>\n'
-                       % (CARD_END - LIST_Y, top + 42 - CARD_END, c['bg'], HOME, border, k))
+            out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n'
+                       % (CARD_END - LIST_Y, top + 42 - CARD_END, c['bg']))
+            out.append(border(p, 'row%d' % k))
             if top + 9 + 24 > CARD_END:
                 if top + 9 < CARD_END:
                     out.append(icon(CARD_END, p, f, 'icon%d' % k, top + 9 + 24 - CARD_END))
                 else:
                     out.append(icon(top + 9, p, f))
             if top + 10 >= CARD_END:
-                out.append(name(top + 10, p, c['fg'], here))
+                out.append(names(top + 10, p))
             continue
-        out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(row)>\n'
-                   % (top - LIST_Y, min(42, SCREEN_H - top), c['bg'], HOME, border))
+        out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n'
+                   % (top - LIST_Y, min(42, SCREEN_H - top), c['bg']))
+        out.append(border(p, 'row'))
         if top + 9 < SCREEN_H:
             out.append(icon(top + 9, p, f, h=min(24, SCREEN_H - top - 9)))
         if top + 10 + 23 <= SCREEN_H:
-            out.append(name(top + 10, p, c['fg'], here))
-    out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(fade)>\n'
-               % (CARD_END - LIST_Y, FADE_H, c['bg'], HOME, f))
+            out.append(names(top + 10, p))
     return ''.join(out)
 
 
@@ -366,10 +387,11 @@ def home_images():
     offsets that cut them off at the card's edge (the skin engine loads a
     file once, however many labels use it). Labels of one or two letters
     would be read as %xd(Aa), image A's subimage a."""
-    out = ['%xl(row,row.bmp,0,0)\n']
+    out = ['%xl(row,row.bmp,0,0)\n', '%xl(rowsel,rowsel.bmp,0,0)\n']
     for k in range(1, QH_FRAMES + 1):
         top = ROW1 - QH_STEP * k
         out.append('%%xl(row%d,row.bmp,0,%d)\n' % (k, top - CARD_END))
+        out.append('%%xl(row%dsel,rowsel.bmp,0,%d)\n' % (k, top - CARD_END))
         out.append('%%xl(icon%d,titles.bmp,0,%d,32)\n' % (k, top + 9 - CARD_END))
     out.append('%xl(fade,fade.bmp,0,0)\n')
     return ''.join(out)
