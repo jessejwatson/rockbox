@@ -10,6 +10,7 @@ import (
 	"quaver/internal/cardsettings"
 	"quaver/internal/config"
 	"quaver/internal/keychain"
+	"quaver/internal/vault"
 )
 
 // The companion's settings on the card (DB-T08).
@@ -20,6 +21,9 @@ func mergeSettings(mount string, log *slog.Logger) *cardsettings.Report {
 	r, err := (&cardsettings.Store{Log: log}).Merge(mount)
 	if err != nil {
 		log.Warn("couldn't merge the card's settings", "mount", mount, "err", err)
+	}
+	if r != nil && r.Vault != vault.None && r.Vault != vault.Open { // nobody is asked for a passphrase during a sync
+		log.Info("the card's vault isn't open here: passwords and private links were left out", "mount", mount, "vault", r.Vault.String())
 	}
 	return r
 }

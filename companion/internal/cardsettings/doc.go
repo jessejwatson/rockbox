@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Package cardsettings carries the companion's settings between computers
-// on the card (DB-T08): podcast subscriptions, the briefing, servers
-// (never their passwords) and preferences. Each setting is one item with
+// on the card (DB-T08): podcast subscriptions, the briefing, servers and
+// preferences. Passwords and other secrets go in the card's vault, if the
+// user has made one (SET-T01: package vault), and nowhere else. Each setting is one item with
 // the time and computer of its last change, in .quaver/settings.json on
 // the card and settings-sync.json in the config folder. When they meet,
 // the newer change of each item wins and both get the result.
 //
 //   - doc.go: the document and its merge (pure)
 //   - items.go: config.yaml and briefing.yaml as items, and back
-//   - private.go: what never leaves this computer
+//   - private.go: what's secret, and what never leaves this computer
 //   - store.go: reading, stamping, merging and writing
+//   - secrets.go: the settings that go in the vault
+//   - vault.go: the vault's side of a merge, and its commands
 package cardsettings
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"quaver/internal/config"
@@ -163,9 +164,17 @@ var errDamaged = errors.New("settings.json is damaged")
 // parse reads a document, dropping items this computer wouldn't have
 // written: the card may have been edited, or by anyone.
 func parse(b []byte) (*Doc, error) {
+	return parseWith(b, func(k string, v any) (any, bool) {
+		v, _, ok := share(k, v)
+		return v, ok
+	})
+}
+
+// parseWith is parse with another rule for which items to take.
+func parseWith(b []byte, take func(key string, v any) (any, bool)) (*Doc, error) {
 	d := newDoc()
 	if err := json.Unmarshal(b, d); err != nil {
-		return nil, fmt.Errorf("%w: %v", errDamaged, err)
+		return nil, errDamaged // not err: it may quote what's there
 	}
 	if d.Version > Version {
 		return nil, ErrNewer
@@ -182,7 +191,7 @@ func parse(b []byte) (*Doc, error) {
 			continue
 		}
 		if it.Deleted {
-			if strings.HasPrefix(k, keyServer) { // a card removes no servers
+			if ownRemoval(k) { // a card removes no servers
 				delete(d.Items, k)
 				continue
 			}
@@ -195,7 +204,7 @@ func parse(b []byte) (*Doc, error) {
 			delete(d.Items, k)
 			continue
 		}
-		v, _, ok := share(k, v)
+		v, ok := take(k, v)
 		if !ok {
 			delete(d.Items, k)
 			continue

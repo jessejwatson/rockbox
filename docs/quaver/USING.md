@@ -671,7 +671,9 @@ quaver version              this version and channel, the agent, and a newer
 
 1. Run `quaver`. Open **Servers**, add your server URL, username and password
    (or API key), then test and save. The password or API key goes in the OS
-   keychain (service `quaver`), never on the card. When you edit a server later, leave the password blank to keep the saved one.
+   keychain (service `quaver`). It goes on the card only if you choose to, encrypted (see
+   [Passwords and private links](#passwords-and-private-links)). When you edit a server later, leave the password
+   blank to keep the saved one.
 2. Plug in the card. A card with `.rockbox/` but no `.quaver/` shows up on Home
    as *new card, press enter to set up*. Press enter. In **Set up card**, name the
    card, then choose *Install or update the Quaver firmware…* and *Create the
@@ -2139,19 +2141,19 @@ before that sync starts. There's nothing to set up. Each setting is merged on it
 own, and the newer change wins: edits to different things on two computers
 both stay.
 
-| Travels | Stays on each computer |
+| Travels | Stays on each computer (in italics: travels [encrypted](#passwords-and-private-links) if you set a passphrase) |
 | --- | --- |
-| podcast subscriptions and pre-download | passwords and API keys |
-| the briefing: sections, About me, writer and voice choices, after | calendar (ICS) links, the Instapaper feed, API keys and addresses in the briefing, the briefing's schedule, agreeing to a cloud voice |
+| podcast subscriptions and pre-download | *passwords and API keys* |
+| the briefing: sections, About me, writer and voice choices, after | *calendar (ICS) links, the Instapaper feed, API keys and header values in the briefing*, the AI writer's address, the briefing's schedule, agreeing to a cloud voice |
 | servers: name, URL and username | `auto_sync`, `notify`, `watch_paths`, `auto_mount`, `update_feed`, file paths and caches |
 | `channel`, `auto_update_firmware`, `update_check` | briefing sections that run a command |
 | Kids Mode: what's allowed, the limits, the PIN's hash | |
 
-On a new computer, run `quaver` and plug in the card. It asks for what doesn't
-travel: the password of each server (**Servers**, `e`) and the link of each
+On a new computer, run `quaver` and plug in the card. Without a passphrase, it
+asks for what doesn't travel: the password of each server (**Servers**, `e`) and the link of each
 calendar. A podcast feed with a password or a token in its address
 (`https://you:password@…`, `…?auth=…`) also stays: subscribe to it on each
-computer.
+computer, or set a passphrase.
 
 - **Removing travels too.** Unsubscribe from a podcast or remove a briefing
   section on one computer, and it goes from the others when they next see the
@@ -2167,7 +2169,8 @@ computer.
   runs on that computer; it counts from when the file was last saved.
 
 **Who can read it.** Anyone holding the card can read
-`.quaver/settings.json`: your servers' addresses and usernames, your podcasts,
+`.quaver/settings.json`, which never has passwords or private links in it:
+your servers' addresses and usernames, your podcasts,
 and About me. The terminal UI says so once. To keep some or all of it off:
 
 ```
@@ -2192,6 +2195,55 @@ the other side doesn't have (except servers), and other computers follow.
 What a card syncs (libraries, playlists, which shows) is in the card's own
 `device.yaml` and has always gone with it.
 
+### Passwords and private links
+
+Server passwords, API keys, calendar and Instapaper links, and podcast feeds
+with a login in them stay on each computer, until you choose a passphrase to
+encrypt them with. Then they travel on the card too, in a vault: one file that
+nobody can read without the passphrase.
+
+```
+quaver vault create       # on the computer that has them, with the card plugged in
+quaver vault unlock       # on each other computer, once
+```
+
+Type the passphrase twice when you create it, or press Enter to have one made
+of six random words. It has to be at least 12 characters: whoever has the card
+can try as many as they like. Quaver doesn't keep it, so write it down or use a
+password manager. After `unlock`, that computer remembers the vault, and
+passwords arrive and leave with every sync. The newest change to each one wins.
+
+- **Forgot it?** `quaver vault reset` makes a new vault with a new passphrase
+  and what this computer has. Your computers keep their own passwords.
+- **Changing it:** `quaver vault change-passphrase`. Your other computers go on
+  working with what they have, but share nothing more until each is given the
+  new one. If someone else knew the old passphrase, change the passwords too.
+- **Signing out** of a server on one computer leaves the others signed in.
+  Other removals, such as an API key or a calendar link, travel.
+- **A second card** gets the same vault at its next sync. If it already has another
+  one, quaver asks you to unlock it, and then merges the two.
+- **Damaged:** `quaver vault repair`, on a computer that had it open.
+- `quaver vault` shows the state and what's in the vault, never the values.
+
+A sync never stops to ask for the passphrase. If the vault is locked, the rest
+syncs and quaver tells you once. On a server without a terminal, give the
+passphrase on standard input, or name a file that has it:
+
+```
+QUAVER_VAULT_PASSPHRASE_FILE=/run/secrets/quaver-vault quaver vault unlock
+```
+
+An AI writer's key is for one address, which each computer sets for itself: the
+key arrives, and is used once you set the same address there.
+
+To stop using the vault, delete `.quaver/vault.json` and `vault.json.bak` from
+the card, and `~/.config/quaver/vault.json` from each computer. Otherwise the
+next sync puts it back.
+
+If you also use an older companion and chose shows by name for a card, it no
+longer recognises a podcast whose address has a login in it, and takes its
+episodes off the card. Upgrade it to put them back.
+
 ### Card format
 
 Rockbox needs the card formatted as FAT32. If the card is exFAT or NTFS, the
@@ -2203,7 +2255,9 @@ anything itself.
 | What | Where |
 | --- | --- |
 | Computer settings | `~/.config/quaver/config.yaml` |
-| Passwords and API keys | OS keychain, service `quaver` |
+| Passwords and API keys | OS keychain, service `quaver` (when each was changed: `~/.config/quaver/secret-times.json`) |
+| Passwords and private links shared between your computers, encrypted | `.quaver/vault.json` on the card (the copy before the last save: `vault.json.bak`) |
+| This computer's copy of them, encrypted | `~/.config/quaver/vault.json` |
 | Card settings | `.quaver/device.yaml` on the card (the copy before the last save: `device.yaml.bak`) |
 | Settings shared between your computers | `.quaver/settings.json` on the card (the copy before the last save: `settings.json.bak`) |
 | This computer's copy of them, with when each changed | `~/.config/quaver/settings-sync.json` |

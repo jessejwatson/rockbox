@@ -90,10 +90,6 @@ type Config struct {
 	FeedNote string `yaml:"-"`
 }
 
-// SameFeed reports whether two feed URLs are the same feed: the scheme and
-// host in any case, and a trailing / or not (the path is compared as is).
-func SameFeed(a, b string) bool { return feedKey(a) == feedKey(b) }
-
 func feedKey(u string) string {
 	u = NormURL(u)
 	if i := strings.Index(u, "://"); i > 0 {
@@ -297,14 +293,22 @@ func (c *Config) SaveTo(path string) error {
 	if NormalizeFeed(out.UpdateFeed) == NormalizeFeed(DefaultUpdateFeed) {
 		out.UpdateFeed = ""
 	}
-	return writeYAML(path, &out)
+	b, err := yaml.Marshal(&out)
+	if err != nil {
+		return err
+	}
+	perm := os.FileMode(0o644)
+	if HideLogins(string(b)) != string(b) {
+		perm = 0o600 // a feed's or server's login
+	}
+	return WriteAtomic(path, b, perm)
 }
 
 // FindServer returns the profile matching url (and username if non-empty).
 func (c *Config) FindServer(url, username string) *Server {
 	for i := range c.Servers {
 		s := &c.Servers[i]
-		if NormURL(s.URL) == NormURL(url) && (username == "" || s.Username == username) {
+		if (NormURL(s.URL) == NormURL(url) || loginHidden(url) && SameFeed(s.URL, url)) && (username == "" || s.Username == username) {
 			return s
 		}
 	}
@@ -501,6 +505,29 @@ func (d *Device) Validate() error {
 		if k := feedKey(u); !strings.HasPrefix(k, "http://") && !strings.HasPrefix(k, "https://") {
 			return fmt.Errorf("device.yaml: podcasts.selected has %q, which isn't a feed URL", u)
 		}
+	}
+	return nil
+}
+
+// HideDeviceLogins rewrites a card's device.yaml if an older quaver left a
+// URL's login in it, or in its backup.
+func HideDeviceLogins(mount string) error {
+	p := DevicePath(mount)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	if HideLogins(string(b)) != string(b) {
+		d, err := parseDevice(b)
+		if err != nil || d.ID == "" {
+			return err
+		}
+		if err := writeYAML(p, d); err != nil {
+			return err
+		}
+	}
+	if b, err = os.ReadFile(BackupPath(p)); err == nil && HideLogins(string(b)) != string(b) {
+		return os.Remove(BackupPath(p))
 	}
 	return nil
 }

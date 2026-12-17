@@ -233,6 +233,25 @@ func (s *Session) fetchFeed(ctx context.Context, feedURL string) (*podcast.Feed,
 	return podcast.Fetch(ctx, s.Podcasts.HTTP, feedURL)
 }
 
+// showName is a subscription for people: its title, else its feed.
+func showName(sub config.Subscription) string {
+	return config.HideLogins(or(sub.Title, sub.FeedURL)) // a show without a title has its feed's address as one
+}
+
+// hideLogins takes the logins of paid feeds out of what's written to the
+// card (SET-T01: they go in its vault), an older quaver's included.
+func (s *Session) hideLogins() {
+	for k, st := range s.State.Podcasts {
+		if u := config.HideLogin(st.FeedURL); u != st.FeedURL {
+			st.FeedURL = u
+			s.State.Podcasts[k] = st
+		}
+	}
+	if err := config.HideDeviceLogins(s.Mount); err != nil {
+		s.Log.Warn("device.yaml: couldn't take a feed's login out of it", "err", err)
+	}
+}
+
 // planPodcasts collects the wanted episodes into p.Episodes. A feed that
 // fails is a warning: its show is skipped (its episodes on the card stay).
 func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
@@ -278,7 +297,7 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 			continue
 		}
 		n.wanted++
-		s.Progress(Event{Phase: "podcasts", File: or(sub.Title, sub.FeedURL), Done: i, Total: len(subs)})
+		s.Progress(Event{Phase: "podcasts", File: showName(sub), Done: i, Total: len(subs)})
 		f, err := s.fetchFeed(ctx, sub.FeedURL)
 		if err != nil {
 			if ctx.Err() != nil {
@@ -303,7 +322,7 @@ func (s *Session) planPodcasts(ctx context.Context, p *Plan) error {
 		if len(f.Episodes) == 0 {
 			s.Log.Warn("podcasts: the feed lists no episodes with audio", "show", or(f.Title, sub.Title), "feed", sub.FeedURL)
 		}
-		show := or(f.Title, sub.Title)
+		show := config.HideLogins(or(f.Title, sub.Title))
 		s.feedWarned(sub, show, f)
 		dir := s.showDir(sub.FeedURL, show)
 		if f.Image != "" {
@@ -408,7 +427,7 @@ func (s *Session) feedWarned(sub config.Subscription, show string, f *podcast.Fe
 		what = "problems"
 	}
 	w := &Problem{Cause: CauseFeed, Message: "Quaver read " + show + "'s feed, past " + what + ": " + strings.Join(f.Warnings, "; "),
-		Detail: sub.FeedURL,
+		Detail: config.HideLogin(sub.FeedURL),
 		Next: "The episodes it could read are synced; the next sync reads the feed again. It's on the podcast host's side, " +
 			"but if the show's own app lists episodes Quaver doesn't, please report it, with the log.",
 		key: "feedwarn|" + sub.FeedURL}
@@ -422,9 +441,9 @@ func (s *Session) feedWarned(sub config.Subscription, show string, f *podcast.Fe
 
 // feedFailed records a feed that failed as a warning (the show is skipped).
 func (s *Session) feedFailed(sub config.Subscription, err error) {
-	pr := podcastProblem(err, or(sub.Title, sub.FeedURL))
+	pr := podcastProblem(err, showName(sub))
 	if !errors.As(err, new(*podcast.NoEpisodesError)) { // that one names the show already
-		pr.Message = "couldn't read the feed of " + or(sub.Title, sub.FeedURL) + ": " + pr.Message
+		pr.Message = "couldn't read the feed of " + showName(sub) + ": " + pr.Message
 	}
 	pr.Next = "The show is skipped this time and its episodes on the card stay. " + pr.Next
 	s.Log.Warn(string(pr.Cause)+" problem: podcast feed failed", "show", sub.Title, "feed", sub.FeedURL, "err", err)
@@ -528,7 +547,7 @@ func (s *Session) recordEpisode(it *Item, size int64) {
 	}
 	// the sidecars stay recorded; the chapters' sources are read again
 	// (a re-download, after ad insertion, can move them: B1-T61)
-	s.State.Podcasts[ref.Key] = device.EpisodeState{Path: it.Path, Size: size, Show: ref.Show, FeedURL: ref.FeedURL,
+	s.State.Podcasts[ref.Key] = device.EpisodeState{Path: it.Path, Size: size, Show: ref.Show, FeedURL: config.HideLogin(ref.FeedURL),
 		GUID: ref.Episode.GUID, Title: ref.Episode.Title, Published: ref.Episode.Published,
 		Notes: old.Notes, NotesSum: old.NotesSum, Chapters: old.Chapters, ChaptersSum: old.ChaptersSum}
 	s.Result.Episodes++
@@ -699,12 +718,12 @@ func podcastProblem(err error, show string) *Problem {
 	var he *podcast.HostError
 	if errors.As(err, &he) {
 		h := he.FailedHost()
-		p := &Problem{Cause: CauseFeed, Detail: he.URL}
+		p := &Problem{Cause: CauseFeed, Detail: config.HideLogin(he.URL)}
 		if he.Final != "" {
-			p.Detail += " → " + he.Final
+			p.Detail += " → " + config.HideLogin(he.Final)
 		}
 		if he.Status == 0 && he.Err != nil {
-			p.Detail += ": " + he.Err.Error()
+			p.Detail += ": " + config.HideLogins(he.Err.Error())
 		}
 		retry := "It's on the podcast host's side; the next sync tries again."
 		var noEps *podcast.NoEpisodesError

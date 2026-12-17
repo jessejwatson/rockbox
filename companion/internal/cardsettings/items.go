@@ -128,6 +128,9 @@ type files struct {
 	// kids is kids.yaml (KM-T03): the zero Settings if there's none
 	kids      *kids.Settings
 	kidsThere bool
+	// vaulted: this computer has a vault (SET-T01), which has the private
+	// fields that travel
+	vaulted bool
 }
 
 func briefPath() string { return briefing.Path() }
@@ -182,6 +185,7 @@ func readFiles() (*files, error) {
 
 // there says the file an item is in exists.
 func (f *files) there(key string) bool {
+	key = strings.TrimPrefix(key, keyPrivate)
 	if fromKids(key) {
 		return f.kidsThere
 	}
@@ -211,10 +215,18 @@ func empty(v any) bool {
 	return false
 }
 
-// items are this computer's settings that may travel, with the private
-// fields each one leaves out.
+// items are this computer's settings that may go in settings.json, with the
+// private fields each one leaves out.
 func (f *files) items() (map[string]json.RawMessage, map[string][]string) {
-	out, held := map[string]json.RawMessage{}, map[string][]string{}
+	out, held, _ := f.all()
+	return out, held
+}
+
+// all is items, and the settings in these files that go in the vault
+// instead: whole items (a podcast whose URL has a login), and the private
+// fields of the others under keyPrivate + their key.
+func (f *files) all() (out map[string]json.RawMessage, held map[string][]string, secret map[string]json.RawMessage) {
+	out, held, secret = map[string]json.RawMessage{}, map[string][]string{}, map[string]json.RawMessage{}
 	add := func(key string, v any) {
 		// through JSON, so numbers and structs are as a card's are
 		b, err := canon(v)
@@ -224,9 +236,25 @@ func (f *files) items() (map[string]json.RawMessage, map[string][]string) {
 		if v, err = decode(b); err != nil {
 			return
 		}
+		if x, ok := secretItem(key, v); ok {
+			if b, err = canon(x); err == nil {
+				secret[key] = b
+			}
+			return
+		}
+		section := ""
+		if strings.HasPrefix(key, keySection) {
+			section = sectionKind(v)
+		}
+		private := secretsOf(section, v)
 		v, h, ok := share(key, v)
 		if !ok {
 			return
+		}
+		if private != nil {
+			if b, err := canon(private); err == nil {
+				secret[keyPrivate+key] = b
+			}
 		}
 		if b, err = canon(v); err == nil {
 			out[key] = b
@@ -278,7 +306,7 @@ func (f *files) items() (map[string]json.RawMessage, map[string][]string) {
 		}
 	}
 	f.kidsItems(add)
-	return out, held
+	return out, held, secret
 }
 
 func sections(m map[string]any) []any { s, _ := m["sections"].([]any); return s }
@@ -383,7 +411,7 @@ func (f *files) setSection(id string, v any) {
 	case v == nil:
 		l = slices.Delete(l, i, i+1)
 	case i >= 0:
-		l[i] = overlay(sectionKind(v), l[i], v)
+		l[i] = overlay(sectionKind(v), l[i], v, f.vaulted)
 	default:
 		l = append(l, v)
 	}
@@ -418,7 +446,7 @@ func (f *files) setBrief(name string, v any) {
 			f.brief = map[string]any{}
 			m = f.brief
 		}
-		m[name] = overlay("", m[name], v)
+		m[name] = overlay("", m[name], v, f.vaulted)
 	}
 }
 
@@ -470,11 +498,17 @@ func (f *files) writeBrief() error {
 	if fi, err := os.Stat(briefPath()); err == nil {
 		perm = fi.Mode().Perm()
 	}
+	if f.vaulted {
+		perm = 0o600 // private links came with it
+	}
 	return config.WriteAtomic(briefPath(), b, perm)
 }
 
-// label is an item for people: "podcast Hardcore History".
-func label(key string, v json.RawMessage) string {
+// label is an item for people: "podcast Hardcore History". It never has
+// what an item of the vault is for: labels are kept and logged.
+func label(key string, v json.RawMessage) string { return config.HideLogins(labelOf(key, v)) }
+
+func labelOf(key string, v json.RawMessage) string {
 	var m map[string]any
 	_ = json.Unmarshal(v, &m)
 	str := func(k, or string) string {
@@ -485,6 +519,10 @@ func label(key string, v json.RawMessage) string {
 	}
 	_, rest, _ := strings.Cut(key, "/")
 	switch {
+	case strings.HasPrefix(key, keySecret):
+		return secretLabel(key)
+	case strings.HasPrefix(key, keyPrivate):
+		return "private fields of " + label(rest, nil)
 	case fromKids(key):
 		return kidsLabel(key, v)
 	case strings.HasPrefix(key, keyServer):

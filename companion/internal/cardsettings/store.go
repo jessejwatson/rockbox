@@ -21,6 +21,7 @@ import (
 	"quaver/internal/config"
 	"quaver/internal/keychain"
 	"quaver/internal/kids"
+	"quaver/internal/vault"
 )
 
 // MaxSkew is how far ahead a card's times may be before the log says so.
@@ -40,6 +41,10 @@ type side struct {
 	Removed map[string]bool `json:"removed,omitempty"`
 	// Noticed: the user was told once that settings travel (Notice).
 	Noticed bool `json:"noticed,omitempty"`
+	// Told is the vault's state the user was last told about (tellOnce).
+	Told string `json:"told,omitempty"`
+	// Vault, in the vault's copy, is the one that cards without any get.
+	Vault string `json:"vault,omitempty"`
 }
 
 // Last is the last time this computer and a card exchanged settings.
@@ -53,8 +58,9 @@ type Last struct {
 // Store is this computer's settings and their history. The zero value is
 // ready; tests set the clock.
 type Store struct {
-	Now func() time.Time
-	Log *slog.Logger
+	Now  func() time.Time
+	Log  *slog.Logger
+	Keys Keys // nil: keychain.Default
 }
 
 func init() {
@@ -92,13 +98,20 @@ func loadSide() (*side, error) {
 	if sd.Computer == "" {
 		sd.Computer = config.NewID()
 	}
+	sd.normal()
+	return sd, nil
+}
+
+// normal fills in what's missing, and makes the values canonical, as parse
+// makes a card's.
+func (sd *side) normal() {
 	if sd.Doc == nil || sd.Doc.Items == nil {
 		sd.Doc = newDoc()
 	}
 	if sd.Doc.Computers == nil {
 		sd.Doc.Computers = map[string]string{}
 	}
-	for k, it := range sd.Doc.Items { // canonical, as parse makes a card's
+	for k, it := range sd.Doc.Items {
 		if v, err := decode(it.Value); err == nil {
 			it.Value, _ = canon(v)
 			sd.Doc.Items[k] = it
@@ -118,11 +131,9 @@ func loadSide() (*side, error) {
 	if sd.Last == nil {
 		sd.Last = map[string]Last{}
 	}
-	host, _ := os.Hostname()
-	if host != "" {
+	if host, _ := os.Hostname(); host != "" && sd.Computer != "" {
 		sd.Doc.Computers[sd.Computer] = host
 	}
-	return sd, nil
 }
 
 func (sd *side) bytes() []byte {
@@ -136,7 +147,9 @@ func (sd *side) save() error { return config.WriteAtomic(SidePath(), sd.bytes(),
 // held says an item stays here: About me, when it's kept off the card.
 func held(cfg *config.Config) func(string) bool {
 	about := cfg.SyncAboutOn()
-	return func(k string) bool { return !about && strings.HasPrefix(k, keyProfile) }
+	return func(k string) bool {
+		return !about && strings.HasPrefix(strings.TrimPrefix(k, keyPrivate), keyProfile)
+	}
 }
 
 // stamp gives each setting that changed since it was last seen its time:
@@ -144,23 +157,43 @@ func held(cfg *config.Config) func(string) bool {
 // the item had, so a computer whose clock is behind can still change what
 // another one set. It reports whether anything did.
 func (s *Store) stamp(sd *side, f *files) bool {
-	now, skip := s.now(), held(f.cfg)
-	at := func(key string) time.Time {
-		if t := f.kidsAt(key); !t.IsZero() && !t.After(now) {
-			return t // when it was allowed or removed, on the player too
-		}
-		p := config.Path()
-		if fromBriefing(key) {
-			p = briefPath()
-		} else if fromKids(key) {
-			p = kids.Path()
-		}
-		if fi, err := os.Stat(p); err == nil && fi.ModTime().Before(now) {
-			return fi.ModTime().UTC().Truncate(time.Millisecond)
-		}
-		return now.Truncate(time.Millisecond)
-	}
 	cur, private := f.items()
+	return s.stampItems(sd, stamping{cur: cur, held: private, skip: held(f.cfg), gone: f.there,
+		at: func(k string, _ bool) time.Time { return s.changedAt(f, k) }})
+}
+
+// changedAt is when the file an item is in was saved.
+func (s *Store) changedAt(f *files, key string) time.Time {
+	now := s.now()
+	if t := f.kidsAt(key); !t.IsZero() && !t.After(now) {
+		return t // when it was allowed or removed, on the player too
+	}
+	p := config.Path()
+	if key := strings.TrimPrefix(key, keyPrivate); fromBriefing(key) {
+		p = briefPath()
+	} else if fromKids(key) {
+		p = kids.Path()
+	}
+	if fi, err := os.Stat(p); err == nil && fi.ModTime().Before(now) {
+		return fi.ModTime().UTC().Truncate(time.Millisecond)
+	}
+	return now.Truncate(time.Millisecond)
+}
+
+// stamping is what stampItems compares with a document.
+type stamping struct {
+	cur  map[string]json.RawMessage // this computer's items
+	held map[string][]string        // the private fields each leaves out
+	skip func(key string) bool      // what's kept off the card
+	// at is when an item changed; seen says it was looked at before
+	at func(key string, seen bool) time.Time
+	// gone says an item that isn't in cur any more was removed, rather than
+	// that the place it was in is missing
+	gone func(key string) bool
+}
+
+func (s *Store) stampItems(sd *side, in stamping) bool {
+	cur, private, skip, at := in.cur, in.held, in.skip, in.at
 	changed := false
 	for k, v := range cur {
 		if skip(k) {
@@ -179,7 +212,7 @@ func (s *Store) stamp(sd *side, f *files) bool {
 			sd.Seen[k], changed = v, true // the same as it arrived
 			continue
 		}
-		it := Item{Value: v, UpdatedAt: at(k), UpdatedBy: sd.Computer, Created: old.Created, Held: private[k]}
+		it := Item{Value: v, UpdatedAt: at(k, was), UpdatedBy: sd.Computer, Created: old.Created, Held: private[k]}
 		if had && !was && !old.Deleted && newer(old, it) {
 			continue // set elsewhere meanwhile, while it was kept off the card
 		}
@@ -204,14 +237,14 @@ func (s *Store) stamp(sd *side, f *files) bool {
 		delete(sd.Seen, k)
 		changed = true
 		old, had := sd.Doc.Items[k]
-		if !f.there(k) || !had || old.Deleted {
+		if !in.gone(k) || !had || old.Deleted {
 			continue // the file is gone: a new or reset computer deletes nothing
 		}
-		if strings.HasPrefix(k, keyServer) {
+		if ownRemoval(k) {
 			sd.Removed[k] = true
 			continue
 		}
-		it := Item{Deleted: true, UpdatedAt: at(k), UpdatedBy: sd.Computer, Created: old.Created}
+		it := Item{Deleted: true, UpdatedAt: at(k, true), UpdatedBy: sd.Computer, Created: old.Created}
 		if !it.UpdatedAt.After(old.UpdatedAt) {
 			it.UpdatedAt = old.UpdatedAt.Add(time.Millisecond)
 		}
@@ -231,9 +264,16 @@ func (s *Store) record() error {
 		return err
 	}
 	if s.stamp(sd, f) {
-		return sd.save()
+		if err := sd.save(); err != nil {
+			return err
+		}
 	}
-	return nil
+	vs := &vaultSide{}
+	if vs.sd, vs.was, err = s.loadLocal(sd.Computer); err != nil || vs.sd == nil {
+		return err
+	}
+	s.stampSecrets(vs, f, false)
+	return s.saveLocal(vs)
 }
 
 // Report is what a merge did.
@@ -251,6 +291,11 @@ type Report struct {
 	// Skew is how far ahead of this computer's clock the card's times are,
 	// if more than MaxSkew.
 	Skew time.Duration
+	// Vault is the card's vault as this computer sees it (SET-T01).
+	Vault vault.State
+
+	note, mark string // what to tell the user about the vault, once
+	store      *Store
 }
 
 // Notes are the report in sentences. keys says which of the new servers
@@ -260,6 +305,19 @@ func (r *Report) Notes(keys keychain.Store) []string {
 		return nil
 	}
 	var out []string
+	if r.note != "" && r.store != nil && r.store.tellOnce(r.mark) {
+		out = append(out, r.note)
+	}
+	// what would bring the rest
+	how := ": passwords travel only in a vault (quaver vault create)"
+	link := ": private links travel only in a vault (quaver vault create)"
+	switch r.Vault {
+	case vault.Open:
+		how, link = ": the card's vault doesn't have it", ": the card's vault doesn't have them"
+	case vault.Locked:
+		how = ", or unlock the card's vault (quaver vault unlock)"
+		link = how
+	}
 	if len(r.Received) > 0 {
 		out = append(out, "Settings from the card: "+list(r.Received)+".")
 	}
@@ -269,10 +327,10 @@ func (r *Report) Notes(keys keychain.Store) []string {
 				continue
 			}
 		}
-		out = append(out, fmt.Sprintf("Enter the password for server %s (Servers, e): passwords don't travel on the card.", s.Name))
+		out = append(out, fmt.Sprintf("Enter the password for server %s (Servers, e)%s.", s.Name, how))
 	}
 	for _, m := range r.Missing {
-		out = append(out, "Add the "+m+": private links don't travel on the card.")
+		out = append(out, "Add the "+m+link+".")
 	}
 	return out
 }
@@ -301,8 +359,9 @@ func (s *Store) Notice() string {
 	if sd.save() != nil {
 		return ""
 	}
-	return "Your settings now travel on the card to your other computers (never passwords). Anyone with the card can read them, " +
-		"About me included: quaver config set sync_about_to_card off keeps that here."
+	return "Your settings now travel on the card to your other computers. Anyone with the card can read them, " +
+		"About me included: quaver config set sync_about_to_card off keeps that here. Passwords and private links don't travel " +
+		"unless you choose a passphrase to encrypt them with: quaver vault create."
 }
 
 type mode int
@@ -315,30 +374,48 @@ const (
 
 // Merge exchanges settings with the card mounted at mount: each one's
 // newer change wins, here and on the card.
-func (s *Store) Merge(mount string) (*Report, error) { return s.exchange(mount, modeMerge) }
+func (s *Store) Merge(mount string) (*Report, error) { return s.exchange(mount, modeMerge, request{}) }
 
 // Pull makes this computer's settings the card's, and Push the card's this
 // computer's, whichever are newer. Both count as a change made now.
-func (s *Store) Pull(mount string) (*Report, error) { return s.exchange(mount, modePull) }
+func (s *Store) Pull(mount string) (*Report, error) { return s.exchange(mount, modePull, request{}) }
 
 // Push is the other way around.
-func (s *Store) Push(mount string) (*Report, error) { return s.exchange(mount, modePush) }
+func (s *Store) Push(mount string) (*Report, error) { return s.exchange(mount, modePush, request{}) }
 
 // ErrNone is a card without settings on it.
 var ErrNone = errors.New("there are no settings on this card yet")
 
-func (s *Store) exchange(mount string, how mode) (*Report, error) {
+func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 	unlock, err := config.Lock()
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
+	if how == modeMerge && req.op == opNone {
+		if r := s.wasQuiet(mount); r != nil {
+			return r, nil
+		}
+	}
 	f, err := readFiles()
 	if err != nil {
 		return nil, err
 	}
 	if !f.cfg.SyncSettingsOn() {
+		if req.op != opNone {
+			return nil, ErrVaultNotOn
+		}
 		return &Report{Off: true}, nil
+	}
+	switch req.op { // what can fail because of the passphrase, before anything else
+	case opUnlock:
+		if _, err := vault.Unlock(mount, req.passphrase, s.keys()); err != nil {
+			return nil, err
+		}
+	case opCreate, opChange, opReset:
+		if err := vault.CheckPassphrase(req.passphrase); err != nil {
+			return nil, err
+		}
 	}
 	sd, err := loadSide()
 	if err != nil {
@@ -357,7 +434,7 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 		}
 		card = newDoc()
 	}
-	r, now, skip := &Report{}, s.now(), held(f.cfg)
+	r, now, skip := &Report{store: s}, s.now(), held(f.cfg)
 	for _, it := range card.Items {
 		if d := it.UpdatedAt.Sub(now); d > MaxSkew && d > r.Skew {
 			r.Skew = d
@@ -367,19 +444,7 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 	onCard := card.clone()
 	purge := false
 	if !f.cfg.SyncAboutOn() {
-		// what this computer put there comes off; another's stays, but
-		// isn't put back from the copy here once that one took it off
-		for k := range sd.Doc.Items {
-			if skip(k) {
-				delete(sd.Doc.Items, k)
-			}
-		}
-		for k, it := range card.Items {
-			if skip(k) && it.UpdatedBy == sd.Computer {
-				delete(card.Items, k)
-				purge = true
-			}
-		}
+		purge = dropHeld(sd, card, skip)
 	}
 	for k := range sd.Removed { // the others' to keep on the card, not this one's to put back
 		delete(sd.Doc.Items, k)
@@ -392,11 +457,38 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 	}
 	sd.Doc = merge(sd.Doc, card)
 	sd.Doc.expire(now)
+	leftOut := false
+	vs, err := s.openVault(mount, f, sd.Computer, req)
+	if err != nil {
+		if req.op != opNone {
+			return nil, err
+		}
+		s.log().Warn("the card's vault was left out of this merge", "mount", mount, "err", err)
+		vs, leftOut = &vaultSide{v: &vault.Vault{}}, true
+	}
+	r.Vault = vs.v.State
+	if r.Vault == vault.Open || r.Vault == vault.None {
+		sd.Told = ""
+	}
+	if vs.v.Repaired || r.Vault != vault.Open && r.Vault != vault.None {
+		r.note, r.mark = vs.vaultNote()
+	}
+	if vs.v.Repaired {
+		s.log().Warn("the card's vault was damaged: the copy before it was used, and it's written again", "mount", mount)
+	}
 
 	before, _ := f.items()
 	old, _ := yaml.Marshal(f.brief)
 	okWas := f.briefingOK()
 	f.apply(sd.Doc, func(k string) bool { return skip(k) || sd.Removed[k] })
+	var todo map[string]Item
+	vaultWas := newDoc()
+	if vs.sd != nil {
+		if vs.card != nil {
+			vaultWas = vs.card.clone()
+		}
+		todo = vs.merge(s, f, how, skip)
+	}
 	if f.kids != nil {
 		f.kids.Expire(now)
 	}
@@ -411,6 +503,12 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 	}
 	after, private := f.items()
 	r.Received = diff(before, after)
+	var secrets map[string]json.RawMessage
+	if vs.sd != nil {
+		secrets = vs.after(f, todo)
+		r.Received = append(r.Received, diff(vs.cur, secrets)...)
+		sort.Strings(r.Received)
+	}
 	hadServer := func(k string) bool { _, ok := before[k]; return ok }
 	for _, sv := range f.cfg.Servers {
 		if !hadServer(keyServer + config.ServerKey(sv)) {
@@ -455,7 +553,23 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 			sd.Seen[k] = v
 		}
 	}
+	if vs.sd != nil {
+		vs.store(s, todo, secrets)
+		vs.sd.Seen = map[string]json.RawMessage{}
+		for k, v := range secrets {
+			if !skip(k) {
+				vs.sd.Seen[k] = v
+			}
+		}
+		if err := s.saveLocal(vs); err != nil {
+			return nil, fmt.Errorf("this computer's copy of the vault wasn't written: %w", err)
+		}
+	}
 	r.Sent = diff(onCard.values(), sd.Doc.values())
+	if vs.card != nil {
+		r.Sent = append(r.Sent, diff(vaultWas.values(), vs.sd.Doc.values())...)
+		sort.Strings(r.Sent)
+	}
 	id := mount
 	name := filepath.Base(mount)
 	if d, err := config.LoadDevice(mount); err == nil {
@@ -481,11 +595,21 @@ func (s *Store) exchange(mount string, how mode) (*Report, error) {
 	if err != nil {
 		return r, fmt.Errorf("the card's settings weren't written: %w", err)
 	}
+	if vs.card != nil {
+		w, err := vs.write()
+		if err != nil {
+			return r, fmt.Errorf("the card's vault wasn't written: %w", err)
+		}
+		wrote = wrote || w
+	}
 	if moved || wrote {
 		s.log().Info("settings merged with the card", "mount", mount, "received", strings.Join(r.Received, ", "), "sent", strings.Join(r.Sent, ", "))
 	}
 	if r.Skew > 0 && moved {
 		s.log().Warn("the card has settings from the future: a computer's clock is wrong", "ahead", r.Skew.Round(time.Second).String(), "mount", mount)
+	}
+	if vs.sd != nil || vs.v.State != vault.None || leftOut {
+		s.nowQuiet(mount, r)
 	}
 	return r, nil
 }
@@ -524,7 +648,7 @@ func diff(a, b map[string]json.RawMessage) []string {
 	for k, v := range a {
 		if _, ok := b[k]; !ok {
 			l := label(k, v)
-			if strings.HasPrefix(k, keyServer) || strings.HasPrefix(k, keyPodcast) || strings.HasPrefix(k, keySection) || strings.HasPrefix(k, keyKidsItem) {
+			if strings.HasPrefix(k, keyServer) || strings.HasPrefix(k, keyPodcast) || strings.HasPrefix(k, keySection) || strings.HasPrefix(k, keyKidsItem) || strings.HasPrefix(k, keySecret) {
 				l += " removed"
 			}
 			out = append(out, l)
@@ -557,7 +681,7 @@ func (s *Store) override(sd *side, card *Doc, how mode, skip func(string) bool) 
 			continue
 		}
 		if !ok {
-			if strings.HasPrefix(k, keyServer) {
+			if ownRemoval(k) {
 				continue // neither way removes a server
 			}
 			it = Item{Deleted: true}
@@ -577,7 +701,7 @@ func (s *Store) override(sd *side, card *Doc, how mode, skip func(string) bool) 
 
 // known says this version has the kind of item: others are carried along.
 func known(k string) bool {
-	for _, p := range []string{keyServer, keyPodcast, keySetting, keySection, keyBrief, keyKids} {
+	for _, p := range []string{keyServer, keyPodcast, keySetting, keySection, keyBrief, keyKids, keySecret, keyPrivate} {
 		if strings.HasPrefix(k, p) {
 			return true
 		}
@@ -623,6 +747,7 @@ func (s *Store) separate(sd *side, card *Doc, f *files) {
 		mine.UpdatedAt, mine.UpdatedBy = s.now().Truncate(time.Millisecond), sd.Computer
 		sd.Doc.Items[keySection+to] = mine
 		delete(sd.Doc.Items, k) // the id is the card's section's now
+		s.renamed(l[i], id, to)
 		s.log().Info("two computers added a briefing section with the same id: this one's is renamed", "id", id, "to", to)
 	}
 }

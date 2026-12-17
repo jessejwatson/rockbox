@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	gosync "sync"
+	"time"
 
 	"github.com/zalando/go-keyring"
 
@@ -252,8 +253,20 @@ func (a *Auto) Stored(account string) (Secret, error) {
 }
 
 // Set stores a credential in the keyring, or in the file when there's no
-// keyring (saying so once).
-func (a *Auto) Set(account string, s Secret) error {
+// keyring (saying so once), and the time.
+func (a *Auto) Set(account string, s Secret) error { return a.SetAt(account, s, time.Now()) }
+
+// SetAt is Set for a credential that was changed at another time: one that
+// came from another computer (SET-T01).
+func (a *Auto) SetAt(account string, s Secret, at time.Time) error {
+	if err := a.set(account, s); err != nil {
+		return err
+	}
+	a.note(account, &change{At: at.UTC()})
+	return nil
+}
+
+func (a *Auto) set(account string, s Secret) error {
 	err := a.keyring().Set(account, s)
 	if err == nil {
 		_ = a.file().Delete(account) // the keyring's back: no copy left in the file
@@ -269,8 +282,46 @@ func (a *Auto) Set(account string, s Secret) error {
 	return nil
 }
 
-// Delete removes a credential from the keyring and the file.
+// Delete removes a credential from the keyring and the file, and keeps the
+// time.
 func (a *Auto) Delete(account string) error {
+	_, had := a.Stored(account)
+	if err := a.remove(account); err != nil {
+		return err
+	}
+	if had == nil {
+		a.note(account, &change{At: time.Now().UTC(), Deleted: true})
+	}
+	return nil
+}
+
+// Move renames a credential's account. That isn't a change of it, nor a
+// removal.
+func (a *Auto) Move(from, to string) error {
+	s, err := a.Stored(from)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := a.set(to, s); err != nil {
+		return err
+	}
+	at, _ := a.Changed(from)
+	if at.IsZero() {
+		a.note(to, nil)
+	} else {
+		a.note(to, &change{At: at})
+	}
+	if err := a.remove(from); err != nil {
+		return err
+	}
+	a.note(from, nil)
+	return nil
+}
+
+func (a *Auto) remove(account string) error {
 	err := a.keyring().Delete(account)
 	if err != nil && !Unavailable(err) {
 		return err

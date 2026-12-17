@@ -28,6 +28,7 @@ type computer struct {
 	dir  string
 	skew time.Duration
 	log  bytes.Buffer
+	keys Keys // nil: none is needed
 }
 
 var clock time.Time
@@ -50,7 +51,7 @@ func (c *computer) now() time.Time { return clock.Add(c.skew) }
 
 func (c *computer) store() *Store {
 	c.t.Setenv("QUAVER_CONFIG_DIR", c.dir)
-	return &Store{Now: c.now, Log: slog.New(slog.NewTextHandler(&c.log, nil))}
+	return &Store{Now: c.now, Log: slog.New(slog.NewTextHandler(&c.log, nil)), Keys: c.keys}
 }
 
 // touch gives a file the computer's time, an hour after the last change.
