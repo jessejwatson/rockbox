@@ -84,8 +84,8 @@ func (p *tickPicker) put(items []tickItem) {
 	seen := map[string]bool{}
 	p.items = nil
 	for _, it := range append(append([]tickItem{}, items...), p.chosen()...) {
-		if !seen[it.id] {
-			seen[it.id] = true
+		if id := strings.ToLower(it.id); !seen[id] {
+			seen[id] = true
 			p.items = append(p.items, it)
 		}
 	}

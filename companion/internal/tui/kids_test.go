@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"quaver/internal/config"
+	"quaver/internal/device"
 	"quaver/internal/kids"
 	qsync "quaver/internal/sync"
 )
@@ -22,8 +23,17 @@ import (
 func newKidsModel(t *testing.T) (*Model, *fixture) {
 	t.Helper()
 	f := newFixture(t)
-	for _, d := range []string{"Music/Justine Clarke/I Like to Sing (2005)", "Music/The Wiggles/Wiggle Time (1993)", "Podcasts/Story Time"} {
-		os.MkdirAll(filepath.Join(f.card, d), 0o755)
+	os.MkdirAll(filepath.Join(f.card, "Podcasts/Story Time"), 0o755)
+	st, _ := device.LoadState(f.card)
+	st.Songs["w1"] = device.SongState{Path: "Music/Justine Clarke/I Like to Sing (2005)/1.mp3", Artist: "Justine Clarke", Album: "I Like to Sing"}
+	st.Songs["w2"] = device.SongState{Path: "Music/The Wiggles/Wiggle Time (1993)/1.mp3", Artist: "The Wiggles", Album: "Wiggle Time"}
+	if err := st.Save(f.card); err != nil {
+		t.Fatal(err)
+	}
+	// a compilation: each song has an artist of its own
+	for i := range f.srv.Songs[:2] {
+		f.srv.Songs[i].Album, f.srv.Songs[i].AlbumID, f.srv.Songs[i].AlbumArtist = "Lullabies", "al-Lullabies", "Various Artists"
+		f.srv.Songs[i].Artist = []string{"Anna", "Ben"}[i]
 	}
 	os.MkdirAll(filepath.Join(f.card, "Playlists"), 0o755)
 	os.WriteFile(filepath.Join(f.card, "Playlists", "Car Trip.m3u8"), []byte("#EXTM3U\n"), 0o644)
@@ -85,38 +95,33 @@ func TestKidsMusic(t *testing.T) {
 	m, f := newKidsModel(t)
 	kidsRow(t, m, "Albums")
 	bpress(t, m, "enter")
-	p := m.top().(*tickPicker)
-	contains(t, plain(m.View()), "I Like to Sing (2005)", "Justine Clarke", "(not on the card)")
-	// a library album's path is the one a sync gives its songs
-	song := f.srv.Songs[0]
-	var lib *tickItem
-	for _, it := range p.items {
-		if strings.HasPrefix(it.name, song.Album) && !it.onCard {
-			lib = &it
-		}
-	}
-	if lib == nil {
-		t.Fatalf("no library album %q: %+v", song.Album, p.items)
-	}
+	contains(t, plain(m.View()), "I Like to Sing  Justine Clarke", "Lullabies  Various Artists  (not on the card)")
 	bpress(t, m, "space", "/")
-	typeText(t, m, lib.name)
+	typeText(t, m, "lullabies")
 	bpress(t, m, "enter", "space")
 	s := loadKids(t)
-	if !s.Allows(kids.Album, "/Music/Justine Clarke/I Like to Sing (2005)") || !s.Allows(kids.Album, lib.id) || len(s.Allowed) != 2 {
+	if !s.Allows(kids.Album, kids.AlbumName("Justine Clarke", "I Like to Sing")) ||
+		!s.Allows(kids.Album, kids.AlbumName("Various Artists", "Lullabies")) || len(s.Allowed) != 2 {
 		t.Fatalf("allowed: %+v", s.Allowed)
 	}
 	bpress(t, m, "/", "esc")
 	contains(t, capture(t, m, "2-kids-albums"), "2 allowed of")
 	bpress(t, m, "esc")
 	contains(t, plain(m.View()), "2 allowed")
-	// after a sync the library album is where its path says
+	// the sync gives the player the library album, and it's on the card then:
+	// the same item, listed once
 	if r := runSync(t, f); r != "" {
 		t.Fatal(r)
 	}
-	if fi, err := os.Stat(filepath.Join(f.card, filepath.FromSlash(lib.id))); err != nil || !fi.IsDir() {
-		t.Fatalf("the sync didn't make %s: %v", lib.id, err)
+	if b, err := os.ReadFile(kids.CfgPath(f.card)); err != nil || !strings.Contains(string(b), "allow album Various Artists\tLullabies\n") {
+		t.Fatalf("kids.cfg: %v\n%s", err, b)
 	}
-	// untick one
+	bpress(t, m, "enter", "/")
+	typeText(t, m, "lullabies")
+	if sh := m.top().(*tickPicker).shown(); len(sh) != 1 || !sh[0].onCard {
+		t.Fatalf("after the sync: %+v", sh)
+	}
+	// untick it
 	bpress(t, m, "enter", "space")
 	if s := loadKids(t); len(s.Allowed) != 1 {
 		t.Fatalf("not removed: %+v", s.Allowed)
@@ -136,9 +141,9 @@ func TestKidsPlaylistsAndShows(t *testing.T) {
 	}
 	bpress(t, m, "space", "down", "space")
 	s := loadKids(t)
-	for _, it := range []kids.Item{{Kind: kids.Playlist, Path: "/Playlists/Car Trip.m3u8"}, {Kind: kids.Podcast, Path: "/Podcasts/Story Time"}, {Kind: kids.Podcast, Path: "/Podcasts/Short & Curly"}} {
-		if !s.Allows(it.Kind, it.Path) {
-			t.Errorf("%s isn't allowed: %+v", it.Path, s.Allowed)
+	for _, it := range []kids.Item{{Kind: kids.Playlist, Name: "/Playlists/Car Trip.m3u8"}, {Kind: kids.Podcast, Name: "Story Time"}, {Kind: kids.Podcast, Name: "Short & Curly"}} {
+		if !s.Allows(it.Kind, it.Name) {
+			t.Errorf("%s isn't allowed: %+v", it.Name, s.Allowed)
 		}
 	}
 }
@@ -179,15 +184,15 @@ func TestKidsPIN(t *testing.T) {
 	if p := loadKids(t).PIN; !p.Matches("1234") {
 		t.Fatal("another PIN was set")
 	}
-	contains(t, set("98765", "98765"), "PIN set")
-	if p := loadKids(t).PIN; !p.Matches("98765") || p.Matches("1234") {
+	contains(t, set("9876", "9876"), "PIN set")
+	if p := loadKids(t).PIN; !p.Matches("9876") || p.Matches("1234") {
 		t.Fatal("the PIN wasn't changed")
 	}
 	// too short is said before it's asked for again
 	bpress(t, m, "enter")
 	typeText(t, m, "12")
 	bpress(t, m, "enter")
-	contains(t, plain(m.View()), "4 to 8 digits", "New PIN")
+	contains(t, plain(m.View()), "a PIN is 4 digits", "New PIN")
 }
 
 func TestKidsLimits(t *testing.T) {
@@ -213,20 +218,20 @@ func TestKidsLimits(t *testing.T) {
 	if vol() != "-20" {
 		t.Fatal(vol())
 	}
-	contains(t, plain(m.View()), "stops at 75% of the player's volume range (-20 dB)")
+	contains(t, plain(m.View()), "stops at 72% of the player's volume range (-20 dB)")
 	bpress(t, m, "left", "space", "space") // off and on again keeps it
 	if vol() != "-22" {
 		t.Fatal(vol())
 	}
 	contains(t, typed("99"), "isn't between")
 	bpress(t, m, "esc")
-	typed("-4")
+	typed("-2")
 	bpress(t, m, "right") // the loudest there is: no cap
 	if vol() != "off" {
 		t.Fatal(vol())
 	}
 	bpress(t, m, "right", "left")
-	if vol() != "-4" {
+	if vol() != "-2" {
 		t.Fatal(vol())
 	}
 
@@ -274,7 +279,7 @@ func TestKidsLimits(t *testing.T) {
 // A change made meanwhile (a sync, quaver kids) isn't undone by one here.
 func TestKidsKeepsOtherChanges(t *testing.T) {
 	m, _ := newKidsModel(t)
-	if err := kids.Update(func(s *kids.Settings) error { s.DailyMinutes = 45; return s.Allow(kids.Artist, "/Music/The Wiggles") }); err != nil {
+	if err := kids.Update(func(s *kids.Settings) error { s.DailyMinutes = 45; return s.Allow(kids.Artist, "The Wiggles") }); err != nil {
 		t.Fatal(err)
 	}
 	kidsRow(t, m, "Loudest volume")
@@ -291,26 +296,29 @@ func TestKidsStatus(t *testing.T) {
 	f.env.Now = func() time.Time { return today }
 	state := func(day time.Time) {
 		os.MkdirAll(filepath.Join(f.card, ".quaver"), 0o755)
-		os.WriteFile(kids.StatePath(f.card), []byte(fmt.Sprintf("on: 1\nday: %s\nused_seconds: 2130\n", day.Format("2006-01-02"))), 0o644)
+		os.WriteFile(kids.StatePath(f.card), []byte(fmt.Sprintf("quaver-kids-state 1\non 1\nvolume_limit 0\ndate %s\nused 2130\nextra 15\nbedtime_ok -\ntries 0\n", day.Format("2006-01-02"))), 0o644)
 	}
 	state(today)
 	if err := kids.Update(func(s *kids.Settings) error {
 		v := -20
 		s.DailyMinutes, s.VolumeMax, s.Bedtime = 60, &v, &kids.Bedtime{From: "19:30", To: "06:30"}
 		s.Allow(kids.Playlist, "/Playlists/Car Trip.m3u8")
-		s.Allow(kids.Album, "/Music/Justine Clarke/I Like to Sing (2005)")
-		s.Allow(kids.Podcast, "/Podcasts/Story Time")
+		s.Allow(kids.Album, kids.AlbumName("Justine Clarke", "I Like to Sing"))
+		s.Allow(kids.Podcast, "Story Time")
 		return s.SetPIN("2468")
 	}); err != nil {
 		t.Fatal(err)
 	}
 	bpress(t, m, "r")
-	contains(t, capture(t, m, "6-kids-status"), "Test H2: Kids Mode is on · 35 min used today of 1 h", "by the next sync")
+	contains(t, capture(t, m, "6-kids-status"), "Test H2: Kids Mode is on · 35 min used today of 1 h (and 15 min added with the PIN)", "by the next sync")
 	state(today.AddDate(0, 0, -1)) // yesterday's time isn't today's
 	bpress(t, m, "r")
-	contains(t, plain(m.View()), "0 min used today")
+	contains(t, plain(m.View()), "0 min used today of 1 h")
+	if strings.Contains(plain(m.View()), "added with the PIN") {
+		t.Fatal("yesterday's extra minutes count today")
+	}
 	// an item added on the player shows once the cards were merged, without r
-	os.WriteFile(kids.EditsPath(f.card), []byte(fmt.Sprintf("%d add artist /Music/The Wiggles\n", today.Unix())), 0o644)
+	os.WriteFile(kids.EditsPath(f.card), []byte(fmt.Sprintf("%d + allow artist The Wiggles\n", today.Unix())), 0o644)
 	m.Update(mergeCards(f.env))
 	contains(t, plain(m.View()), "Artists            1 allowed", "changes to what's allowed, not synced yet")
 }

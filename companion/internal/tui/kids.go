@@ -14,7 +14,6 @@ import (
 
 	"quaver/internal/config"
 	"quaver/internal/device"
-	"quaver/internal/devsettings"
 	"quaver/internal/kids"
 	"quaver/internal/playlist"
 	"quaver/internal/subsonic"
@@ -31,6 +30,7 @@ const (
 	kidsVolume  = -20 // dB
 	kidsMinutes = 60
 	kidsStep    = 15 // minutes, for ←/→
+	kidsVolStep = 2  // dB, for ←/→
 )
 
 type kidsScreen struct {
@@ -53,7 +53,7 @@ type kidsCard struct {
 	err   error
 }
 
-// kidsLibrary is what the servers have, by the card paths a sync gives it.
+// kidsLibrary is what the servers have, named as on the card.
 type kidsLibrary struct {
 	items []kids.Item
 	note  string
@@ -128,22 +128,13 @@ func (s *kidsScreen) edit(m *Model, fn func(*kids.Settings) error) error {
 	return nil
 }
 
-// volumeScale is the player's volume range, in dB.
-func volumeScale() (lo, hi, step int) {
-	if sp, ok := devsettings.LookupItem("volume-limit"); ok && sp.Step > 0 && sp.Max > sp.Min {
-		return sp.Min, sp.Max, sp.Step
-	}
-	return kids.MinVolume, kids.MaxVolume, 1
-}
-
 // volumeLine says a cap in plain terms: how far up the player's volume
 // goes, which is what's seen on its screen.
 func volumeLine(v *int) string {
 	if v == nil {
 		return "off: as loud as the player goes"
 	}
-	lo, hi, _ := volumeScale()
-	pc := min(max((*v-lo)*100/(hi-lo), 0), 100)
+	pc := (*v - kids.MinVolume) * 100 / (kids.MaxVolume - kids.MinVolume)
 	return fmt.Sprintf("stops at %d%% of the player's volume range (%d dB)", pc, *v)
 }
 
@@ -212,13 +203,12 @@ func (s *kidsScreen) rows(m *Model) []brow {
 		pin, title = "No PIN: Kids Mode can't be turned on", "Set PIN"
 	}
 	rs = append(rs, brow{group: "PIN", label: title, value: func() string { return pin }, open: func(m *Model) tea.Cmd {
-		return m.push(newPINPrompt(title, "4 to 8 digits. It turns Kids Mode on and off on the player. Forgotten it? Set a new one here.",
+		return m.push(newPINPrompt(title, "4 digits. The player asks for it to leave Kids Mode. Forgotten it? Set a new one here, and sync.",
 			kids.CheckPIN, func(p string) error {
 				return s.edit(m, func(k *kids.Settings) error { return k.SetPIN(p) })
 			}))
 	}})
 
-	lo, hi, step := volumeScale()
 	vol := "off"
 	if k.VolumeMax != nil {
 		vol = fmt.Sprint(*k.VolumeMax)
@@ -232,17 +222,17 @@ func (s *kidsScreen) rows(m *Model) []brow {
 				v := s.offVolume
 				k.VolumeMax = &v
 			case k.VolumeMax == nil && d < 0: // off is above the loudest
-				v := hi - step
+				v := kids.MaxVolume - kidsVolStep
 				k.VolumeMax = &v
 			case k.VolumeMax != nil:
-				if v := max(*k.VolumeMax+d*step, lo); v < hi {
+				if v := max(*k.VolumeMax+d*kidsVolStep, kids.MinVolume); v < kids.MaxVolume {
 					k.VolumeMax = &v
 				} else {
 					k.VolumeMax = nil
 				}
 			}
 		}),
-		open: typed("Loudest volume", fmt.Sprintf("In dB, as the player shows it (%d is silent, %d the loudest), or off", lo, hi), vol, func(v string) error {
+		open: typed("Loudest volume", fmt.Sprintf("In dB, as the player shows it (%d to %d, the loudest), or off", kids.MinVolume, kids.MaxVolume), vol, func(v string) error {
 			n, err := kids.ParseVolume(v)
 			if err != nil {
 				return err
@@ -369,12 +359,16 @@ func (s *kidsScreen) cardLines(m *Model, c kidsCard) []string {
 		on = "on"
 	}
 	used := 0
-	if c.state.Day == m.env.Now().Format("2006-01-02") { // another day's time isn't today's
+	today := c.state.Day == m.env.Now().Format("2006-01-02")
+	if today { // another day's time isn't today's
 		used = int(c.state.Used / time.Minute)
 	}
 	line := fmt.Sprintf("%s: Kids Mode is %s · %s used today", c.name, on, minutesText(used))
 	if n := s.set.DailyMinutes; n > 0 {
 		line += " of " + minutesText(n)
+	}
+	if today && c.state.Extra > 0 {
+		line += fmt.Sprintf(" (and %s added with the PIN)", minutesText(c.state.Extra))
 	}
 	out := []string{line}
 	if c.edits {
@@ -411,9 +405,9 @@ func (s *kidsScreen) view(m *Model) string {
 
 // tick is an item for the pickers: its name, and whose album it is.
 func kidsTick(it kids.Item, onCard bool) tickItem {
-	t := tickItem{id: it.Path, name: it.Name(), onCard: onCard}
+	t := tickItem{id: it.Name, name: it.Label(), onCard: onCard}
 	if it.Kind == kids.Album {
-		t.name, t.detail = path.Base(it.Path), path.Base(path.Dir(it.Path))
+		t.detail, t.name = kids.SplitAlbum(it.Name)
 	}
 	return t
 }
@@ -472,7 +466,7 @@ func (s *kidsScreen) picker(label string, kind kids.Kind) *tickPicker {
 				}
 				have := lowerIDs(on)
 				for _, it := range l.items {
-					if it.Kind == kind && !have[strings.ToLower(it.Path)] {
+					if it.Kind == kind && !have[strings.ToLower(it.Name)] {
 						d.items = append(d.items, kidsTick(it, false))
 					}
 				}
@@ -503,8 +497,7 @@ func (s *kidsScreen) picker(label string, kind kids.Kind) *tickPicker {
 	return p
 }
 
-// lowerIDs are the items' ids in lower case: names on a card's FAT32 are
-// the same in any case.
+// lowerIDs are the items' ids in lower case: the player compares them so.
 func lowerIDs(its []tickItem) map[string]bool {
 	m := map[string]bool{}
 	for _, it := range its {
@@ -518,7 +511,6 @@ func lowerIDs(its []tickItem) map[string]bool {
 func subscribedShows(subs []config.Subscription, dirs map[string]string, on []tickItem) []tickItem {
 	have := lowerIDs(on)
 	var out []tickItem
-next:
 	for _, sub := range subs {
 		dir := qsync.CleanPart(sub.Title)
 		for feed, d := range dirs {
@@ -526,11 +518,11 @@ next:
 				dir = d
 			}
 		}
-		it := kids.Item{Kind: kids.Podcast, Path: "/" + qsync.PodcastDir + "/" + dir}
-		if have[strings.ToLower(it.Path)] || !it.Valid() {
-			continue next
+		it, ok := kids.Item{Kind: kids.Podcast, Name: dir}.Clean()
+		if !ok || have[strings.ToLower(it.Name)] {
+			continue
 		}
-		have[strings.ToLower(it.Path)] = true
+		have[strings.ToLower(it.Name)] = true
 		out = append(out, kidsTick(it, false))
 	}
 	return out
@@ -558,9 +550,9 @@ func readKidsLibrary(env *Env, cards []kidsMount) *kidsLibrary {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	asked, seen := map[string]bool{}, map[string]bool{}
-	add := func(it kids.Item) {
-		if key := strings.ToLower(it.Key()); it.Valid() && !seen[key] {
-			seen[key] = true
+	add := func(kind kids.Kind, name string) {
+		if it, ok := (kids.Item{Kind: kind, Name: name}).Clean(); ok && !seen[it.Key()] {
+			seen[it.Key()] = true
 			l.items = append(l.items, it)
 		}
 	}
@@ -580,7 +572,7 @@ func readKidsLibrary(env *Env, cards []kidsMount) *kidsLibrary {
 	return l
 }
 
-func serverItems(ctx context.Context, env *Env, d *config.Device, add func(kids.Item)) error {
+func serverItems(ctx context.Context, env *Env, d *config.Device, add func(kids.Kind, string)) error {
 	c, err := env.ClientFor(d)
 	if err != nil {
 		return err
@@ -590,16 +582,18 @@ func serverItems(ctx context.Context, env *Env, d *config.Device, add func(kids.
 		return err
 	}
 	for _, p := range pls {
-		add(kids.Item{Kind: kids.Playlist, Path: "/" + playlist.Dir + "/" + playlist.SafeName(p.Name)})
+		add(kids.Playlist, "/"+playlist.Dir+"/"+playlist.SafeName(p.Name))
 	}
 	var songs []subsonic.Song
 	if songs, err = c.LibrarySongs(ctx, ""); err != nil {
 		return err
 	}
 	for _, x := range songs {
-		album := path.Dir("/" + qsync.SongPath(x, x.Suffix))
-		add(kids.Item{Kind: kids.Album, Path: album})
-		add(kids.Item{Kind: kids.Artist, Path: path.Dir(album)})
+		// as kids.Available names them, so that an album is the same item
+		// before and after a sync puts it on the card
+		add(kids.Album, kids.AlbumName(or(x.AlbumArtist, x.Artist), x.Album))
+		add(kids.Artist, x.Artist)
+		add(kids.Artist, x.AlbumArtist)
 	}
 	return nil
 }
