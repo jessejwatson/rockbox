@@ -30,6 +30,7 @@ import (
 	"quaver/internal/playlist"
 	"quaver/internal/podcast"
 	"quaver/internal/scrobble"
+	"quaver/internal/sounds"
 	"quaver/internal/subsonic"
 	"quaver/internal/tags"
 	"quaver/internal/usbstatus"
@@ -133,6 +134,8 @@ type Result struct {
 	// terminal UI (CacheTip), never a notification.
 	Episodes, EpisodesRemoved int
 	Tip                       string `json:",omitempty"`
+	// Sounds and SoundsRemoved are the sounds copied and removed (SFS-T02).
+	Sounds, SoundsRemoved int
 	// PodcastNote says why no podcast episodes were planned despite
 	// subscriptions (B1-T45: Plan.PodcastNote).
 	PodcastNote string `json:",omitempty"`
@@ -160,6 +163,9 @@ func (r *Result) String() string {
 		r.Added, r.Replaced, r.Removed, HumanBytes(r.Bytes), r.Scrobbles.Submitted, r.Starred, r.Unstarred, r.Playlists, r.Took.Round(time.Second))
 	if r.Episodes > 0 || r.EpisodesRemoved > 0 {
 		s += fmt.Sprintf(", podcast episodes added %d, removed %d", r.Episodes, r.EpisodesRemoved)
+	}
+	if r.Sounds > 0 || r.SoundsRemoved > 0 {
+		s += fmt.Sprintf(", sounds added %d, removed %d", r.Sounds, r.SoundsRemoved)
 	}
 	if r.Failed > 0 {
 		s += fmt.Sprintf(" (%d failed", r.Failed)
@@ -215,10 +221,14 @@ type Session struct {
 	Plan   *Plan
 	Result Result
 
-	unlock   func()
-	status   *statusWriter // nil in a dry run
-	fwDone   bool          // the firmware update ran (once per sync: B1-T24)
-	favSongs []subsonic.Song
+	unlock func()
+	// the sounds there are, read for the plan (SFS-T02), and whether the
+	// person's folder could be read
+	soundList  []sounds.Sound
+	soundOwnOK bool
+	status     *statusWriter // nil in a dry run
+	fwDone     bool          // the firmware update ran (once per sync: B1-T24)
+	favSongs   []subsonic.Song
 	// refused are the server playlists (by id) that wouldn't take the
 	// player's edits: their files and bases are left as they are (B1-T13)
 	refused map[string]bool
@@ -528,6 +538,7 @@ func (s *Session) plan(ctx context.Context) error {
 	if err := s.planPodcasts(ctx, p); err != nil { // before the fill, which takes what room is left
 		return err
 	}
+	s.listSounds()
 	s.diff(p)
 	if err := s.fill(ctx, p); err != nil {
 		return err
@@ -621,6 +632,7 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 	steps := []func(context.Context) error{
 		func(ctx context.Context) error { return s.remove(ctx, p.Remove) }, // 6. remove
 		func(context.Context) error { return s.finishPodcasts() },
+		func(context.Context) error { s.removeSounds(); return nil }, // Sleep & Focus Sounds (SFS-T02)
 		func(ctx context.Context) error { // 7. download: the songs, then the episodes
 			var jobs, eps []*Item
 			for _, it := range append(append([]*Item{}, p.Add...), p.Replace...) {
@@ -637,6 +649,7 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 		s.podcastText,     // their show.txt and the episodes' notes (B1-T59)
 		s.podcastChapters, // the episodes' chapters (B1-T61)
 		s.makeBriefing,    // the Daily Briefing (DB-T01), after the podcasts
+		s.copySounds,      // Sleep & Focus Sounds (SFS-T02)
 		s.lyrics,          // 9. lyrics
 		func(context.Context) error { return s.playlists() },     // 10. playlists
 		func(context.Context) error { s.kidsMode(); return nil }, // Kids Mode's kids.cfg (KM-T03), after what's on the card is

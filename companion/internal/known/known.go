@@ -126,6 +126,7 @@ func (c *Card) PendingDevice() *config.Device {
 	d.Libraries = append([]string(nil), src.Libraries...)
 	d.Playlists.Include = append([]string(nil), src.Playlists.Include...)
 	d.Podcasts.Selected = append([]string{}, src.Podcasts.Selected...)
+	d.Sounds.Items = append([]string{}, src.Sounds.Items...)
 	return &d
 }
 
@@ -496,6 +497,42 @@ func (r *Registry) QueueDevice(id string, edited *config.Device) error {
 		}
 		return true, nil
 	})
+}
+
+// EditDevice makes one change to a card's device settings as they are now:
+// in the device.yaml of the card at mount or, with mount "", among the
+// changes saved here for the next sync of the card id. It returns the
+// settings as changed.
+func (r *Registry) EditDevice(mount, id string, fn func(*config.Device) error) (*config.Device, error) {
+	if mount != "" {
+		d, err := config.LoadDevice(mount)
+		if err != nil {
+			return nil, err
+		}
+		if err := fn(d); err != nil {
+			return nil, err
+		}
+		if err := d.Validate(); err != nil {
+			return nil, err
+		}
+		if err := d.Save(mount); err != nil {
+			return nil, err
+		}
+		r.Seen(mount) // this computer's copy
+		return d, nil
+	}
+	c, err := r.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		return nil, fmt.Errorf("no card %s on this computer", id)
+	}
+	d := c.PendingDevice()
+	if err := fn(d); err != nil {
+		return nil, err
+	}
+	return d, r.QueueDevice(id, d)
 }
 
 // QueuePlayer saves player settings changed while the card is unplugged,

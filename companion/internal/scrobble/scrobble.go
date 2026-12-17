@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"quaver/internal/device"
+	"quaver/internal/sounds"
 	"quaver/internal/subsonic"
 )
 
@@ -154,6 +155,10 @@ type Index struct {
 	// plays are never scrobbled nor searched for on the server
 	podTitle map[string]bool
 	podFile  map[string]bool
+	// sounds on the card (SFS-T02), by file name, and by title with the
+	// artist it must have ("" for any)
+	soundFile  map[string]bool
+	soundTitle map[string]string
 }
 
 // PodcastDir is the card's podcast folder: nothing played from it is
@@ -174,10 +179,35 @@ func (ix *Index) IsPodcast(e Entry) bool {
 	return ix.podTitle[norm(e.Title)]
 }
 
+// SoundsDir is the card's folder of sleep and focus sounds: they aren't
+// music, and nothing played from it is scrobbled (SFS-T02).
+const SoundsDir = "Sounds"
+
+// IsSound reports whether an entry is one of those: played from /Sounds
+// (the play log), or (the Audioscrobbler log, which has no path) tagged as
+// a sound Quaver put there. A song may have a noise's name, so a noise of
+// Quaver's must have its artist too, and a song on the card is a song.
+func (ix *Index) IsSound(e Entry) bool {
+	if e.Path != "" {
+		p := strings.ToLower(strings.TrimPrefix(e.Path, "/"))
+		return strings.HasPrefix(p, strings.ToLower(SoundsDir)+"/")
+	}
+	if e.Artist == Untagged {
+		return ix.soundFile[norm(e.Title)]
+	}
+	artist, ok := ix.soundTitle[norm(e.Title)]
+	if !ok || artist != "" && artist != norm(e.Artist) {
+		return false
+	}
+	_, song := ix.byTags[norm(e.Artist)+"\x00"+norm(e.Album)+"\x00"+norm(e.Title)]
+	return !song
+}
+
 // NewIndex builds an index from state.
 func NewIndex(st *device.State) *Index {
 	ix := &Index{byTags: map[string]string{}, byFile: map[string]string{}, byPath: map[string]string{},
-		podTitle: map[string]bool{}, podFile: map[string]bool{}}
+		podTitle: map[string]bool{}, podFile: map[string]bool{},
+		soundFile: map[string]bool{}, soundTitle: map[string]string{}}
 	for id, s := range st.Songs {
 		ix.byTags[norm(s.Artist)+"\x00"+norm(s.Album)+"\x00"+norm(s.Title)] = id
 		ix.byFile[norm(path.Base(s.Path))] = id
@@ -188,6 +218,14 @@ func NewIndex(st *device.State) *Index {
 			ix.podTitle[norm(e.Title)] = true
 		}
 		ix.podFile[norm(path.Base(e.Path))] = true
+	}
+	for _, s := range st.Sounds {
+		ix.soundFile[norm(path.Base(s.Path))] = true
+		artist := ""
+		if s.Credit == sounds.MadeByQuaver {
+			artist = norm(sounds.Artist)
+		}
+		ix.soundTitle[norm(s.Name)] = artist
 	}
 	return ix
 }
@@ -201,7 +239,7 @@ type API interface {
 // Match finds a song id for an entry. A podcast episode never matches,
 // and is never searched for on the server.
 func (ix *Index) Match(ctx context.Context, api API, e Entry) string {
-	if ix.IsPodcast(e) {
+	if ix.IsPodcast(e) || ix.IsSound(e) {
 		return ""
 	}
 	if e.Path != "" {
@@ -226,8 +264,8 @@ func (ix *Index) Match(ctx context.Context, api API, e Entry) string {
 }
 
 // Result summarises a submission. Podcasts are the plays of podcast
-// episodes, left out (B1-T40).
-type Result struct{ Submitted, Skipped, Unmatched, Bad, Podcasts int }
+// episodes, left out (B1-T40), and Sounds those of sounds (SFS-T02).
+type Result struct{ Submitted, Skipped, Unmatched, Bad, Podcasts, Sounds int }
 
 type source struct {
 	rel     string // card-relative file
@@ -294,6 +332,10 @@ func ProcessResume(ctx context.Context, mount string, st *device.State, api API,
 			}
 			if ix.IsPodcast(e) { // never scrobbled, never searched for (B1-T40)
 				res.Podcasts++
+				continue
+			}
+			if ix.IsSound(e) { // nor are sleep and focus sounds (SFS-T02)
+				res.Sounds++
 				continue
 			}
 			if e.Rating != "L" {

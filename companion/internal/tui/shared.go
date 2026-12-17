@@ -81,6 +81,9 @@ func (m *Model) shared(msg sharedMsg) tea.Cmd {
 		if k, ok := s.(*kidsScreen); ok {
 			k.reload(m)
 		}
+		if k, ok := s.(*soundsScreen); ok {
+			k.reload(m)
+		}
 	}
 	if len(msg.notes) > 0 {
 		m.status = strings.Join(msg.notes, "\n")

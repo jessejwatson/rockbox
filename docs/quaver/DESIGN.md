@@ -3282,3 +3282,76 @@ doesn't know) are left out and logged.
 the winning time (`kids.Settings.Adopt`). A card's Kids Mode items are checked like the rest: a name the player
 couldn't use, a volume out of range or a PIN that isn't a salt and a hash is dropped. The PIN's hash travels, so any
 computer can reset it.
+
+(DB-T08), stamped with its `at` rather than the file's time, so a player's edit keeps the player's time. A removal
+is a tombstone. `cardsettings.Merge` merges the card's `kids-edits.txt` before anything else, so the player's edits
+are in `settings.json` from the same sync, before the sync step deletes the file: another computer that sees the
+card next can't miss them. Arriving items are applied with the winning time (`kids.Settings.Adopt`). A card's Kids
+Mode items are checked like the rest: a name the player couldn't use, a volume out of range or a PIN that isn't a
+salt and a hash is dropped. The PIN's hash travels, so any computer can reset it.
+
+## Companion: Sleep & Focus Sounds (SFS-T02)
+
+`companion/internal/sounds` has the sounds and their files; `internal/sync/sounds.go` puts them on the card.
+
+**The format** is the player's (SFS-T01, measured in the simulator): FLAC, 44.1 kHz, 16-bit, the whole file one loop.
+FLAC repeats bit for bit. MP3 and Vorbis leave a small step at the loop point, from the encoding itself, and Opus
+clicks.
+
+**The noises** (`noise.go`) are 3-minute mono loops from a fixed seed, so each is the same every time:
+
+| Noise | Made from | File |
+| --- | --- | --- |
+| Brown | white noise, -6 dB an octave above 20 Hz | 10.2 MB |
+| Pink | white noise through Paul Kellet's filter (-3 dB an octave) | 11.9 MB |
+| White | Gaussian noise | 12.1 MB |
+| Fan | pink noise, low-passed at 350 Hz and 1.4 kHz, with two swells of about 5% every 7 and 11 s | 6.7 MB |
+
+- **The loop point.** 2 s more than the loop is made, and that tail is faded into the start, so the loop's last sample
+  and its first are ones that were next to each other. The fade is equal-power (sine and cosine), because the two parts
+  are unrelated and it's their power that adds up: a linear fade would dip by 3 dB. The fan's swells fit a whole number
+  of times in the loop.
+- **Loudness** is -23 LUFS measured as a mono file (`loudness.go`: ITU-R BS.1770 with EBU R 128's gating). Played on
+  both sides, a stereo meter reads -20. Peaks must stay under -1 dBFS: a noise that would clip is an error, never
+  limited.
+- **The encoder** (`flac.go`) is pure Go: fixed blocks of 4096, linear predictors of order 1, 2, 4 and 8, Rice
+  partitions. The tests decode its files with a separate decoder, and with the reference `flac` where it's installed.
+- **The cache** is `<user cache>/quaver/sounds/generated/<id>-<version>.flac`. `noiseVersion` goes up when the noises
+  change; the caches and the cards then get the new ones.
+
+**A sound** (`sounds.Sound`) has an id, a name, its size and version, its credit, and `File`, which makes or downloads
+the file only when it's asked for. `sounds.Pack` is the hook for the nature pack (SFS-T03): it lists the pack without
+the network.
+
+**Settings.** The choice is the card's, in `device.yaml`, so it travels with the card, and an edit made while the card
+is unplugged merges field by field (see "known cards"):
+
+```yaml
+sounds:
+  enabled: false
+  items: []        # ids: brown, pink, white, fan; "yours" (all of the folder); "yours:<file name>" (just that one)
+```
+
+Turned on with nothing chosen, it takes the four noises and `yours`. Off keeps the choice. The folder is
+`sounds.extra_dir` in `config.yaml`: a path means nothing on another computer, so it never travels.
+
+**On the card** a file is `/Sounds/<NN Name>.<ext>`; the player hides the number. Noises are 01 to 04, the nature pack
+from 10, and the person's own all 50, so they sort by name after the rest. The numbers don't depend on what's chosen,
+so a change never renames a file. `credits.txt` is in the format of a podcast's `.txt` (B1-T59): `About Sounds`,
+`Quaver`, a blank line, then a line for each sound (`Brown noise: Made by Quaver`). The music database only scans
+`/Music` and `/Playlists`, so the sounds aren't in it.
+
+**Scrobbling.** The player's play log has every track, so `internal/scrobble` drops plays from `/Sounds`, as it does
+`/Podcasts`. The Audioscrobbler log has no paths: there a play is a sound if it has a sound's title and isn't a song on
+the card. One of Quaver's noises must have its artist, `Quaver`, too, so that a song called "White noise" still counts.
+
+**At each sync**
+1. The plan counts the sounds' sizes with the music's, so a card without the room is said before anything is changed.
+2. Sounds no longer chosen are removed before the downloads, which may need the room.
+3. After the briefing, missing or changed sounds are made or downloaded, copied to a temporary file, flushed and
+   renamed. One that can't be had is a warning, and the rest of the sync goes on.
+
+What Quaver put there is in `state.json` (`sounds`, `sounds_files`), and other files in `/Sounds` aren't touched. Each of
+the person's own sounds also records the computer it came from. Only that computer replaces it when the file changes,
+or removes it when it's gone from a folder that can be read: otherwise two computers with different folders would take
+each other's sounds off at every sync. A chosen sound this computer doesn't have stays.

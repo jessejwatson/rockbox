@@ -25,6 +25,7 @@ import (
 	"quaver/internal/keychain"
 	"quaver/internal/known"
 	"quaver/internal/podcast"
+	"quaver/internal/sounds"
 	"quaver/internal/subsonic"
 	qsync "quaver/internal/sync"
 )
@@ -66,6 +67,8 @@ type Env struct {
 	// voice's sample. Default: the real services, the system's player.
 	BriefingEnv func() *briefing.Env
 	PlayAudio   func(path string) error
+	// PlaySound plays the start of a sound (SFS-T02; tests fake it).
+	PlaySound func(ctx context.Context, path string) error
 
 	mu     gosync.Mutex
 	locals []*control.Local // this process as the owner
@@ -126,6 +129,9 @@ func (e *Env) defaults() {
 	}
 	if e.BriefingEnv == nil {
 		e.BriefingEnv = func() *briefing.Env { return &briefing.Env{HTTP: &http.Client{Timeout: 30 * time.Second}} }
+	}
+	if e.PlaySound == nil {
+		e.PlaySound = sounds.Play
 	}
 	if e.PlayAudio == nil {
 		e.PlayAudio = playAudio
