@@ -3,11 +3,13 @@
 package cardsettings
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,18 +19,15 @@ import (
 	"quaver/internal/briefing/voice"
 	"quaver/internal/config"
 	"quaver/internal/profile"
+	"quaver/internal/vault"
 )
 
 // Profiles (SET-T02): a computer's own settings, in the vault on the card.
 // This file reads and writes them here; internal/profile has the rules.
 
-// ProfileVault holds the profiles' items, encrypted.
-type ProfileVault interface {
-	// Profiles are all the profiles' items, tombstones too.
-	Profiles() (profile.Items, error)
-	// PutProfiles writes them, all or none.
-	PutProfiles(profile.Items) error
-}
+// keyProfiles starts the keys of the profiles' items. They're only ever
+// taken from a vault: settings.json can be edited by anyone with the card.
+const keyProfiles = profile.Prefix
 
 // ErrProfilesOff: this computer's settings don't travel at all.
 var ErrProfilesOff = errors.New("profiles are on the player with the other settings, and those don't travel: turn that on with quaver config set sync_settings_to_card on")
@@ -36,11 +35,14 @@ var ErrProfilesOff = errors.New("profiles are on the player with the other setti
 // ErrProfileChanged: the profile isn't what was shown before enabling it.
 var ErrProfileChanged = errors.New("the profile was changed on another computer meanwhile: look at it again")
 
-// profileRules are private.go's: what's a computer's own, but not a secret
-// (those are the vault's own items).
+// ErrNoProfiles: there's no vault for them.
+var ErrNoProfiles = errors.New("this computer's own settings are only here: to keep them on the player too, encrypted, choose a passphrase with quaver vault create")
+
+// profileRules are private.go's: what isn't for settings.json, and isn't a
+// secret that the vault has already.
 var profileRules = profile.Rules{
 	Field: func(k string, v any) bool {
-		return privateField("", k, v) && !hasWord(k, secretWords) && !hasSecretURL(v)
+		return privateField("", k, v) && !travels("", k, v)
 	},
 	Section: func(s any) bool {
 		_, isMap := s.(map[string]any)
@@ -86,44 +88,35 @@ func saveProfileState(st *profile.State) error {
 	return config.WriteAtomic(ProfileStatePath(), append(b, '\n'), 0o600)
 }
 
-// moved is the profile state after a consent was turned off, and where.
-type moved struct {
-	*profile.State
-	parts []string
-}
-
 // consentMoved turns off a go-ahead to a cloud provider when the card's
-// settings brought another one (f.brief, from old's). nil: none was.
-func consentMoved(old []byte, f *files) (*moved, error) {
+// settings brought another one (old is the briefing before them). It
+// returns how to agree to each again.
+func (o *own) consentMoved(old []byte) ([]string, error) {
 	var was map[string]any
 	if err := yaml.Unmarshal(old, &was); err != nil {
 		return nil, err
 	}
-	st, err := loadProfileState()
-	if err != nil {
-		return nil, err
-	}
-	parts := profile.Moved(st, was, f.brief)
-	if len(parts) == 0 {
-		return nil, nil
-	}
-	out := &moved{State: st}
-	for _, p := range parts { // a local one sends nothing: nothing to ask
-		m, _ := f.brief[p].(map[string]any)
+	var out []string
+	for _, p := range profile.Moved(o.st, was, o.f.brief) { // a local one sends nothing: nothing to ask
+		m, _ := o.f.brief[p].(map[string]any)
 		to, _ := m[map[string]string{"writer": "provider", "voice": "engine"}[p]].(string)
 		if p == "writer" && to != "" && to != ai.ProviderLocal || p == "voice" && voice.IsCloud(to) {
-			out.parts = append(out.parts, p+" cloud "+to)
+			out = append(out, p+" cloud "+to)
 		}
 	}
 	return out, nil
 }
 
-// own is this computer with its files, for one exchange of profiles. The
-// caller holds config.Lock.
+// own is this computer with its files, during an exchange.
 type own struct {
-	f  *files
-	st *profile.State
-	c  profile.Computer
+	f   *files
+	st  *profile.State
+	was []byte // st as it was read, and its Seen
+	saw profile.Values
+	// before is the profile it used then
+	before string
+	c      profile.Computer
+	met    profile.Met
 }
 
 func (s *Store) own(f *files, id string) (*own, error) {
@@ -135,55 +128,101 @@ func (s *Store) own(f *files, id string) (*own, error) {
 	if host == "" {
 		host = "computer " + id[:min(4, len(id))]
 	}
-	return &own{f: f, st: st, c: profile.Computer{ID: id, Name: host, Now: s.now(), Edited: editedAt}}, nil
-}
-
-// editedAt is when a value's file was last written.
-func editedAt(name string) time.Time {
-	p := config.Path()
-	if strings.HasPrefix(name, "briefing/") || strings.HasPrefix(name, "section/") {
-		p = briefPath()
-	}
-	fi, err := os.Stat(p)
-	if err != nil {
-		return time.Time{}
-	}
-	return fi.ModTime()
+	return &own{f: f, st: st, was: stateBytes(st), saw: st.Seen, before: st.Enabled,
+		c: profile.Computer{ID: id, Name: host, Now: s.now(), Edited: func(name string) time.Time {
+			key := name
+			if strings.HasPrefix(name, "section/") {
+				key = keyBrief
+			}
+			return s.changedAt(f, key)
+		}}}, nil
 }
 
 func (o *own) read() profile.Values {
 	return profile.Read(o.f.cfg, o.f.brief, profileRules, o.st.Seen)
 }
 
+// apply puts a profile's values in the files (in memory). A briefing that
+// this version can't use (a newer quaver's) isn't: it stays as it is, and
+// the profile's is tried again next time.
 func (o *own) apply(v profile.Values) {
+	old, ok := o.f.brief, o.f.briefingOK() == nil
 	o.f.brief = profile.Apply(v, o.f.cfg, o.f.brief, profileRules)
+	if ok && o.f.briefingOK() != nil {
+		o.f.brief, o.st.Seen = old, nil
+		return
+	}
 	profile.Settle(o.st, o.read())
 }
 
-// save writes the files if they changed from was, then the state. A state
-// without what was seen goes first: if it stops in between, the next
-// exchange takes the profile's values again, and doesn't take the old
-// files for edits to the new profile.
-func (o *own) save(cfgWas, briefWas []byte) error {
-	cfg, brief, _ := o.f.snapshot()
-	if string(cfg) != string(cfgWas) || string(brief) != string(briefWas) {
-		half := *o.st
+// profileItems takes the profiles' items out of a vault's document.
+func profileItems(d *Doc) profile.Items {
+	out := profile.Items{}
+	for k, it := range d.Items {
+		if strings.HasPrefix(k, keyProfiles) {
+			out[k] = profile.Item{Value: it.Value, Deleted: it.Deleted, UpdatedAt: it.UpdatedAt, UpdatedBy: it.UpdatedBy}
+		}
+	}
+	return out
+}
+
+func putProfileItems(d *Doc, items profile.Items) {
+	for k, it := range items {
+		d.Items[k] = Item{Value: it.Value, Deleted: it.Deleted, UpdatedAt: it.UpdatedAt, UpdatedBy: it.UpdatedBy}
+	}
+}
+
+// meet brings this computer and the profiles in d together, then does fn.
+func (o *own) meet(d *Doc, fn func(*own, profile.Items) error) error {
+	items := profileItems(d)
+	o.met = profile.Meet(items, o.st, o.read(), o.c)
+	o.apply(o.met.Values)
+	if fn != nil {
+		if err := fn(o, items); err != nil {
+			return err
+		}
+	}
+	putProfileItems(d, items)
+	return nil
+}
+
+// begin is before the settings files are written: what's on the way to end,
+// in case it stops between. With another profile, the next exchange takes
+// its values again, and doesn't take the old files for edits to it. With a
+// consent that's put on hold, it isn't taken for one turned off here.
+func (o *own) begin() error {
+	half := *o.st
+	half.Seen = o.saw
+	if o.st.Enabled != o.before {
 		half.Seen = nil
-		if err := saveProfileState(&half); err != nil {
-			return err
-		}
+	} else if len(o.st.Held) == 0 || bytes.Equal(o.was, stateBytes(&half)) {
+		return nil
 	}
-	if string(cfg) != string(cfgWas) {
-		if err := o.f.cfg.SaveLocked(); err != nil {
-			return err
-		}
-	}
-	if string(brief) != string(briefWas) {
-		if err := o.f.writeBrief(); err != nil {
-			return err
-		}
+	return saveProfileState(&half)
+}
+
+// end is after them, and after this computer's copy of the vault: what was
+// seen is in it.
+func (o *own) end() error {
+	if bytes.Equal(o.was, stateBytes(o.st)) {
+		return nil
 	}
 	return saveProfileState(o.st)
+}
+
+func stateBytes(st *profile.State) []byte { b, _ := json.Marshal(st); return b }
+
+// profileEdits gives the edits made to this computer's own settings their
+// time, in its copy of the vault (record).
+func (s *Store) profileEdits(d *Doc, f *files, computer string) (*own, error) {
+	o, err := s.own(f, computer)
+	if err != nil || o.st.Enabled == "" || o.st.Seen == nil {
+		return nil, err
+	}
+	items := profileItems(d)
+	profile.Edits(items, o.st, o.read(), o.c)
+	putProfileItems(d, items)
+	return o, nil
 }
 
 // Profiles is what this computer and the player have, after they met.
@@ -191,63 +230,71 @@ type Profiles struct {
 	List     []profile.Profile
 	Enabled  string // this computer's
 	Computer string // its id
-	Met      profile.Met
+	Waiting  []string
 }
 
-// with runs fn on the profiles after this computer and they met, and writes
-// what it and the meeting changed: the vault first.
-func (s *Store) with(v ProfileVault, fn func(*own, profile.Items) error) (*Profiles, error) {
-	unlock, err := config.Lock()
+// with merges with the card, and runs fn on the profiles before anything
+// is written. It needs an open vault.
+func (s *Store) with(mount string, fn func(*own, profile.Items) error) (*Profiles, error) {
+	out := &Profiles{}
+	_, err := s.exchange(mount, modeMerge, request{profiles: func(o *own, items profile.Items) error {
+		if fn != nil {
+			if err := fn(o, items); err != nil {
+				return err
+			}
+		}
+		*out = Profiles{List: profile.List(items), Enabled: o.st.Enabled, Computer: o.c.ID, Waiting: o.met.Waiting}
+		return nil
+	}})
 	if err != nil {
 		return nil, err
 	}
-	defer unlock()
-	f, err := readFiles()
-	if err != nil {
-		return nil, err
+	return out, nil
+}
+
+// profilesNeed is why the vault in this state has no profiles to show.
+func profilesNeed(st vault.State) error {
+	switch st {
+	case vault.Open:
+		return nil
+	case vault.Locked:
+		return fmt.Errorf("the profiles are in the card's vault, and it's locked here: quaver vault unlock")
+	case vault.Damaged:
+		return vault.ErrDamaged
+	case vault.Newer:
+		return vault.ErrNewer
 	}
-	if !f.cfg.SyncSettingsOn() {
-		return nil, ErrProfilesOff
-	}
-	sd, err := loadSide()
-	if err != nil {
-		return nil, err
-	}
-	if _, err := os.Stat(SidePath()); err != nil { // the computer's id has to last
-		if err := sd.save(); err != nil {
-			return nil, err
+	return ErrNoProfiles
+}
+
+// waiting says that changes from another computer need an OK.
+func waiting(name string, keys []string) string {
+	var what []string
+	for _, k := range keys {
+		w := "sending the briefing to a cloud provider"
+		if k == profile.UpdateFeed {
+			w = "where updates come from"
+		}
+		if !slices.Contains(what, w) {
+			what = append(what, w)
 		}
 	}
-	items, err := v.Profiles()
-	if err != nil {
-		return nil, err
-	}
-	if items == nil {
-		items = profile.Items{}
-	}
-	o, err := s.own(f, sd.Computer)
-	if err != nil {
-		return nil, err
-	}
-	cfgWas, briefWas, _ := f.snapshot()
-	met := profile.Meet(items, o.st, o.read(), o.c)
-	o.apply(met.Values)
-	if fn != nil {
-		if err := fn(o, items); err != nil {
-			return nil, err
+	return fmt.Sprintf("This computer's profile, %s, has changes that wait for your OK here: %s. To see them and agree: quaver profile enable %q",
+		name, strings.Join(what, ", "), name)
+}
+
+// WaitingNote is that for what was listed; "" if nothing waits.
+func (p *Profiles) WaitingNote() string {
+	for _, x := range p.List {
+		if x.ID == p.Enabled && len(p.Waiting) > 0 {
+			return waiting(x.Name, p.Waiting)
 		}
 	}
-	if err := v.PutProfiles(items); err != nil {
-		return nil, err
-	}
-	if err := o.save(cfgWas, briefWas); err != nil {
-		return nil, err
-	}
-	return &Profiles{List: profile.List(items), Enabled: o.st.Enabled, Computer: sd.Computer, Met: met}, nil
+	return ""
 }
 
 // Profiles lists them.
-func (s *Store) Profiles(v ProfileVault) (*Profiles, error) { return s.with(v, nil) }
+func (s *Store) Profiles(mount string) (*Profiles, error) { return s.with(mount, nil) }
 
 // Offer is what enabling a profile would do here.
 type Offer struct {
@@ -265,9 +312,9 @@ type Offer struct {
 }
 
 // Offer looks at a profile by name or id. It enables nothing.
-func (s *Store) Offer(v ProfileVault, name string) (*Offer, error) {
+func (s *Store) Offer(mount string, name string) (*Offer, error) {
 	var out *Offer
-	_, err := s.with(v, func(o *own, items profile.Items) error {
+	_, err := s.with(mount, func(o *own, items profile.Items) error {
 		p, err := profile.Find(items, name)
 		if err != nil {
 			return err
@@ -282,8 +329,8 @@ func (s *Store) Offer(v ProfileVault, name string) (*Offer, error) {
 // Enable makes the offered profile this computer's, or, when it is already,
 // agrees to what waits in it. It's refused if the profile isn't what the
 // offer showed.
-func (s *Store) Enable(v ProfileVault, offer *Offer) (*Profiles, error) {
-	return s.with(v, func(o *own, items profile.Items) error {
+func (s *Store) Enable(mount string, offer *Offer) (*Profiles, error) {
+	return s.with(mount, func(o *own, items profile.Items) error {
 		p, err := profile.Find(items, offer.Profile.ID)
 		if err != nil {
 			return err
@@ -317,8 +364,8 @@ func (o *own) dropBlank(items profile.Items, id string) {
 // NewProfile makes a profile with this computer's settings and uses it
 // from now on: nothing changes here, and edits no longer go to the one
 // before.
-func (s *Store) NewProfile(v ProfileVault, name string) (*Profiles, error) {
-	return s.with(v, func(o *own, items profile.Items) error {
+func (s *Store) NewProfile(mount string, name string) (*Profiles, error) {
+	return s.with(mount, func(o *own, items profile.Items) error {
 		if err := freeName(items, name, ""); err != nil {
 			return err
 		}
@@ -331,8 +378,8 @@ func (s *Store) NewProfile(v ProfileVault, name string) (*Profiles, error) {
 }
 
 // CopyProfile copies one under a new name; it isn't enabled.
-func (s *Store) CopyProfile(v ProfileVault, from, name string) (*Profiles, error) {
-	return s.with(v, func(o *own, items profile.Items) error {
+func (s *Store) CopyProfile(mount string, from, name string) (*Profiles, error) {
+	return s.with(mount, func(o *own, items profile.Items) error {
 		p, err := profile.Find(items, from)
 		if err != nil {
 			return err
@@ -346,8 +393,8 @@ func (s *Store) CopyProfile(v ProfileVault, from, name string) (*Profiles, error
 }
 
 // RenameProfile names one.
-func (s *Store) RenameProfile(v ProfileVault, from, name string) (*Profiles, error) {
-	return s.with(v, func(o *own, items profile.Items) error {
+func (s *Store) RenameProfile(mount string, from, name string) (*Profiles, error) {
+	return s.with(mount, func(o *own, items profile.Items) error {
 		p, err := profile.Find(items, from)
 		if err != nil {
 			return err
@@ -365,8 +412,8 @@ func (s *Store) RenameProfile(v ProfileVault, from, name string) (*Profiles, err
 
 // DeleteProfile deletes one this computer doesn't use. Another computer
 // that does keeps its settings, in a new profile.
-func (s *Store) DeleteProfile(v ProfileVault, name string) (*Profiles, error) {
-	return s.with(v, func(o *own, items profile.Items) error {
+func (s *Store) DeleteProfile(mount string, name string) (*Profiles, error) {
+	return s.with(mount, func(o *own, items profile.Items) error {
 		p, err := profile.Find(items, name)
 		if err != nil {
 			return err

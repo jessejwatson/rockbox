@@ -80,6 +80,8 @@ func secretItem(key string, v any) (any, bool) {
 // know (a newer companion's) are carried along.
 func takeSecret(key string, v any) (any, bool) {
 	switch {
+	case strings.HasPrefix(key, keyProfiles):
+		return v, true // used only once someone here enables it (profiles.go)
 	case strings.HasPrefix(key, keySecret):
 		var s secret
 		ok := as(v, &s) && s.Value != "" && (s.Kind == keychain.KindPassword || s.Kind == keychain.KindAPIKey)

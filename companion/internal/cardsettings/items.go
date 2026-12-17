@@ -18,6 +18,7 @@ import (
 	"quaver/internal/briefing"
 	"quaver/internal/config"
 	"quaver/internal/kids"
+	"quaver/internal/profile"
 )
 
 // The items' keys. An item that isn't there is the setting's default, so a
@@ -66,6 +67,9 @@ func as(x, v any) bool {
 // setting of this shape. Items both ways pass it. An unknown kind of item
 // (a newer companion's) is carried along, without private fields.
 func share(key string, v any) (out any, held []string, ok bool) {
+	if strings.HasPrefix(key, keyProfiles) { // the vault's, never in the open
+		return nil, nil, false
+	}
 	if fromKids(key) {
 		if out, ok, done := shareKids(key, v); done {
 			return out, nil, ok
@@ -530,6 +534,8 @@ func labelOf(key string, v json.RawMessage) string {
 	switch {
 	case strings.HasPrefix(key, keyRemoved):
 		return removedLabel(key, v)
+	case strings.HasPrefix(key, keyProfiles):
+		return profile.Label(key, v)
 	case strings.HasPrefix(key, keySecret):
 		return secretLabel(key)
 	case strings.HasPrefix(key, keyPrivate):

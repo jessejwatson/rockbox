@@ -73,6 +73,9 @@ func Preview(cur, next Values) []Change {
 	return out
 }
 
+// ValueLabel is a value's name for people.
+func ValueLabel(name string) string { _, l := describe(name, nil, nil); return l }
+
 func describe(name string, a, b json.RawMessage) (Kind, string) {
 	if id, ok := strings.CutPrefix(name, sectionPrefix); ok {
 		for _, v := range []json.RawMessage{b, a} {

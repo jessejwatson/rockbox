@@ -21,6 +21,7 @@ import (
 	"quaver/internal/config"
 	"quaver/internal/keychain"
 	"quaver/internal/kids"
+	"quaver/internal/profile"
 	"quaver/internal/vault"
 )
 
@@ -282,7 +283,14 @@ func (s *Store) record() error {
 		return err
 	}
 	s.stampSecrets(vs, f, false)
-	return s.saveLocal(vs)
+	o, err := s.profileEdits(vs.sd.Doc, f, sd.Computer)
+	if err != nil {
+		return err
+	}
+	if err := s.saveLocal(vs); err != nil || o == nil {
+		return err
+	}
+	return o.end()
 }
 
 // Report is what a merge did.
@@ -301,6 +309,10 @@ type Report struct {
 	// changed ("writer cloud anthropic"): the go-ahead given here was for
 	// another one, so it's off until someone here agrees again.
 	Consent []string
+	// Waiting are the settings another computer changed in this one's
+	// profile (Profile, its name) that need an OK here (SET-T02).
+	Waiting []string
+	Profile string
 	// Skew is how far ahead of this computer's clock the card's times are,
 	// if more than MaxSkew.
 	Skew time.Duration
@@ -348,6 +360,9 @@ func (r *Report) Notes(keys keychain.Store) []string {
 		}
 		out = append(out, fmt.Sprintf("Enter the password for server %s (Servers, e)%s.", s.Name, how))
 	}
+	if len(r.Waiting) > 0 {
+		out = append(out, waiting(r.Profile, r.Waiting))
+	}
 	for _, p := range r.Consent {
 		part, _, _ := strings.Cut(p, " ")
 		out = append(out, "Another computer changed the cloud service of the briefing's "+part+". Nothing is sent to it from this one until you agree: "+
@@ -384,7 +399,7 @@ func (s *Store) Notice() string {
 		return ""
 	}
 	return "Your settings now travel on the card to your other computers. Anyone with the card can read them, " +
-		"About me included: quaver config set sync_about_to_card off keeps that here. Passwords and private links don't travel " +
+		"About me included: quaver config set sync_about_to_card off keeps that here. Passwords, private links and this computer's own settings don't travel " +
 		"unless you choose a passphrase to encrypt them with: quaver vault create."
 }
 
@@ -416,7 +431,7 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 		return nil, err
 	}
 	defer unlock()
-	if how == modeMerge && req.op == opNone {
+	if how == modeMerge && req.op == opNone && req.profiles == nil {
 		if r := s.wasQuiet(mount); r != nil {
 			return r, nil
 		}
@@ -426,6 +441,9 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 		return nil, err
 	}
 	if !f.cfg.SyncSettingsOn() {
+		if req.profiles != nil {
+			return nil, ErrProfilesOff
+		}
 		if req.op != opNone {
 			return nil, ErrVaultNotOn
 		}
@@ -490,7 +508,7 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 	leftOut := false
 	vs, err := s.openVault(mount, f, sd.Computer, req)
 	if err != nil {
-		if req.op != opNone {
+		if req.op != opNone || req.profiles != nil {
 			return nil, err
 		}
 		s.log().Warn("the card's vault was left out of this merge", "mount", mount, "err", err)
@@ -505,6 +523,12 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 	}
 	if vs.v.Repaired {
 		s.log().Warn("the card's vault was damaged: the copy before it was used, and it's written again", "mount", mount)
+	}
+
+	if req.profiles != nil {
+		if err := profilesNeed(r.Vault); err != nil {
+			return nil, err
+		}
 	}
 
 	before, _ := f.items()
@@ -534,15 +558,25 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 			return nil, err
 		}
 	}
-	st, err := consentMoved(old, f)
+	o, err := s.own(f, sd.Computer)
 	if err != nil {
 		return nil, err
 	}
-	if st != nil {
-		r.Consent = st.parts
+	if r.Consent, err = o.consentMoved(old); err != nil {
+		return nil, err
+	}
+	if vs.sd != nil { // the profiles are in the vault, or here until it's open
+		if err := o.meet(vs.sd.Doc, req.profiles); err != nil {
+			return nil, err
+		}
+		r.Profile, r.Waiting = o.st.Name, o.met.Waiting
+		for _, k := range o.met.Changed {
+			r.Received = append(r.Received, "this computer's profile: "+profile.ValueLabel(k))
+		}
 	}
 	after, private := f.items()
-	r.Received = diff(before, after)
+	r.Received = append(r.Received, diff(before, after)...)
+	sort.Strings(r.Received)
 	var secrets map[string]json.RawMessage
 	if vs.sd != nil {
 		secrets = vs.after(f, todo)
@@ -572,13 +606,11 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 	// this computer first: if it stops here, the card's copy is as it was
 	// and the next merge does the rest
 	cfgNow, briefNow, kidsNow := f.snapshot()
+	if err := o.begin(); err != nil {
+		return nil, err
+	}
 	if !bytes.Equal(cfgWas, cfgNow) {
 		if err := f.cfg.SaveLocked(); err != nil {
-			return nil, err
-		}
-	}
-	if st != nil { // before the briefing: a consent is never left on by a stop
-		if err := saveProfileState(st.State); err != nil {
 			return nil, err
 		}
 	}
@@ -620,6 +652,9 @@ func (s *Store) exchange(mount string, how mode, req request) (*Report, error) {
 		if r.LeftOff = f.leftOff(vs); len(r.LeftOff) == 0 {
 			sd.ToldLeft = nil
 		}
+	}
+	if err := o.end(); err != nil {
+		return nil, err
 	}
 	r.Sent = diff(onCard.values(), sd.Doc.values())
 	if vs.card != nil {

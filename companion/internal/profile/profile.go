@@ -174,6 +174,14 @@ func Find(items Items, s string) (Profile, error) {
 	return Profile{}, fmt.Errorf("%d profiles are called %q: use the id (%s)", len(found), s, strings.Join(ids, ", "))
 }
 
+// Label is one of a profile's items for people.
+func Label(k string, v json.RawMessage) string {
+	if strings.HasSuffix(k, "/"+partName) && v != nil {
+		return "profile " + text(Item{Value: v})
+	}
+	return "profile settings"
+}
+
 // Short is the start of the id, enough to name it on the command line.
 func (p Profile) Short() string { return p.ID[:min(8, len(p.ID))] }
 
@@ -230,17 +238,7 @@ type Met struct {
 // profile is enabled, except to give a computer without one its own.
 func Meet(items Items, st *State, cur Values, c Computer) Met {
 	m := Met{}
-	cur = maps.Clone(cur)
-	for k, h := range st.Held {
-		if bytes.Equal(h.Here, cur[k]) { // as it was left: not an edit
-			delete(cur, k)
-			if b, ok := st.Seen[k]; ok {
-				cur[k] = b
-			}
-		} else {
-			delete(st.Held, k) // decided here
-		}
-	}
+	cur = unheld(st, cur)
 	name, had := items[key(st.Enabled, partName)]
 	if st.Enabled == "" || had && name.Deleted {
 		m.Made, m.Lost = true, st.Enabled != ""
@@ -249,9 +247,7 @@ func Meet(items Items, st *State, cur Values, c Computer) Met {
 		if !had { // not in this vault yet, or forgotten there
 			c.putString(items, key(st.Enabled, partName), cmp.Or(st.Name, c.Name))
 		}
-		for k := range union(cur, st.Seen) {
-			c.edited(items, st, k, cur[k])
-		}
+		c.edits(items, st, cur)
 		if n := items[key(st.Enabled, partName)]; !n.Deleted {
 			st.Name = text(n)
 		}
@@ -292,6 +288,53 @@ func Meet(items Items, st *State, cur Values, c Computer) Met {
 	sort.Strings(m.Waiting)
 	st.Seen = theirs
 	return m
+}
+
+// Edits puts the edits made here in the enabled profile, with their time,
+// and no more: for when a settings file was just saved. The next Meet does
+// the rest.
+func Edits(items Items, st *State, cur Values, c Computer) {
+	if it, ok := items[key(st.Enabled, partName)]; !ok || it.Deleted {
+		return
+	}
+	was := maps.Clone(st.Seen)
+	cur = unheld(st, cur)
+	c.edits(items, st, cur)
+	for k := range union(cur, was) { // only what's now in the profile as it is here
+		if it := items[key(st.Enabled, partValue+k)]; bytes.Equal(it.Value, cur[k]) {
+			if was[k] = cur[k]; cur[k] == nil {
+				delete(was, k)
+			}
+		}
+	}
+	st.Seen = was
+}
+
+func (c Computer) edits(items Items, st *State, cur Values) {
+	for k := range union(cur, st.Seen) {
+		c.edited(items, st, k, cur[k])
+	}
+}
+
+// unheld is cur with what waits for an OK as it is in the profile: not an
+// edit. What isn't as it was left was decided here, and waits no more.
+func unheld(st *State, cur Values) Values {
+	cur = maps.Clone(cur)
+	held := map[string]Held{}
+	for k, h := range st.Held {
+		if !bytes.Equal(h.Here, cur[k]) {
+			continue
+		}
+		held[k] = h
+		delete(cur, k)
+		if b, ok := st.Seen[k]; ok {
+			cur[k] = b
+		}
+	}
+	if st.Held = held; len(held) == 0 {
+		st.Held = nil
+	}
+	return cur
 }
 
 // edited puts a value in the enabled profile if it was edited here since the

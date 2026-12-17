@@ -17,8 +17,9 @@ const profileUsage = `Usage: quaver profile [--device PATH | --card NAME] [comma
 
 A profile is one computer's own settings: whether it syncs by itself, its
 folders, its briefing schedule, the programs its briefing runs, where its
-updates come from. Each computer has one, kept on the player, encrypted. A
-profile from another computer is never used here until you enable it.
+updates come from. Each computer has one, kept on the player in the encrypted
+vault (quaver vault help). A profile from another computer is never used here
+until you enable it.
 
   (none) | list           the profiles on the player, and which computers use them
   show NAME               what's in one, and what it would change here
@@ -34,11 +35,6 @@ profile from another computer is never used here until you enable it.
 NAME is a profile's name, or the start of its id when two have the same.
 Computers with the same profile share it: a change on one reaches the others.
 `
-
-// openProfiles opens the vault on a card (SET-T01); tests replace it.
-var openProfiles = func(mount string) (cardsettings.ProfileVault, error) {
-	return nil, errors.New("this card has no vault")
-}
 
 // profileRun finds the card, then runs the command on it.
 func profileRun(w io.Writer, args []string) error {
@@ -84,44 +80,40 @@ func profileCmd(w io.Writer, mount string, args []string) error {
 	case yes && sub != "enable" && sub != "delete":
 		return fmt.Errorf("quaver profile %s doesn't ask: leave --yes out", sub)
 	}
-	v, err := openProfiles(mount)
-	if err != nil {
-		return err
-	}
 	st := &cardsettings.Store{}
 	switch sub {
 	case "list":
-		ps, err := st.Profiles(v)
+		ps, err := st.Profiles(mount)
 		if err != nil {
 			return err
 		}
 		printProfiles(w, ps)
 	case "show":
-		o, err := st.Offer(v, args[0])
+		o, err := st.Offer(mount, args[0])
 		if err != nil {
 			return err
 		}
 		printProfile(w, o)
 		printOffer(w, o)
 	case "enable":
-		return enableProfile(w, st, v, args[0], yes)
+		return enableProfile(w, st, mount, args[0], yes)
 	case "new":
-		if _, err := st.NewProfile(v, args[0]); err != nil {
+		if _, err := st.NewProfile(mount, args[0]); err != nil {
 			return err
 		}
 		fmt.Fprintf(w, "This computer now has its own profile, %s. Nothing about how it works changed.\n", args[0])
 	case "copy":
-		if _, err := st.CopyProfile(v, args[0], args[1]); err != nil {
+		if _, err := st.CopyProfile(mount, args[0], args[1]); err != nil {
 			return err
 		}
 		fmt.Fprintf(w, "Copied to %s. To use it here: quaver profile enable %q\n", args[1], args[1])
 	case "rename":
-		if _, err := st.RenameProfile(v, args[0], args[1]); err != nil {
+		if _, err := st.RenameProfile(mount, args[0], args[1]); err != nil {
 			return err
 		}
 		fmt.Fprintf(w, "Renamed to %s.\n", args[1])
 	case "delete":
-		o, err := st.Offer(v, args[0])
+		o, err := st.Offer(mount, args[0])
 		if err != nil {
 			return err
 		}
@@ -134,7 +126,7 @@ func profileCmd(w io.Writer, mount string, args []string) error {
 				return errors.New("nothing was deleted")
 			}
 		}
-		if _, err := st.DeleteProfile(v, o.Profile.ID); err != nil {
+		if _, err := st.DeleteProfile(mount, o.Profile.ID); err != nil {
 			return err
 		}
 		fmt.Fprintf(w, "Deleted %s.\n", o.Profile.Name)
@@ -142,8 +134,8 @@ func profileCmd(w io.Writer, mount string, args []string) error {
 	return nil
 }
 
-func enableProfile(w io.Writer, st *cardsettings.Store, v cardsettings.ProfileVault, name string, yes bool) error {
-	o, err := st.Offer(v, name)
+func enableProfile(w io.Writer, st *cardsettings.Store, mount, name string, yes bool) error {
+	o, err := st.Offer(mount, name)
 	if err != nil {
 		return err
 	}
@@ -155,7 +147,7 @@ func enableProfile(w io.Writer, st *cardsettings.Store, v cardsettings.ProfileVa
 	if !yes && !confirm(w) {
 		return errors.New("nothing was changed")
 	}
-	if _, err := st.Enable(v, o); err != nil {
+	if _, err := st.Enable(mount, o); err != nil {
 		return err
 	}
 	fmt.Fprintf(w, "This computer now uses %s.\n", o.Profile.Name)
@@ -185,29 +177,9 @@ func printProfiles(w io.Writer, ps *cardsettings.Profiles) {
 		}
 		fmt.Fprintf(w, "%s %s: %s, changed %s\n", mark, name, used, p.Changed.Local().Format("2 Jan 15:04"))
 	}
-	if len(ps.Met.Waiting) > 0 {
-		fmt.Fprintln(w, waitingNote(ps))
+	if n := ps.WaitingNote(); n != "" {
+		fmt.Fprintln(w, n)
 	}
-}
-
-// waitingNote says that a change from another computer needs an OK.
-func waitingNote(ps *cardsettings.Profiles) string {
-	var what []string
-	for _, k := range ps.Met.Waiting {
-		if k == profile.UpdateFeed {
-			what = append(what, "where updates come from")
-		} else {
-			what = append(what, "sending the briefing to a cloud provider")
-		}
-	}
-	name := ps.Enabled
-	for _, p := range ps.List {
-		if p.ID == ps.Enabled {
-			name = p.Name
-		}
-	}
-	return fmt.Sprintf("Another computer changed %s in the profile %s. It isn't used here until you agree: quaver profile enable %q",
-		strings.Join(slices.Compact(what), " and "), name, name)
 }
 
 // printProfile lists everything in a profile.

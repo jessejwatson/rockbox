@@ -19,6 +19,7 @@ import (
 	"quaver/internal/config"
 	"quaver/internal/keychain"
 	"quaver/internal/kids"
+	"quaver/internal/profile"
 	"quaver/internal/vault"
 )
 
@@ -64,6 +65,9 @@ type request struct {
 	op         vaultOp
 	passphrase string
 	server     config.Server // opRemoveServer
+	// profiles looks at or changes the profiles once this computer and
+	// they met (SET-T02); an error stops it before anything is written
+	profiles func(*own, profile.Items) error
 }
 
 // CreateVault makes a vault on the card, with what this computer has.
@@ -480,7 +484,7 @@ func (vs *vaultSide) vaultNote() (note, mark string) {
 		case vs.sd != nil && vs.sd.Vault != vs.v.ID:
 			note = "This card's vault isn't the one this computer knows. To merge them, give this card's passphrase: quaver vault unlock"
 		default:
-			note = "This card has passwords and private links in an encrypted vault. To use them on this computer: quaver vault unlock"
+			note = "This card has passwords, private links and computers' own settings in an encrypted vault. To use them on this computer: quaver vault unlock"
 		}
 	case vault.Damaged:
 		note = "The card's vault is damaged, so passwords don't travel. To write it again from this computer: quaver vault repair"
@@ -543,7 +547,9 @@ func (s *Store) VaultStatus(mount string) (*VaultStatus, error) {
 	out.Other = v.State == vault.Locked && !v.Changed && out.Here && local.Vault != v.ID
 	if vs.card != nil {
 		for k, x := range vs.card.values() {
-			out.Items = append(out.Items, label(k, x))
+			if l := label(k, x); l != "profile settings" { // its name is there
+				out.Items = append(out.Items, l)
+			}
 		}
 		sort.Strings(out.Items)
 	}
@@ -588,7 +594,7 @@ const quietFor = time.Minute
 func filesSum(mount string) [sha256.Size]byte {
 	h := sha256.New()
 	for _, p := range []string{Path(mount), vault.Path(mount), config.BackupPath(vault.Path(mount)), config.Path(), briefing.Path(), kids.Path(),
-		SidePath(), LocalVaultPath(), keychain.TimesPath()} {
+		SidePath(), LocalVaultPath(), ProfileStatePath(), keychain.TimesPath()} {
 		b, err := os.ReadFile(p)
 		fmt.Fprintf(h, "%v %d\n", err == nil, len(b))
 		h.Write(b)
@@ -613,7 +619,7 @@ func (s *Store) wasQuiet(mount string) *Report {
 func (s *Store) nowQuiet(mount string, r *Report) {
 	quietMu.Lock()
 	defer quietMu.Unlock()
-	quiet[quietKey(mount)] = quietMerge{sum: filesSum(mount), at: s.now(), report: Report{Vault: r.Vault, LeftOff: r.LeftOff, note: r.note, mark: r.mark}}
+	quiet[quietKey(mount)] = quietMerge{sum: filesSum(mount), at: s.now(), report: Report{Vault: r.Vault, LeftOff: r.LeftOff, note: r.note, mark: r.mark, Waiting: r.Waiting, Profile: r.Profile}}
 }
 
 // dropHeld takes what's kept off the card (About me) out of both

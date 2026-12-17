@@ -18,18 +18,20 @@ import (
 	"quaver/internal/briefing/voice"
 	"quaver/internal/config"
 	"quaver/internal/kids"
+	"quaver/internal/profile"
 )
 
 // SET-T02: no setting is silently kept on one computer. Every field of
 // config.yaml, briefing.yaml and kids.yaml is in fieldClasses, and what the
-// table says is what the code does: changing a shared field changes what
-// goes on the card, and changing any other doesn't.
+// table says is what the code does: changing a field changes settings.json,
+// the vault's secrets or the profile, whichever it's classed as, and nothing
+// else.
 
 type class string
 
 const (
 	shared  class = "shared"  // in .quaver/settings.json, for every computer
-	secret  class = "secret"  // in the vault (SET-T01), for every computer
+	vaulted class = "secret"  // in the vault (SET-T01), for every computer
 	private class = "profile" // in a profile in the vault (SET-T02)
 	here    class = "here"    // this computer's only, on purpose: why says it
 )
@@ -161,8 +163,9 @@ func another(at string, v any) any {
 	panic(fmt.Sprintf("%s: no second value for %T", at, v))
 }
 
-// itemsOf is what would go on the card with these three files.
-func itemsOf(t *testing.T, file string, doc map[string]any) string {
+// itemsOf is what goes in settings.json, the vault and the profile with
+// these three files.
+func itemsOf(t *testing.T, file string, doc map[string]any) map[class]string {
 	t.Helper()
 	f := &files{cfg: &config.Config{}, kids: &kids.Settings{}}
 	b, err := yaml.Marshal(doc)
@@ -180,15 +183,19 @@ func itemsOf(t *testing.T, file string, doc map[string]any) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, _ := f.items()
-	out, _ := json.Marshal(items)
-	return string(out)
+	out := map[class]string{}
+	put := func(c class, v any) { b, _ := json.Marshal(v); out[c] = string(b) }
+	open, _, secrets := f.all()
+	put(shared, open)
+	put(vaulted, secrets)
+	put(private, profile.Read(f.cfg, f.brief, profileRules, nil))
+	return out
 }
 
-// travels changes each field of each sample in turn and says whether what
-// goes on the card changed. A section's field is named with its kind too.
-func travels(t *testing.T) map[string]map[string]bool {
-	out := map[string]map[string]bool{}
+// fieldsOnCard changes each field of each sample in turn and says where
+// what travels changed. A section's field is named with its kind too.
+func fieldsOnCard(t *testing.T) map[string]map[string]string {
+	out := map[string]map[string]string{}
 	for file, text := range fieldSamples {
 		root := map[string]any{}
 		if err := yaml.Unmarshal([]byte(text), &root); err != nil {
@@ -218,9 +225,16 @@ func travels(t *testing.T) map[string]map[string]bool {
 				}
 				m[k] = another(p, v)
 				if out[p] == nil {
-					out[p] = map[string]bool{}
+					out[p] = map[string]string{}
 				}
-				out[p][kind] = itemsOf(t, file, root) != was
+				now := itemsOf(t, file, root)
+				var in []string
+				for _, c := range []class{shared, vaulted, private} {
+					if now[c] != was[c] {
+						in = append(in, string(c))
+					}
+				}
+				out[p][kind] = strings.Join(in, ", ")
 				m[k] = v
 			}
 		}
@@ -274,8 +288,8 @@ var fieldClasses = map[string]fieldClass{
 	"briefing.sections[].fields[].path":  {shared, ""},
 	"briefing.sections[].headers":        {shared, ""}, // the names: the values are in the keychain
 	"briefing.sections[].timeout":        {shared, ""},
-	"briefing.sections[].calendars":      {secret, ""},
-	"briefing.sections[instapaper].url":  {secret, ""},
+	"briefing.sections[].calendars":      {vaulted, ""},
+	"briefing.sections[instapaper].url":  {vaulted, ""},
 	"briefing.sections[].command":        {private, ""},
 	"briefing.sections[].shell":          {private, ""},
 	// a section that runs a program is in the profile whole
@@ -333,14 +347,14 @@ func TestEveryFieldHasAClass(t *testing.T) {
 	walk(reflect.TypeOf(config.Config{}), "config", fields)
 	walk(reflect.TypeOf(briefing.Config{}), "briefing", fields)
 	walk(reflect.TypeOf(kids.Settings{}), "kids", fields)
-	got := travels(t)
+	got := fieldsOnCard(t)
 	used := map[string]bool{}
 	for f := range fields {
 		if got[f] == nil {
 			t.Errorf("%s: a new setting? Give it a class in fieldClasses and a value in fieldSamples", f)
 			continue
 		}
-		for kind, onCard := range got[f] {
+		for kind, in := range got[f] {
 			name := strings.Replace(f, "sections[]", "sections["+kind+"]", 1)
 			c, ok := fieldClasses[name]
 			if !ok {
@@ -351,8 +365,11 @@ func TestEveryFieldHasAClass(t *testing.T) {
 			switch {
 			case !ok:
 				t.Errorf("%s: a new setting? Say in fieldClasses whether it's shared, secret, in a profile, or only here and why", f)
-			case onCard != (c.class == shared):
-				t.Errorf("%s (%s) is classed %s, but on the card in the open: %v", f, kind, c.class, onCard)
+			// one that names something else (a section's id, the provider a
+			// consent is for) changes that too, but nothing private is shared
+			case c.class == here && in != "", c.class != here && !strings.Contains(in, string(c.class)),
+				c.class != shared && strings.Contains(in, string(shared)):
+				t.Errorf("%s (%s) is classed %s, but goes in: %q", f, kind, c.class, in)
 			case c.class == here && c.why == "":
 				t.Errorf("%s stays on this computer: say why", f)
 			}

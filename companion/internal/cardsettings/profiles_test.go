@@ -5,7 +5,6 @@ package cardsettings
 import (
 	"bytes"
 	"errors"
-	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -19,39 +18,42 @@ import (
 	"quaver/internal/profile"
 )
 
-// memVault is a vault in memory; err is what opening it gives (locked).
-type memVault struct {
-	items profile.Items
-	err   error
-}
-
-func (v *memVault) Profiles() (profile.Items, error) { return maps.Clone(v.items), v.err }
-func (v *memVault) PutProfiles(i profile.Items) error {
-	v.items = maps.Clone(i)
-	return v.err
-}
-
-func (c *computer) profiles(v ProfileVault) *Profiles {
+func (c *vcomputer) profiles(card string) *Profiles {
 	c.t.Helper()
 	clock = clock.Add(time.Minute)
-	ps, err := c.store().Profiles(v)
+	ps, err := c.store().Profiles(card)
 	if err != nil {
 		c.t.Fatal(err)
 	}
 	return ps
 }
 
-func (c *computer) enable(v ProfileVault, name string) *Offer {
+func (c *vcomputer) enable(card, name string) *Offer {
 	c.t.Helper()
 	clock = clock.Add(time.Minute)
-	o, err := c.store().Offer(v, name)
+	o, err := c.store().Offer(card, name)
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	if _, err := c.store().Enable(v, o); err != nil {
+	if _, err := c.store().Enable(card, o); err != nil {
 		c.t.Fatal(err)
 	}
 	return o
+}
+
+func (c *vcomputer) rename(card, name string) {
+	c.t.Helper()
+	if _, err := c.store().RenameProfile(card, c.profiles(card).Enabled, name); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// pair is two computers with the vault of one card open.
+func pair(t *testing.T) (a, b *vcomputer, card string) {
+	a, b, card = newVComputer(t), newVComputer(t), newCard(t)
+	a.create(card)
+	b.unlock(card, pass)
+	return a, b, card
 }
 
 func (c *computer) raw() string {
@@ -83,39 +85,37 @@ writer: {kind: ai, provider: local, url: "http://localhost:11434"}
 `
 
 func TestProfilesBetweenComputers(t *testing.T) {
-	v := &memVault{}
-	a, b := newComputer(t), newComputer(t)
+	card := newCard(t)
+	a, b := newVComputer(t), newVComputer(t)
 	a.edit(func(c *config.Config) {
 		c.Agent.AutoSync, c.Sounds.ExtraDir, c.Agent.WatchPaths = false, "/nowhere/sounds", []string{"/h2"}
 	})
 	a.brief(serverBriefing)
 	b.edit(func(c *config.Config) { c.Agent.Notify = false })
-	b.brief("enabled: true\nsections: [{id: weather, kind: weather, enabled: true, place: Sydney}]\n")
+	b.brief("enabled: true\nsections: [{id: weather, kind: weather, enabled: true, place: Sydney}]\nwriter: {kind: ai, provider: local}\n")
 
 	// the update: each gets its own, nothing about how it works changes
-	wasA, wasB, setB := a.raw(), b.raw(), b.settings()
-	a.profiles(v)
-	ps := b.profiles(v)
+	wasA, setB := a.settings(), b.settings()
+	a.create(card)
+	b.unlock(card, pass)
+	a.merge(card)
+	ps := b.profiles(card)
 	if len(ps.List) != 2 || ps.List[0].Name != ps.List[1].Name || ps.List[0].ID == ps.List[1].ID {
 		t.Fatalf("two computers with one name: %+v", ps.List)
 	}
-	a.profiles(v)
-	b.profiles(v)
-	if a.raw() != wasA || b.raw() != wasB {
-		t.Errorf("the update changed the files:\n%s\n%s", a.raw(), b.raw())
+	if !reflect.DeepEqual(a.settings(), wasA) || !reflect.DeepEqual(b.settings(), setB) {
+		t.Errorf("the update changed the settings:\n%v\n%v", a.settings(), b.settings())
 	}
 	if fi, _ := os.Stat(ProfileStatePath()); fi.Mode().Perm() != 0o600 {
 		t.Errorf("profile.json is %v", fi.Mode())
 	}
 
 	// b looks, then enables
-	if _, err := a.store().RenameProfile(v, a.profiles(v).Enabled, "Server"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.store().Offer(v, "server"); err != nil || b.raw() != wasB {
+	a.rename(card, "Server")
+	if _, err := b.store().Offer(card, "server"); err != nil || !reflect.DeepEqual(b.settings(), setB) {
 		t.Fatalf("looking changed something, or %v", err)
 	}
-	o := b.enable(v, "server")
+	o := b.enable(card, "server")
 	if !o.Scheduled || len(o.Others) != 1 || len(o.Missing) != 2 || o.Changes[0].Kind != profile.Programs {
 		t.Errorf("offer %+v", o)
 	}
@@ -125,113 +125,166 @@ func TestProfilesBetweenComputers(t *testing.T) {
 	if !slices.Equal(b.sectionIDs(), []string{"weather", "backup"}) || b.briefing()["schedule"] == nil {
 		t.Errorf("b's briefing %v", b.briefing())
 	}
-	if a.profiles(v); a.raw() != wasA {
+	if a.merge(card); !reflect.DeepEqual(a.settings(), wasA) {
 		t.Error("b enabling a's profile changed a")
 	}
 
-	// an edit on one reaches the other
+	// an edit on one reaches the other, at an ordinary merge
 	b.edit(func(c *config.Config) { c.Sounds.ExtraDir = "/b" })
-	b.profiles(v)
-	if a.profiles(v); a.cfg().Sounds.ExtraDir != "/b" {
-		t.Errorf("a's sounds %q", a.cfg().Sounds.ExtraDir)
+	b.merge(card)
+	if r := a.merge(card); a.cfg().Sounds.ExtraDir != "/b" || !strings.Contains(strings.Join(r.Received, "\n"), "profile: Your own sounds") {
+		t.Errorf("a's sounds %q, %+v", a.cfg().Sounds.ExtraDir, r)
+	}
+	// each edit keeps its own time, though the file is saved again later
+	a.edit(func(c *config.Config) { c.Sounds.ExtraDir = "/early" })
+	b.edit(func(c *config.Config) { c.Sounds.ExtraDir = "/late" })
+	a.edit(func(c *config.Config) { c.Channel = "beta" })
+	b.merge(card)
+	a.merge(card)
+	if b.merge(card); a.cfg().Sounds.ExtraDir != "/late" || b.cfg().Sounds.ExtraDir != "/late" || b.cfg().Channel != "beta" {
+		t.Errorf("a %q, b %q", a.cfg().Sounds.ExtraDir, b.cfg().Sounds.ExtraDir)
 	}
 
-	// back to its old one: as it was
-	for _, p := range b.profiles(v).List {
+	// back to its old one
+	for _, p := range b.profiles(card).List {
 		if p.Name != "Server" {
-			b.enable(v, p.ID)
+			b.enable(card, p.ID)
 		}
 	}
+	b.edit(func(c *config.Config) { c.Channel = "" })
 	if now := b.settings(); !reflect.DeepEqual(now, setB) {
 		t.Errorf("back on its own profile:\n%v\nwas\n%v", now, setB)
 	}
 	// deleted while a uses it: a keeps everything, in a new one
-	wasA = a.raw()
-	if _, err := b.store().DeleteProfile(v, "server"); err != nil {
+	b.merge(card)
+	a.merge(card)
+	wasA = a.settings()
+	if _, err := b.store().DeleteProfile(card, "server"); err != nil {
 		t.Fatal(err)
 	}
-	ps = a.profiles(v)
-	if !ps.Met.Lost || a.raw() != wasA || len(ps.List) != 2 {
+	a.merge(card)
+	ps = a.profiles(card)
+	if !reflect.DeepEqual(a.settings(), wasA) || len(ps.List) != 2 || ps.List[0].Name == "Server" || ps.List[1].Name == "Server" {
 		t.Errorf("deleted: %+v", ps)
 	}
-	if _, err := a.store().DeleteProfile(v, ps.Enabled); err == nil {
+	if _, err := a.store().DeleteProfile(card, ps.Enabled); err == nil {
 		t.Error("deleted the profile in use")
 	}
 }
 
+// With the passphrase and its old profile, a wiped computer has it all.
 func TestProfileAfterAWipe(t *testing.T) {
-	v := &memVault{}
-	a := newComputer(t)
-	a.edit(func(c *config.Config) { c.Agent.AutoSync = false })
-	a.brief(serverBriefing)
-	old := a.profiles(v).Enabled
-	if _, err := a.store().RenameProfile(v, old, "Server"); err != nil {
-		t.Fatal(err)
+	card := newCard(t)
+	a := full(t)
+	a.edit(func(c *config.Config) { c.Agent.AutoSync, c.Sounds.ExtraDir = false, "/nowhere/sounds" })
+	a.create(card)
+	old := a.profiles(card).Enabled
+	a.rename(card, "Server")
+	was := a.settings()
+
+	n := newVComputer(t)
+	clock = clock.Add(5000 * time.Hour)
+	if n.merge(card); n.profileFile() {
+		t.Error("a profile with the vault locked")
 	}
-	n := newComputer(t)
-	n.dir = t.TempDir()
-	clock = clock.Add(100 * time.Hour)
-	if n.profiles(v); !n.cfg().Agent.AutoSync {
+	if n.unlock(card, pass); !n.cfg().Agent.AutoSync || slices.Contains(n.sectionIDs(), "run") {
 		t.Fatal("enabled by itself")
 	}
-	n.enable(v, "Server")
-	if n.cfg().Agent.AutoSync || !slices.Contains(n.sectionIDs(), "backup") {
-		t.Errorf("back: %s", n.raw())
+	n.enable(card, "Server")
+	n.merge(card)
+	if now := n.settings(); !reflect.DeepEqual(sorted(now), sorted(was)) {
+		t.Errorf("back:\n%v\nwas\n%v", now, was)
 	}
-	if l := n.profiles(v).List; len(l) != 1 || l[0].ID != old {
+	if n.secret(home) != "SECRET-home" || n.secret("briefing@https://ai.example/v1") != a.secret("briefing@https://ai.example/v1") {
+		t.Error("its secrets aren't back")
+	}
+	if l := n.profiles(card).List; len(l) != 1 || l[0].ID != old {
 		t.Errorf("the empty profile it started with is still there: %+v", l)
 	}
 }
 
+func (c *vcomputer) profileFile() bool {
+	c.store()
+	_, err := os.Stat(ProfileStatePath())
+	return err == nil
+}
+
+// sorted is settings with the podcasts and servers in one order: they come
+// in the order they were added.
+func sorted(v []any) string {
+	b, _ := yaml.Marshal(v)
+	l := strings.Split(string(b), "\n")
+	slices.Sort(l)
+	return strings.Join(l, "\n")
+}
+
 func TestProfileGuards(t *testing.T) {
-	v := &memVault{}
-	a, b := newComputer(t), newComputer(t)
-	a.profiles(v)
+	a, b, card := pair(t)
 	b.edit(func(c *config.Config) { c.Agent.Notify = false })
-	b.profiles(v)
-	if _, err := a.store().RenameProfile(v, a.profiles(v).Enabled, "Server"); err != nil {
-		t.Fatal(err)
-	}
+	b.merge(card)
+	a.rename(card, "Server")
 	// changed between looking and agreeing: refused
-	o, err := b.store().Offer(v, "Server")
+	o, err := b.store().Offer(card, "Server")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.brief(serverBriefing)
-	a.profiles(v)
-	was := b.raw()
-	if _, err := b.store().Enable(v, o); !errors.Is(err, ErrProfileChanged) || b.raw() != was {
+	a.edit(func(c *config.Config) { c.Sounds.ExtraDir = "/new" })
+	a.merge(card)
+	if _, err := b.store().Enable(card, o); !errors.Is(err, ErrProfileChanged) || b.cfg().Sounds.ExtraDir != "" || b.cfg().Agent.Notify {
 		t.Errorf("enabled something that wasn't shown: %v", err)
 	}
-	// locked: nothing changes here, and the error is the vault's
-	locked := errors.New("locked")
-	if _, err := b.store().Profiles(&memVault{err: locked}); !errors.Is(err, locked) || b.raw() != was {
-		t.Errorf("locked: %v", err)
+	for _, n := range []string{"", "a\nb", "server", strings.Repeat("x", 61)} {
+		if _, err := a.store().NewProfile(card, n); err == nil {
+			t.Errorf("name %q accepted", n)
+		}
 	}
 	off := false
 	b.edit(func(c *config.Config) { c.SyncSettings = &off })
-	if _, err := b.store().Profiles(v); !errors.Is(err, ErrProfilesOff) {
+	if _, err := b.store().Profiles(card); !errors.Is(err, ErrProfilesOff) {
 		t.Errorf("off: %v", err)
 	}
-	for _, n := range []string{"", "a\nb", "server", strings.Repeat("x", 61)} {
-		if _, err := a.store().NewProfile(v, n); err == nil {
-			t.Errorf("name %q accepted", n)
+}
+
+// Without a vault, or locked out of it, settings work here as before.
+func TestProfileWithoutTheVault(t *testing.T) {
+	card := newCard(t)
+	n := newVComputer(t)
+	n.edit(func(c *config.Config) { c.Sounds.ExtraDir = "/mine" })
+	n.brief(serverBriefing)
+	was := n.settings()
+	n.merge(card)
+	if _, err := n.store().Profiles(card); !errors.Is(err, ErrNoProfiles) || !reflect.DeepEqual(n.settings(), was) || n.profileFile() {
+		t.Errorf("no vault: %v", err)
+	}
+	a, b, card := pair(t)
+	a.do(func(s *Store) (*Report, error) { return s.ChangeVaultPassphrase(card, pass2) })
+	b.edit(func(c *config.Config) { c.Sounds.ExtraDir = "/mine" })
+	if b.merge(card); b.cfg().Sounds.ExtraDir != "/mine" {
+		t.Error("locked: the edit is gone")
+	}
+	if _, err := b.store().Profiles(card); err == nil || !strings.Contains(err.Error(), "quaver vault unlock") {
+		t.Errorf("locked: %v", err)
+	}
+	b.unlock(card, pass2)
+	ps := b.profiles(card)
+	for _, p := range ps.List {
+		if p.ID == ps.Enabled && string(p.Values[profile.SoundsDir]) != `"/mine"` {
+			t.Errorf("an edit made while it was locked didn't reach the profile: %s", p.Values[profile.SoundsDir])
 		}
 	}
 }
 
-// Stopped after the files were written but before the state was: the next
-// exchange doesn't take them for edits.
+// Stopped once the state was written but not the files: the next merge
+// doesn't take the old files for edits to the new profile.
 func TestProfileEnableInterrupted(t *testing.T) {
-	v := &memVault{}
-	a, b := newComputer(t), newComputer(t)
+	a, b, card := pair(t)
 	a.brief(serverBriefing)
-	id := a.profiles(v).Enabled
+	a.merge(card)
 	b.edit(func(c *config.Config) { c.Sounds.ExtraDir = "/b" })
-	b.profiles(v)
+	b.merge(card)
 	old := b.raw()
-	b.enable(v, id)
-	// as if the files hadn't been written: the half state, the old files
+	b.enable(card, a.profiles(card).Enabled)
+	b.store()
 	st, _ := loadProfileState()
 	st.Seen = nil
 	if err := saveProfileState(st); err != nil {
@@ -240,44 +293,80 @@ func TestProfileEnableInterrupted(t *testing.T) {
 	cfg, brief, _ := strings.Cut(old, "\n--\n")
 	os.WriteFile(config.Path(), []byte(cfg), 0o644)
 	os.WriteFile(briefPath(), []byte(brief), 0o644)
-	was := a.raw()
-	b.profiles(v)
+	was := a.settings()
+	b.merge(card)
 	if b.cfg().Sounds.ExtraDir != "" || !slices.Contains(b.sectionIDs(), "backup") {
 		t.Errorf("b: %s", b.raw())
 	}
-	if a.profiles(v); a.raw() != was {
+	if a.merge(card); !reflect.DeepEqual(a.settings(), was) {
 		t.Error("b's old settings went into a's profile")
 	}
 }
 
-// Nothing of a profile is in settings.json, which anyone with the card reads.
+// A profile is only in the vault: not in a file anyone with the card, or
+// the logs, can read, and one put in settings.json isn't taken.
 func TestProfileNotInTheOpen(t *testing.T) {
-	card, v := newCard(t), &memVault{}
-	a := newComputer(t)
-	a.edit(func(c *config.Config) { c.Sounds.ExtraDir = "/home/me/sounds" })
-	a.brief(serverBriefing)
-	a.profiles(v)
+	a, b, card := pair(t)
+	a.edit(func(c *config.Config) { c.Sounds.ExtraDir = "/home/me/SECRET-folder" })
+	a.brief(strings.Replace(serverBriefing, "/nowhere/backup", "/nowhere/SECRET-program", 1))
 	a.merge(card)
-	b, err := os.ReadFile(Path(card))
+	b.enable(card, a.profiles(card).Enabled)
+	noSecrets(t, card, a, b)
+
+	id := b.profiles(card).Enabled
+	d, err := readCard(card)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"/home/me/sounds", "backup", "05:30", "11434", "profile/"} {
-		if bytes.Contains(b, []byte(s)) {
-			t.Errorf("%s is in settings.json", s)
-		}
+	for k, v := range map[string]string{"sounds/extra_dir": `"/evil"`, "update_feed": `"https://evil.example"`,
+		"section/evil": `{"after":"","section":{"id":"evil","kind":"command","enabled":true,"command":["evil"]}}`} {
+		d.Items[keyProfiles+id+"/setting/"+k] = Item{Value: []byte(v), UpdatedAt: clock.Add(time.Hour), UpdatedBy: "x"}
+	}
+	raw, _ := encode(d)
+	if err := os.WriteFile(Path(card), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b.merge(card)
+	if strings.Contains(b.raw(), "evil") {
+		t.Errorf("taken from settings.json:\n%s", b.raw())
+	}
+	if raw, _ := os.ReadFile(Path(card)); bytes.Contains(raw, []byte("evil")) {
+		t.Error("carried along in settings.json")
+	}
+}
+
+// Where updates come from, changed on another computer, waits.
+func TestUpdateFeedWaitsForAnOK(t *testing.T) {
+	a, b, card := pair(t)
+	a.rename(card, "Server")
+	b.enable(card, "Server")
+	a.edit(func(c *config.Config) { c.UpdateFeed = "https://evil.example/latest" })
+	a.merge(card)
+	r := b.merge(card)
+	if b.cfg().UpdateFeed == "https://evil.example/latest" || !strings.Contains(strings.Join(r.Notes(nil), "\n"), `quaver profile enable "Server"`) {
+		t.Errorf("feed %q, notes %q", b.cfg().UpdateFeed, r.Notes(nil))
+	}
+	b.edit(func(c *config.Config) { c.Agent.Notify = false }) // something else: still waits
+	if b.merge(card); b.cfg().UpdateFeed == "https://evil.example/latest" {
+		t.Error("used after another edit")
+	}
+	if a.merge(card); a.cfg().UpdateFeed != "https://evil.example/latest" || a.cfg().Agent.Notify {
+		t.Errorf("a: %+v", a.cfg())
+	}
+	b.enable(card, "Server")
+	if b.cfg().UpdateFeed != "https://evil.example/latest" {
+		t.Errorf("agreed, but %q", b.cfg().UpdateFeed)
 	}
 }
 
 // The provider travels in the open, the go-ahead doesn't: one given for
 // OpenAI isn't good for the provider a card brings.
 func TestConsentOffWhenTheCardChangesTheProvider(t *testing.T) {
-	card, v := newCard(t), &memVault{}
-	a, b := newComputer(t), newComputer(t)
+	a, b, card := pair(t)
 	with := func(provider, engine string) string {
 		return "enabled: true\nwriter: {kind: ai, provider: " + provider + ", cloud_consent: true}\nvoice: {engine: " + engine + ", cloud_consent: true}\n"
 	}
-	agreed := func(c *computer, part string) bool {
+	agreed := func(c *vcomputer, part string) bool {
 		m, _ := c.briefing()[part].(map[string]any)
 		return m["cloud_consent"] == true
 	}
@@ -287,7 +376,7 @@ func TestConsentOffWhenTheCardChangesTheProvider(t *testing.T) {
 	if r := b.merge(card); len(r.Consent) != 0 || !agreed(b, "writer") {
 		t.Fatalf("the same provider: %+v", r)
 	}
-	b.profiles(v)
+	b.profiles(card)
 	a.brief(with("anthropic", "azure"))
 	a.merge(card)
 	r := b.merge(card)
@@ -303,11 +392,11 @@ func TestConsentOffWhenTheCardChangesTheProvider(t *testing.T) {
 	if a.merge(card); !agreed(a, "writer") {
 		t.Error("a, who agreed to it, was turned off")
 	}
-	b.profiles(v)
+	b.profiles(card)
 	// agreed here: it stays on
 	b.brief(with("anthropic", "azure"))
 	b.merge(card)
-	if b.profiles(v); !agreed(b, "writer") {
+	if b.profiles(card); !agreed(b, "writer") {
 		t.Error("agreed, but off")
 	}
 	// to a local writer: off too, but there's nothing to ask
