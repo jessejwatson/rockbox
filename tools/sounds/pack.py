@@ -169,7 +169,7 @@ def fetch(args):
     os.makedirs(CACHE, exist_ok=True)
     original = bool(os.environ.get("FREESOUND_OAUTH_TOKEN"))
     bad = []
-    for snd in pack["sounds"]:
+    for snd in pack["sounds"] + pack.get("alternates", []):
         for src in snd["sources"]:
             sid = str(src["id"])
             meta = get(f"/sounds/{sid}/", {"fields": fields()})
@@ -222,9 +222,10 @@ def build(args):
     manifest = {"pack": pack["pack"], "release": pack["release"], "format": pack["format"],
                 "lufs": pack["lufs"], "sounds": []}
     credits = []
-    for snd in pack["sounds"]:
-        if args.only and snd["id"] not in args.only:
-            continue
+    sounds = pack["sounds"]
+    if args.only:  # an alternate can be built too, to compare
+        sounds = [s for s in sounds + pack.get("alternates", []) if s["id"] in args.only]
+    for snd in sounds:
         pieces, sources, skip, at = [], [], [], 0.0
         for src in snd["sources"]:
             sid = str(src["id"])
@@ -247,16 +248,18 @@ def build(args):
                                f'{entry["licence"]} ({entry["licence_url"]}): {snd["title"]}, '
                                f'cut, joined, looped, filtered and level-matched.')
         x = loops.join(pieces)
-        loop, report = loops.process(x, snd.get("minutes", 10) * 60, pack["lufs"], skip=skip, **snd.get("limits", {}))
+        loop, report = loops.process(x, snd.get("minutes", 10) * 60, pack["lufs"], skip=skip, even=snd.get("even", False), **snd.get("limits", {}))
         name = snd["file"]
         out = os.path.join(args.out, name)
-        loops.encode(loop, out, pack["format"]["ffmpeg"].split())
+        # the tags are what the player's Home card shows: "Light rain / Sounds"
+        loops.encode(loop, out, pack["format"]["ffmpeg"].split(),
+                     tags={"TITLE": snd["title"], "ARTIST": "Sounds"})
         manifest["sounds"].append({
             "id": snd["id"], "title": snd["title"], "file": name, "sha256": sha256(out),
             "size": os.path.getsize(out), "why": snd.get("why", ""), "sources": sources, "report": report,
         })
         print(f'{snd["id"]}: {report["loop_s"]:.0f} s, {report["lufs"]} LUFS, {report["true_peak_dbtp"]} dBTP, '
-              f'{report["transients"]} transients and {report["spikes"]} spikes in the source, '
+              f'{report["transients"]} transients and {report["spikes"]} spikes in the source (repeats {report["repeats"]}), '
               f'{report["events_left_in_loop"]} left; seam {report["seam_db"]} dB '
               f'(inside: median {report["inside_median_db"]}, p95 {report["inside_p95_db"]})')
     save(os.path.join(args.out, "manifest.json"), manifest)

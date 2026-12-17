@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Tests for loops.py on synthetic sound: python3 -m unittest test_loops"""
+import json
+import os
+import subprocess
+import tempfile
 import unittest
 
 import numpy as np
@@ -106,12 +110,45 @@ class Loops(unittest.TestCase):
 
 
 class Skip(unittest.TestCase):
+    def test_pasted_clip_found(self):
+        self.assertLess(loops.repeats(rain(120))[0], 0.15)
+        again, after = loops.repeats(np.tile(rain(25), (5, 1)))
+        self.assertGreater(again, 0.8)
+        self.assertAlmostEqual(after % 25, 0, delta=0.05)
+
+    def test_drift_taken_out(self):
+        x = rain(120)
+        t = np.arange(len(x)) / len(x)
+        y, drift = loops.level_drift(x * (10 ** (-8 * t / 20))[:, None].astype(np.float32))
+        self.assertAlmostEqual(drift, -8, delta=0.8)
+        db = loops.levels(y)
+        self.assertLess(abs(np.mean(db[:740]) - np.mean(db[-740:])), 0.5)  # 37 s, one swell of rain()
+
     def test_skipped_stretch_left_out(self):
         x = rain(200)
         loop, rep = loops.process(x, target_s=300, target_lufs=-20, skip=[(60, 80)])
         self.assertEqual([k["kind"] for k in rep["events"]], ["skip"])
         for s, e in rep["used"]:
             self.assertTrue(e <= 60 or s >= 80, rep["used"])
+
+
+class Encode(unittest.TestCase):
+    def test_format_tags_and_exact_length(self):
+        args = pack.load(pack.PACK, None)["format"]["ffmpeg"].split()
+        x = rain(3)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a.flac")
+            loops.encode(x, p, args, tags={"TITLE": "Light rain", "ARTIST": "Sounds"})
+            y = loops.decode(p)
+            out = subprocess.run(
+                ["ffprobe", "-v", "error", "-of", "json", "-show_entries",
+                 "stream=codec_name,sample_rate,channels,sample_fmt:format_tags", p],
+                check=True, capture_output=True, text=True).stdout
+        self.assertEqual(len(y), len(x))  # no padding: it loops
+        self.assertLess(np.abs(y - x).max(), 2 / 32768)
+        info = json.loads(out)
+        self.assertEqual(info["streams"], [{"codec_name": "flac", "sample_fmt": "s16", "sample_rate": "44100", "channels": 2}])
+        self.assertEqual({k.upper(): v for k, v in info["format"]["tags"].items()}, {"TITLE": "Light rain", "ARTIST": "Sounds"})
 
 
 class Licences(unittest.TestCase):

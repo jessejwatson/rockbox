@@ -56,8 +56,9 @@ def decode(path, rate=RATE):
     return np.frombuffer(out, dtype="<f4").reshape(-1, 2).copy()
 
 
-def encode(x, path, args, rate=RATE):
-    """Writes x with ffmpeg's output args (the player's format)."""
+def encode(x, path, args, rate=RATE, tags=None):
+    """Writes x with ffmpeg's output args (the player's format) and tags."""
+    args = [*args, *(w for k, v in (tags or {}).items() for w in ("-metadata", f"{k}={v}"))]
     subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ac", "2", "-ar", str(rate), "-i", "-", *args, path],
         input=np.ascontiguousarray(x, dtype="<f4").tobytes(), check=True)
@@ -127,6 +128,38 @@ def events(x, rate=RATE, transient_db=TRANSIENT_DB, spike_db=SPIKE_DB):
             out.append((s * FRAME, (e + sw) * FRAME, "spike", float(over[s:e].max())))
     out.sort()
     return out
+
+
+def repeats(x, rate=RATE):
+    """How much the recording repeats itself: the best match of its treble's
+    ups and downs with themselves 10 s or more later, 0 to 1, and how much
+    later (s). A field recording stays under about 0.15; a short clip
+    pasted end to end is near 1."""
+    mono = x.mean(axis=1) if x.ndim == 2 else x
+    sos = signal.butter(4, 3000, "highpass", fs=rate, output="sos")
+    n = rate // 100
+    mono = signal.sosfilt(sos, mono)[:len(mono) // n * n]
+    e = np.log(np.sqrt(np.mean(mono.reshape(-1, n) ** 2, axis=1)) + 1e-7)
+    e = np.clip(e - signal.medfilt(e, 301), -2, 2)
+    e -= e.mean()
+    k = len(e)
+    if k < 4000:
+        return 0.0, 0.0
+    ac = np.fft.irfft(np.abs(np.fft.rfft(e, 2 * k)) ** 2)[:k]
+    ac = ac / (ac[0] + 1e-12) * k / (k - np.arange(k))
+    at = 1000 + int(np.argmax(ac[1000:int(k * 0.8)]))
+    return float(ac[at]), at / 100
+
+
+def level_drift(x, rate=RATE):
+    """x with its slow drift (the straight line through its level, in dB,
+    over its whole length) taken out: rain that eases off over ten minutes
+    would otherwise jump back at the loop point. Returns it and the drift (dB)."""
+    db = levels(x, 1.0, rate)
+    slope, _ = np.polyfit(np.arange(len(db)), db, 1)
+    t = np.arange(len(x)) / rate
+    t -= t[-1] / 2
+    return (x * 10 ** (-slope * t / 20)[:, None]).astype(np.float32), float(slope * len(x) / rate)
 
 
 def runs(mask):
@@ -272,18 +305,23 @@ def limit(loop, ceiling_db=CEILING_DB, rate=RATE, width=LIMIT_S):
 
 
 def process(x, target_s, target_lufs, rate=RATE, transient_db=TRANSIENT_DB, spike_db=SPIKE_DB,
-            highpass_hz=HIGHPASS_HZ, skip=()):
+            highpass_hz=HIGHPASS_HZ, skip=(), even=False,
+            max_limit_db=MAX_LIMIT_DB):
     """Steps 1 to 5 on decoded sound (without the encoding): the loop and
     the report. skip: (start s, end s) stretches of x to leave out, found by
-    looking at the recording (a plane, a car: too gradual to be an event)."""
+    looking at the recording (a plane, a car: too gradual to be an event). even: take out the level's slow drift."""
     x = highpass(x, highpass_hz, rate=rate)
+    again, after = repeats(x, rate)
+    drift = None
+    if even:
+        x, drift = level_drift(x, rate)
     evs = events(x, rate, transient_db, spike_db)
     evs = sorted(evs + [(s, e, "skip", 0.0) for s, e in skip])
     y, used = material(x, evs, target_s, rate)
     loop, end = close_loop(y, rate)
     lufs, _ = loudness(loop, rate)
     loop = gain_to(loop, lufs, target_lufs)
-    over = 20 * math.log10(float(np.abs(loop).max()) + 1e-12) - CEILING_DB - MAX_LIMIT_DB
+    over = 20 * math.log10(float(np.abs(loop).max()) + 1e-12) - CEILING_DB - max_limit_db
     if over > 0:  # crackles too loud to limit: quieter, not squashed
         loop = (loop * 10 ** (-over / 20)).astype(np.float32)
     loop, limited = limit(loop, rate=rate)
@@ -291,8 +329,12 @@ def process(x, target_s, target_lufs, rate=RATE, transient_db=TRANSIENT_DB, spik
     left = events(loop, rate, transient_db, spike_db)
     report = {
         "source_s": round(len(x) / rate, 1),
+        "repeats": round(again, 2),
+        "repeats_after_s": after,
+        "drift_removed_db": None if drift is None else round(drift, 1),
         "events": [{"at": round(s, 1), "to": round(e, 1), "kind": k, "db": round(d, 1)} for s, e, k, d in evs],
-        "limits": {"transient_db": transient_db, "spike_db": spike_db, "highpass_hz": highpass_hz},
+        "limits": {"transient_db": transient_db, "spike_db": spike_db, "highpass_hz": highpass_hz,
+                   "max_limit_db": max_limit_db},
         "transients": sum(1 for e in evs if e[2] == "transient"),
         "spikes": sum(1 for e in evs if e[2] == "spike"),
         "used": [[round(s, 1), round(e, 1)] for s, e in used],
