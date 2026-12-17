@@ -121,15 +121,18 @@ static const char *home_item_name(const struct gui_synclist *l, int i,
 }
 
 /* the rows on the page itself (Music, Podcasts): the items after the card
- * up to the first that isn't one of them */
+ * up to the first that isn't one of them. SFS-T05: on the kids Home,
+ * Sounds too, after them: it takes a place Music or Podcasts left. */
 static int home_visible(const struct gui_synclist *l)
 {
     char buf[32];
     int v = 0;
+    bool kids = quaver_kids_active();
     for (int i = 1; i < l->nb_items && v < 2; i++)
     {
         const char *n = home_item_name(l, i, buf, sizeof(buf));
-        if (strcmp(n, QUAVER_MUSIC_NAME) && strcmp(n, QUAVER_PODCASTS_NAME))
+        if (strcmp(n, QUAVER_MUSIC_NAME) && strcmp(n, QUAVER_PODCASTS_NAME) &&
+            !(kids && !strcmp(n, QUAVER_SOUNDS_NAME)))
             break;
         v++;
     }

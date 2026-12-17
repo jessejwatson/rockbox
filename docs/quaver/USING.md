@@ -413,7 +413,7 @@ the PIN; turning it on doesn't.
 
 **Turning it on.** On Home, keep turning past *Podcasts* (as for *Settings*): *Kids Mode* is the row above
 *Settings*, under *Daily Briefing* when there is one. OK on it asks whether to turn it on, with how many playlists,
-albums, artists and shows are allowed: Yes, and Home is the kids Home. Without a PIN set in the companion it says so and stays
+albums, artists, shows and sounds are allowed (*Sounds: all* when they all are): Yes, and Home is the kids Home. Without a PIN set in the companion it says so and stays
 off.
 
 **The kids Home.** While Kids Mode is on, Home has:
@@ -425,19 +425,25 @@ off.
   listed by the name *Music → Artists* has (the album artist).
 - **Podcasts**: the allowed shows only, with their episodes as usual. The resume card at the top is there only for
   an allowed show's episode.
+- **Sounds**: the allowed sounds only (see [Sounds](#sounds)), with *Timer* but no *About*. In Line it takes a place
+  *Music* or *Podcasts* leaves; with both there, it's the first row past them. Allowed sounds keep playing at
+  bedtime and after the daily time is used up, and the time they play isn't counted: a child can fall asleep to one.
 - Hidden past *Podcasts*: **Leave Kids Mode**, which asks for the PIN. *Change PIN* is there too, after the PIN.
 
-*Music* or *Podcasts* is hidden while nothing in it is allowed, and the other one moves up. With nothing allowed at
+*Music*, *Podcasts* or *Sounds* is hidden while nothing in it is allowed (or, for *Sounds*, on the card), and the
+others move up. With nothing allowed at
 all, the card says *Nothing here yet* / *Ask a grown-up* (in Line) and *Leave Kids Mode* is the only row; *Music* also
 says *Nothing here yet. Ask a grown-up.* if its items are allowed but none of them is on the card. *Settings*, the
 Library, *Daily Briefing*, the Bible and *Kids Mode* itself aren't on the kids Home, and hold OK opens no menu, so
 nothing can be deleted or edited. Line, Orbit, light and dark and every accent show the same items.
 
 **Adding and removing on the player.** With Kids Mode off, hold OK on a playlist (*Music → Playlists*), an album or
-an artist (in any of Music's lists), or a show (in *Podcasts*): the menu's first row is **Add to Kids Mode**, or
+an artist (in any of Music's lists), a show (in *Podcasts*), or a sound (in *Sounds*): the menu's first row is
+**Add to Kids Mode**, or
 **Remove from Kids Mode** if it's allowed already. It changes the list at once, and the companion takes the change
 into its own list at the next sync (the player writes it to `/.quaver/kids-edits.txt`). An album is allowed with its
-album artist, as *Music → Albums* shows it.
+album artist, as *Music → Albums* shows it. A sound is allowed by the name *Sounds* shows; when the companion
+allows all sounds, each is *Remove from Kids Mode*, and removing one allows the others by name instead.
 
 ### Sounds
 
@@ -558,6 +564,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 41 | Kids Mode Home and the quick add | On the computer: a PIN, one playlist, one album, one artist, one show; sync. *Theme*: Line, Light. With Kids Mode off, open *Music → Artists*, hold OK on an artist that isn't allowed: the menu's first row is *Add to Kids Mode*; OK: *Added to Kids Mode*. Hold OK again: *Remove from Kids Mode*. Do the same on an album (*Music → Albums*), a playlist (*Music → Playlists*) and a show (*Podcasts*, hold OK on the show). Then Home, turn past *Podcasts*: *Kids Mode* (footprints) between *Daily Briefing* (if any) and *Settings*; OK, *Turn On*, Yes: Home is *Player*, *Music*, *Podcasts*, and turning past *Podcasts* slides up *Leave Kids Mode* (an arrow, its name in the accent) alone. *Music*: the allowed playlist, albums and artists, A to Z, each with *Playlist*, *Album · artist* or *Artist* under it, including the ones added on the player. OK on the artist: their albums, then songs; BACK, BACK: this list; BACK: Home. OK on the playlist: its songs; a song plays. *Podcasts*: the allowed shows only. Hold OK anywhere: no menu. *Leave Kids Mode*: the PIN dial; the right PIN, then *Leave Kids Mode*: *Kids Mode is off*, the full Home. On the computer, allow nothing (keep the PIN), sync, turn Kids Mode on: the card says *Nothing here yet* / *Ask a grown-up*, with no rows; turning past it: *Leave Kids Mode*. Allow only a show: Home is *Player*, *Podcasts*. Repeat in Line Dark, Orbit Light and Dark (the same items on the ring) and one other colour. Sync: the companion has the adds and removes made on the player (`/.quaver/kids-edits.txt` is gone). | |
 | 42 | Kids Mode: change the PIN | Home's hidden *Kids Mode*, *Change PIN*: the current PIN, then two different new ones: *PINs differ*. Then the same one twice: *PIN changed*. Turn Kids Mode on, and turn off and on: the old PIN says *Try again*, the new one leaves. Sync with the updated companion: the new PIN still works. | |
 | 43 | Sounds | Put `01 Brown noise.flac` and `02 Rain.flac` (loops of at least 30 s; any test tone will do) and a `credits.txt` (`About Sounds`, `Quaver`, a blank line, then a line per sound) in `/Sounds`, turn the player on. *Theme*: Orbit, Dark: *Sounds* on the ring between *Daily Briefing* (or *Podcasts*) and *Kids Mode*, with a waveform icon. OK: the big title *Sounds*, *Brown noise*, *Rain*, *Timer: Off*, *About*. OK on *Brown noise*: *SOUNDS*, *Brown noise*, *Timer: Off*, *PLAYING*. Listen across several loops, with headphones, at a quiet volume: no gap or click where it starts again. The wheel and the volume buttons set the volume; PLAY pauses and plays; NEXT: *Rain*; PREV: *Brown noise*; holding them doesn't seek. BACK: the list, on *Brown noise*. *Timer*: OK, turn to *15min*, OK: *Timer: 15min*; on Now Playing *Timer: 14min left*, counting down. In the last minute: *Fading out*, the sound fades to silence; at 0 the player turns off (on battery) or pauses with the screen off (on a charger). Turn it on: the volume is what it was before the fade, *Player* opens *Sounds*, the timer is still *15min*. *Until 07:00*: Now Playing shows the hours left until 7 in the morning. Hold OK on the picker: *Off*. *About*: the credits; BACK: the list. Play a sound, then Home → *Music*: no sound in Songs or Albums, and the resume card is the music from before; Home → *Podcasts*: the resume card is an episode, not a sound. Play a song after a sound: MENU → *Speed* is the music speed; with a sound playing there's no Speed, *Like* or *Add to playlist*. Delete `/Sounds` over USB, unplug: no *Sounds* on Home. *Theme*: Line, Dark: turn past *Podcasts* (slowly, as in row 39): *Daily Briefing* and *Sounds* (a waveform) come up together; on: *Sounds* in the accent; on: the rows move up one, *Sounds* and *Kids Mode*; on: *Kids Mode* and *Settings*. OK on *Sounds* as above. Line and Orbit, Light and Dark, and one other colour. | |
+| 44 | Sounds in Kids Mode | Sounds as in row 43, at least three. On the computer: a PIN, *allow sound Brown noise* only (nothing else), *daily 1*, a bedtime from an hour ago to an hour from now; sync. *Theme*: Line, Dark. With Kids Mode off, *Sounds*: hold OK on *Pink noise*: *Add to Kids Mode*, OK: *Added to Kids Mode*; hold OK on *Brown noise*: *Remove from Kids Mode*; BACK. Home's *Kids Mode*, *Turn On*: the question says *Sounds: 2*; Yes. The kids Home: the card and *Sounds* as its first row (no *Music*, *Podcasts*). *Sounds*: *Brown noise*, *Pink noise*, *Timer*, no *About*. Play *Brown noise*: it plays although it's bedtime, and after two minutes it still plays, with no *That's all for today*; NEXT: *Pink noise*. Play an allowed song (allow one album too): bedtime stops it. Leave Kids Mode; on the computer *allow sounds* (all), sync; *Sounds*, hold OK on one: *Remove from Kids Mode*; OK; the others are still allowed (turn Kids Mode on: *Sounds* lists them, not that one). Orbit Light and Dark: *Sounds* on the kids ring. Sync: the companion has the adds and removes. | |
 
 ## Companion
 

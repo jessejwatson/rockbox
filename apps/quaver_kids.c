@@ -99,7 +99,7 @@ static char pool[QK_POOL];
 static unsigned int pool_used = 1;
 
 static const char * const kind_words[QUAVER_KIDS_KINDS] = {
-    "playlist", "album", "artist", "podcast"
+    "playlist", "album", "artist", "podcast", "sound", "sounds"
 };
 
 static uint64_t fnv1a(const unsigned char *p, size_t n)
@@ -210,13 +210,19 @@ static bool qk_change(bool add, int kind, const char *name, const char *artist)
     return true;
 }
 
-/* "playlist /Playlists/X.m3u8", what follows "allow "; edits p */
+/* "playlist /Playlists/X.m3u8", what follows "allow "; edits p. SFS-T05:
+ * "sound <name>", and "sounds" alone (all; "sounds Rain" isn't a line) */
 static void qk_allow(char *p, bool add)
 {
+    if (!strcmp(p, kind_words[QUAVER_KIDS_SOUNDS]))
+    {
+        qk_change(add, QUAVER_KIDS_SOUNDS, "", "");
+        return;
+    }
     for (int k = 0; k < QUAVER_KIDS_KINDS; k++)
     {
         size_t n = strlen(kind_words[k]);
-        if (strncmp(p, kind_words[k], n) || p[n] != ' ')
+        if (k == QUAVER_KIDS_SOUNDS || strncmp(p, kind_words[k], n) || p[n] != ' ')
             continue;
         char *name = p + n + 1, *artist = "";
         if (k == QUAVER_KIDS_ALBUM)
@@ -699,8 +705,12 @@ void quaver_kids_tick(void)
 
     int status = audio_status();
     bool playing = (status & AUDIO_STATUS_PLAY) && !(status & AUDIO_STATUS_PAUSE);
+    struct mp3entry *id3 = status ? audio_current_track() : NULL;
+    /* SFS-T05: an allowed sound plays through bedtime and the daily limit,
+     * and its time isn't counted */
+    bool sound = id3 && quaver_is_sound(id3->path);
 
-    count(playing);
+    count(playing && !sound);
     if (was_playing && !playing)
         write_state();
     was_playing = playing;
@@ -714,14 +724,13 @@ void quaver_kids_tick(void)
 
     /* a track that isn't allowed: one left from before, or further on in
      * a playlist */
-    struct mp3entry *id3 = status ? audio_current_track() : NULL;
     if (id3 && id3->path[0] && !quaver_kids_allows_track(id3->path))
     {
         audio_stop();
         return;
     }
 
-    if (playing && TIME_AFTER(current_tick, next_look))
+    if (playing && !sound && TIME_AFTER(current_tick, next_look))
     {
         next_look = current_tick + HZ / 4;
         if (quaver_kids_stopped() != QK_OPEN)
@@ -770,8 +779,8 @@ bool quaver_kids_may_start(const char *path)
         return true;
     if (!path || !quaver_kids_allows_track(path))
         return false;
-    if (quaver_kids_stopped() == QK_OPEN)
-        return true;
+    if (quaver_kids_stopped() == QK_OPEN || quaver_is_sound(path))
+        return true;    /* SFS-T05: a sound plays at bedtime, past the limit */
     stop_for_limit();
     return false;
 }
@@ -830,11 +839,24 @@ static bool tags_allow(const struct mp3entry *id3)
             qk_find(QUAVER_KIDS_ALBUM, id3->album, albumartist) >= 0);
 }
 
+bool quaver_kids_sound_allowed(const char *name)
+{
+    return quaver_kids_count(QUAVER_KIDS_SOUNDS) > 0 ||
+           (name && *name && qk_find(QUAVER_KIDS_SOUND, name, "") >= 0);
+}
+
 static bool find_allowed(const char *path)
 {
     static struct mp3entry tags;
     struct quaver_kids_item item;
 
+    if (quaver_is_sound(path))  /* SFS-T05: by its display name, in /Sounds */
+    {
+        char name[MAX_PATH];
+        const char *file = path + sizeof("/Sounds");
+        return !strchr(file, '/') &&
+               quaver_kids_sound_allowed(quaver_sound_name(file, name, sizeof(name)));
+    }
     if (!strncasecmp(path, "/Podcasts/", 10))
     {
         char show[MAX_PATH];
@@ -883,8 +905,11 @@ bool quaver_kids_edit(bool add, int kind, const char *name, const char *artist)
     static char n[MAX_PATH], a[MAX_PATH];
     int fd, r;
 
-    if (active || kind < 0 || kind >= QUAVER_KIDS_KINDS || !name || !*name)
+    if (active || kind < 0 || kind >= QUAVER_KIDS_KINDS || !name ||
+        (!*name && kind != QUAVER_KIDS_SOUNDS))
         return false;
+    if (kind == QUAVER_KIDS_SOUNDS)
+        name = "";  /* "allow sounds", nothing after it */
     flat(n, name, sizeof(n));
     flat(a, artist && kind == QUAVER_KIDS_ALBUM ? artist : "", sizeof(a));
     if ((qk_find(kind, n, a) >= 0) == add)
@@ -895,6 +920,8 @@ bool quaver_kids_edit(bool add, int kind, const char *name, const char *artist)
     generation++;
     fd = open_edits();
     r = fd < 0 ? -1 :
+        kind == QUAVER_KIDS_SOUNDS ?
+        fdprintf(fd, "%c allow sounds\n", add ? '+' : '-') :
         fdprintf(fd, "%c allow %s %s%s%s\n", add ? '+' : '-', kind_words[kind], a,
                  kind == QUAVER_KIDS_ALBUM ? "\t" : "", n);
     if (fd >= 0 && close(fd) < 0)
@@ -1051,10 +1078,10 @@ bool quaver_kids_leave(void)
  * turned on. True if it was answered Yes, or USB was plugged in: *usb. */
 static bool ask_turn_on(bool *usb)
 {
-    static char music[64], more[64];
+    static char music[64], more[64], sounds[32];
     static const char *lines[] = { ID2P(LANG_QUAVER_KIDS_CONFIRM), music, more,
-                                   ID2P(LANG_QUAVER_KIDS_CONFIRM_2) };
-    static const struct text_message message = { lines, 4 };
+                                   sounds, ID2P(LANG_QUAVER_KIDS_CONFIRM_2) };
+    static const struct text_message message = { lines, 5 };
 
     snprintf(music, sizeof(music), "%s: %d, %s: %d",
              str(LANG_PLAYLISTS), quaver_kids_count(QUAVER_KIDS_PLAYLIST),
@@ -1062,6 +1089,12 @@ static bool ask_turn_on(bool *usb)
     snprintf(more, sizeof(more), "%s: %d, %s: %d",
              str(LANG_QUAVER_KIDS_ARTISTS), quaver_kids_count(QUAVER_KIDS_ARTIST),
              str(LANG_QUAVER_KIDS_PODCASTS), quaver_kids_count(QUAVER_KIDS_PODCAST));
+    /* SFS-T05: "Sounds: all" while they all are */
+    if (quaver_kids_count(QUAVER_KIDS_SOUNDS))
+        strmemccpy(sounds, "Sounds: all", sizeof(sounds));
+    else
+        snprintf(sounds, sizeof(sounds), "Sounds: %d",
+                 quaver_kids_count(QUAVER_KIDS_SOUND));
     enum yesno_res r = gui_syncyesno_run(&message, NULL, NULL);
     *usb = r == YESNO_USB;
     return *usb || r == YESNO_YES;

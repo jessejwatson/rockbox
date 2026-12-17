@@ -3108,6 +3108,19 @@ ring shows it the same way. It isn't on the kids Home, and in Kids Mode *Player*
 events it registers the first time it opens. Sounds don't open it, so `play_sound()` points it at the playing slot
 (`audio_current_track()`, which stays the one playing through the loop's track changes) and asks for a redraw.
 
+**Kids Mode (SFS-T05).** kids.cfg and kids-edits.txt (SFS-T04) have two more kinds: `allow sound <name>` (the
+display name, compared ignoring the case of A to Z) and `allow sounds` (all of them, nothing after it; `allow sounds
+Rain` isn't a line). `apps/quaver_kids.c` keeps them in its list as `QUAVER_KIDS_SOUND` and `QUAVER_KIDS_SOUNDS` (name
+""). A path in `/Sounds` may play in Kids Mode if its display name is listed or all are
+(`quaver_kids_sound_allowed()`), and an allowed sound is outside the limits: it starts and plays at bedtime and past
+the daily time, and `quaver_kids_tick()` doesn't count its time. The kids Home has *Sounds* after *Podcasts* (the same
+menu item; `quaver_sounds_available()` then means an allowed sound on the card, cached by Kids Mode's list generation),
+and Line's Home counts it as one of the page's rows there (`home_visible()`), so it takes a place *Music* or
+*Podcasts* leaves. The Sounds screen lists only the allowed sounds and no *About*. With Kids Mode off, hold OK on a
+sound is the parent's quick add (`quaver_kids_menu()`). A sound counts as in while all are; removing one then writes
+`- allow sounds` and `+ allow sound <name>` for each other sound on the card (`quaver_sounds_kids_remove()`), as the
+companion's own screen does.
+
 **Constraints.** Quaver-side code only; the marked touches to `apps/root_menu.c` and `apps/root_menu.h` are in
 [UPSTREAM-CHANGES.md](UPSTREAM-CHANGES.md). Nothing is allocated: the names, the credits (8 KB) and the state are
 static, and everything runs on the UI thread.
