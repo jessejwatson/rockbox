@@ -868,6 +868,17 @@ static const char *split_sidecar(char *buf, const char **l1, const char **l2)
     return n ? p : NULL;
 }
 
+/* SFS-T01: the same, for Sounds' credits.txt */
+bool quaver_read_text(const char *path, char *buf, size_t size)
+{
+    return read_text(path, buf, size);
+}
+
+const char *quaver_split_sidecar(char *buf, const char **l1, const char **l2)
+{
+    return split_sidecar(buf, l1, l2);
+}
+
 /* cover.jpg, scaled to fit COVER_PX square; once, as the page opens */
 static void cover_load(const char *show)
 {

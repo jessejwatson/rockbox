@@ -132,6 +132,21 @@ static void sleep_set(int seconds)
     settings_save();
 }
 
+/* SFS-T01: Sounds' Timer row. Over the setting's 12 h (Until 07:00 can
+ * be nearly a day) the setting says 0, so it shows the time left
+ * (quaver_sleep_value()) */
+void quaver_sleep_set(int seconds)
+{
+    if (seconds > 12 * 60 * 60)
+    {
+        global_settings.quaver_sleep = 0;
+        sleep_start(seconds);
+        settings_save();
+    }
+    else
+        sleep_set(seconds);
+}
+
 /* --- anti-aliased shapes (as in apps/quaver_usb.c) -------------------- */
 
 /* lcd-color-common.c (not in a header): 4-bit alpha, 0 opaque, 15 clear */

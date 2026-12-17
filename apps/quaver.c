@@ -191,7 +191,10 @@ static void short_play_track_finish(unsigned short id, void *data)
     quaver_speed_track_finish(ev);  /* B1-T52: the next track's speed */
     quaver_resume_track_finish(ev); /* B1-T57: a song's position as it stops */
     quaver_briefing_track_finish(ev); /* DB-T10: the briefing played out */
+    /* SFS-T01: a sound's copies follow each other: a short one isn't
+     * damaged */
     if ((ev->flags & TEF_AUTO_SKIP) && ev->id3 &&
+        !quaver_is_sound(ev->id3->path) &&
         (ev->id3->elapsed < SHORT_PLAY_MS ||
          ev->id3->elapsed < ev->id3->length / 4))
     {
@@ -398,6 +401,7 @@ static void quaver_action_update(unsigned short id, void *data)
     quaver_kids_tick();     /* KM-T01: its limits and what may play */
     quaver_podcasts_tick(); /* B1-T43: an episode's position */
     quaver_briefing_tick(); /* DB-T10: on to briefing-next.m3u8 */
+    quaver_sounds_tick();   /* SFS-T01: a sound's loop and its timer's fade */
     quaver_speed_tick();    /* B1-T52: the speed of what plays */
     quaver_resume_tick();   /* B1-T57: the music kept for its card */
     resume_tick();
@@ -414,6 +418,7 @@ void quaver_init(void)
     quaver_kids_init();     /* KM-T01: on again if it was on */
     quaver_podcasts_init(); /* B1-T43: episode positions, pruned */
     quaver_resume_init();   /* B1-T57: the last music and episode */
+    quaver_sounds_init();   /* SFS-T01: the last sound, the timer */
     quaver_speed_init();    /* B1-T50: the saved playback speed */
     /* the USB status block: there, and no old sync shown (UTL-T13) */
     quaver_usb_status_reset();
@@ -940,6 +945,7 @@ void quaver_pending_settings_after_usb(void)
     quaver_kids_after_usb(); /* KM-T01: kids.cfg may be a new one */
     quaver_resume_after_usb(); /* B1-T57: songs or episodes a sync removed */
     quaver_briefing_forget(); /* DB-T14: a sync may have made a new one */
+    quaver_sounds_forget(); /* SFS-T01: a sync may have added or removed sounds */
 }
 
 static void pending_settings_tick(void)

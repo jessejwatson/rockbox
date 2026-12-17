@@ -518,7 +518,8 @@ static void music_follow(bool now)
 {
     int status = audio_status();
     struct mp3entry *id3 = status ? audio_current_track() : NULL;
-    if (!id3 || !id3->path[0] || quaver_is_episode(id3->path))
+    if (!id3 || !id3->path[0] || quaver_is_episode(id3->path) ||
+        quaver_is_sound(id3->path)) /* SFS-T01: not music */
     {
         music_live = false;
         was_playing = false;
@@ -604,7 +605,7 @@ void quaver_resume_music_save(void)
 void quaver_resume_track_finish(const struct track_event *ev)
 {
     if (!ev->id3 || !music_live || (ev->flags & (TEF_AUTO_SKIP | TEF_REWIND)) ||
-        quaver_is_episode(ev->id3->path))
+        quaver_is_episode(ev->id3->path) || quaver_is_sound(ev->id3->path))
         return;
     mutex_lock(&mtx);
     if (!strcmp(ev->id3->path, ms.track))
@@ -740,7 +741,8 @@ int quaver_resume_music_play(void)
 
     /* music plays (or is paused) already: it's the one kept; on with it */
     struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
-    if (id3 && id3->path[0] && !quaver_is_episode(id3->path))
+    if (id3 && id3->path[0] && !quaver_is_episode(id3->path) &&
+        !quaver_is_sound(id3->path))
     {
         if (audio_status() & AUDIO_STATUS_PAUSE)
             audio_resume();
@@ -749,7 +751,7 @@ int quaver_resume_music_play(void)
     if (!warn_on_pl_erase())
         return GO_TO_PREVIOUS;
     if (audio_status())
-        audio_stop();   /* an episode: its position is saved as it stops */
+        audio_stop();   /* an episode (its position is saved as it stops), or a sound */
 
     /* the kept playlist in place of the current one's control file */
     struct playlist_info *pl = playlist_get_current();
