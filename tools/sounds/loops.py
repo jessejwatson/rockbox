@@ -27,7 +27,7 @@ import math
 import subprocess
 
 import numpy as np
-from scipy import signal
+from scipy import ndimage, signal
 
 RATE = 48000
 FRAME = 0.050  # s: the short-term level's window
@@ -41,6 +41,8 @@ JOIN = 2.0  # s: the crossfade between stretches
 SEAM = 4.0  # s: the loop's crossfade
 SEARCH = 30.0  # s: how far back from the end the loop point is looked for
 HIGHPASS_HZ = 40.0
+CEILING_DB = -1.5  # the limiter's true-peak ceiling (the pack's is -1 dBTP)
+LIMIT_S = 0.005  # its look-ahead and release, each way
 
 
 # ---- reading and writing ----
@@ -248,6 +250,25 @@ def gain_to(x, lufs, target):
     return (x * 10 ** ((target - lufs) / 20)).astype(np.float32)
 
 
+def limit(loop, ceiling_db=CEILING_DB, rate=RATE, width=LIMIT_S):
+    """A look-ahead peak limiter that treats the loop as a circle (so the
+    seam stays seamless). The peaks it sees are 4x oversampled (true peak).
+    The gain at a peak is never above what brings it to the ceiling: it's
+    the minimum gain over a window, smoothed by an average over a window no
+    wider. Returns the loop and how many samples it turned down."""
+    c = 10 ** (ceiling_db / 20)
+    up = signal.resample_poly(np.concatenate([loop[-64:], loop, loop[:64]]), 4, 1, axis=0)[256:-256]
+    peak = np.abs(up).max(axis=1).reshape(-1, 4).max(axis=1)
+    peak = np.maximum(peak, np.abs(loop).max(axis=1))
+    g = np.minimum(1.0, c / np.maximum(peak, 1e-12))
+    if g.min() >= 1.0:
+        return loop, 0
+    w = 2 * int(width * rate) + 1
+    g = ndimage.minimum_filter1d(g, w, mode="wrap")
+    g = ndimage.uniform_filter1d(g, w, mode="wrap")
+    return (loop * g[:, None]).astype(np.float32), int((g < 0.999).sum())
+
+
 def process(x, target_s, target_lufs, rate=RATE):
     """Steps 1 to 5 on decoded sound (without the encoding): the loop and
     the report."""
@@ -257,6 +278,7 @@ def process(x, target_s, target_lufs, rate=RATE):
     loop, end = close_loop(y, rate)
     lufs, _ = loudness(loop, rate)
     loop = gain_to(loop, lufs, target_lufs)
+    loop, limited = limit(loop, rate=rate)
     lufs, peak = loudness(loop, rate)
     left = events(loop, rate)
     report = {
@@ -269,6 +291,7 @@ def process(x, target_s, target_lufs, rate=RATE):
         "loop_end_in_material_s": round(end, 1),
         "lufs": lufs,
         "true_peak_dbtp": peak,
+        "limited_ms": round(1000 * limited / rate),
         "events_left_in_loop": len(left),
         **seam_report(loop, rate),
     }

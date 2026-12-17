@@ -79,6 +79,17 @@ class Loops(unittest.TestCase):
         self.assertGreater(rep["loop_s"], 45)  # about as long as it allows
         self.assertLess(rep["loop_s"], 60)
 
+    def test_limit(self):
+        x = rain(30)
+        for t in (0.001, 10, 29.9):  # the first and last by the seam
+            bark(x, t, db=40, length=0.05)
+        y, n = loops.limit(x)
+        self.assertGreater(n, 0)
+        _, peak = loops.loudness(np.concatenate([y, y]))  # the seam too
+        self.assertLessEqual(peak, -1.0)
+        quiet = slice(int(5 * R), int(9 * R))  # away from the peaks, untouched
+        np.testing.assert_array_equal(y[quiet], x[quiet])
+
     def test_equal_power(self):
         fin, fout = loops.equal_power(1000)
         np.testing.assert_allclose(fin ** 2 + fout ** 2, 1, atol=1e-9)
