@@ -401,3 +401,16 @@ func TestNextSeenWithoutATick(t *testing.T) {
 		t.Fatal("still", n) // a Tick updates it at once
 	}
 }
+
+// A card with the day's briefing already (another computer's): that's
+// delivered, not an error to try again (DB-T17).
+func TestScheduledCardHasIt(t *testing.T) {
+	f := newSchedFixture(t, "05:30")
+	tries := 0
+	f.deliverFn = func() error { tries++; return ErrMade }
+	f.tick("2026-12-17 05:30", f.card)
+	f.tick("2026-12-17 05:40", f.card)
+	if tries != 1 || len(f.ejected) != 1 || !strings.Contains(strings.Join(f.s.Status(), "\n"), "on 1 card") {
+		t.Fatal(tries, f.ejected, f.s.Status())
+	}
+}

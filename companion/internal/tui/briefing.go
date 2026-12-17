@@ -3,6 +3,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -21,6 +23,8 @@ import (
 
 	"quaver/internal/briefing"
 	"quaver/internal/briefing/ai"
+	"quaver/internal/device"
+	qsync "quaver/internal/sync"
 )
 
 // The Daily Briefing screen (DB-T04): everything in briefing.yaml, edited
@@ -44,9 +48,10 @@ type briefingScreen struct {
 	cfg     *briefing.Config
 	base    map[string]any // briefing.yaml as loaded or last saved: what the user's edits are measured against
 	dirty   bool
-	confirm string // a section to remove, asked
-	consent bool   // sending the briefing to a cloud writer, asked
-	busy    string // "testing the writer…", "speaking…"
+	confirm string       // a section to remove, asked
+	consent bool         // sending the briefing to a cloud writer, asked
+	busy    string       // "testing the writer…", "speaking…"
+	stage   atomic.Value // string: the stage of the briefing being made (remake)
 	spin    spinner.Model
 	offDays []string // the schedule's days while it's off, for on again
 }
@@ -317,8 +322,14 @@ func (s *briefingScreen) rows(m *Model) []brow {
 	}
 
 	// When
-	add(brow{group: "When", label: "Make one at each sync", value: func() string { return onOff(c.Enabled) },
+	add(brow{group: "When", label: "Make one when syncing", value: func() string { return onOff(c.Enabled) },
 		change: func(int) { c.Enabled = !c.Enabled }})
+	add(brow{group: "When", label: "Once per day", value: func() string { // DB-T17
+		if c.Once() {
+			return "on" + sDim.Render("  one for each day it covers")
+		}
+		return "off" + sDim.Render("  a new one at every sync")
+	}, change: func(int) { c.SetOnce(!c.Once()) }})
 	add(brow{group: "When", label: "Covers tomorrow from", value: func() string { return cutoffLabel(c.Cutoff()) },
 		change: func(d int) {
 			if d == 0 {
@@ -338,6 +349,9 @@ func (s *briefingScreen) rows(m *Model) []brow {
 			return nil
 		})
 	s.scheduleRows(m, add) // DB-T12
+	add(brow{group: "When", value: func() string {
+		return sAccent.Render("Make again now") + sDim.Render("  a new one on the card plugged in, in place of the day's")
+	}, open: s.remake})
 
 	// Sections
 	for i := range c.Sections {
@@ -607,6 +621,55 @@ func (s *briefingScreen) testWriter(m *Model) tea.Cmd {
 	return tea.Batch(run, s.spin.Tick)
 }
 
+// briefingRemadeMsg is "Make again now", done: it may take minutes, so
+// Model.Update hands it to its screen whichever is on top.
+type briefingRemadeMsg struct {
+	s      *briefingScreen
+	result briefingResultMsg
+}
+
+// remake makes a new briefing with the settings on screen and puts it on
+// the card, outside a sync (DB-T17).
+func (s *briefingScreen) remake(m *Model) tea.Cmd {
+	if s.busy != "" {
+		return nil
+	}
+	mount, err := briefingCard(m)
+	if err != nil {
+		m.fail(errors.New("plug in a card: the briefing goes on it"))
+		return nil
+	}
+	cfg, err := fromMap(asMap(s.cfg)) // a copy: the screen may be edited meanwhile
+	if err != nil {
+		m.fail(err)
+		return nil
+	}
+	s.busy = "Making the briefing. It can take a few minutes…"
+	s.stage.Store("")
+	m.err, m.status = "", ""
+	deps := qsync.Deps{Log: m.env.Deps.Log, Now: m.env.Now, BriefingVoices: m.env.Deps.BriefingVoices,
+		Progress: func(e qsync.Event) {
+			if e.Phase == qsync.PhaseBriefing {
+				s.stage.Store(e.File)
+			}
+		}}
+	env := m.env.BriefingEnv()
+	run := func() tea.Msg {
+		out := briefingRemadeMsg{s: s}
+		err := qsync.MakeBriefing(context.Background(), mount, cfg, deps, env, true)
+		switch {
+		case errors.Is(err, device.ErrLocked):
+			out.result.err = errors.New("the card is being synced: try again when it's done")
+		case err != nil:
+			out.result.err = fmt.Errorf("the briefing wasn't made: %w", err)
+		default:
+			out.result.status = "A new briefing is on the card. Eject the card before you unplug it."
+		}
+		return out
+	}
+	return tea.Batch(run, s.spin.Tick)
+}
+
 func (s *briefingScreen) playSample(m *Model) tea.Cmd {
 	if s.busy != "" {
 		return nil
@@ -668,6 +731,7 @@ func (s *briefingScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 		return cmd
 	case briefingResultMsg:
 		s.busy = ""
+		s.stage.Store("")
 		if msg.err != nil {
 			m.fail(msg.err)
 		} else {
@@ -753,6 +817,14 @@ func (s *briefingScreen) update(m *Model, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
+// busyText is what it's doing, with the stage of a briefing being made.
+func (s *briefingScreen) busyText() string {
+	if st, _ := s.stage.Load().(string); st != "" {
+		return "Making the briefing: " + st
+	}
+	return s.busy
+}
+
 // shift moves a section up (−1) or down (+1).
 func (s *briefingScreen) shift(id string, d int) bool {
 	ss := s.cfg.Sections
@@ -801,7 +873,7 @@ func (s *briefingScreen) view(m *Model) string {
 		}
 	}
 	if s.busy != "" {
-		b.WriteString("\n  " + s.spin.View() + " " + sDim.Render(s.busy) + "\n")
+		b.WriteString("\n  " + s.spin.View() + " " + sDim.Render(s.busyText()) + "\n")
 	}
 	if s.dirty {
 		b.WriteString("\n" + sAccent.Render("  Unsaved changes: press ctrl+s or w to save") + "\n")

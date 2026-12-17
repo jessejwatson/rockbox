@@ -44,7 +44,7 @@ func (s *briefingScreen) scheduleRows(m *Model, add func(brow)) {
 	}
 	add(brow{group: "When", label: "Scheduled run", value: func() string {
 		if !sched.On() {
-			return "off" + sDim.Render("  only at each sync")
+			return "off" + sDim.Render("  only when syncing")
 		}
 		return sched.At
 	}, change: func(d int) {
@@ -116,7 +116,7 @@ func (s *briefingScreen) scheduleRows(m *Model, add func(brow)) {
 }
 
 func (s *briefingScreen) scheduleTimePrompt(m *Model, at string) tea.Cmd {
-	return m.push(newTextPrompt("Scheduled run", `The time, 24-hour (05:30); "off": only at each sync`, at, func(v string) error {
+	return m.push(newTextPrompt("Scheduled run", `The time, 24-hour (05:30); "off": only when syncing`, at, func(v string) error {
 		sc, _ := s.cfg.ScheduleOf()
 		if v == "" || strings.EqualFold(v, "off") {
 			s.offDays = sc.Days
@@ -157,7 +157,7 @@ func daysLabel(days []string) string {
 // 05:30 (in 7h 12m)".
 func nextRunLabel(c *briefing.Config, sc briefing.Schedule, now time.Time) string {
 	if !c.Enabled { // the scheduler makes none while the briefing is off
-		return sAccent.Render("none: the briefing is off (Make one at each sync)")
+		return sAccent.Render("none: the briefing is off (Make one when syncing)")
 	}
 	loc, err := c.Location()
 	if err != nil {

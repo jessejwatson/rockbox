@@ -129,7 +129,11 @@ func (s *Session) estimate(t Timings) *Estimate {
 		return est
 	}
 	vc, _ := voice.ConfigOf(cfg.Voice)
-	s.briefStages = t.BriefingEstimate(writerKind(cfg), vc.EngineName(), s.briefingReady(cfg))
+	day := s.briefingToday(cfg)
+	if day.made && day.ready == "" {
+		return est // the card's is kept (DB-T17): no share
+	}
+	s.briefStages = t.BriefingEstimate(writerKind(cfg), vc.EngineName(), day.ready != "")
 	est.Briefing = stagesTotal(s.briefStages)
 	return est
 }
@@ -140,20 +144,6 @@ func writerKind(cfg *briefing.Config) string {
 		return "ai"
 	}
 	return "template"
-}
-
-// briefingReady reports whether a briefing prepared ahead of time is
-// there for the day this sync's would cover (deliverReady puts it on).
-func (s *Session) briefingReady(cfg *briefing.Config) bool {
-	if s.Deps.BriefingReady == nil {
-		return false
-	}
-	loc, err := cfg.Location()
-	if err != nil {
-		return false
-	}
-	_, ok := s.Deps.BriefingReady(briefing.CoversDay(s.Now(), loc, cfg.Cutoff()).Format("2006-01-02"))
-	return ok
 }
 
 // BriefingStageText is what the screens say of a briefing stage:

@@ -53,6 +53,7 @@ func (s *Session) afterWrite(cfg *briefing.Config) func(context.Context, briefin
 // warning: the briefing goes ahead without a pick.
 func (s *Session) briefingAfter(ctx context.Context, cfg *briefing.Config, f briefing.Facts, sc *briefing.Script) {
 	s.briefStage(BriefStageAfter, 0, 0) // DB-T15
+	s.afterSum = afterSum(cfg)          // DB-T17
 	set, err := after.Load(cfg)
 	if err != nil {
 		s.Log.Warn("briefing: nothing set to play after it", "err", err)
@@ -203,6 +204,11 @@ func (s *Session) afterDelivered(ctx context.Context, cfg *briefing.Config) {
 	}
 	var sc briefing.Script
 	s.briefingAfter(ctx, cfg, f, &sc)
+	if ctx.Err() == nil {
+		s.mu.Lock()
+		st.After = s.afterSum
+		s.mu.Unlock()
+	}
 	if st.Notes == "" || s.DryRun {
 		return
 	}

@@ -5,6 +5,7 @@ package briefing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -54,8 +55,13 @@ var Prepare func(ctx context.Context, f Facts, s Script, cfg *Config, dir string
 // sync does (the same files, folder and rules; recorded in its
 // state.json). It takes the card's lock itself: device.ErrLocked if a sync
 // holds it. The same briefing (the same day, script and voice) already on
-// the card isn't copied again.
+// the card isn't copied again. ErrMade: the card has another for that day,
+// which stays (DB-T17).
 var Deliver func(ctx context.Context, mount, dir string, cfg *Config, log *slog.Logger) error
+
+// ErrMade says the day's briefing is on the card, so no other was made or
+// put on it (Config.Once, DB-T17).
+var ErrMade = errors.New("already made")
 
 // PreparedFile is the name of a prepared dir's record, written last.
 const PreparedFile = "prepared.json"

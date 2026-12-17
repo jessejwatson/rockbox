@@ -35,9 +35,10 @@ import (
 // It's recorded in state.json (State.Briefing), and only those files are
 // ever changed: a new briefing replaces the one before (one on the card).
 // A new day's file has a new name, so the player shows it as New, and
-// podcasts.state keeps its position like any episode's. Made again for the
-// same day, it replaces that day's file, unless what's said and the voice
-// are the same (then it isn't spoken again). Any failure is a warning: the
+// podcasts.state keeps its position like any episode's. One is made for each
+// day (DB-T17, briefingonce.go). Made again for the same day, it replaces
+// that day's file, unless what's said and the voice are the same (then it
+// isn't spoken again, unless the user asked for a new one). Any failure is a warning: the
 // sync's result doesn't change.
 
 // BriefingShow is the briefing's show: its folder in Podcasts and its
@@ -78,13 +79,24 @@ var briefingEngines = func() []voice.Engine { return voice.Engines(voice.TTSDir(
 // outside a sync (the sync itself uses makeBriefing): the card is locked
 // as a sync locks it, and its state.json is read and saved. deps gives the
 // log, the time, progress and the voices; env the sources' environment
-// (nil for the defaults; there's nothing new on the card). The error is
-// the briefing's, or why the card can't take it.
-func MakeBriefing(ctx context.Context, mount string, cfg *briefing.Config, deps Deps, env *briefing.Env) error {
+// (nil for the defaults; there's nothing new on the card). force makes a
+// new one even if the day's is there, in its place; without it that's
+// briefing.ErrMade, and one prepared ahead of time is put on the card, as
+// at a sync (DB-T17). The error is the briefing's, or why the card can't
+// take it.
+func MakeBriefing(ctx context.Context, mount string, cfg *briefing.Config, deps Deps, env *briefing.Env, force bool) error {
 	if cfg == nil {
 		return errors.New("no briefing config")
 	}
 	return onCard(mount, deps, func(s *Session) error {
+		s.briefingForce = force
+		day := s.briefingToday(cfg)
+		if day.ready != "" && s.deliverReady(ctx, cfg, day.ready) {
+			return nil
+		}
+		if day.made {
+			return fmt.Errorf("%w for %s", briefing.ErrMade, day.covers.Format("Mon 2 Jan"))
+		}
 		if env == nil {
 			env = &briefing.Env{}
 		}
@@ -97,6 +109,9 @@ func MakeBriefing(ctx context.Context, mount string, cfg *briefing.Config, deps 
 		return briefing.Run(ctx, cfg, env, mount, s.Now())
 	})
 }
+
+// prepareNow is when PrepareBriefing makes one (tests set it).
+var prepareNow = time.Now
 
 // PrepareBriefing is briefing.Prepare: the script spoken into dir, off
 // the card (DB-T07's schedule makes it ahead of time).
@@ -111,7 +126,7 @@ func PrepareBriefing(ctx context.Context, f briefing.Facts, sc briefing.Script, 
 	if err != nil {
 		return err
 	}
-	_, err = p.prepare(ctx, dir, time.Now(), nil)
+	_, err = p.prepare(ctx, dir, prepareNow(), nil)
 	if err == nil {
 		log.Info("briefing: prepared", "dir", dir, "covers", p.covers, "engine", p.ch.Engine.Name(), "voice", p.ch.Voice)
 	}
@@ -127,6 +142,16 @@ func DeliverBriefing(ctx context.Context, mount, dir string, cfg *briefing.Confi
 		return ctx.Err()
 	}
 	return onCard(mount, Deps{Log: log}, func(s *Session) error {
+		if rec, err := briefing.ReadPrepared(dir); err == nil && cfg != nil && cfg.Once() && s.briefingOnCard(rec.Covers) &&
+			!s.briefingSame(s.State.Briefing.Path, rec.Sum) { // DB-T17
+			loc, err := cfg.Location()
+			if err != nil {
+				return err
+			}
+			if day, err := time.ParseInLocation("2006-01-02", rec.Covers, loc); err != nil || !s.morningRun(dir, day) {
+				return briefing.ErrMade
+			}
+		}
 		if err := s.deliverBriefing(dir); err != nil {
 			return err
 		}
@@ -179,11 +204,15 @@ func (s *Session) produceBriefing(ctx context.Context, f briefing.Facts, sc brie
 	if err != nil {
 		return err
 	}
-	if s.briefingSame(BriefingPath(p.covers), p.sum) {
-		s.Log.Info("briefing: the same as the one on the card; not spoken again", "path", BriefingPath(p.covers))
+	dest := s.briefingDest(p.covers)
+	if s.briefingSame(dest, p.sum) {
+		s.Log.Info("briefing: the same as the one on the card; not spoken again", "path", dest)
+		s.mu.Lock()
+		s.State.Briefing.After = s.afterSum
+		s.mu.Unlock()
 		return nil
 	}
-	if err := s.briefingFree(BriefingPath(p.covers)); err != nil {
+	if err := s.briefingFree(dest); err != nil {
 		return err
 	}
 	work, err := voice.WorkDir()
@@ -288,10 +317,10 @@ func (p *briefingPlan) prepare(ctx context.Context, dir string, now time.Time, p
 	return rec, nil
 }
 
-// briefingSame: the briefing at dest with sum is the one on the card.
+// briefingSame: the briefing at dest with sum is the one on the card, whole.
 func (s *Session) briefingSame(dest, sum string) bool {
 	old := s.State.Briefing
-	return old != nil && old.Path == dest && old.Sum == sum && exists(s.abs(dest))
+	return old != nil && old.Path == dest && old.Sum == sum && s.briefingOnCard(old.Covers)
 }
 
 // briefingFree: dest is Quaver's to write (not a file it didn't write).
@@ -311,7 +340,7 @@ func (s *Session) deliverBriefing(dir string) error {
 	if err != nil {
 		return fmt.Errorf("no briefing prepared in %s: %w", dir, err)
 	}
-	dest := BriefingPath(rec.Covers)
+	dest := s.briefingDest(rec.Covers)
 	if s.briefingSame(dest, rec.Sum) {
 		s.Log.Info("briefing: the same as the one on the card; not copied again", "path", dest)
 		return nil
@@ -341,7 +370,7 @@ func (s *Session) deliverBriefing(dir string) error {
 	}
 	old := s.State.Briefing
 	st := &device.BriefingState{Path: dest, Size: size, Covers: rec.Covers, Made: rec.Made, Sum: rec.Sum,
-		Engine: rec.Engine, Voice: rec.Voice}
+		Engine: rec.Engine, Voice: rec.Voice, After: s.afterSum}
 	if old != nil {
 		st.Cover = old.Cover
 	}

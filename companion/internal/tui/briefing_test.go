@@ -17,6 +17,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"quaver/internal/briefing"
+	"quaver/internal/briefing/voice"
+	"quaver/internal/device"
 )
 
 // bkey is a key, with the arrows and space.
@@ -109,7 +111,7 @@ func capture(t *testing.T, m *Model, name string) string {
 // When: on at sync, the cutoff hour, the time zone; saved with w.
 func TestBriefingWhen(t *testing.T) {
 	m, _ := newBriefingModel(t)
-	toRow(t, m, "Make one at each sync")
+	toRow(t, m, "Make one when syncing")
 	bpress(t, m, "space")
 	toRow(t, m, "Covers tomorrow from")
 	bpress(t, m, "left", "left")
@@ -540,5 +542,50 @@ func TestMergeEditsSections(t *testing.T) {
 	got = mergeEdits(base, mine, disk).(map[string]any)["sections"]
 	if want := l(sec("c", "y"), sec("a", ""), sec("b", ""), sec("e", "")); !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v", got)
+	}
+}
+
+// DB-T17: once per day, and "Make again now" on the card plugged in, whose
+// result arrives even from another screen.
+func TestBriefingOnceAndRemake(t *testing.T) {
+	m, f := newBriefingModel(t)
+	f.env.Deps.BriefingVoices = func() []voice.Engine {
+		return []voice.Engine{&voice.Fake{ID: voice.Kokoro, PerWord: 0.05}, &voice.Fake{ID: voice.Fallback(voice.Engines(t.TempDir())).Name(), PerWord: 0.05}}
+	}
+	f.env.BriefingEnv = func() *briefing.Env { return &briefing.Env{} }
+	s := m.top().(*briefingScreen)
+	s.cfg.Sections = []briefing.SectionConfig{{ID: "new-on-card", Kind: briefing.KindNewOnCard, Enabled: true}}
+	toRow(t, m, "Once per day")
+	if v := capture(t, m, "7-briefing-once"); !strings.Contains(v, "Once per day             on") || !strings.Contains(v, "Make again now") {
+		t.Fatal(v)
+	}
+	bpress(t, m, "space", "w")
+	if c := loadBriefing(t); c.Once() {
+		t.Fatal("still once per day")
+	}
+	bpress(t, m, "space", "w")
+	if c := loadBriefing(t); !c.Once() || c.OncePerDay == nil {
+		t.Fatal("not once per day")
+	}
+	for i := range 2 {
+		toRow(t, m, "Make again now")
+		_, cmd := m.Update(bkey("enter"))
+		if cmd == nil || !strings.Contains(plain(m.View()), "Making the briefing") {
+			t.Fatal(plain(m.View()))
+		}
+		bpress(t, m, "esc") // Home
+		for _, c := range cmd().(tea.BatchMsg) {
+			if msg, ok := c().(briefingRemadeMsg); ok {
+				m.Update(msg)
+			}
+		}
+		if s.busy != "" || m.err != "" || !strings.Contains(m.status, "A new briefing is on the card") {
+			t.Fatalf("busy %q, err %q, status %q", s.busy, m.err, m.status)
+		}
+		st, err := device.LoadState(f.card)
+		if err != nil || st.Briefing == nil || strings.Contains(st.Briefing.Path, "Briefing 2") != (i == 1) {
+			t.Fatalf("%v %+v", err, st.Briefing)
+		}
+		m.push(s)
 	}
 }

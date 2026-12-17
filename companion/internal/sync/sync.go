@@ -269,7 +269,10 @@ type Session struct {
 	podMarks        *podcast.State
 	removedEpisodes []string
 	podDownloaded   int
-	briefingDone    bool // the briefing was made (or failed) this sync
+	briefingDone    bool   // the briefing was made (or failed, or kept) this sync
+	briefingForce   bool   // made again whatever is on the card (DB-T17: MakeBriefing)
+	briefingQuiet   bool   // its stages aren't said (a kept one's pick)
+	afterSum        string // the settings of the last pick (BriefingState.After)
 	// DB-T15: the briefing's expected stages (Session.estimate), and its
 	// tracker while it's made
 	briefStages []briefStage

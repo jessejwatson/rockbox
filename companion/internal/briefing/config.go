@@ -22,8 +22,12 @@ import (
 // from config.yaml, so it can be synced with the card's settings (DB-T8).
 // Every section has a stable id.
 type Config struct {
-	// Enabled makes a briefing at each sync (off by default).
+	// Enabled makes a briefing at a sync (off by default).
 	Enabled bool `yaml:"enabled"`
+	// OncePerDay makes only one for each day it covers: a sync whose day's
+	// is on the card makes no other (DB-T17). nil is true; false makes one
+	// at every sync.
+	OncePerDay *bool `yaml:"once_per_day,omitempty"`
 	// Timezone is the IANA zone the briefing's day and times are in
 	// ("Australia/Sydney"); "" is this computer's.
 	Timezone string `yaml:"timezone,omitempty"`
@@ -300,6 +304,13 @@ func DefaultConfig() *Config {
 		{ID: "new-on-card", Kind: KindNewOnCard, Enabled: true},
 	}}
 }
+
+// Once says only one briefing is made for each day (OncePerDay).
+func (c *Config) Once() bool { return c.OncePerDay == nil || *c.OncePerDay }
+
+// SetOnce sets OncePerDay. Always written out, so a change back to the
+// default travels with the card's settings too.
+func (c *Config) SetOnce(on bool) { c.OncePerDay = &on }
 
 // Cutoff is the cutoff hour.
 func (c *Config) Cutoff() int {

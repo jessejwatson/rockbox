@@ -420,7 +420,7 @@ func TestBriefingEndToEndOutsideASync(t *testing.T) {
 	d.BriefingVoices = func() []voice.Engine { return []voice.Engine{e.engine, e.fb} }
 	env := &briefing.Env{HTTP: e.world.Client(), URLs: briefing.BaseURLs{Geocoding: e.world.URL, Forecast: e.world.URL}}
 	e.engine.Said = nil
-	if err := MakeBriefing(context.Background(), e.card, e.cfg, d, env); err != nil {
+	if err := MakeBriefing(context.Background(), e.card, e.cfg, d, env, false); err != nil {
 		t.Fatalf("%v\n%s", err, e.logs)
 	}
 	st := e.state().Briefing
@@ -472,7 +472,8 @@ func TestBriefingEndToEndScheduled(t *testing.T) {
 	}
 	engines := briefingEngines
 	briefingEngines = func() []voice.Engine { return []voice.Engine{e.engine, e.fb} }
-	t.Cleanup(func() { briefingEngines = engines })
+	prepareNow = func() time.Time { return e.now }
+	t.Cleanup(func() { briefingEngines, prepareNow = engines, time.Now })
 	var unmounted, ejected, mounted []string
 	sch := &briefing.Scheduler{
 		Load: func() (*briefing.Config, error) { return e.cfg, nil },
