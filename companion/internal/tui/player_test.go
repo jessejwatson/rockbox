@@ -16,6 +16,7 @@ import (
 	"quaver/internal/cardsettings"
 	"quaver/internal/config"
 	"quaver/internal/keychain"
+	"quaver/internal/profile"
 	"quaver/internal/vault"
 )
 
@@ -460,6 +461,10 @@ func TestPlayerScreenSettingsOff(t *testing.T) {
 func TestInTUI(t *testing.T) {
 	a := cardsettings.LeftOffFix(vault.None)
 	if got := inTUI(a); strings.Contains(got, "quaver vault") || !strings.Contains(got, "press v on Home") {
+		t.Error(got)
+	}
+	ps := &cardsettings.Profiles{Enabled: "1", Waiting: []string{"update_feed"}, List: []profile.Profile{{ID: "1", Name: "My Mac"}}}
+	if got := inTUI(ps.WaitingNote()); strings.Contains(got, "quaver profile") || !strings.HasSuffix(got, "press v on Home, then Profiles") {
 		t.Error(got)
 	}
 }
