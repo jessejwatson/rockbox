@@ -212,9 +212,10 @@ func holdLock(p string, mine LockInfo) func() {
 		b, err := os.ReadFile(p)
 		return err == nil && json.Unmarshal(b, &li) == nil && li.PID == mine.PID && li.Host == mine.Host && li.Since.Equal(mine.Since)
 	}
+	every := LockRefresh // read here, not in the goroutine: tests change it (B1-T73)
 	go func() {
 		defer close(done)
-		t := time.NewTicker(LockRefresh)
+		t := time.NewTicker(every)
 		defer t.Stop()
 		for {
 			select {
