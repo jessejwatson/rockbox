@@ -63,7 +63,7 @@ func (s *Settings) Cfg(onCard func(Item) bool) []byte {
 	}
 	for _, k := range Kinds {
 		for _, it := range s.Allowed {
-			if it.Kind != k || !it.Valid() || strings.ContainsAny(it.Path, "\r\n") || onCard != nil && !onCard(it) {
+			if it.Kind != k || !it.Valid() || onCard != nil && !onCard(it) {
 				continue
 			}
 			fmt.Fprintf(&b, "%s: %s\n", it.Kind, it.Path)

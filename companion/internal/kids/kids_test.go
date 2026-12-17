@@ -54,7 +54,7 @@ func TestAllowRemove(t *testing.T) {
 	for _, bad := range []struct {
 		k Kind
 		p string
-	}{{Album, "/Music/Wiggles"}, {Artist, "/Podcasts/x"}, {Playlist, "/Playlists/x.txt"}, {Podcast, "/Podcasts/../etc"}, {Artist, "/"}} {
+	}{{Album, "/Music/Wiggles"}, {Artist, "/Podcasts/x"}, {Playlist, "/Playlists/x.txt"}, {Podcast, "/Podcasts/../etc"}, {Artist, "/"}, {Artist, "/Music/x\nalbum: /etc"}} {
 		if err := s.Allow(bad.k, bad.p); err == nil {
 			t.Errorf("%s %q allowed", bad.k, bad.p)
 		}

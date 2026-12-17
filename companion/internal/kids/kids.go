@@ -85,8 +85,8 @@ func (i Item) Name() string {
 // the root).
 func CleanPath(p string) (string, bool) {
 	p = strings.TrimSpace(strings.ReplaceAll(p, `\`, "/"))
-	if p == "" || strings.ContainsRune(p, 0) {
-		return "", false
+	if p == "" || strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return "", false // a line of its own in kids.cfg
 	}
 	for _, part := range strings.Split(p, "/") {
 		if part == ".." {
