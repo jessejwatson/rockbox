@@ -315,3 +315,17 @@ func TestSyncBriefingProgress(t *testing.T) {
 		t.Fatalf("%+v", tm)
 	}
 }
+
+// Sleep & Focus Sounds (SFS-T02), after the briefing, have their share:
+// the percent moves through them, not after.
+func TestOverallPercentSounds(t *testing.T) {
+	st := &Status{Stage: StageRunning, Estimate: &Estimate{Download: 10, Briefing: 10, Sounds: 20}}
+	at := func(e Event) int { st.Event = e; return overallPercent(st, Event{Bytes: 1, TotalBytes: 1}) }
+	total := 10 + 10 + 20 + 2.0 // the rest: at least 2 s
+	before := at(Event{Phase: PhaseBriefing, Percent: 10000})
+	half := at(Event{Phase: PhaseSounds, Done: 1, Total: 2})
+	after := at(Event{Phase: "lyrics"})
+	if math.Abs(float64(before)-21/total*10000) > 2 || math.Abs(float64(half)-31/total*10000) > 2 || after <= half {
+		t.Fatal(before, half, after)
+	}
+}

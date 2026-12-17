@@ -3237,11 +3237,13 @@ seconds:
 - **Downloads:** the plan's bytes (`AddBytes`) over this computer's recent download rate. That's the median of the
   last 5 syncs that downloaded at least 8 MB for at least 5 s, or 3 MB/s before any. Without sizes it's 3 s a file.
 - **The briefing:** the sum of its stages' estimates (below), or 0 when it's off or already made this sync.
+- **Sleep & Focus Sounds** (SFS-T02, copied after the briefing): 5 s for each sound to add.
 - **The rest:** cover art, notes and chapters before the briefing, lyrics and playlists after. It's 4% of the
-  other two, at least 2 s, half before the briefing and half after.
+  others, at least 2 s, half before the briefing and half after.
 
 The percentage is each part's share times how far along it is. Downloads go by bytes (or files). Art, notes and
-chapters go by their counts. The briefing uses its own fraction (`Event.Percent` on `PhaseBriefing` events). Lyrics
+chapters go by their counts. The briefing uses its own fraction (`Event.Percent` on `PhaseBriefing` events). Sounds
+go by their count. Lyrics
 go by count, up to 80% of their half. The percentage never goes down: a resume, or an event from an earlier step,
 leaves it where it was. It stays at most 99% (`RunningMax`) until the final status, which alone says 100%.
 

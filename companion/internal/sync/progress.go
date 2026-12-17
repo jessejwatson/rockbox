@@ -30,7 +30,12 @@ import (
 type Estimate struct {
 	Download float64 `json:"download"`
 	Briefing float64 `json:"briefing"`
+	Sounds   float64 `json:"sounds,omitempty"` // Sleep & Focus Sounds to copy (SFS-T02), after the briefing
 }
+
+// secsPerSound is a sound's guess: made (a noise, encoded) or downloaded,
+// then copied.
+const secsPerSound = 5.0
 
 // restShare is the part of the whole for everything besides the downloads
 // and the briefing, at least restMin seconds: half before the briefing,
@@ -53,8 +58,8 @@ func overallPercent(st *Status, dl Event) int {
 	if est == nil || st.Stage == StagePreparing || st.Stage == StagePlanned {
 		return -1
 	}
-	d, b := max(est.Download, 0), max(est.Briefing, 0)
-	r := max((d+b)*restShare, restMin)
+	d, b, so := max(est.Download, 0), max(est.Briefing, 0), max(est.Sounds, 0)
+	r := max((d+b+so)*restShare, restMin)
 	r1, r2 := r/2, r/2
 	e := st.Event
 	frac := func(done, total int) float64 {
@@ -63,7 +68,7 @@ func overallPercent(st *Status, dl Event) int {
 		}
 		return min(float64(done)/float64(total), 1)
 	}
-	var fd, f1, fb, f2 float64
+	var fd, f1, fb, fs, f2 float64
 	switch e.Phase {
 	case "", "remove", PhasePaused:
 	case "download":
@@ -72,19 +77,21 @@ func overallPercent(st *Status, dl Event) int {
 		fd, f1 = 1, frac(e.Done, e.Total)
 	case PhaseBriefing:
 		fd, f1, fb = 1, 1, min(max(float64(e.Percent)/10000, 0), 1)
+	case PhaseSounds:
+		fd, f1, fb, fs = 1, 1, 1, frac(e.Done, e.Total)
 	case "lyrics":
-		fd, f1, fb, f2 = 1, 1, 1, frac(e.Done, e.Total)*0.8
+		fd, f1, fb, fs, f2 = 1, 1, 1, 1, frac(e.Done, e.Total)*0.8
 	case "playlists":
-		fd, f1, fb, f2 = 1, 1, 1, 0.8
+		fd, f1, fb, fs, f2 = 1, 1, 1, 1, 0.8
 	case "done":
-		fd, f1, fb, f2 = 1, 1, 1, 1
+		fd, f1, fb, fs, f2 = 1, 1, 1, 1, 1
 	default:
 		return -1 // not a running sync's phase
 	}
 	if e.Phase == "download" || e.Phase == "remove" || e.Phase == "" {
 		fd = max(fd, downloadFrac(st, dl)) // a removal after some downloads (a resume)
 	}
-	p := (d*fd + r1*f1 + b*fb + r2*f2) / (d + r + b)
+	p := (d*fd + r1*f1 + b*fb + so*fs + r2*f2) / (d + r + b + so)
 	return min(int(p*10000), RunningMax)
 }
 
@@ -114,6 +121,7 @@ func (s *Session) estimate(t Timings) *Estimate {
 		} else if n := len(p.Add) + len(p.Replace); n > 0 {
 			est.Download = float64(n) * secsPerFile // sizes not known
 		}
+		est.Sounds = float64(len(p.SoundsAdd)) * secsPerSound
 	}
 	s.briefStages = nil
 	cfg := s.Deps.Briefing
