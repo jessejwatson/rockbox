@@ -23,7 +23,10 @@ var localWords = []string{"path", "paths", "dir", "folder", "file", "cache", "co
 	"bin", "binary", "executable", "socket",
 	// the scheduled briefing (DB-T07) is made by the computer the card is
 	// left plugged into: on every computer, each would make one
-	"schedule"}
+	"schedule",
+	// a cloud voice's go-ahead to send the script away (DB-T13): each
+	// computer's own, so a card doesn't bring it to another
+	"consent"}
 
 // addressWords are a service's address (the local Ollama), outside sections.
 var addressWords = []string{"url", "endpoint", "host", "port", "server", "address"}

@@ -25,6 +25,14 @@ var Voices func(ctx context.Context, vc VoiceConfig) ([]VoiceChoice, error)
 // VoiceChoice is one voice to choose from.
 type VoiceChoice struct {
 	ID, Label string
+	// Engine is the voice's engine (VoiceConfig's engine setting); "" the
+	// configured one.
+	Engine string
+	// Accent (en-GB, en-AU…) and Gender (male, female), "" if unknown.
+	Accent, Gender string
+	// Cloud, for a voice that sends the script away to be spoken, is what
+	// the user agrees to first ("" for a local voice).
+	Cloud string
 }
 
 // SampleText is what "play a sample" says.

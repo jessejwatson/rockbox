@@ -32,13 +32,32 @@ type Episode struct {
 	Chapters []podcast.Chapter // one per section spoken, the first at 0
 	Engine   string
 	Voice    string
+	// Warning says the choice's Fallback spoke it, and why ("" if not).
+	Warning string
 }
 
 // Render speaks the sections with the choice and writes the episode to
 // out (an MP3). Work files go in tmp. A section with no text is left out;
-// an error from the engine stops it. progress, if set, is told before
+// an error from the engine stops it, unless the choice has a Fallback:
+// then the fallback speaks all of it again (one voice throughout, the
+// chapters its own), with a Warning. progress, if set, is told before
 // each section.
 func Render(ctx context.Context, ch Choice, sections []Section, tags Tags, tmp, out string, progress func(done, total int)) (*Episode, error) {
+	ep, err := render(ctx, ch, sections, tags, tmp, out, progress)
+	if err == nil || ch.Fallback == nil || ctx.Err() != nil {
+		return ep, err
+	}
+	fb := *ch.Fallback
+	fb.Fallback = nil
+	ep, ferr := render(ctx, fb, sections, tags, tmp, out, progress)
+	if ferr != nil {
+		return nil, fmt.Errorf("%v; and the %s voice: %w", err, fb.Engine.Name(), ferr)
+	}
+	ep.Warning = fmt.Sprintf("the %s voice failed (%v): the %s voice spoke it instead", ch.Engine.Name(), err, fb.Engine.Name())
+	return ep, nil
+}
+
+func render(ctx context.Context, ch Choice, sections []Section, tags Tags, tmp, out string, progress func(done, total int)) (*Episode, error) {
 	var parts []PCM
 	var titles []string
 	for i, s := range sections {
