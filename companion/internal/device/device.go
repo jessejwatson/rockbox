@@ -305,6 +305,24 @@ type State struct {
 	// Briefing is the Daily Briefing on the card (DB-T03), nil for none:
 	// one episode in /Podcasts/Daily Briefing, replaced by the next.
 	Briefing *BriefingState `json:"briefing,omitempty"`
+	// Sounds are the sounds Quaver put in /Sounds, by id: with
+	// credits.txt and database.ignore (SoundsFiles), the only files there
+	// it changes (SFS-T02).
+	Sounds      map[string]SoundState `json:"sounds,omitempty"`
+	SoundsFiles []string              `json:"sounds_files,omitempty"`
+}
+
+// SoundState is one sound on the card.
+type SoundState struct {
+	Path    string `json:"path"`
+	Size    int64  `json:"size"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Credit  string `json:"credit"`
+	// From is the computer whose own folder it came from; "" for the
+	// sounds every computer has. Only that computer replaces it, or takes
+	// its absence from the folder as deleted.
+	From string `json:"from,omitempty"`
 }
 
 // BriefingState is the Daily Briefing episode Quaver put on the card, and

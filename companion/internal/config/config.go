@@ -70,6 +70,9 @@ type Config struct {
 	// Podcasts are the shows this computer subscribes to (B1-T39); each
 	// card's device.yaml says which of them it takes.
 	Podcasts Podcasts `yaml:"podcasts"`
+	// Sounds is where this computer's own sounds are (SFS-T02); each
+	// card's device.yaml says which sounds it takes.
+	Sounds Sounds `yaml:"sounds,omitempty"`
 
 	// SyncSettings: the settings that aren't secret or this computer's own
 	// travel on the card (DB-T08: cardsettings). Unset means on. SyncAbout:
@@ -361,6 +364,18 @@ func (p *DevicePodcasts) Wants(feedURL string) bool {
 	return false
 }
 
+// Sounds are this computer's settings for Sleep & Focus Sounds (SFS-T02).
+// A folder's path means nothing on another computer, so it never travels.
+type Sounds struct {
+	ExtraDir string `yaml:"extra_dir,omitempty"` // the person's own sounds; "" for none
+}
+
+// DeviceSounds is a card's Sleep & Focus Sounds (SFS-T02).
+type DeviceSounds struct {
+	Enabled bool     `yaml:"enabled"`
+	Items   []string `yaml:"items"` // sounds' ids (internal/sounds)
+}
+
 // Device is .quaver/device.yaml.
 type Device struct {
 	ID            string         `yaml:"id"`
@@ -377,6 +392,7 @@ type Device struct {
 	ReserveMB     int            `yaml:"reserve_mb"`
 	EjectWhenDone bool           `yaml:"eject_when_done"`
 	Podcasts      DevicePodcasts `yaml:"podcasts"`
+	Sounds        DeviceSounds   `yaml:"sounds"`
 }
 
 // NewDevice returns a device config with defaults and a fresh id.
@@ -393,6 +409,7 @@ func NewDevice(name string) *Device {
 		ReserveMB:     500,
 		EjectWhenDone: true,
 		Podcasts:      DevicePodcasts{Enabled: true, Shows: "all", Selected: []string{}, Keep: 2, RemovePlayed: true},
+		Sounds:        DeviceSounds{Items: []string{}},
 	}
 }
 

@@ -196,6 +196,8 @@ func phaseMessage(phase string) string {
 		return "Daily Briefing"
 	case "lyrics":
 		return "Lyrics"
+	case PhaseSounds:
+		return "Sounds"
 	case "playlists", "done":
 		return "Playlists"
 	}

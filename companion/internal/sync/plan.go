@@ -30,19 +30,24 @@ type Item struct {
 
 // Plan is the result of planning.
 type Plan struct {
-	Wanted      map[string]*Item
-	Add         []*Item
-	Replace     []*Item
-	Remove      []string
-	AddBytes    int64
-	RemoveBytes int64
-	Playlists   map[string][]string          // file name -> song ids
-	PlaylistIDs map[string]subsonic.Playlist // file name -> the server playlist (ID, Name)
-	Favourites  []string                     // favourite song ids (merged)
-	FillDropped int
-	Free        uint64
-	Reserve     uint64
-	Reasons     map[string]int // Add/Replace counts by Item.Reason
+	Wanted  map[string]*Item
+	Add     []*Item
+	Replace []*Item
+	Remove  []string
+	// Sleep & Focus Sounds (SFS-T02): how many will be on the card, the
+	// ones to copy and the ids to remove
+	SoundsOn     int
+	SoundsAdd    []soundJob
+	SoundsRemove []string
+	AddBytes     int64
+	RemoveBytes  int64
+	Playlists    map[string][]string          // file name -> song ids
+	PlaylistIDs  map[string]subsonic.Playlist // file name -> the server playlist (ID, Name)
+	Favourites   []string                     // favourite song ids (merged)
+	FillDropped  int
+	Free         uint64
+	Reserve      uint64
+	Reasons      map[string]int // Add/Replace counts by Item.Reason
 	// Podcasts (B1-T40): the wanted episodes by key, the ones kept though
 	// not wanted (their feed failed this time), each show folder's artwork
 	// URL and show.txt (B1-T59), and how many episodes Add and Remove hold
@@ -228,6 +233,7 @@ func (s *Session) diff(p *Plan) {
 	}
 	sort.Strings(p.Remove)
 	s.diffPodcasts(p) // after the music (B1-T40)
+	s.diffSounds(p)
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -341,6 +347,7 @@ func (p *Plan) Summary() string {
 	if len(p.Episodes) > 0 || p.EpisodesRemove > 0 {
 		fmt.Fprintf(&b, "Podcasts: %d episodes   Add: %d   Remove: %d\n", len(p.Episodes), p.EpisodesAdd, p.EpisodesRemove)
 	}
+	b.WriteString(soundsLine(p.SoundsOn, len(p.SoundsAdd), len(p.SoundsRemove)))
 	if p.PodcastNote != "" {
 		fmt.Fprintf(&b, "Podcasts: none, because %s\n", p.PodcastNote)
 	}
@@ -417,15 +424,20 @@ type PlanInfo struct {
 	FillDropped int    `json:"fill_dropped,omitempty"`
 	// podcast episodes wanted, to add and to remove (B1-T40); Add and
 	// Remove count them too
-	Episodes       int            `json:"episodes,omitempty"`
-	EpisodesAdd    int            `json:"episodes_add,omitempty"`
-	EpisodesRemove int            `json:"episodes_remove,omitempty"`
-	PodcastNote    string         `json:"podcast_note,omitempty"`
-	Reasons        map[string]int `json:"reasons,omitempty"`
-	Sources        map[string]int `json:"sources,omitempty"` // wanted songs by Item.Source
-	AddPaths       []string       `json:"add_paths,omitempty"`
-	ReplacePaths   []string       `json:"replace_paths,omitempty"`
-	RemovePaths    []string       `json:"remove_paths,omitempty"`
+	Episodes       int    `json:"episodes,omitempty"`
+	EpisodesAdd    int    `json:"episodes_add,omitempty"`
+	EpisodesRemove int    `json:"episodes_remove,omitempty"`
+	PodcastNote    string `json:"podcast_note,omitempty"`
+	// Sleep & Focus Sounds chosen, to copy and to remove (SFS-T02); not
+	// in Add and Remove
+	Sounds       int            `json:"sounds,omitempty"`
+	SoundsAdd    int            `json:"sounds_add,omitempty"`
+	SoundsRemove int            `json:"sounds_remove,omitempty"`
+	Reasons      map[string]int `json:"reasons,omitempty"`
+	Sources      map[string]int `json:"sources,omitempty"` // wanted songs by Item.Source
+	AddPaths     []string       `json:"add_paths,omitempty"`
+	ReplacePaths []string       `json:"replace_paths,omitempty"`
+	RemovePaths  []string       `json:"remove_paths,omitempty"`
 	// From the upload step before planning
 	Scrobbles int `json:"scrobbles"`
 	Starred   int `json:"starred"`
@@ -441,7 +453,8 @@ func (p *Plan) Info(removed func(id string) string, r *Result) PlanInfo {
 		AddBytes: p.AddBytes, RemoveBytes: p.RemoveBytes, Free: p.Free, Reserve: p.Reserve,
 		Playlists: len(p.Playlists), Favourites: len(p.Favourites), FillDropped: p.FillDropped,
 		Reasons: map[string]int{}, Sources: map[string]int{},
-		Episodes: len(p.Episodes), EpisodesAdd: p.EpisodesAdd, EpisodesRemove: p.EpisodesRemove, PodcastNote: p.PodcastNote}
+		Episodes: len(p.Episodes), EpisodesAdd: p.EpisodesAdd, EpisodesRemove: p.EpisodesRemove, PodcastNote: p.PodcastNote,
+		Sounds: p.SoundsOn, SoundsAdd: len(p.SoundsAdd), SoundsRemove: len(p.SoundsRemove)}
 	if len(p.Episodes) > 0 {
 		in.Sources["podcast"] = len(p.Episodes)
 	}
@@ -489,6 +502,7 @@ func (in *PlanInfo) Summary() string {
 	if in.Episodes > 0 || in.EpisodesRemove > 0 {
 		fmt.Fprintf(&b, "Podcasts: %d episodes   Add: %d   Remove: %d\n", in.Episodes, in.EpisodesAdd, in.EpisodesRemove)
 	}
+	b.WriteString(soundsLine(in.Sounds, in.SoundsAdd, in.SoundsRemove))
 	if in.PodcastNote != "" {
 		fmt.Fprintf(&b, "Podcasts: none, because %s\n", in.PodcastNote)
 	}

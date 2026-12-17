@@ -149,7 +149,7 @@ func same(a, b *Config) bool {
 		samePtr(a.SyncSettings, b.SyncSettings) && samePtr(a.SyncAbout, b.SyncAbout) &&
 		a.Agent.AutoSync == b.Agent.AutoSync && a.Agent.AutoMount == b.Agent.AutoMount && a.Agent.Notify == b.Agent.Notify &&
 		slices.Equal(a.Agent.WatchPaths, b.Agent.WatchPaths) &&
-		slices.Equal(a.Podcasts.Subscriptions, b.Podcasts.Subscriptions) && a.Podcasts.Cache == b.Podcasts.Cache
+		slices.Equal(a.Podcasts.Subscriptions, b.Podcasts.Subscriptions) && a.Podcasts.Cache == b.Podcasts.Cache && a.Sounds == b.Sounds
 }
 
 func pick[T comparable](mine, base, cur T) T {
@@ -179,6 +179,7 @@ func merge3(mine, base, cur *Config) *Config {
 	out.Podcasts.Subscriptions = mergeList(mine.Podcasts.Subscriptions, base.Podcasts.Subscriptions, cur.Podcasts.Subscriptions,
 		func(s Subscription) string { return feedKey(s.FeedURL) })
 	out.Podcasts.Cache = pick(mine.Podcasts.Cache, base.Podcasts.Cache, cur.Podcasts.Cache)
+	out.Sounds = pick(mine.Sounds, base.Sounds, cur.Sounds)
 	if mine.UpdateFeed != base.UpdateFeed {
 		out.UpdateFeed, out.FeedNote = mine.UpdateFeed, mine.FeedNote
 	}

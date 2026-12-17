@@ -79,6 +79,9 @@ Usage:
   quaver kids [status|list|available|allow|remove|volume|daily|bedtime|pin set]
                               Kids Mode: what a child may play on the player, the
                               limits and the PIN (quaver kids help)
+  quaver sounds [list|on|off|add|remove|folder|preview]
+                              Sleep & Focus Sounds: noises made by Quaver, and
+                              your own, that loop on the player (quaver sounds help)
   quaver config [list|get NAME|set NAME VALUE]
                               the companion's options on this computer, e.g.
                               auto_update_firmware on (quaver config help)
@@ -173,6 +176,8 @@ func run(args []string) error {
 		return briefingCmd(os.Stdout, args)
 	case "kids":
 		return kidsCmd(os.Stdout, args) // KM-T03
+	case "sounds":
+		return soundsCmd(os.Stdout, args) // SFS-T02
 	case "update-check":
 		return updateCheckCmd(os.Stdout)
 	case "help", "-h", "--help":

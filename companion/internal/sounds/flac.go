@@ -9,6 +9,8 @@ import (
 	"errors"
 	"math"
 	"math/bits"
+	"runtime"
+	"sync"
 )
 
 // A FLAC encoder for the generated noises: mono, 16-bit, in pure Go. FLAC
@@ -105,10 +107,20 @@ func EncodeFLAC(x []int16, rate int, comments ...string) ([]byte, error) {
 	}
 	sum := md5.Sum(le)
 
+	done := make([][]byte, (len(x)+flacBlock-1)/flacBlock) // the frames don't depend on each other
+	var wg sync.WaitGroup
+	workers := runtime.GOMAXPROCS(0)
+	for w := range workers {
+		wg.Go(func() {
+			for n := w; n < len(done); n += workers {
+				done[n] = flacFrame(x[n*flacBlock:min((n+1)*flacBlock, len(x))], n)
+			}
+		})
+	}
+	wg.Wait()
 	var frames []byte
 	smallest, largest := math.MaxInt, 0
-	for n, at := 0, 0; at < len(x); n, at = n+1, at+flacBlock {
-		f := flacFrame(x[at:min(at+flacBlock, len(x))], n)
+	for _, f := range done {
 		smallest, largest = min(smallest, len(f)), max(largest, len(f))
 		frames = append(frames, f...)
 	}
@@ -194,7 +206,7 @@ type predictor struct {
 	shift uint
 }
 
-// predictors are linear predictors fitted to x, of each order up to
+// predictors are linear predictors fitted to x, of orders 1, 2, 4 and
 // flacOrder (Levinson-Durbin on the windowed samples), and none at all.
 func predictors(x []int32) []predictor {
 	out := []predictor{{}}
@@ -231,6 +243,9 @@ func predictors(x []int32) []predictor {
 		}
 		if e *= 1 - k*k; e <= 0 {
 			break
+		}
+		if (i+1)&i != 0 { // the orders between make hardly any difference
+			continue
 		}
 		if p, ok := quantize(a[:i+1]); ok {
 			out = append(out, p)
