@@ -60,7 +60,7 @@ func newHome(m *Model) *home { return &home{} }
 func (h *home) title() string { return "Home" }
 func (h *home) keys() string {
 	return "↑/↓ move · enter sync or set up · e device settings · p player settings · d remove an unplugged card · " +
-		"u updates · s servers · o podcasts · b daily briefing · r refresh"
+		"u updates · s servers · o podcasts · b daily briefing · m Kids Mode · r refresh"
 }
 
 // signature is the mounted cards, cheaply: what Home shows changes with it.
@@ -177,8 +177,9 @@ func (h *home) refresh(m *Model) tea.Cmd {
 	return tea.Batch(scanCards(m, h.cards), h.poll(m))
 }
 
-// count: the cards, then Servers, Podcasts and Updates.
-func (h *home) count() int { return len(h.cards) + 4 }
+// count: the cards, then Servers, Podcasts, Daily Briefing, Kids Mode and
+// Updates.
+func (h *home) count() int { return len(h.cards) + 5 }
 
 func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
@@ -243,6 +244,8 @@ func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 			return m.push(newPodcasts(m))
 		case "b":
 			return m.push(newBriefing(m))
+		case "m":
+			return m.push(newKids(m)) // KM-T04
 		case "u":
 			if card != nil && card.Connected {
 				return m.push(newUpdates(m, card.Mount))
@@ -283,6 +286,8 @@ func (h *home) update(m *Model, msg tea.Msg) tea.Cmd {
 				return m.push(newPodcasts(m))
 			case h.cursor == len(h.cards)+2:
 				return m.push(newBriefing(m))
+			case h.cursor == len(h.cards)+3:
+				return m.push(newKids(m))
 			default:
 				return m.push(newUpdates(m, ""))
 			}
@@ -386,11 +391,12 @@ func (h *home) view(m *Model) string {
 	}
 	b.WriteString(row(h.cursor == len(h.cards)+1, pod))
 	b.WriteString(row(h.cursor == len(h.cards)+2, briefingLine()))
+	b.WriteString(row(h.cursor == len(h.cards)+3, kidsLine()))
 	upd := "Updates · companion " + m.env.Version
 	if m.env.Cfg.AutoUpdateFirmware {
 		upd += " · firmware updates automatically"
 	}
-	b.WriteString(row(h.cursor == len(h.cards)+3, upd))
+	b.WriteString(row(h.cursor == len(h.cards)+4, upd))
 	if m.update != "" { // B1-T22
 		b.WriteString(sAccent.Render("  "+m.update) + "\n")
 	}

@@ -77,6 +77,11 @@ func (m *Model) shared(msg sharedMsg) tea.Cmd {
 			m.fail(err)
 		}
 	}
+	for _, s := range m.stack { // KM-T04: what was added or removed on the player
+		if k, ok := s.(*kidsScreen); ok {
+			k.reload(m)
+		}
+	}
 	if len(msg.notes) > 0 {
 		m.status = strings.Join(msg.notes, "\n")
 	}

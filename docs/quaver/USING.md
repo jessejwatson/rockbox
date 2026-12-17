@@ -1573,6 +1573,32 @@ quaver sync
 Road"` takes it out. `quaver kids status` shows the settings and, with the card
 plugged in, whether Kids Mode is on and how long it played today.
 
+**In the terminal UI**, press `m` on Home, or choose *Kids Mode*. Each change
+is saved as you make it, and the player gets it at the next sync.
+
+- **Allowed music:** *Playlists*, *Albums* and *Artists* each open a list: what's
+  on the card, then the rest of your library, marked *(not on the card)*.
+  Allowing something doesn't put it on the card: the card's own settings still
+  decide what's synced.
+  - space or enter ticks an item. `/` filters the list by name (or by artist,
+    for albums), `t` shows only what's ticked, and `r` reads the list again.
+  - Something you allowed stays in the list when it's no longer on the card or
+    in your library, so you can untick it.
+- **Allowed podcasts:** *Shows* lists the shows on the card and the ones you
+  subscribe to.
+- **PIN:** *Set PIN* (or *Change PIN*) asks for it twice, and doesn't show it.
+  Without a PIN, Kids Mode can't be turned on.
+- **Limits:** space turns each one on or off, ←/→ change it, and enter lets you
+  type it.
+  - *Loudest volume* is how far up the player's volume goes, as a percentage of
+    its range and in dB.
+  - *Listening a day* moves by a quarter of an hour; you can type any number of
+    minutes (`50`, `1h30m`).
+  - *Bedtime* is when nothing plays (`19:30 06:30`). Its *from* and *to* also
+    have rows of their own.
+- **On the player:** for each card plugged in, whether Kids Mode is on, and how
+  long it was used today. Press `r` to read it again.
+
 Albums are found by their album artist and title, artists by name (a song's
 artist or album artist), podcasts by show and playlists by name. You can allow
 something that isn't on the card yet, or with no card plugged in: give an album
