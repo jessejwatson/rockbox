@@ -154,8 +154,8 @@ enum quaver_theme {
 /* Settings > Behaviour > Scrolling (USA-T08). Natural turns the wheel's
  * direction round in lists and menus (apps/action.c). "theme", the default
  * and never offered in the menu, was "follow the theme" (Natural for
- * Orbit, Standard for Line); since B1-T32 every theme's default is
- * Natural, so it means Natural. Picking a value keeps it. */
+ * Orbit, Standard for Line), then Natural in every theme (B1-T32); since
+ * B1-T76 it means Standard in every theme. Picking a value keeps it. */
 #define QUAVER_SCROLLINGS "theme,natural,standard" /* cfg values, enum order */
 enum quaver_scrolling {
     QUAVER_SCROLL_THEME = 0,

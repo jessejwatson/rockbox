@@ -1110,14 +1110,8 @@ int quaver_colours_screen(void)
 /* Scrolling (USA-T08): see quaver.h */
 bool quaver_natural_scrolling(void)
 {
-    switch (global_settings.quaver_scrolling)
-    {
-        case QUAVER_SCROLL_NATURAL:
-            return true;
-        case QUAVER_SCROLL_STANDARD:
-            return false;
-    }
-    return true; /* "theme": Natural in every theme (B1-T32) */
+    /* "theme", until one is picked: Standard in every theme (B1-T76) */
+    return global_settings.quaver_scrolling == QUAVER_SCROLL_NATURAL;
 }
 
 static const char *scrolling_get_name(int i, void *data, char *buf, size_t len)
@@ -1126,8 +1120,8 @@ static const char *scrolling_get_name(int i, void *data, char *buf, size_t len)
     return str(i == 0 ? LANG_QUAVER_SCROLL_NATURAL : LANG_QUAVER_SCROLL_STANDARD);
 }
 
-/* Natural / Standard, on the one in use. Picking either (even the theme's
- * own) keeps it from then on. */
+/* Natural / Standard, on the one in use. Picking either (even the
+ * default) keeps it from then on. */
 int quaver_scrolling_screen(void)
 {
     struct simplelist_info info;

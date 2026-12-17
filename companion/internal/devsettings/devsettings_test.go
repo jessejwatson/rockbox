@@ -205,7 +205,7 @@ func TestResolve(t *testing.T) {
 }
 
 // USA-T08: Scrolling offers Natural / Standard; "theme", the firmware's
-// default (Natural in every theme since B1-T32) until one is picked: valid
+// default (Standard in every theme since B1-T76) until one is picked: valid
 // and shown, never stepped to.
 func TestScrolling(t *testing.T) {
 	sc, ok := LookupItem("scrolling")
@@ -220,8 +220,8 @@ func TestScrolling(t *testing.T) {
 	if _, err := Validate("scrolling", "reverse"); err == nil {
 		t.Error("reverse accepted")
 	}
-	if sc.Show("theme") != "Natural (default)" || sc.Show("natural") != "Natural" {
-		t.Errorf("show %q %q", sc.Show("theme"), sc.Show("natural"))
+	if sc.Show("theme") != "Standard (default)" || sc.Show("natural") != "Natural" || sc.Show("standard") != "Standard" {
+		t.Errorf("show %q %q %q", sc.Show("theme"), sc.Show("natural"), sc.Show("standard"))
 	}
 	if sc.Next("theme", 1) != "natural" || sc.Next("theme", -1) != "standard" ||
 		sc.Next("natural", 1) != "standard" || sc.Next("standard", 1) != "natural" {

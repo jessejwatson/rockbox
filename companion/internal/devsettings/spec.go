@@ -90,10 +90,10 @@ var Items = []Item{
 	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour", Label: "Auto Power Off", Min: 0, Max: 60, Step: 1,
 		Unit: "min", Zero: "Off", Default: "10"},
 	// USA-T08: "theme" (the default, never offered) followed the theme; since
-	// B1-T32 it is Natural in every theme. Picking a value keeps it
+	// B1-T76 it is Standard in every theme. Picking a value keeps it
 	{Key: "scrolling", Name: "scrolling", Section: "Behaviour", Label: "Scrolling", Quaver: true, Default: "theme",
 		Choices: []Choice{{"natural", "Natural"}, {"standard", "Standard"}},
-		Hidden:  []Choice{{"theme", "Natural (default)"}}},
+		Hidden:  []Choice{{"theme", "Standard (default)"}}},
 	// B1-T32: stock "list wraparound", Off on Quaver, shown as Off / On
 	{Key: "wraparound", Name: "list wraparound", Section: "Behaviour", Label: "List Wraparound",
 		Choices: []Choice{{"off", "Off"}, {"on", "On"}}, Default: "off"},
