@@ -732,9 +732,12 @@ MENUITEM_RETURNVALUE(menu_, ID2P(LANG_SETTINGS), GO_TO_MAINMENU,
  * broadcast mast at Icon_Radio_screen */
 MENUITEM_RETURNVALUE(quaver_podcasts, QUAVER_PODCASTS_NAME,
                      GO_TO_QUAVER_PODCASTS, item_callback, Icon_Radio_screen);
-/* quaver (DB-T14): Daily Briefing, hidden without one (item_callback) */
+/* quaver (DB-T14): Daily Briefing, hidden without one (item_callback). The
+ * strips have a sun at Icon_Remote_Display_menu (DB-T16): no H2 has a
+ * remote's screen. */
 MENUITEM_RETURNVALUE(quaver_briefing, QUAVER_BRIEFING_NAME,
-                     GO_TO_QUAVER_BRIEFING, item_callback, Icon_Voice);
+                     GO_TO_QUAVER_BRIEFING, item_callback,
+                     Icon_Remote_Display_menu);
 /* quaver (KM-T02): Kids Mode. Home's hidden part has Kids Mode above
  * Settings; while it's on, Home is Player, Music (the allowed music),
  * Podcasts (the allowed shows) and, hidden, Leave Kids Mode. */

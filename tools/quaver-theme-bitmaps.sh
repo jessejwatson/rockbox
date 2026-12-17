@@ -29,7 +29,8 @@
 #   jump.bmp     16x48   x3  the jump buttons' arrows: to top (secondary), to
 #                            top (accent, selected), to bottom (accent, selected)
 #   titles.bmp   24x768  x32 the list title's icon (%Li): the Tango 24 px strip
-#                            as line art in the text colour
+#                            as line art in the text colour, and the Daily
+#                            Briefing's sun (tools/quaver-briefing-icon.py)
 # Home (B1-T35):
 #   frame.bmp    36x36   the card's and the rows' border, a 9-segment image
 #                        (%x9, stretched to its viewport; radius 12): 1.5 px
@@ -111,6 +112,7 @@ line() { # dir mute divider text page [accent ink]
     "$IM" "$ROOT/icons/tango_icons.24x24.bmp" -alpha on \
         -channel A -fx "a*min(1,(1-luma)*1.8)" +channel \
         -fill "$4" -colorize 100 -define bmp:format=bmp4 "BMP:$1/titles.bmp"
+    python3 "$ROOT/tools/quaver-briefing-icon.py" "$1/titles.bmp" >/dev/null
 }
 
 draw() { # style mode dir [accent ink]

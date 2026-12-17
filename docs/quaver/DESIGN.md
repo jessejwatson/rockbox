@@ -512,6 +512,14 @@ for screens that draw Rockbox's standard list instead, such as plugins. The list
 `wps/quaver-line-<mode>/titles.bmp`: the Tango 24×24 strip treated the same way in the text colour, drawn by
 `tools/quaver-theme-bitmaps.sh`.
 
+**The Daily Briefing's sun** (DB-T16) is drawn, as Tango's strip has none: `tools/quaver-briefing-icon.py`, run by both
+scripts, puts it in every strip at `Icon_Remote_Display_menu`, which only players with a remote's screen use. It's a
+disc and eight rays on a 24-unit grid, anti-aliased, in the strip's colour. Orbit's nodes get it from Line's strip, in
+the ink on the accent when selected. It was stock's `Icon_Voice` before, a face with an open mouth; that one is still
+the stock Voice menu's. A theme that isn't Quaver's shows its own icon for a remote's screen there.
+
+![The sun and the calendar it was chosen over, in Line and Orbit, at 1x and 4x: the sun above, the calendar below](screenshots/briefing-home/icon.png)
+
 ## Naming contract
 
 Every theme is identified by **style** and **mode**, and all of its files follow these names exactly. The firmware's
@@ -2837,8 +2845,7 @@ skips that folder where it lists shows. The music database doesn't see it either
 
 **The Home item.** `QUAVER_ROOT_MENU` is `wps, database, podcasts, briefing, settings`. `briefing` is a new
 `menu_table` entry in `apps/root_menu.c`, `GO_TO_QUAVER_BRIEFING` (after `GO_TO_QUAVER_PODCASTS`, so stock's screen
-numbers don't move), named *Daily Briefing* with stock's `Icon_Voice` (Line's 24 px strip has a speaking face there;
-no new art). The root menu's `item_callback` hides it (`ACTION_EXIT_MENUITEM`) unless `quaver_briefing_available()`,
+numbers don't move), named *Daily Briefing* with a sun (DB-T16, see "Icons"). The root menu's `item_callback` hides it (`ACTION_EXIT_MENUITEM`) unless `quaver_briefing_available()`,
 as stock hides Recent Bookmarks. A saved root menu order (only written when someone changed it) wouldn't have it;
 Quaver's default isn't written.
 
