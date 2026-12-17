@@ -18639,3 +18639,360 @@
     erosqnative: ""
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_MODE
+  desc: quaver: Settings > Kids Mode: only what a parent allowed, and limits (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Kids Mode"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Kids Mode"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Kids Mode"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_TURN_ON
+  desc: quaver: in Settings > Kids Mode (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Turn On"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Turn On"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Turn On"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_CONFIRM
+  desc: quaver: turning Kids Mode on, the question (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Turn on Kids Mode?"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Turn on Kids Mode?"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Turn on Kids Mode?"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_CONFIRM_2
+  desc: quaver: turning Kids Mode on, under the question (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "You need the PIN to leave it"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "You need the PIN to leave it"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "You need the PIN to leave it"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_IS_ON
+  desc: quaver: splash: Kids Mode was turned on (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Kids Mode is on"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Kids Mode is on"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Kids Mode is on"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_IS_OFF
+  desc: quaver: splash: Kids Mode was turned off (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Kids Mode is off"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Kids Mode is off"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Kids Mode is off"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_NO_PIN
+  desc: quaver: splash: Kids Mode can't be turned on (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Set a PIN in the companion first"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Set a PIN in the companion first"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Set a PIN in the companion first"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_LEAVE
+  desc: quaver: the PIN dial: what the PIN is for (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Leave Kids Mode"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Leave Kids Mode"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Leave Kids Mode"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_MORE_TIME
+  desc: quaver: Kids Mode: the PIN dial and the list of minutes to add (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "More Time"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "More Time"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "More Time"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_ALLOW_TONIGHT
+  desc: quaver: the PIN dial: playing after bedtime (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Allow Tonight"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Allow Tonight"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Allow Tonight"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_TRY_AGAIN
+  desc: quaver: the PIN dial: a wrong PIN (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Try again"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Try again"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Try again"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_WAIT
+  desc: quaver: the PIN dial: too many wrong PINs; minutes and seconds left (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Wait %d:%02d"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Wait %d:%02d"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_ALL_TODAY
+  desc: quaver: the daily limit is reached (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "That's all for today"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "That's all for today"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "That's all for today"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_ITS_BEDTIME
+  desc: quaver: bedtime has started (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "It's bedtime"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "It's bedtime"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "It's bedtime"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_PRESS_OK
+  desc: quaver: under That's all for today and It's bedtime (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Press OK to enter the PIN"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Press OK to enter the PIN"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Press OK to enter the PIN"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_MINUTES
+  desc: quaver: minutes added to today's limit (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "+%d min"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "+%d min"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: ""
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_ALBUMS
+  desc: quaver: in Settings > Kids Mode: how many are allowed (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Albums"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Albums"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Albums"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_ARTISTS
+  desc: quaver: in Settings > Kids Mode: how many are allowed (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Artists"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Artists"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Artists"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_PODCASTS
+  desc: quaver: in Settings > Kids Mode: how many are allowed (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Podcasts"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Podcasts"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Podcasts"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_DAILY
+  desc: quaver: in Settings > Kids Mode: playing time a day (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Daily limit"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Daily limit"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Daily limit"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_BEDTIME
+  desc: quaver: in Settings > Kids Mode: no playing between these times (KM-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Bedtime"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Bedtime"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Bedtime"
+  </voice>
+</phrase>

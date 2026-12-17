@@ -288,6 +288,9 @@ static void np_build(struct np_menu *m)
     {
         if (!playing && (i == NP_LIKE || i == NP_ADD || i == NP_NEXT))
             continue;
+        if (quaver_kids_active() && /* KM-T01: no editing */
+            (i == NP_LIKE || i == NP_ADD || i == NP_NEXT))
+            continue;
         if (i == NP_NOTES && (quaver_text_viewer_open() || !playing ||
             !quaver_podcasts_has_notes(audio_current_track()->path)))
             continue;

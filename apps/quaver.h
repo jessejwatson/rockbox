@@ -645,7 +645,7 @@ void quaver_ellipsize(char *buf, size_t size, int width, int font);
 struct quaver_look {
     int style;          /* enum quaver_theme */
     bool dark;
-    unsigned fg, bg, acc, muted, track;
+    unsigned fg, bg, acc, ink, muted, track;    /* ink: on the accent */
 };
 void quaver_get_look(struct quaver_look *l);
 /* a font already loaded (a theme's %Fl), by path; FONT_UI if none: no
@@ -851,11 +851,12 @@ bool quaver_kids_edit(bool add, int kind, const char *name, const char *artist);
 /* Seconds left to play today, -1 with no daily limit */
 long quaver_kids_seconds_left(void);
 
-/* Its hooks: quaver_init(), each action update, after USB; quaver_kids_event
- * for SYS_QUAVER_KIDS (apps/misc.c); playlist_start() (apps/playlist.c) asks
+/* Its hooks: quaver_init(), each action update, power off and USB;
+ * quaver_kids_event() for SYS_QUAVER_KIDS (apps/misc.c); playlist_start() (apps/playlist.c) asks
  * quaver_kids_may_start() before it plays path */
 void quaver_kids_init(void);
 void quaver_kids_tick(void);
+void quaver_kids_flush(void);       /* system_flush(): power off, USB */
 void quaver_kids_after_usb(void);
 void quaver_kids_event(void);
 bool quaver_kids_may_start(const char *path);
