@@ -26,14 +26,14 @@ temporary card folder.
 | `TestBriefingEndToEnd` | **The files:** the episode, its `.chapters`, its `.txt` notes and `cover.jpg` are in `Podcasts/Daily Briefing/`.<br>**state.json:** it records them, with the right size.<br>**Every source is spoken:** the weather place, the calendar event, a headline, the Instapaper item, the JSON value, the command's output and an album new on the card.<br>**The chapters:** one for each part spoken, with the sections' titles, in order, each start within 40 ms of where that part begins in the audio.<br>**The failing feed:** it's left out with a warning and has no chapter.<br>**settings.json:** after the settings merge, the card has the briefing, but no ICS link, Instapaper link, token or command section.<br>**The 18:00 rule:** a sync at 06:30 covers that day. One at 18:30 covers the next day (its forecast and its calendar) and replaces the day before's files. |
 | `TestBriefingEndToEndDegrades` | **The writer fails:** with `writer: ai` and no AI writer or no Ollama, the template writer's script is spoken.<br>**The voice isn't installed:** the system voice speaks it.<br>**The voice fails while speaking:** the sync still finishes, and the card keeps the briefing it had.<br>**The briefing is turned off:** nothing is spoken, and the card's briefing stays. |
 | `TestBriefingEndToEndOutsideASync` | `sync.MakeBriefing`, which DB-T07's schedule runs, puts the same files on the card and replaces the one before. |
-| `TestBriefingEndToEndAI` | Build tag `briefing_ai`, until DB-T02 (#125) is merged. Uses a fake Ollama. **The prompt:** it holds the facts and About me. **The AI script:** it is the one spoken. **Ollama stops:** the template's script is spoken the next day. |
+| `TestBriefingEndToEndAI` | DB-T02. Uses a fake Ollama. **The prompt:** it holds the facts and About me. **The AI script:** it is the one spoken. **Ollama stops:** the template's script is spoken the next day. |
 | `TestBriefingEndToEndAfter` | Build tag `briefing_after`, until DB-T05 (#128) is merged. **The list:** `/.quaver/briefing-next.m3u8` starts with `#QUAVER-KIND:music`, and lists only files on the card and never the briefing. **The notes:** they say *Up next*. **The briefing is turned off:** the list is removed. |
 | `TestBriefingEndToEndScheduled` | Skipped until DB-T07 (#127) is merged. Then it should check that a scheduled briefing is delivered to a held card, or at that day's sync. |
 
 To run the tagged ones on a branch that has those parts:
 
 ```sh
-(cd companion && go test -tags briefing_ai,briefing_after ./internal/sync -run EndToEnd -v)
+(cd companion && go test -tags briefing_after ./internal/sync -run EndToEnd -v)
 ```
 
 When each part is merged, remove its tag, or its `t.Skip`.

@@ -1358,6 +1358,87 @@ sections:
     # command: ["uptime | cut -d, -f1"]
 ```
 
+#### The AI writer
+
+The briefing's script is written by the template writer unless you choose
+the AI writer. The AI writer reads the day's facts the same way, together
+with your *About me*, and writes them up the way a person would brief you.
+It links things up: rain at 3 pm and soccer at 4 pm become "take a jacket
+to soccer". It follows each section's instruction and leaves out sections
+with nothing worth saying.
+
+**Setting it up (local, the default).** The AI runs on your computer with
+[Ollama](https://ollama.com), so nothing leaves the computer.
+
+```
+quaver briefing writer setup
+```
+
+This checks for Ollama and, if it's missing, says how to install it:
+
+- **macOS:** `brew install ollama` then `brew services start ollama`, or the
+  app from ollama.com/download.
+- **Linux:** `curl -fsSL https://ollama.com/install.sh | sh`. It runs as a
+  service.
+- **Windows:** the installer from ollama.com/download/windows.
+
+Once Ollama is running, `setup` downloads the default model, `phi4-mini`
+(about 2.5 GB, once only). It then writes a test briefing for a made-up day,
+shows it with how long it took, and makes the AI writer the writer. `quaver briefing setup`
+runs this step after the voice's. Options:
+`--model NAME` for another Ollama model, and `--url` when Ollama isn't at
+`http://localhost:11434`.
+
+**Choosing the writer.**
+
+| Command | Writer |
+|---------|--------|
+| `quaver briefing writer` | shows the writer in use |
+| `quaver briefing writer template` | the plain template writer (no AI) |
+| `quaver briefing writer local [--model M] [--url U]` | AI on this computer (Ollama): `phi4-mini` unless `--model`; `--model qwen2.5:7b` for better writing on a computer with 16 GB or more, at about twice the time |
+| `quaver briefing writer cloud anthropic [--model M] [--key]` | Claude, through Anthropic's API: `claude-haiku-5-5` (cheap and fast) unless `--model`; `--model claude-sonnet-5-5` for better writing |
+| `quaver briefing writer cloud openai-compatible --url BASE --model M [--key]` | any OpenAI-style API: OpenAI, OpenRouter, Groq, or LM Studio and llama.cpp on your network |
+
+`quaver briefing preview --writer ai` writes today's briefing with the AI
+writer and prints it, without changing the setting.
+
+**Privacy.** The local writer sends nothing anywhere. A cloud writer is sent
+each briefing's facts (your weather, calendar events, the news items and the
+rest) and your About me, once per briefing. Choosing one says so and asks
+first. Until you agree (`cloud_consent` in `briefing.yaml`), it isn't used.
+An OpenAI-style server at `localhost` isn't cloud and doesn't ask. API keys
+are kept like the Navidrome password, in the keychain (or the `0600`
+credentials file on a server without one), under `briefing@<url>`. They're
+never in `briefing.yaml`. `--key` asks for a new one, without echoing it.
+
+**Checks and fallbacks.** Every time, temperature, percentage, number and
+name the AI writes is checked against the facts. "3 pm" matches 15:00, and
+"25 degrees" matches 24.6 °C. Your About me counts as a source too, for
+advice, so it can say "your ride in". If something doesn't match, the AI is
+asked once more with the mistakes listed. A section it leaves out counts as a
+mistake too. A section that is still wrong or missing
+uses the template's words, and the log says what failed. If Ollama isn't
+running, the model isn't installed, there's no key, or it takes longer than
+the timeout, the whole briefing uses the template writer, with a one-line
+note saying why.
+
+**Settings** (`writer:` in `briefing.yaml`, set by the commands above):
+
+```yaml
+writer:
+  kind: ai                 # template (default) | ai
+  provider: local          # local | openai-compatible | anthropic
+  model: phi4-mini
+  url: http://localhost:11434
+  timeout: 5m              # the whole briefing; 90s for cloud by default
+  max_words: 450           # hard cap on the script's length
+  max_articles: 3          # article summaries per briefing (8 for cloud)
+```
+
+Each news or Instapaper article in *summary* mode is summarised with its own
+call, up to `max_articles` per briefing (each one takes a few seconds on a
+CPU). Articles past the cap are read as their headline.
+
 ### Background sync
 
 `brew services start quaver-beta` (or `quaver`) runs `quaver agent`. It watches for the card and

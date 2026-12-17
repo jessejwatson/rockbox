@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -141,7 +142,15 @@ func TestBriefingSetupSteps(t *testing.T) {
 		ran = append(ran, "voice:"+engine)
 		return nil
 	}
-	briefingSetupSteps = append(briefingSetupSteps,
+	// The real writer step (DB-T02) would look for Ollama: these test the
+	// registry with stand-ins.
+	var others []briefingSetupStep
+	for _, st := range oldSteps {
+		if st.Name != "writer" {
+			others = append(others, st)
+		}
+	}
+	briefingSetupSteps = append(slices.Clone(others),
 		briefingSetupStep{Name: "late", Order: 99, Run: func(context.Context, io.Writer) error { ran = append(ran, "late"); return nil }},
 		briefingSetupStep{Name: "writer", Order: 20, Run: func(context.Context, io.Writer) error {
 			ran = append(ran, "writer")
@@ -159,7 +168,7 @@ func TestBriefingSetupSteps(t *testing.T) {
 	// say: nothing to download, only checked
 	ran = nil
 	runBriefing(t, "voice", "set", "say")
-	briefingSetupSteps = oldSteps
+	briefingSetupSteps = others
 	runBriefing(t, "setup")
 	if len(ran) != 0 {
 		t.Fatalf("%q", ran)

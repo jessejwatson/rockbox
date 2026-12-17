@@ -2681,3 +2681,103 @@ unchanged.
   voice throughout keeps the chapters consistent, rather than switching
   voices mid-episode.
 - *Other engines:* they keep DB-T03's system fallback.
+
+## Companion: Daily Briefing AI writer (DB-T02)
+
+`internal/briefing/ai` implements `briefing.Writer` with a language model. Its `init` sets `briefing.NewAIWriter`,
+so `briefing.WriterFor(cfg, "ai")` (and `quaver briefing preview --writer ai`) gets it wrapped in the template
+fallback. Settings are the `writer:` map, decoded with `Settings.Decode` (`ai.Settings`).
+
+**Providers** (`ai.Provider`: `Generate(ctx, Request) (Result, error)`, `Cloud()`):
+
+- `Ollama`: `POST /api/chat`, `stream: false`. `format` is the reply's JSON schema (Ollama ≥ 0.5 constrains the
+  output to it), and the options are `num_ctx` 8192, `num_predict`, `temperature` 0.3 and `keep_alive` 5m. The
+  keep-alive stops the article summaries and the briefing from reloading the model between calls. Setup uses
+  `/api/version`, `/api/tags` and `/api/pull` (streamed progress).
+- `OpenAICompatible`: `POST {base}/chat/completions` with `response_format: json_object`. That's the mode every
+  compatible server has, so the prompt describes the shape. A loopback base URL isn't cloud.
+- `Anthropic`: the official Go SDK (`anthropic-sdk-go/v2`, which is why `go.mod` is `go 1.25`). It calls
+  `Beta.Messages.New` with `output_config.format` set to the schema (structured outputs) and `effort: low`, since
+  a briefing is a short, well-specified job. The default model is `claude-haiku-5-5` (cheap and fast), and
+  `claude-sonnet-5-5` is the documented "better writing" choice. On models that support it (Sonnet 5.5, Opus,
+  Fable; not Haiku), it also sets the server-side refusal fallback (`fallbacks: "default"`, beta
+  `server-side-fallback-2026-07-01`), so a classifier false positive is re-served instead of losing the briefing.
+  The OpenAI-compatible provider stays on plain `net/http`.
+
+A provider returns `ErrUnavailable` (wrapped, with the reason) when it can't be used at all: nothing listening,
+the model not pulled (Ollama's 404 *not found*), a missing or refused key, or a cloud provider without
+`cloud_consent`. `Write` returns that error, and the `WriterFor` wrapper uses the template with
+`Script.Writer = "template (the AI writer failed: …)"`, the one-line warning. A timeout (`timeout`, 5 min local
+and 90 s cloud, over the whole briefing) does the same.
+
+**The prompt** (`prompt.go`). The system prompt sets the voice: spoken, no preamble, filler or sign-off fluff,
+and only as long as the information takes. Then come the rules, in capitals so a 3B model keeps them:
+- **Facts are the only source:** no invented, estimated or calculated numbers, times, names or events.
+- **About me is context, not facts:** it's used for relevance and advice, and never reported as news.
+- **Combine across sections:** the weather with events (rain before soccer means a jacket), the commute with the
+  weather when they leave, and clothing from the profile.
+- **Sections:** follow each section's instruction, drop a section with nothing worth saying, honour
+  `relevant_only`, and the news modes (headlines, one sentence, or a summary from the item's summary).
+
+The user message is JSON: the day, `made_at`, the place, the profile (About me, name, commute, leave time, work
+hours, clothing rule) and the sections (id, kind, title, instruction, relevant_only, mode, and items with text,
+fields and summary). It never includes URLs, so the model can't read one out. The show notes add the facts' links
+afterwards. The reply is `{"sections":[{"id","text"}]}`. Only ids from the facts, plus `intro` and `outro`, are
+kept, in the facts' order, with the facts' titles, so the chapters line up.
+
+**Article summaries.** Each item with `Detail` in a `summary`-mode section gets its own call, with a summary
+prompt and 200 tokens, up to `max_articles` per briefing (3 local, 8 cloud). Each summary is fact-checked against
+its own article, and one that fails is dropped. The briefing then gets the summary in place of the article, so
+the prompt stays small on a CPU.
+
+**The fact check** (`factcheck.go`). `Sources` indexes every fact string: the items' text, fields and detail,
+their times as `15:04`, the section titles and instructions, the place, the date, the profile, and About me.
+`Check` extracts these from each section's text:
+
+| Kind | Matches |
+|------|---------|
+| time | `3 pm`, `3pm`, `3:30 p.m.`, `15:00`, a bare hour after *at/from/until/by/before/after/around*, and the first hour of a range (`4 to 5:30`), as minutes since midnight. A time with no am/pm matches either half of the day. ISO stamps in the facts count. |
+| temperature | `18°`, `18 °C`, `18 degrees` |
+| percent | `40%`, `40 percent`, `40 per cent` |
+| number | any other number. Rounding is allowed (24.6 → 25, 24.4 → 24), as is a 0.05 difference. |
+| name | runs of capitalised words that don't start a sentence. Each word must be in the sources (case-insensitive, `'s` dropped). Days, months, *I* and *today/tomorrow* are exempt. |
+
+Spans are claimed in that order, so a time's digits aren't checked again as a number. If anything fails, or the
+script is over `max_words`, the model is asked once more. The retry adds the problems ("time "2 pm" isn't in the
+facts (in weather)"), the length and its first reply to the same prompt. A section with facts that the reply leaves out
+is a problem too (`KindMissing`), asked for by id in the retry. Sections still failing or missing take the template
+writer's text for that section, in their place. A script still too long is cut at the last whole sentence under the cap. An
+unparseable reply is retried once and is then an error. The log records each step and how long it took.
+
+**Choosing the default model.** `TestRealOllama` (`QUAVER_TEST_OLLAMA_MODELS=a,b go test ./internal/briefing/ai -run
+RealOllama -v`) writes `ai.SampleFacts`' briefing with each model, cold (loaded first) then warm, and keeps the
+scripts (`QUAVER_TEST_OLLAMA_OUT`). It was run CPU-only with Ollama 0.40.22 on 4 threads
+(`QUAVER_TEST_OLLAMA_THREADS=4`) of an ARM64 server with 12 GB, standing in for a 16 GB home server. All models are
+Q4. The tokens are the main script's, written to the JSON schema, which is slower than free text (about 5 against 15
+tokens/s for `qwen2.5:3b`). The times include the two article summaries.
+
+| Model | Size | Cold | Warm | Tokens/s (warm) | Words | Fact check | The script |
+|-------|------|------|------|-----------------|-------|------------|------------|
+| `qwen2.5:3b` | 1.9 GB | 85 s | 44 s | 5.3 | 91 | passed; one summary rejected (it wrote "2. 1 km", "4, 000") | natural; one slip ("drop to 17 degrees by evening": 17 is the overnight low) |
+| `llama3.2:3b` | 2.0 GB | 84 s | 39 s | 7.2 | 115 | passed | garbled weather ("a high of 19 degrees at 07:00"); the 80% rain left out |
+| **`phi4-mini`** | 2.5 GB | 99 s | 47 s | 6.0 | 99 | passed | every fact right, all sections, the About me rule applied; reads a little like a list (the hourly forecast in full) |
+| `gemma3:4b` | 3.3 GB | 118 s | 53 s | 0.6 | 6 | passed | the introduction only: it ignores the schema's other sections (now caught: `KindMissing`) |
+| `qwen2.5:7b` | 4.7 GB | 218 s | 59 s | 4.1 | 72 | passed | the best writing: short, every fact right, About me applied ("a jacket or umbrella for soccer", "wet for your ride in"); no greeting |
+| `llama3.1:8b` | 4.9 GB | – | – | – | – | – | not timed: the sandbox ran short of memory |
+
+**`phi4-mini` is the default** (`DefaultLocalModel`). It was the only small model with no wrong or garbled facts, it
+wrote every section, and its cold run is well inside the timeout. The fact check can't catch a true number in a false
+sentence ("a high of 19 at 07:00"), so faithfulness counts for more than style. `qwen2.5:7b` writes best, and USING.md
+offers it as the better choice on a 16 GB computer. Its cold load is the slow part (218 s here), so the local `timeout`
+default is now 5 minutes, which leaves room for either model's cold run on a slower CPU. One sample day is a small
+test. Rerunning `TestRealOllama` on real hardware (the Mac timings, a home server) is how to revisit the choice.
+
+**CLI** (`cmd/quaver/briefing_ai.go`):
+- `briefingWriterSetupStep(ctx, w)` is the writer's step for the full `quaver briefing setup`, registered in DB-T03's
+  `briefingSetupSteps` (Order 20, after the voice's 10).
+  It runs the writer setup unless the template or a cloud writer is chosen, in which case it says which.
+- `quaver briefing writer setup`: Ollama's version, or the install steps for the OS. Then the model (pulled with
+  progress), a test briefing of `ai.SampleFacts` with its timing, and the config is saved.
+- `quaver briefing writer …`: sets `writer:` (`setWriter` encodes `ai.Settings`). The cloud choices print
+  `ai.PrivacyNotice` and ask y/N (or `--yes`), then set `cloud_consent`. The key goes in `keychain.Default` as
+  `briefing@<url>`, read without echo on a terminal.
