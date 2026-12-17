@@ -3743,6 +3743,18 @@ and for the originals an OAuth2 token, `FREESOUND_OAUTH_TOKEN`, which lasts 24 h
 previews, and the lock says so: `build` refuses those unless `--previews` is given, to try a sound. A file that isn't
 the one in the lock is an error; `--update` asks again for every source, and takes the ones that changed.
 
+**Getting the OAuth2 token.** Freesound requires PKCE (S256) for new tokens. The app's client ID and secret are on
+its page at freesound.org/apiv2/apply.
+
+1. Make a verifier, a random string of 43 to 128 characters, and its challenge:
+   `V=$(openssl rand -hex 32); C=$(printf %s "$V" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')`
+2. In a browser that's signed in to Freesound, open
+   `https://freesound.org/apiv2/oauth2/authorize/?client_id=ID&response_type=code&code_challenge=C&code_challenge_method=S256`
+   (with the challenge's value for `C`), allow the app, and copy the code it shows. The code works once, for a few minutes.
+3. In the same shell, POST to `https://freesound.org/apiv2/oauth2/access_token/` with `client_id`, `client_secret`,
+   `grant_type=authorization_code`, `code`, and `code_verifier` (the verifier, not the challenge). The answer's
+   `access_token` is `FREESOUND_OAUTH_TOKEN`. Keep it, the secret and the verifier out of git and logs.
+
 **The request budget.** Freesound allows a user 500 requests a day with downloads, counted over the last 24 hours (not
 from midnight). Each range is one, and so are the API's lookups. `pack.py` writes every request, also retries and
 redirects, to `tools/sounds/.requests` (not in git) before sending it, and stops at 150 in any 24 hours and slows down at

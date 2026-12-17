@@ -18,7 +18,8 @@ Every request to Freesound is counted in .requests, at most BUDGET in any
 
 The API needs FREESOUND_API_KEY; the original files need an OAuth2 token,
 FREESOUND_OAUTH_TOKEN (without it, the high-quality previews are used,
-and the lock says so). Building needs only the cache: the sources are
+and the lock says so). Freesound requires PKCE (S256) to get one: the
+steps are in docs/quaver/DESIGN.md, "The nature pack". Building needs only the cache: the sources are
 pinned by their SHA-256, so a build is reproducible.
 """
 import argparse
