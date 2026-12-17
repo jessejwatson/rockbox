@@ -183,7 +183,6 @@ func (s *Session) copySounds(ctx context.Context) error {
 		s.mu.Unlock()
 		s.saveState(true)
 		s.Result.Sounds++
-		s.Result.Bytes += size
 	}
 	return s.soundFiles()
 }

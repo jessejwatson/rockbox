@@ -557,6 +557,10 @@ quaver kids [status | list | available | allow KIND NAME | remove KIND NAME
             | volume DB|off | daily MINUTES|off | bedtime HH:MM HH:MM|off | pin set]
                             Kids Mode: what a child may play on the player, its
                             limits and the PIN (see "Kids Mode")
+quaver sounds [list | on | off | add NAME | remove NAME | folder PATH|off
+              | preview NAME]
+                            sounds for sleep and focus that loop on the player
+                            (see "Sounds")
 quaver update-check         check now for a newer quaver
 quaver version              this version and channel, the agent, and a newer
                             quaver if there is one
@@ -1623,6 +1627,56 @@ player gets it once a sync puts it on the card.
   card. A PIN keeps a child out, not an adult with the card and a computer: a
   four-digit PIN can be found from the hash.
 
+### Sounds
+
+Sounds for sleeping or concentrating, which loop on the player without a gap:
+brown, pink and white noise and a fan, which Quaver makes itself (nothing is
+downloaded), and your own files.
+
+It's off until you turn it on, for each card:
+
+```
+quaver sounds on              # the four noises, and everything in your folder
+quaver sounds list            # the sounds, their sizes, what's on the card
+quaver sounds remove white    # take one off
+quaver sounds add fan         # choose one (this also turns Sounds on)
+quaver sounds preview brown   # play 10 seconds on this computer
+quaver sounds off             # take them all off the card
+```
+
+The next sync makes the change on the card. The four noises take about 41 MB.
+They're made the first time they're needed, which takes a few seconds, and kept
+on the computer.
+
+In the terminal UI it's the Sounds screen (`n` on Home): space chooses a sound,
+`p` plays 10 seconds of it, and the total is at the bottom. Changes are saved as
+you make them. For a card that isn't plugged in, they're saved on the computer
+for its next sync.
+
+**Your own sounds.** Give Quaver a folder on your computer:
+
+```
+quaver sounds folder ~/Music/Sleep
+quaver sounds folder off
+```
+
+- Its audio files (not those in folders inside it) are copied to the card as
+  they are, and marked "Yours" in the lists. Files you add to the folder later
+  come too, unless you've taken one of yours off: then you choose each one.
+- **FLAC and WAV loop without a gap**, if the file itself does: its end has to
+  lead into its start. MP3, OGG and M4A may tick faintly each time they repeat.
+  Opus clicks each time, so convert it to FLAC. The lists say so.
+- A file deleted from the folder is taken off the card at the next sync. If the
+  folder can't be read (a disk that isn't plugged in), its sounds stay.
+- With several computers, the choice of sounds travels on the card, but each
+  computer has its own folder. Sounds from another computer's folder stay on the
+  card until you take them off.
+
+The sounds go in `/Sounds` on the card, with `credits.txt`, which says who made
+each, and `database.ignore`, which keeps them out of your music. Quaver names its
+files with a number first ("01 Brown noise.flac", "50 My rain.mp3"). Other files
+you put there yourself are left alone.
+
 ### Background sync
 
 `brew services start quaver-beta` (or `quaver`) runs `quaver agent`. It watches for the card and
@@ -2017,6 +2071,7 @@ anything itself.
 | Player settings waiting to be applied | `.quaver/pending-settings.cfg` on the card |
 | What the player did with them | `.quaver/settings-applied.json` on the card |
 | Saved copies of player settings | `~/.config/quaver/profiles/<device id>.cfg` |
+| Sleep and focus sounds made by Quaver | `~/Library/Caches/quaver/sounds` (macOS), `~/.cache/quaver/sounds` (Linux) |
 | Cards this computer has seen, and settings saved for their next sync | `~/.config/quaver/cards.yaml` |
 | Daily Briefing: sections, "About me", writer and voice | `~/.config/quaver/briefing.yaml` |
 | Kids Mode: what's allowed, the limits and the PIN's hash | `~/.config/quaver/kids.yaml` |
@@ -2040,6 +2095,8 @@ auto_update_firmware: false   # see Automatic firmware updates
 # update_check: false         # turns off the new-version notice
 # sync_settings_to_card: false  # settings don't travel (see Several computers)
 # sync_about_to_card: false     # About me doesn't
+# sounds:
+#   extra_dir: /home/me/Sleep   # your own sounds (see Sounds); never travels
 agent:
   auto_sync: true
   notify: true
