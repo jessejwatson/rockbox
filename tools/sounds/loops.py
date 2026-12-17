@@ -43,6 +43,7 @@ SEARCH = 30.0  # s: how far back from the end the loop point is looked for
 HIGHPASS_HZ = 40.0
 CEILING_DB = -1.5  # the limiter's true-peak ceiling (the pack's is -1 dBTP)
 LIMIT_S = 0.005  # its look-ahead and release, each way
+MAX_LIMIT_DB = 3.0  # it turns peaks down at most this much: past that, the loop is left quieter
 
 
 # ---- reading and writing ----
@@ -278,6 +279,9 @@ def process(x, target_s, target_lufs, rate=RATE):
     loop, end = close_loop(y, rate)
     lufs, _ = loudness(loop, rate)
     loop = gain_to(loop, lufs, target_lufs)
+    over = 20 * math.log10(float(np.abs(loop).max()) + 1e-12) - CEILING_DB - MAX_LIMIT_DB
+    if over > 0:  # crackles too loud to limit: quieter, not squashed
+        loop = (loop * 10 ** (-over / 20)).astype(np.float32)
     loop, limited = limit(loop, rate=rate)
     lufs, peak = loudness(loop, rate)
     left = events(loop, rate)
@@ -304,7 +308,7 @@ if __name__ == "__main__":
     ap.add_argument("inputs", nargs="+", help="source files, joined in this order")
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--minutes", type=float, default=10)
-    ap.add_argument("--lufs", type=float, default=-30)
+    ap.add_argument("--lufs", type=float, default=-20)
     ap.add_argument("--codec", default="-c:a flac", help="ffmpeg output args")
     a = ap.parse_args()
     x = join([decode(p) for p in a.inputs])

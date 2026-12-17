@@ -90,6 +90,14 @@ class Loops(unittest.TestCase):
         quiet = slice(int(5 * R), int(9 * R))  # away from the peaks, untouched
         np.testing.assert_array_equal(y[quiet], x[quiet])
 
+    def test_crackles_left_quieter(self):
+        x = rain(200)
+        for t in range(10, 190, 7):
+            bark(x, t, db=40, length=0.02)  # sharp, loud crackles
+        loop, rep = loops.process(x, target_s=120, target_lufs=-20)
+        self.assertLess(rep["lufs"], -21)  # quieter rather than squashed
+        self.assertLessEqual(rep["true_peak_dbtp"], -1.0)
+
     def test_equal_power(self):
         fin, fout = loops.equal_power(1000)
         np.testing.assert_allclose(fin ** 2 + fout ** 2, 1, atol=1e-9)
