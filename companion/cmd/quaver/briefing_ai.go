@@ -153,23 +153,18 @@ func writerCloud(w io.Writer, cfg *briefing.Config, provider string, args []stri
 		return err
 	}
 	s := ai.Settings{Provider: provider, Model: *model, URL: *url}
-	where := ""
 	switch provider {
 	case ai.ProviderAnthropic:
 		s.Model = or(s.Model, ai.DefaultAnthropicModel)
-		where = "Anthropic (api.anthropic.com)"
-		if s.URL != "" {
-			where = s.URL
-		}
 	case ai.ProviderOpenAI:
 		if s.URL == "" || s.Model == "" {
 			return errors.New("Usage: quaver briefing writer cloud openai-compatible --url BASE-URL --model MODEL [--key]")
 		}
-		where = s.URL
 	default:
 		return fmt.Errorf("unknown cloud provider %q (anthropic or openai-compatible)", provider)
 	}
 
+	where := s.Where()
 	if s.Cloud() {
 		fmt.Fprintln(w, ai.PrivacyNotice(provider, where))
 		if !*yes {

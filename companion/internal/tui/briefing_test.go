@@ -316,13 +316,49 @@ func TestBriefingWriter(t *testing.T) {
 	toRow(t, m, "Where")
 	bpress(t, m, "right", "right") // anthropic
 	v := capture(t, m, "7-writer-cloud")
-	if !strings.Contains(v, "cloud: Anthropic") || !strings.Contains(v, "sent to the provider") || strings.Contains(v, "Address") {
+	if !strings.Contains(v, "cloud: Anthropic") || !strings.Contains(v, "sent to Anthropic (api.anthropic.com)") ||
+		!strings.Contains(v, "not agreed") || strings.Contains(v, "Address") {
 		t.Fatal(v)
 	}
+	// agreeing to send it: asked, y, saved as cloud_consent
+	toRow(t, m, "Sending it")
+	bpress(t, m, "enter")
+	if v := capture(t, m, "7b-writer-consent"); !strings.Contains(v, "Send your briefings to Anthropic (api.anthropic.com)? y to agree") {
+		t.Fatal(v)
+	}
+	bpress(t, m, "y")
 	bpress(t, m, "w")
 	w := loadBriefing(t).Writer
-	if w.Kind != "ai" || settingStr(w.Settings, "provider") != "anthropic" || settingStr(w.Settings, "model") != "tiny" {
+	if w.Kind != "ai" || settingStr(w.Settings, "provider") != "anthropic" || settingStr(w.Settings, "model") != "tiny" ||
+		!writerSettings(w).CloudConsent {
 		t.Fatalf("%+v", w)
+	}
+	// another provider isn't agreed to: the consent goes with the change
+	toRow(t, m, "Where")
+	bpress(t, m, "left") // openai-compatible
+	toRow(t, m, "Address")
+	bpress(t, m, "enter")
+	typeText(t, m, "https://api.example.com/v1")
+	bpress(t, m, "enter")
+	if v := m.View(); !strings.Contains(v, "sent to https://api.example.com/v1") || !strings.Contains(v, "not agreed") {
+		t.Fatal(v)
+	}
+	// any other key than y: not agreed
+	toRow(t, m, "Sending it")
+	bpress(t, m, "enter", "n")
+	if writerSettings(m.top().(*briefingScreen).cfg.Writer).CloudConsent {
+		t.Fatal("agreed without y")
+	}
+	// a server on this computer isn't cloud: nothing to agree to
+	toRow(t, m, "Address")
+	bpress(t, m, "enter")
+	for range len("https://api.example.com/v1") {
+		bpress(t, m, "backspace")
+	}
+	typeText(t, m, "http://localhost:1234/v1")
+	bpress(t, m, "enter")
+	if v := m.View(); strings.Contains(v, "Sending it") {
+		t.Fatal(v)
 	}
 }
 

@@ -151,7 +151,17 @@ func (s Settings) NewProvider(keys keychain.Store) (Provider, error) {
 	return &Ollama{URL: s.URL, Model: s.Model}, nil
 }
 
-// PrivacyNotice is what the CLI says before a cloud provider is used.
+// Where is where a cloud provider sends the briefing, as PrivacyNotice
+// and the consent questions name it.
+func (s Settings) Where() string {
+	if s.Provider == ProviderAnthropic && s.URL == "" {
+		return "Anthropic (api.anthropic.com)"
+	}
+	return s.URL
+}
+
+// PrivacyNotice is what the CLI and the TUI say before a cloud provider is
+// used.
 func PrivacyNotice(provider, where string) string {
 	return fmt.Sprintf("With the %s writer, each briefing's facts (your weather, calendar events, news and the rest) and your About me are sent to %s to be written up. They're sent when a briefing is made, and nothing else is. The local writer keeps them on this computer.", provider, where)
 }
