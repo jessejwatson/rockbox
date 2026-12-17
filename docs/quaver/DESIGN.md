@@ -1726,6 +1726,7 @@ compares its own tags the same way.
 
 ```
 quaver-kids 1
+generation 12
 pin 0123456789abcdef 9e9bcfa3f86b647d
 volume_max -20
 daily_minutes 90
@@ -1739,6 +1740,7 @@ allow podcast Story Time
 | Line | Meaning | Missing or malformed |
 |---|---|---|
 | `quaver-kids 1` | The first line; the number changes only if old firmware would misread the file | The whole file is ignored, as if it weren't there |
+| `generation <n>` | The companion's number for this file (see "Companion: Kids Mode's settings") | Edits are written without one |
 | `pin <salt> <hash>` | 16 hex digits each, see below | Kids Mode can't be turned on, and can be left without a PIN |
 | `volume_max <dB>` or `off` | The cap, a whole number of dB (the H2: -74 to 0) | No cap |
 | `daily_minutes <n>` | Playing time a day, 1 to 1440; `0` is no limit | No limit |
@@ -1748,10 +1750,10 @@ allow podcast Story Time
 | `allow artist <name>` | Tracks whose artist or album artist it is | |
 | `allow podcast <folder>` | The show's folder name in `/Podcasts` | |
 
-The player keeps up to 1,000 allowed items and 48 KB of names. Items past that aren't allowed.
+The player keeps up to 1,000 allowed items and 48 KB of names (each with its end, so a name counts one byte more). Items past that aren't allowed.
 
 **`/.quaver/kids.state`**: the player's own (written to `kids.state.tmp`, then renamed). The companion may read it, and
-must not write or delete it: deleting it turns Kids Mode off.
+must not write or delete it: deleting it turns Kids Mode off, and the cap then stays as the Volume Limit.
 
 ```
 quaver-kids-state 1
@@ -1779,13 +1781,46 @@ every 60 s while it plays.
 The player counts them on top of `kids.cfg` straight away.
 
 ```
-1765962000 + allow podcast Story Time
-1765962030 - allow album The Wiggles<TAB>Hot Potato
+1765962000 12 + allow podcast Story Time
+1765962030 12 - allow album The Wiggles<TAB>Hot Potato
 ```
 
-The number is the player's Unix time, which is local wall-clock seconds as in the play log. The companion applies the
+The first number is the player's Unix time, which is local wall-clock seconds as in the play log. The second is the
+`generation` of the `kids.cfg` the player had, left out if it had none (`1765962000 + allow …`); the player reads
+both forms. The companion applies the
 lines in order to its own list, writes the new `kids.cfg`, then deletes the file. Applying a line twice changes
 nothing, so a sync stopped between the two is harmless.
+
+### On the player
+
+**On and off.** *Settings → Kids Mode* shows *Turn On* and what's set (how many of each are allowed, the limits). It
+asks to confirm, then goes Home. While on, the same item asks for the PIN. `quaver_kids_set()` saves `kids.state`
+first and changes nothing if that fails, so a restart never undoes it.
+
+**The PIN dial** (`apps/quaver_kidspin.c`) stands for the wheel: 0 to 9 round Orbit's ring (round 160, 131, radius
+100), a solid band with finger holes in Orbit, two 1.5 px circles in Line. Turning the wheel moves the accent disc a
+digit at a time, clockwise for clockwise whatever *Scrolling* says, and round past 9 to 0. OK enters the digit, BACK
+takes one back or leaves, and the fourth is checked at once. A wrong PIN shakes the dots. After five in a row it waits
+a minute; a restart starts the minute again. It's drawn like the Sleep Timer's picker (shapes in
+`apps/quaver_shapes.h`, the theme's loaded fonts), so it's safe while music plays. A turn redraws two digits only.
+
+**What may play.** `playlist_start()` asks first, so nothing that isn't allowed starts, including the resume at power
+on. A track reached another way (further on in a playlist, or playing as Kids Mode is turned on) is stopped at the
+next action update, so a moment of it (under a second) may be heard. A track is allowed by its show's folder, its
+tags, or an allowed playlist with it in; the last answer is kept.
+
+**The limits.** The volume cap goes into stock's Volume Limit, if it's lower than the user's. Playing time is counted
+by the tick, against the player's clock's date. At a limit the UI thread pauses playback and posts `SYS_QUAVER_KIDS`;
+whatever screen is open hands it to `default_event_handler()`, as it does USB, and the message shows over it. The screen
+isn't lit for it. OK and the PIN add 15, 30 or 60 minutes, or allow the rest of the night, and what was paused goes on.
+BACK leaves it paused. With the clock not set, bedtime is off and the time played isn't started again each day.
+
+**No editing.** `onplay()` (hold OK on a list) does nothing, which also stops *Shuffle All*: stock runs it through
+that menu. The Now Playing menu has no *Like*, *Add to Playlist* or *Playing Next*.
+
+![The PIN dial in each theme, the wait, and the two limits](screenshots/kids/player.png)
+
+Checks: `tools/quaver-kids-test/run.sh` (the files, the hash, the limits).
 
 ### The PIN hash
 

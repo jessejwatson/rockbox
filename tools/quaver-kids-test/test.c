@@ -91,6 +91,13 @@ static void allowed(void)
     feed(qk_edit_line, "1765962000 + allow podcast News");
     feed(qk_edit_line, "1765962030 - allow album The Wiggles\tHot Potato");
     feed(qk_edit_line, "1765962030 - allow album The Wiggles\tHot Potato");
+    OK(cfg.generation == -1);
+    feed(qk_cfg_line, "generation 12");
+    OK(cfg.generation == 12);
+    feed(qk_edit_line, "1765962040 12 + allow artist Play School");
+    OK(qk_find(QUAVER_KIDS_ARTIST, "Play School", "") >= 0);
+    feed(qk_edit_line, "1765962041 12 - allow artist Play School");
+    feed(qk_edit_line, "1765962041 12 12 + allow artist Too Many");
     feed(qk_edit_line, "nonsense");
     feed(qk_edit_line, "1765962030 * allow podcast X");
     OK(list_count == 4);

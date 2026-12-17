@@ -57,11 +57,12 @@
 /* --- 1: the files, the hash and the limits ------------------------------ */
 
 #define QK_ITEMS     1000
-#define QK_POOL      (48 * 1024)    /* offsets fit in 16 bits */
+#define QK_POOL      (48 * 1024 + 1) /* [0] is ""; offsets fit in 16 bits */
 #define QK_LINE      600
 #define QK_HASH_ROUNDS 10000
 
 struct qk_cfg {
+    int generation;         /* the companion's number for the file, -1 none */
     bool has_pin;
     char salt[17];
     uint64_t hash;
@@ -90,7 +91,7 @@ static struct qk_cfg cfg;
 static struct qk_state st = { .date = "-", .bed_ok = "-" };
 static struct qk_entry list[QK_ITEMS];
 static int list_count;
-static char pool[QK_POOL];  /* [0] is "" */
+static char pool[QK_POOL];
 static unsigned int pool_used = 1;
 
 static const char * const kind_words[QUAVER_KIDS_KINDS] = {
@@ -250,6 +251,7 @@ static int hhmm(const char *s)
 static void qk_cfg_reset(void)
 {
     memset(&cfg, 0, sizeof(cfg));
+    cfg.generation = -1;
     list_count = 0;
     pool_used = 1;
 }
@@ -275,6 +277,8 @@ static void qk_cfg_line(char *line)
                       hex16(line + 4, &v) && hex16(line + 21, &cfg.hash);
         memcpy(cfg.salt, line + 4, cfg.has_pin ? 16 : 0);
     }
+    else if (!strncmp(line, "generation ", 11))
+        cfg.generation = line[11] >= '0' && line[11] <= '9' ? atoi(line + 11) : -1;
     else if (!strncmp(line, "volume_max ", 11))
     {
         const char *p = line + 11;
@@ -296,13 +300,17 @@ static void qk_cfg_line(char *line)
     }
 }
 
-/* "1765962000 + allow podcast Story Time" */
+/* "1765962000 12 + allow podcast Story Time"; 12, the generation, only if
+ * kids.cfg had one */
 static void qk_edit_line(char *line)
 {
     char *p = line;
     trim(line);
     while (*p >= '0' && *p <= '9')
         p++;
+    if (p > line && p[0] == ' ' && p[1] >= '0' && p[1] <= '9')
+        for (p++; *p >= '0' && *p <= '9'; p++)
+            ;
     if (p == line || p[0] != ' ' || (p[1] != '+' && p[1] != '-') ||
         strncmp(p + 2, " allow ", 7))
         return;
@@ -781,6 +789,7 @@ static void flat(char *out, const char *s, size_t size)
 bool quaver_kids_edit(bool add, int kind, const char *name, const char *artist)
 {
     static char n[MAX_PATH], a[MAX_PATH];
+    char gen[16] = "";
     int fd, r;
 
     if (active || kind < 0 || kind >= QUAVER_KIDS_KINDS || !name || !*name)
@@ -793,11 +802,13 @@ bool quaver_kids_edit(bool add, int kind, const char *name, const char *artist)
     if (!qk_change(add, kind, n, a))
         return false;
     generation++;
+    if (cfg.generation >= 0)
+        snprintf(gen, sizeof(gen), " %d", cfg.generation);
     if (!dir_exists(QUAVER_DATA_DIR))
         mkdir(QUAVER_DATA_DIR);
     fd = open(QUAVER_KIDS_EDITS, O_WRONLY | O_CREAT | O_APPEND, 0666);
     r = fd < 0 ? -1 :
-        fdprintf(fd, "%ld %c allow %s %s%s%s\n", (long)mktime(get_time()),
+        fdprintf(fd, "%ld%s %c allow %s %s%s%s\n", (long)mktime(get_time()), gen,
                  add ? '+' : '-', kind_words[kind], a,
                  kind == QUAVER_KIDS_ALBUM ? "\t" : "", n);
     if (fd >= 0 && close(fd) < 0)
