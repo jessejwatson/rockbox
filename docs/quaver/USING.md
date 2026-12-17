@@ -1111,8 +1111,8 @@ what you've told the writer about yourself. Nothing is sent until you agree on
 that computer. Your agreement isn't copied to the card, so each computer asks
 for its own.
 
-1. Make an Azure Speech resource (its free tier covers a daily briefing) and
-   note its key and region, e.g. `australiaeast`. For Google, make an API key
+1. Make an Azure Speech resource and note its key and region, e.g.
+   `australiaeast`. For Google, make an API key
    with the Cloud Text-to-Speech API enabled.
 2. On the server:
 
