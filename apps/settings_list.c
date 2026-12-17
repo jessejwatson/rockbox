@@ -1145,6 +1145,8 @@ const struct settings_list settings[] = {
     /* quaver (B1-T52): the podcast speed, and which kind played last */
     SYSTEM_STATUS(0, quaver_podcast_speed, PITCH_SPEED_100, "podcast speed"),
     SYSTEM_STATUS(0, quaver_speed_podcast, 0, "speed podcast"),
+    /* quaver (DB-T14): the Daily Briefing's speed */
+    SYSTEM_STATUS(0, quaver_briefing_speed, PITCH_SPEED_100, "briefing speed"),
 #endif
 #endif
     SYSTEM_STATUS(0, resume_index,   -1,     "IDX"),

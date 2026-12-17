@@ -24,7 +24,11 @@
  * top) slides Music and Podcasts up under the card, which uncovers
  * Settings, and selects it. One step back slides them down again and
  * selects Podcasts. The skin draws each layout and the slide's frames from
- * %Qh (quaver_home_layout()).
+ * %Qh (quaver_home_layout()). DB-T14: with a briefing on the card Home has
+ * a fifth item, Daily Briefing, above Settings: the slide then moves both
+ * rows under the card, uncovering Daily Briefing and Settings, and selects
+ * Daily Briefing; the wheel moves between the two, and one step back from
+ * Daily Briefing slides down again.
  *
  * Track numbers. %Qn / %Qm split a track list's item ("03 Song") into its
  * number and the rest (quaver_list_split()).
@@ -78,15 +82,25 @@ static void jump_set(struct gui_synclist *l, int jump)
 
 /* --- Line's Home (B1-T51) --------------------------------------------- */
 
-/* Home's items, in QUAVER_ROOT_MENU's order */
-enum { HOME_CARD = 0, HOME_MUSIC, HOME_PODCASTS, HOME_SETTINGS, HOME_ITEMS };
+/* Home's items, in QUAVER_ROOT_MENU's order: then the hidden part, Daily
+ * Briefing when there is one (DB-T14) and Settings, the last */
+enum { HOME_CARD = 0, HOME_MUSIC, HOME_PODCASTS, HOME_HIDDEN };
+#define HOME_ITEMS          4   /* without Daily Briefing */
+#define HOME_ITEMS_BRIEFING 5   /* with it */
 
 static int home_frame;  /* the slide's frame being drawn, 0 when none */
+static int home_frames; /* its first frame's layout */
 
 static bool line_home(const struct gui_synclist *l)
 {
     return global_settings.quaver_theme == QUAVER_THEME_LINE
-        && l->nb_items == HOME_ITEMS && quaver_home_list(l);
+        && (l->nb_items == HOME_ITEMS || l->nb_items == HOME_ITEMS_BRIEFING)
+        && quaver_home_list(l);
+}
+
+static bool home_briefing(const struct gui_synclist *l)
+{
+    return l->nb_items == HOME_ITEMS_BRIEFING;
 }
 
 /* Music and Podcasts slide up under the card (up) or back down, one frame
@@ -95,6 +109,7 @@ static bool line_home(const struct gui_synclist *l)
  * (%Qh); nothing is allocated or computed per frame. */
 static void home_slide(struct gui_synclist *l, bool up)
 {
+    home_frames = home_briefing(l) ? QUAVER_HOME_SLIDE2 : QUAVER_HOME_SLIDE;
     for (int i = 1; i <= QUAVER_HOME_FRAMES; i++)
     {
         home_frame = up ? i : QUAVER_HOME_FRAMES + 1 - i;
@@ -106,7 +121,8 @@ static void home_slide(struct gui_synclist *l, bool up)
 }
 
 /* A wheel step on Line's Home: one item at a time, whatever the wheel's
- * acceleration, and no wrapping (Settings is hidden until the slide). */
+ * acceleration, and no wrapping (Settings, and Daily Briefing, are hidden
+ * until the slide). */
 static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
 {
     int sel = l->selected_item;
@@ -114,7 +130,7 @@ static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
     if (dir < 0)
     {
         l->quaver_travel = 0;
-        if (sel == HOME_SETTINGS)
+        if (sel == HOME_HIDDEN)
         {
             home_slide(l, false);
             gui_synclist_select_item(l, HOME_PODCASTS);
@@ -130,8 +146,14 @@ static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
         gui_synclist_select_item(l, sel + 1);
         return true;
     }
-    if (sel == HOME_SETTINGS)
-        return true;    /* the end: stays */
+    if (sel >= HOME_HIDDEN)
+    {
+        /* Daily Briefing on to Settings; at Settings, the end: stays */
+        l->quaver_travel = 0;
+        if (sel < l->nb_items - 1)
+            gui_synclist_select_item(l, sel + 1);
+        return true;
+    }
 
     /* past Podcasts: the extra travel, as for Jump to top */
     if (l->quaver_travel && gap >= JUMP_RESET)
@@ -141,7 +163,7 @@ static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
     if (++l->quaver_travel >= QUAVER_JUMP_DETENTS)
     {
         home_slide(l, true);
-        gui_synclist_select_item(l, HOME_SETTINGS);
+        gui_synclist_select_item(l, HOME_HIDDEN);
     }
     return true;
 }
@@ -231,9 +253,11 @@ void quaver_list_drawing(const struct gui_synclist *l)
     if (!shown_home)
         return;
     if (home_frame)
-        shown_home_layout = QUAVER_HOME_SLIDE + home_frame - 1;
-    else if (l->selected_item == HOME_SETTINGS && line_home(l))
-        shown_home_layout = QUAVER_HOME_SETTINGS;
+        shown_home_layout = home_frames + home_frame - 1;
+    else if (l->selected_item >= HOME_HIDDEN && line_home(l))
+        shown_home_layout = !home_briefing(l) ? QUAVER_HOME_SETTINGS :
+                            l->selected_item == HOME_HIDDEN ?
+                            QUAVER_HOME_BRIEFING : QUAVER_HOME_BRIEFING_SETTINGS;
     else
         shown_home_layout = QUAVER_HOME_CARD + MIN(l->selected_item, HOME_PODCASTS);
 }

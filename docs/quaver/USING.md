@@ -19,6 +19,15 @@ uncovering *Settings*, which is then selected: it has no border, its name turns 
 One click back slides them down again, to *Podcasts*. A fast spin stops at *Podcasts*. Orbit's Home has the same
 four items on its ring.
 
+**Daily Briefing** is a fifth item, between *Podcasts* and *Settings*, when the companion has put a briefing on the
+card (see [Daily Briefing](#daily-briefing)). On Line's Home it's in the hidden part with *Settings*: the same slide
+moves *Music* and *Podcasts* up under the card and brings up *Daily Briefing* and *Settings* together, with *Daily
+Briefing* selected. One more click selects *Settings*. From *Daily Briefing*, one click back slides down to
+*Podcasts*. On Orbit's ring it's between *Podcasts* and *Settings*. OK on it goes straight to Now Playing with the
+latest briefing, from where you left it, or from the start if you haven't started it or finished it; there's no list.
+BACK in Now Playing returns to Home on *Daily Briefing*. Without a briefing on the card the item isn't there, and Home
+is as above. The player checks after each sync.
+
 **Player** opens Now Playing. After you turn the player off and on, it carries on where you left off: it starts
 in Now Playing at the same song and position (*Settings → Behaviour → Resume on Power On*, on by default; off
 starts in Home). With nothing to resume (a new card, or a playlist that finished or was cleared),
@@ -170,7 +179,7 @@ style:
 |------|----|
 | **Shuffle: Off / On** | Switches shuffle |
 | **Repeat: Off / All / One** | The next value. *Repeat Shuffle* and *A-B* (set in *Advanced*) go to Off |
-| **Speed: 1x** | Opens the speed picker (below): 0.5x to 2.5x in steps of 0.25x. Music and podcasts each have their own speed; the row shows the one for what's playing (with nothing playing, what played last). The pitch stays the same, so voices sound natural |
+| **Speed: 1x** | Opens the speed picker (below): 0.5x to 2.5x in steps of 0.25x. Music, podcasts and the Daily Briefing each have their own speed; the row shows the one for what's playing (with nothing playing, what played last). The pitch stays the same, so voices sound natural |
 | **Like** / **Liked** | Adds the song to your favourites (*Liked*), or takes it out (*Removed from Favourites*). The next sync stars or unstars it on the server |
 | **Add to Playlist** | A list of your playlists in `/Playlists` (not Favourites) and **New Playlist…**, which asks for a name. Adds the song at the end unless it's there already (*Added to …*, *Already in …*) |
 | **Sleep Timer: Off / 30s … 12h** | Opens the sleep timer picker (below) |
@@ -205,10 +214,11 @@ is in small grey type before its title. Below the last item is **Jump to top**: 
 it, and OK takes you back to the first. Keep turning up past the first item and **Jump to bottom** appears above it;
 OK takes you to the last. The buttons are in lists of three items or more, with *List Wraparound* off. Home, Settings and every other list look the same.
 - Shuffle, Repeat and Speed are kept when you turn the player off. Sleep Timer shows Off again after a restart.
-- Speed is two settings: one for podcast episodes (anything in `/Podcasts`) and one for everything else, so podcasts
-  can play at 1.5x and songs at 1x. Each track plays at its own kind's speed from its first second: start a song
-  while an episode plays, or the reverse, and the speed changes with it. A change takes effect at once, mid-song,
-  with no gap. A speed you set before this version is the music speed; podcasts start at 1x. It uses Rockbox's *Timestretch* (*Settings → Advanced → Sound Settings*), which Quaver turns on by default. If you
+- Speed is three settings: one for podcast episodes (anything in `/Podcasts`), one for the Daily Briefing, and one for
+  everything else, so podcasts can play at 1.5x, the briefing at 1.25x and songs at 1x. Each track plays at its own
+  kind's speed from its first second: start a song while an episode plays, or the reverse, and the speed changes with
+  it. A change takes effect at once, mid-song, with no gap. A speed you set before this version is the music speed;
+  podcasts start at 1x, and so does the briefing (until this version it played at the podcast speed). It uses Rockbox's *Timestretch* (*Settings → Advanced → Sound Settings*), which Quaver turns on by default. If you
   turn Timestretch off, Speed shows 1x; choosing Speed turns it back on and opens the picker if nothing is playing,
   otherwise it asks for a restart (*Please reboot to enable*). A bookmark or the pitch screen can set a speed between
   the steps (*1.37x*); the picker opens at the nearest step.
@@ -233,8 +243,8 @@ under it fills from the left.
 - When the timer runs out, the player turns off (or pauses if it's charging or on USB). The row then shows Off.
 
 **The speed picker** looks and works like the sleep timer picker: full screen in your theme's colours, the speed
-large in the middle (*1.25x*) with *MUSIC SPEED* or *PODCAST SPEED* under it: the speed of what's playing, or of what
-played last when nothing is (music on a new card). In Orbit the ring of ticks fills clockwise as the speed rises,
+large in the middle (*1.25x*) with *MUSIC SPEED*, *PODCAST SPEED* or *BRIEFING SPEED* under it: the speed of what's
+playing, or of what played last when nothing is (music on a new card). In Orbit the ring of ticks fills clockwise as the speed rises,
 full at 2.5x; in Line the bar of segments fills from the left.
 
 - Turn the wheel (or press PREV / NEXT) to change it: 0.5x, 0.75x, 1x, 1.25x … 2.5x. Clockwise is faster. It stops at
@@ -308,7 +318,8 @@ viewer. The next sync stars or unstars them on the server.
 ### Podcasts
 
 **Podcasts**, on Home, lists your shows, from `/Podcasts` on the card (the companion puts them there; each show is a
-folder of episodes named `<YYYY-MM-DD> <Title>`). With no shows it says *No podcasts — subscribe in the Quaver
+folder of episodes named `<YYYY-MM-DD> <Title>`). The Daily Briefing's folder, `/Podcasts/Daily Briefing`, isn't
+listed: the briefing has its own Home item, and it isn't the resume card's last episode either. With no shows it says *No podcasts — subscribe in the Quaver
 app*. Podcasts aren't in Music's database, so episodes never show up in Songs, Albums or Shuffle All.
 
 - **Resume card:** at the top, under the big *Podcasts* title, the last episode you played: the show's cover, the
@@ -452,6 +463,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 36 | Chapters | Next to `2026-03-02 Second.mp3` (row 33; at least 4 minutes long) put `2026-03-02 Second.chapters` with four lines, a tab between the numbers and the titles: `0 Intro`, `60000 Part one`, `120000 Part two with a long title that scrolls`, `180000 Wrap-up`. Play *Second*: *Intro* at the bottom of Now Playing (Orbit: under the title). Next: 1:00 and *Part one*; Next, then Prev at once: *Part one* again; wait 5 s, Prev: 1:00 again. Hold Next: seeks, as before. MENU: *Chapters* after *Show Notes*; OK: the four chapters as *0:00 Intro*, *1:00 Part one*…, on the one playing, marked *Playing*; OK on *Wrap-up*: Now Playing at 3:00. Next there: as without chapters. Pause at 3:10, play an album, then *Second* again: it resumes at 3:10, at the podcast speed. Play *First* (no chapters): Prev and Next as before, no *Chapters* in the menu, nothing at the bottom. No `.chapters` file shows as an episode. Line and Orbit, Light and Dark. | |
 | 37 | Show page cover | Give three shows a `cover.jpg` of different shapes: square, wide (16:9) and tall (1:2), one of them tiny (40 px) and one huge (3000 px). Open each show: the whole cover, rounded corners with no box around them, the wide and tall ones centred on a rounded tile; the top of the cover is never cut off. Same after turning back to *About this show* and forward, after closing the description (BACK), and after playing an episode and coming back from Now Playing. Line and Orbit, Light and Dark, and one other colour. | |
 | 38 | Battery care | With the battery over 65%, note *Settings → Behaviour → Battery Care → Status*'s PMU. Plug into a **wall charger**: *Charger bit: on*, and a charge current on an AXP192. Set *Charge Limit* to 60% and open *Status*: within 10 s *Paused to measure*, *Charger bit: off*, *Charge current* near 0 mA (AXP192), *not charging*. After 10 minutes, *Holding*. Unplug for 10 s and plug in with *Charge Limit* Off: it charges. Hold again, then turn the player off while plugged in, and on: *Charger bit: on* at first. Over USB, with the limit on and over it: *Battery care: holding at 60%*. `/.quaver/battery-care.log` has the switches. | |
+| 39 | Daily Briefing on Home | Sync with the briefing on (or put `/Podcasts/Daily Briefing/2026-12-17 Daily Briefing.mp3` on the card by hand, a few minutes long), turn the player on. *Theme*: Line, Dark. At Home: *Player*, *Music*, *Podcasts*. Turn to *Podcasts*, pause, three slow clicks on: *Music* and *Podcasts* slide up under the card and *Daily Briefing* (bordered in the accent, a speaking-face icon) and *Settings* come up together. One click on: *Settings* in the accent, *Daily Briefing* with a plain border; more clicks stay. One click back: *Daily Briefing*; one more: they slide down to *Podcasts*. Slide up again and press OK on *Daily Briefing*: Now Playing with the briefing (its cover, *1/1*), from the start. Play a minute, BACK: Home, slid up, on *Daily Briefing*. Open *Podcasts*: no *Daily Briefing* show, and the resume card (if any) isn't the briefing. Play a podcast episode, then Home → *Daily Briefing*: it goes on where you left it. MENU → *Speed*: *BRIEFING SPEED*, 1x; pick 1.5x: *1.5x* shows on Now Playing. Play a podcast episode: its own speed (not 1.5x); a song: the music speed. Back to *Daily Briefing*: 1.5x again. Turn off and on: still 1.5x for the briefing. With a `briefing-next.m3u8` (see [Daily Briefing](#daily-briefing)), let the briefing play to its end: the next track plays at its own speed. Put a second briefing named for a later day next to the first: OK plays the later one. Delete the folder over USB, unplug: Home has no *Daily Briefing*, and the slide brings up *Settings* alone, as before. *Theme*: Orbit, Light and Dark: *Daily Briefing* on the ring between *Podcasts* and *Settings*, OK as above. Line Light too, and one other colour. | |
 
 ## Companion
 
@@ -1200,9 +1212,14 @@ voice, it uses the best local voice instead: Kokoro, then Piper, then the
 computer's own. The sync log has a warning. If no voice can speak, no briefing
 is made that day, and the sync still succeeds.
 
-**On the player.** The briefing is a show in Podcasts called **Daily
-Briefing**, with its own cover. Each episode is named for the day it covers
-(`2026-12-17 Daily Briefing`) and shows as New. Its chapters are the
+**On the player.** The briefing has its own item on Home, **Daily
+Briefing**, above *Settings* (in Line's hidden part, revealed by the same
+slide: see [Menus](#menus)). OK plays the latest briefing in Now Playing,
+with its own cover, from where you left it. It isn't in *Podcasts*. On the
+card it's still a folder, `/Podcasts/Daily Briefing`, with one file named
+for the day it covers (`2026-12-17 Daily Briefing`). It plays at its own
+speed: MENU → *Speed* while it plays sets the *BRIEFING SPEED*, 1x until
+you change it, and music and podcasts keep theirs. Its chapters are the
 briefing's sections (Weather, Calendar, News…), so Next and Previous chapter
 jump between them. Show Notes has the full text with links. Each new briefing
 replaces the one before, so there is never more than one. A briefing made
@@ -1214,9 +1231,10 @@ sync makes the briefing, its progress shows `Briefing: writing…`, then
 **After the briefing.** When the briefing plays to its end, the player goes
 straight on to what the companion chose to follow it. That can be an album,
 a playlist or episodes. They play at their own speed (music at the music
-speed, episodes at the podcast speed), and an episode goes on from where you
-left it. Now Playing stays open on the new track, and Home's player and the
-resume cards follow it. This happens however you started the briefing. If you
+speed, episodes at the podcast speed, not the briefing's), and an episode
+goes on from where you left it. Now Playing stays open on the new track, and
+Home's player and the resume cards follow it. This happens however you
+started the briefing (Home's *Daily Briefing*, Home's player, or *Files*). If you
 skip, stop or fast-forward to the end of the briefing, it doesn't. If there's
 nothing chosen, or none of it is on the card, playback stops at the end of
 the briefing as before.

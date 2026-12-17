@@ -67,6 +67,7 @@ enum {
 #ifdef QUAVER
     GO_TO_QUAVER_PODCASTS, /* quaver (B1-T51): Home → Podcasts; last, so
                               the stock numbers don't move */
+    GO_TO_QUAVER_BRIEFING, /* quaver (DB-T14): Home → Daily Briefing */
 #endif
 };
 #ifndef PLUGIN

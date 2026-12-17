@@ -499,7 +499,10 @@ void quaver_podcasts_tick(void)
          * Files), it goes on from its own position: stock's resume point
          * can be older than the last save here */
         strmemccpy(cur_path, id3->path, sizeof(cur_path));
-        quaver_resume_episode_started(id3->path); /* B1-T57: the last one */
+        /* B1-T57: the last one, for the podcast card; not the briefing
+         * (DB-T14: it's Home's own item) */
+        if (!quaver_is_briefing(id3->path))
+            quaver_resume_episode_started(id3->path);
         cur_alone = playlist_amount() == 1;
         cur_since = current_tick;
         next_save = current_tick + SAVE_EVERY;
@@ -645,6 +648,9 @@ static void load_shows(void)
     while ((e = readdir(d)) && show_count < MAX_SHOWS)
     {
         if (e->d_name[0] == '.' || !(dir_get_info(d, e).attribute & ATTR_DIRECTORY))
+            continue;
+        /* DB-T14: the briefing is Home's own item, not a show */
+        if (!strcasecmp(e->d_name, QUAVER_BRIEFING_SHOW))
             continue;
         int off = pool_add(e->d_name);
         if (off < 0)
