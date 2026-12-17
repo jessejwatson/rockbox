@@ -22,13 +22,14 @@ import (
 const soundsUsage = `Usage: quaver sounds [--device PATH | --card NAME] COMMAND
 
 Sleep & Focus Sounds: sounds that loop without a gap on the player. Quaver
-makes the noises itself, and can add your own files. The next sync puts the
-chosen ones on the card, in /Sounds. Off until you turn it on.
+makes the noises itself, downloads the nature sounds, and can add your own
+files. The next sync puts the chosen ones on the card, in /Sounds. Off until you
+turn it on.
 
   list                 the sounds, their sizes, and which are on the card
   on | off             turn Sounds on (first with every noise, and everything in
                        your folder) or off: the next sync takes them off the card
-  add NAME...          choose a sound ("brown", "Fan"); this turns Sounds on.
+  add NAME...          choose a sound ("brown", "rain"); this turns Sounds on.
                        "yours" is everything in your folder
   remove NAME...       take one off the card
   folder PATH | off    a folder on this computer with your own sounds. They're

@@ -91,6 +91,9 @@ func TestSyncSounds(t *testing.T) {
 	}
 	all, _ := sounds.List(own)
 	for _, s := range all {
+		if s.Group == sounds.Nature { // not chosen, and File would download it
+			continue
+		}
 		p, _ := s.File(context.Background(), nil)
 		a, _ := os.ReadFile(p)
 		if b, err := os.ReadFile(filepath.Join(e.card, SoundPath(s))); err != nil || !bytes.Equal(a, b) {

@@ -315,7 +315,10 @@ def build(args):
     # the companion's built-in list (companion/internal/sounds/nature.json)
     nature = {"release": pack["release"], "sounds": [{
         "id": s["id"], "title": s["title"], "file": s["file"], "sha256": s["sha256"], "size": s["size"],
-        "credit": "; ".join(f'"{x["name"]}" by {x["author"]} ({x["url"]}), {x["licence"]}' for x in s["sources"]),
+        # CC BY asks for the licence's address, and to say it was changed
+        "credit": "; ".join(f'"{x["name"]}" by {x["author"]} ({x["url"]}), {x["licence"]}'
+                            + (f' ({x["licence_url"]}), edited into a loop' if x["licence"].startswith("CC BY") else "")
+                            for x in s["sources"]),
     } for s in manifest["sounds"]]}
     if not args.only and not args.previews:
         save(NATURE, nature)
