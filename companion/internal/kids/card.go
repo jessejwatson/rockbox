@@ -121,8 +121,9 @@ type Edit struct {
 //	<seconds> <generation> - allow <kind> <name>      taken out
 //
 // The seconds are the player's clock, which may be anything: they're not
-// used. The generation is the one of the kids.cfg the player had loaded
-// (0 for none). A line without it is read too, its generation unknown. A
+// used. The generation is the one of the kids.cfg the player had loaded;
+// the player leaves it out when that had none, and the line is read with
+// its generation unknown (0, from an older draft, counts the same). A
 // line of another kind is left out, as is one it can't read (cut short as
 // the player was switched off): bad counts those.
 func ParseEdits(r io.Reader) (edits []Edit, bad int, err error) {

@@ -2984,7 +2984,8 @@ sync. Kevin's test vectors are in `kids_test.go`.
 
 **Generations.** `kids.cfg` has a `generation N` line after `quaver-kids 1`. N goes up by one each time a computer
 writes a `kids.cfg` that differs from the card's, carrying on from the card's (another computer's) number. The
-player writes the generation of the `kids.cfg` it had loaded on each edit line (0 if it had none):
+player writes the generation of the `kids.cfg` it had loaded on each edit line, and leaves it out if that had none
+(or there was no `kids.cfg`), so a companion that can't read the generation still reads the line:
 
 ```
 <seconds> <generation> + allow <kind> <name>
@@ -2993,8 +2994,8 @@ player writes the generation of the `kids.cfg` it had loaded on each edit line (
 
 The companion keeps when each generation was written (its own clock) in `/.quaver/kids-generations.txt`,
 `<generation> <RFC 3339 time>` lines, the last 100; the player doesn't read it. It's written before `kids.cfg`, so an
-edit made on a generation always finds its time. A line without the generation (`<seconds> + allow …`) is read too,
-as an unknown generation.
+edit made on a generation always finds its time. A line without the generation (`<seconds> + allow …`) is read as an
+unknown generation.
 
 **At each sync**, as its last step after the playlists (`sync.Session.kidsMode`, `kids.Sync`):
 1. the player's edits are merged into `kids.yaml`;
@@ -3012,8 +3013,8 @@ off. Kids Mode's step never fails a sync: a problem is logged, and the player ke
 
 **Merging the player's edits.** The player's clock isn't used: it may be unset, or years off. An edit wins unless a
 computer changed its item after the generation the player had was written: the player didn't know of that change,
-and the computer's wins. An edit on generation 0 (the player had no `kids.cfg`), or on a generation whose time isn't
-known, loses to any change a computer made to the item, and goes in for an item no computer has changed. Of an item's
+and the computer's wins. An edit without a generation (the player had no `kids.cfg` with one), or on a generation
+whose time isn't known, loses to any change a computer made to the item, and goes in for an item no computer has changed. Of an item's
 edits that win, the last in the file decides. An applied edit counts as made when its generation was written (a new
 item's, at the merge), so the same edits merged again change nothing, and a parent's change made since still wins
 over them. Lines that can't be read (one cut short when the player was switched off, or of a kind this version
