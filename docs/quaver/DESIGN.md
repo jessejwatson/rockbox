@@ -1127,9 +1127,14 @@ that file, so an edit made over USB would be lost or overwritten. Instead:
    - Each apply replaces the file.
 
 **Reading.** The companion shows `config.cfg` with the sound settings the firmware keeps in `/.rockbox/.resume.cfg`
-(`volume`, `pitch`, `speed`), and the pending file over both. A row from the pending file is marked *pending* until
+(`volume`, `pitch`, `speed`), and the pending file over both. Where `config.cfg.new` or `.resume.cfg.new` exists, it's
+read instead: the firmware saves to those and renames them only at its next boot (USA-T12). A row from the pending file is marked *pending* until
 the player applies it. After the next connect, Home and *Player settings* show the result file: applied count, time
 and each rejection.
+
+**The newest change wins.** A change made on a computer while the card was unplugged is written here at the next
+sync only if the player hasn't changed the same setting since the computer last saw it; otherwise the player's is
+kept, and the sync says so. See *The newest change wins (USA-T12)* under the known cards.
 
 **Validation, before anything is written:**
 - **Quaver settings, exactly:**
@@ -1912,7 +1917,9 @@ The companion keeps a list of every card it has seen in `cards.yaml` in its conf
 - `pending`: changes made on this computer while it was unplugged. `pending.device` is the whole edited
   `device.yaml`, and `pending.fields` the yaml paths that differ from the copy (`transcode.format`,
   `podcasts.keep`; a list such as `libraries` is one field). `pending.player` is player settings, validated as
-  `quaver settings set` validates them.
+  `quaver settings set` validates them, each with `seen`: the player's value as this computer last saw it
+  (USA-T12, below);
+- `kept`: the player settings the last write dropped because the player's were newer (USA-T12).
 
 **Who writes it.** Every writer takes an `flock` on `cards.yaml.lock` and replaces the file atomically:
 - the agent, as it detects a card (`agent.Agent.Seen`) and loses one;
@@ -1929,7 +1936,8 @@ its lock) and, failing that, by the sync itself, after it takes the lock and bef
 `device.yaml`, with each edited field set from the edit. If the card's `device.yaml` differs from the copy (another
 computer saved it), the edited fields still win, the rest stays as on the card, and the log notes it. Player
 changes go into the card's `pending-settings.cfg` through `devsettings.Queue`, so the player applies them as in
-*Settings from the companion*. After both are written, `pending` is cleared and the copies refreshed. A dry run
+*Settings from the companion*, except those the player changed since (*The newest change wins*, below). After both
+are written, `pending` is cleared and the copies refreshed. A dry run
 plans with the merged `device.yaml` in memory and writes nothing.
 
 **Settings screens.** `known.PlayerSettings` is the player settings of a mounted card (`OnCard`: the card's files)
@@ -1947,6 +1955,47 @@ nothing. `Env.Poll` sets the interval, and tests switch it off and probe by hand
 
 **Remove** (`d` on Home for an unplugged card, `quaver cards remove`) deletes the entry and its pending changes.
 It never touches the card, and the card is listed again the next time it's plugged in.
+
+### The newest change wins (USA-T12)
+
+A player setting changed on a computer while the card is unplugged waits in `cards.yaml` for the card's next sync.
+The player may change the same setting meanwhile, and its change is then the newer one. Writing the computer's into
+`pending-settings.cfg` would undo it, so the companion compares values, not times: the player's clock may be wrong,
+and the computer's isn't the player's.
+
+- **What the computer saw.** `QueuePlayer` records each change with `seen`, the setting's value in the copy (the
+  player's settings with the card's own pending file over them; `set: false` when it isn't in them, its default).
+  Changing the same setting again keeps the first `seen`, since the copy is the same until the card is seen.
+- **At the write** (`Registry.Apply`, from a sync or as soon as the card is seen), each queued change is compared
+  with the card's settings now, the same way (`devsettings.Read`, with any pending file still on the card over
+  them):
+  - **unchanged** since `seen`: the computer's is the newer change, and it's queued;
+  - **changed**: the player's (or another computer's, already written to the card) is newer, so it's kept, and the
+    computer's is dropped;
+  - **the same value** as the computer's: nothing to do, and nothing is said.
+- **Said.** `Applied.Kept` lists the dropped changes. The sync's result has `PlayerKept` (*Kept the player's newer
+  Theme (Orbit)*), which `quaver sync`, the terminal UI's sync screen and the notification show. The card's entry
+  keeps them in `kept` for *Player settings*, until a setting is next changed on this computer.
+- **No firmware step.** Once a change is in `pending-settings.cfg`, the player applies it at the unplug or the next
+  boot, before anyone can change a setting on it, so the check at the write is the last that matters.
+- **The card's settings are current when it mounts.** A setting accepted on the player is saved at the next storage
+  idle, which `system_flush()` forces when USB connects. The sound settings in `.resume.cfg` (volume, pitch, speed)
+  are written only every 15 minutes unless a settings save is due, so `quaver_usb_screen_enter()` asks for one and
+  runs it, still before the USB acknowledge: `config.cfg` is written if a setting changed, and `.resume.cfg` always.
+  That's Quaver code, not a core change.
+- **`.new` files.** The firmware writes `config.cfg.new` and `.resume.cfg.new`, and renames them over `config.cfg`
+  and `.resume.cfg` only at its next boot (`settings_load()`). `devsettings.Read` reads a `.new` file when there is
+  one: it's the newer, and it's whole.
+- **Between computers.** Queued changes don't travel in `settings.json`: each computer's reach the card only through
+  its own sync, and the card's settings are what they're compared with. A change another computer wrote first is
+  newer than what this computer saw, so it's kept.
+- **Known limit.** If the player changes a setting and then back to the value the computer saw (A→B→A), the change
+  can't be seen, and the computer's applies. A change queued before USA-T12 (no `seen`) applies as before.
+- **Tests.** `internal/known/newest_test.go` (both orders, defaults, two computers, the limit, with the computer's
+  clock in 1971) and `TestSyncKeepsPlayersNewerSetting`. `tools/quaver-settings-newest-test.sh` runs the simulator
+  with the companion's code between its USB connections: a volume change on the player just before USB is on the
+  card, kept over a change queued earlier on the computer; and the computer's change, queued after it saw the
+  player's, is applied. Without the flush on connect, its first check fails.
 
 ## Companion: settings on the card (DB-T08)
 

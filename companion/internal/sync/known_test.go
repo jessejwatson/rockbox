@@ -3,6 +3,7 @@ package sync
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -90,5 +91,48 @@ func TestOpenDoesNotRaceItsWatcher(t *testing.T) {
 			t.Fatal("not paused")
 		}
 		s.Close()
+	}
+}
+
+// USA-T12: a player setting queued while the card was unplugged, and
+// changed on the player since, keeps the player's value; the sync says so.
+func TestSyncKeepsPlayersNewerSetting(t *testing.T) {
+	e := newEnv(t)
+	reg := &known.Registry{Path: filepath.Join(t.TempDir(), "cards.yaml")}
+	os.MkdirAll(filepath.Dir(devsettings.ConfigPath(e.card)), 0o755)
+	os.WriteFile(devsettings.ConfigPath(e.card), []byte("appearance theme: line\n"), 0o644)
+	if _, err := reg.Seen(e.card); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.QueuePlayer(e.dev.ID, devsettings.File{{Name: "appearance theme", Value: "orbit"}, {Name: "backlight timeout", Value: "30"}}); err != nil {
+		t.Fatal(err)
+	}
+	// meanwhile, on the player: the theme back to the default (no line)
+	os.WriteFile(devsettings.ConfigPath(e.card), []byte("\n"), 0o644)
+
+	ctx := context.Background()
+	deps := e.deps()
+	deps.Cards = reg
+	var notes []string
+	deps.Notify = func(title, body string) { notes = append(notes, title+": "+body) }
+	s, err := Open(ctx, e.card, e.srv.Client(), deps, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Prepare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.Execute(ctx)
+	s.Finish(true, res, err)
+	s.Close()
+	if err != nil || res.PlayerKept != "Kept the player's newer Theme (its default)" {
+		t.Fatalf("%q %v", res.PlayerKept, err)
+	}
+	st, _ := devsettings.Read(e.card)
+	if _, ok := st.Pending.Get("appearance theme"); ok || len(st.Pending) != 1 {
+		t.Fatalf("pending-settings.cfg: %v", st.Pending)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "Kept the player's newer Theme") {
+		t.Fatalf("notification: %v", notes)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -32,6 +33,43 @@ import (
 type Setting struct {
 	Name  string `yaml:"name"`
 	Value string `yaml:"value"`
+	// Seen is, for a setting queued here while the card was unplugged,
+	// the player's value as this computer last saw it (USA-T12). A sync
+	// drops the change if the player's value is no longer that: the player
+	// changed it since, so the player's is the newer change.
+	Seen *Seen `yaml:"seen,omitempty"`
+}
+
+// Seen is a player setting's value as last seen; Set is false when it
+// wasn't in the player's files (its default).
+type Seen struct {
+	Value string `yaml:"value,omitempty"`
+	Set   bool   `yaml:"set"`
+}
+
+// Kept is a change queued on this computer that a sync dropped, because
+// the player changed the same setting after this computer last saw it
+// (USA-T12).
+type Kept struct {
+	Name     string    `yaml:"name"`
+	Player   string    `yaml:"player"`   // the player's value, kept ("" when it's the default)
+	Computer string    `yaml:"computer"` // this computer's, dropped
+	At       time.Time `yaml:"at"`
+}
+
+// String says it for a person: "kept the player's newer Theme (Orbit)".
+func (k Kept) String() string {
+	label, player := k.Name, k.Player
+	if it, ok := devsettings.LookupItem(k.Name); ok {
+		label = it.Label
+		if player != "" {
+			player = it.Show(player)
+		}
+	}
+	if player == "" {
+		player = "its default"
+	}
+	return fmt.Sprintf("kept the player's newer %s (%s)", label, player)
 }
 
 // Player is a copy of a card's player settings, as last seen.
@@ -69,6 +107,9 @@ type Card struct {
 	Device  *config.Device `yaml:"device"`
 	Player  Player         `yaml:"player"`
 	Pending *Pending       `yaml:"pending,omitempty"`
+	// Kept are the changes the last sync of player settings queued here
+	// dropped, because the player's were newer (USA-T12).
+	Kept []Kept `yaml:"kept,omitempty"`
 }
 
 // HasPending says whether changes wait for the card's next sync.
@@ -118,7 +159,7 @@ func toFile(ss []Setting) devsettings.File {
 func fromFile(f devsettings.File) []Setting {
 	var out []Setting
 	for _, e := range f {
-		out = append(out, Setting{e.Name, e.Value})
+		out = append(out, Setting{Name: e.Name, Value: e.Value})
 	}
 	return out
 }
@@ -362,12 +403,12 @@ func (r *Registry) Observe(mounts []string, log *slog.Logger) (notes []string) {
 			}
 			continue
 		}
-		n, err := r.Apply(m, log)
+		a, err := r.Apply(m, log)
 		if err != nil && log != nil {
 			log.Warn("cards.yaml: couldn't apply changes saved for a card", "mount", m, "err", err)
 		}
-		if n != "" {
-			notes = append(notes, n)
+		if a.Note != "" {
+			notes = append(notes, a.Note)
 		}
 	}
 	return notes
@@ -476,20 +517,24 @@ func (r *Registry) QueuePlayer(id string, changes devsettings.File) error {
 		if c.Pending == nil {
 			c.Pending = &Pending{Since: r.now()}
 		}
-		q := toFile(c.Pending.Player)
-		cur, cardPending := toFile(c.Player.Current), toFile(c.Player.Pending)
+		// what the player has, as this computer last saw it: its
+		// settings, with the card's pending file over them
+		seen := toFile(c.Player.Current).Overlay(toFile(c.Player.Pending))
 		for _, ch := range changes {
-			have, ok := cardPending.Get(ch.Name)
-			if !ok {
-				have, ok = cur.Get(ch.Name)
+			have, ok := seen.Get(ch.Name)
+			i := slices.IndexFunc(c.Pending.Player, func(s Setting) bool { return s.Name == ch.Name })
+			switch {
+			case ok && have == ch.Value: // back to the player's
+				if i >= 0 {
+					c.Pending.Player = slices.Delete(c.Pending.Player, i, i+1)
+				}
+			case i >= 0:
+				c.Pending.Player[i].Value = ch.Value
+			default:
+				c.Pending.Player = append(c.Pending.Player, Setting{Name: ch.Name, Value: ch.Value, Seen: &Seen{Value: have, Set: ok}})
 			}
-			if ok && have == ch.Value {
-				q.Delete(ch.Name)
-				continue
-			}
-			q.Set(ch.Name, ch.Value)
 		}
-		c.Pending.Player = fromFile(q)
+		c.Kept = nil
 		if c.Pending.empty() {
 			c.Pending = nil
 		}
@@ -511,11 +556,7 @@ func (r *Registry) DiscardPlayer(id string, names ...string) error {
 		if len(names) == 0 {
 			c.Pending.Player = nil
 		}
-		q := toFile(c.Pending.Player)
-		for _, n := range names {
-			q.Delete(n)
-		}
-		c.Pending.Player = fromFile(q)
+		c.Pending.Player = slices.DeleteFunc(c.Pending.Player, func(s Setting) bool { return slices.Contains(names, s.Name) })
 		if c.Pending.empty() {
 			c.Pending = nil
 		}
@@ -580,11 +621,22 @@ func Merge(c *Card, onCard *config.Device) (merged *config.Device, elsewhere boo
 	return d, elsewhere, d.Validate()
 }
 
+// Applied is what Apply wrote to a card.
+type Applied struct {
+	// Note says what was applied, and what was kept on the player ("" if
+	// nothing was saved for the card).
+	Note string
+	// Kept are the player settings queued here that the player had changed
+	// since: its newer values were kept (USA-T12).
+	Kept []Kept
+}
+
 // Apply writes the changes this computer saved for a mounted card to it:
 // device.yaml (the edited fields only, Merge) and the player settings
-// (queued in the card's pending-settings.cfg), then clears them and records
-// the card. The note says what was applied ("" if nothing was).
-func (r *Registry) Apply(mount string, log *slog.Logger) (note string, err error) {
+// (queued in the card's pending-settings.cfg, unless the player changed
+// the same setting since: Kept), then clears them and records the card.
+func (r *Registry) Apply(mount string, log *slog.Logger) (res Applied, err error) {
+	var note string
 	err = r.update(func(f *file) (bool, error) {
 		onCard, err := config.LoadDevice(mount)
 		if err != nil {
@@ -609,13 +661,34 @@ func (r *Registry) Apply(mount string, log *slog.Logger) (note string, err error
 				parts = append(parts, fmt.Sprintf("%d device setting%s", len(c.Pending.Fields), plural(len(c.Pending.Fields))))
 			}
 			if len(c.Pending.Player) > 0 {
-				if err := devsettings.Queue(mount, toFile(c.Pending.Player)); err != nil {
+				queue, kept, err := newest(mount, c.Pending.Player, r.now())
+				if err != nil {
 					return false, fmt.Errorf("player settings saved for %s: %w", c.Name, err)
 				}
-				parts = append(parts, fmt.Sprintf("%d player setting%s", len(c.Pending.Player), plural(len(c.Pending.Player))))
+				if len(queue) > 0 {
+					if err := devsettings.Queue(mount, queue); err != nil {
+						return false, fmt.Errorf("player settings saved for %s: %w", c.Name, err)
+					}
+					parts = append(parts, fmt.Sprintf("%d player setting%s", len(queue), plural(len(queue))))
+				}
+				c.Kept, res.Kept = kept, kept
+				if len(kept) > 0 && log != nil {
+					for _, k := range kept {
+						log.Info("a player setting changed on the player since it was changed here: the player's is kept",
+							"card", c.Name, "setting", k.Name, "player", k.Player, "dropped", k.Computer)
+					}
+				}
 			}
 			c.Pending = nil
-			note = fmt.Sprintf("Wrote the %s saved on this computer to %s.", strings.Join(parts, " and "), c.Name)
+			switch {
+			case len(parts) > 0:
+				note = fmt.Sprintf("Wrote the %s saved on this computer to %s.", strings.Join(parts, " and "), c.Name)
+			default:
+				note = fmt.Sprintf("Nothing saved on this computer was written to %s.", c.Name)
+			}
+			if len(res.Kept) > 0 {
+				note += " " + KeptSummary(res.Kept) + "."
+			}
 			if log != nil {
 				log.Info("applied settings saved while the card was unplugged", "card", c.Name, "mount", mount, "what", strings.Join(parts, ", "))
 			}
@@ -624,7 +697,51 @@ func (r *Registry) Apply(mount string, log *slog.Logger) (note string, err error
 		_ = c
 		return changed || note != "", err
 	})
-	return note, err
+	res.Note = note
+	return res, err
+}
+
+// newest splits the player settings queued here into those to queue on
+// the card and those the player changed since this computer saw it (seen
+// value rule, USA-T12: the player's clock isn't used). The player's
+// settings are its config.cfg and .resume.cfg, with any pending file
+// still on the card over them. A setting the player changed to the value
+// queued here is neither: there's nothing to do.
+func newest(mount string, queued []Setting, now time.Time) (queue devsettings.File, kept []Kept, err error) {
+	st, err := devsettings.Read(mount)
+	if err != nil {
+		return nil, nil, err
+	}
+	has := st.Effective()
+	for _, q := range queued {
+		v, ok := has.Get(q.Name)
+		switch {
+		case ok && v == q.Value:
+		case q.Seen != nil && (ok != q.Seen.Set || ok && v != q.Seen.Value):
+			kept = append(kept, Kept{Name: q.Name, Player: v, Computer: q.Value, At: now})
+		default: // unchanged on the player (or queued before USA-T12)
+			queue.Set(q.Name, q.Value)
+		}
+	}
+	return queue, kept, nil
+}
+
+// KeptSummary says the kept settings in one clause: "Kept the player's
+// newer Theme (Orbit) and Shuffle (On)".
+func KeptSummary(kept []Kept) string {
+	var parts []string
+	for i, k := range kept {
+		s := k.String()
+		if i > 0 {
+			s = strings.TrimPrefix(s, "kept the player's newer ")
+		}
+		parts = append(parts, s)
+	}
+	s := parts[0]
+	if n := len(parts); n > 1 {
+		s = strings.Join(parts[:n-1], ", ") + " and " + parts[n-1]
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 func plural(n int) string {
