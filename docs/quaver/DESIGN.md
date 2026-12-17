@@ -2418,13 +2418,14 @@ Saving that old copy would undo the card's changes and stamp the undoing as new.
 changed since the load onto the file as it is now, under a lock (`settings.lock`), and the terminal UI reloads
 (`config.Reload`), except under a form or a question, which are about a list's index.
 
-**What stays on the computer** (`private.go`), checked by `share` on everything written to a card *and* everything
-read from one:
+**What isn't in `settings.json`** (`private.go`), checked by `share` on everything written to a card *and* everything
+read from one. The first two kinds travel in the card's vault once there is one (SET-T01, below); the rest always
+stays on the computer:
 - passwords and API keys: they're in the keychain, never in these files. In `briefing.yaml`, any field with a word
   such as `key`, `token`, `secret`, `password`, `auth` or `headers` in its name, at any depth;
 - private links: URLs with a user, password or token-like parameter in them, calendars' (ICS) URLs, and Instapaper's feed.
   The rest of the item travels, with the names of the missing fields in `held`, so the other computer can ask.
-  To let calendars' and Instapaper's links travel, set `privateLinks` in `private.go` to false. A `url` section's
+  A `url` section's
   `headers` travel only as a list of names (their values are in the keychain);
 - this machine's: `auto_sync`, `notify` (a server and a laptop differ), the briefing's `schedule` (made by the computer the card is left plugged into, DB-T07), `watch_paths`, `auto_mount`, `update_feed`, and fields named `path`, `dir`, `cache`, `command`,
   `script`, `binary` and the like; outside sections also `url`, `endpoint`, `host`, `port` (the local Ollama);
@@ -2444,8 +2445,112 @@ the others, which keep the old one too.
 with the same id. `created` tells them apart: if they were made apart and read different URLs, the computer that
 meets the card second renames its own.
 
-**Card settings.** `device.yaml` is already on the card, and edits to an unplugged card wait in `cards.yaml` (see
+**Card settings.** `device.yaml` is already on the card, without the logins in its URLs (SET-T01), and edits to an unplugged card wait in `cards.yaml` (see
 above). Those stay as they are.
+
+## Companion: the vault (SET-T01)
+
+Secrets travel between computers too, in one encrypted file on the card, `.quaver/vault.json`, once the user has
+chosen a passphrase (`quaver vault create`). The passphrase is typed once on each computer. Without one, nothing
+changes: secrets stay off the card, and nothing asks the keychain for them.
+
+**Two packages.** `internal/vault` has the file, the keys and the passphrase, and doesn't know what's inside.
+`internal/cardsettings` decides which settings go there and merges them: `secrets.go` (the items) and `vault.go`
+(the merge and the commands). Callers use `cardsettings.Store`: `CreateVault`, `UnlockVault`,
+`ChangeVaultPassphrase`, `ResetVault`, `RepairVault` and `VaultStatus`; `Merge` does the rest. `Report.Vault` is the
+state (`vault.None`, `Locked`, `Open`, `Damaged`, `Newer`).
+
+**The file.**
+
+```json
+{
+ "format": "quaver-vault", "version": 1, "id": "<vault id>",
+ "kdf": {"name": "argon2id", "time": 3, "memory_kib": 65536, "threads": 4, "salt": "<16 bytes>"},
+ "nonce": "<24 bytes>",
+ "ciphertext": "<base64>"
+}
+```
+
+- The key is Argon2id of the passphrase (NFC, so é is the same from every keyboard), with RFC 9106's second
+  recommended parameters. The parameters are read from the card, so they're bounded (8 to 256 MiB, 1 to 16 passes and
+  threads): a bad file can't exhaust a server's memory.
+- The cipher is XChaCha20-Poly1305 (`golang.org/x/crypto`) with a new random nonce for each write. Everything before
+  `ciphertext` is authenticated with it. A field this version doesn't know makes the file damaged, because it
+  wouldn't be authenticated.
+- Inside: `{"set": <when the passphrase was chosen>, "data": <document>}`, padded with spaces to a multiple of 4 KiB.
+  The document is `settings.json`'s: items, times, tombstones, the same `merge`.
+- It's written as `settings.json` is (`config.WriteBackup`), and only when its contents changed. A damaged file
+  whose backup opens is put right from it, and the user is told.
+
+**The items.**
+
+| Key | Item |
+| --- | --- |
+| `secret/server/<url>\|<username>` | a server's password or API key |
+| `secret/<keychain account>` | a `url` section's header value, the AI writer's key, a cloud voice's key |
+| `private/<a settings.json key>` | the private fields that item leaves out, in its shape (`secretsOf`): calendar and Instapaper links, a section's URL with a token |
+| `podcast/…`, `server/…`, `briefing/…` | an item whose own key is private: a feed or server with a login in its URL, an `api_key` typed into `briefing.yaml` |
+
+An item of a kind this version doesn't know is carried along. What's one computer's own (`localWords`,
+`addressWords`, `command` sections) isn't taken even from a vault. The AI writer's address is one of those, so its
+key arrives, and is used once the same address is set there.
+
+**The keys.** Each computer keeps the derived key in its keychain (`vault:<id>`), or in the 0600 `credentials.json`
+where there's no keyring. The passphrase is never stored, logged or accepted as an argument. The last four keys of a
+vault are kept: after a change of passphrase, a second card may still have the old one, and a computer that has both
+keys rewrites it under the new one. `set` says which is newer, so a computer never goes back to the old passphrase.
+
+**This computer's copy** is `vault.json` in the config folder: the document and what was last seen, as
+`settings-sync.json` has for the other settings, encrypted with a random key of its own (`vault:local`). It can be
+read while the card's vault is locked, so a change made then still gets its time and travels later.
+
+**When a secret changed.** The keyring doesn't say. `keychain.Auto` notes the time of each `Set` and `Delete` in
+`secret-times.json` beside it, with no hash of the value: a short password could be guessed from one. *That* it changed
+is seen by comparing it with the encrypted copy. A change without a time (an older quaver, the keychain app) counts as
+made when it's seen. A password with no time that meets a vault for the first time gives way to the vault's. A secret
+that's missing without a noted removal isn't a delete: the keychain is new or was reset, and it's put back.
+
+**States.**
+- *Locked* (no key, or the passphrase was changed): the other settings sync, the vault isn't touched, and the user is
+  told once what to do (`Report.Notes`; `told` in `settings-sync.json`). Nothing ever waits for a passphrase.
+- *Damaged*, with no good backup, or *Newer*: left alone. `quaver vault repair` rewrites a damaged one from a computer that has its key.
+- *Another id* than this computer's: locked until that card's passphrase is given. Then the two are merged through this
+  computer, and each card keeps its own id and passphrase.
+- *A card without a vault* gets this computer's, as it gets its settings.
+- *Reset* makes a new id, salt and key, filled from this computer (and the old vault, if it was open).
+
+**Servers.** Signing out of a server, or removing it, stays one computer's own (above), and so does removing its
+password: the vault keeps it for the others.
+
+**Logins in URLs.** A paid podcast's feed or a server's URL can have a login in it. `config.HideLogin` puts `***` in
+its place in everything but `config.yaml` and the vault: `device.yaml`, `state.json`, `cards.yaml`, the sync's status
+and the log (`sync.NewLogger` passes every line through `HideLogins`). `config.SameFeed` matches a hidden URL with the
+real one. The next sync takes out what an older quaver wrote. An older companion can't match a hidden feed in
+`podcasts.selected`, so for it a paid show that was chosen by name isn't selected.
+
+**The terminal UI** merges every two seconds. With a vault that would read every secret from the keychain each time,
+so a merge is skipped while the files are as the last one left them, for up to a minute (`wasQuiet`).
+
+### Threat model
+
+Protected: someone who finds, borrows or copies the card, then or later. They can read `settings.json` as before. Of
+the vault they see that there is one, its id, when it was last written and its rough size, not which services are in
+it. They can try passphrases offline, each costing 64 MiB and three passes. Hence at least 12 characters, and
+generated ones of 6 words from 2048 (66 bits).
+
+Someone who can write to the card can delete or damage the vault, or put an older copy back. They can't read it, change
+it or add to it. An old copy doesn't undo anything on a computer that has the newer one, but a computer new to the
+card would take the old values. Nor does it bring an old passphrase back.
+
+Not protected:
+- someone with the user's account on a computer: the keychain has the key and the secrets themselves, and
+  `config.yaml` and `briefing.yaml` have the links;
+- a secret after a passphrase change: whoever opened an older copy of the file has what was in it. Change the
+  passwords too;
+- `state.json`'s episode ids are SHA-1 of the feed's URL and the episode's id (B1-T39). A weak password in a feed's URL could
+  be guessed from them; a token can't;
+- files deleted from a card may be recoverable, `vault.json`'s earlier versions included. They're encrypted under the
+  passphrase they had then.
 
 ## Companion: mounting the card on a Linux server (B1-T70)
 

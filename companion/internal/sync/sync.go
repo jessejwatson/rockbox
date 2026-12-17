@@ -288,7 +288,7 @@ type Session struct {
 func (s *Session) where() Where {
 	w := Where{Mount: s.Mount, Log: LogPath()}
 	if s.Client != nil {
-		w.Name, w.Server = s.Client.ServerName(), s.Client.BaseURL
+		w.Name, w.Server = s.Client.ServerName(), config.HideLogin(s.Client.BaseURL)
 	}
 	return w
 }
@@ -313,7 +313,7 @@ func ClientFor(cfg *config.Config, ks keychain.Store, dev *config.Device) (*subs
 	}
 	sec, err := ks.Get(keychain.Account(srv.Username, srv.URL))
 	if err != nil {
-		return nil, fmt.Errorf("no saved credential for %s@%s: sign in from the terminal UI (%w)", srv.Username, srv.URL, err)
+		return nil, fmt.Errorf("no saved credential for %s@%s: sign in from the terminal UI (%w)", srv.Username, config.HideLogin(srv.URL), err)
 	}
 	c := subsonic.New(srv.URL, srv.Username)
 	if sec.Kind == keychain.KindAPIKey {
@@ -359,7 +359,7 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 		if !ok {
 			s.finishStatus(nil, err)
 			if s.Cards != nil && !dryRun {
-				s.Cards.Synced(mount, dev.ID, Summary(nil, s.problemErr(err)), true)
+				s.Cards.Synced(mount, dev.ID, config.HideLogins(Summary(nil, s.problemErr(err))), true)
 			}
 			s.end()
 		}
@@ -639,7 +639,8 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 	if err := s.makeTmp(); err != nil {
 		return nil, err
 	}
-	s.State.DeviceID, s.State.Server, s.State.Version = s.Dev.ID, s.Dev.Server, 1
+	s.State.DeviceID, s.State.Server, s.State.Version = s.Dev.ID, config.HideLogin(s.Dev.Server), 1
+	s.hideLogins()
 
 	// Each step is interrupted at once by a pause or a stop, and redone
 	// (skipping what's done) after a resume. state.json is saved after each.
@@ -1127,7 +1128,7 @@ func (s *Session) playlists() error {
 func (s *Session) Finish(notify bool, res *Result, err error) {
 	s.finishStatus(res, err)
 	if s.Cards != nil && !s.DryRun {
-		if e := s.Cards.Synced(s.Mount, s.Dev.ID, Summary(res, err), err != nil || (res != nil && res.Failed > 0)); e != nil {
+		if e := s.Cards.Synced(s.Mount, s.Dev.ID, config.HideLogins(Summary(res, err)), err != nil || (res != nil && res.Failed > 0)); e != nil {
 			s.Log.Warn("cards.yaml: couldn't record the sync", "err", e)
 		}
 	}
@@ -1265,6 +1266,7 @@ func NewLogger(extra io.Writer) (*slog.Logger, func(), error) {
 	if extra != nil {
 		w = io.MultiWriter(f, extra)
 	}
+	w = config.HideLoginsIn(w) // SET-T01: a paid feed's token, in whatever error has the URL
 	return slog.New(slog.NewTextHandler(w, nil)), func() { f.Close() }, nil
 }
 

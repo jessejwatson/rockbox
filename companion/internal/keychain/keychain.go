@@ -83,6 +83,8 @@ func (OS) Delete(account string) error {
 type Memory struct {
 	mu sync.Mutex
 	m  map[string]string
+	// times are when each was changed (Auto.Changed)
+	times map[string]change
 }
 
 // Get reads a credential.

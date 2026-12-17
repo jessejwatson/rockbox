@@ -178,7 +178,7 @@ func (s *Session) adoptEpisode(it *Item, marks *podcast.State) bool {
 		}
 		return false
 	}
-	s.State.Podcasts[ref.Key] = device.EpisodeState{Path: it.Path, Size: fi.Size(), Show: ref.Show, FeedURL: ref.FeedURL,
+	s.State.Podcasts[ref.Key] = device.EpisodeState{Path: it.Path, Size: fi.Size(), Show: ref.Show, FeedURL: config.HideLogin(ref.FeedURL),
 		GUID: ref.Episode.GUID, Title: ref.Episode.Title, Published: ref.Episode.Published}
 	s.Log.Info("rebuild: episode already on the card adopted", "path", it.Path, "played", marks != nil && marks.Played("/"+it.Path))
 	return true

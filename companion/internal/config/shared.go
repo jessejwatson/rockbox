@@ -33,8 +33,11 @@ func Saved() {
 }
 
 // Lock serialises the writers of the config folder's settings with an flock.
-func Lock() (unlock func(), err error) {
-	p := filepath.Join(Dir(), "settings.lock")
+func Lock() (unlock func(), err error) { return LockFile("settings.lock") }
+
+// LockFile is Lock with a lock file of its own in the config folder.
+func LockFile(name string) (unlock func(), err error) {
+	p := filepath.Join(Dir(), name)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return nil, err
 	}

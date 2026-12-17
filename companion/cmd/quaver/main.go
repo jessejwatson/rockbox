@@ -66,7 +66,10 @@ Usage:
                               saved here and written at its next sync
   quaver settings status|pull|push [--device PATH | --card NAME]
                               the companion's settings on the card, shared with
-                              your other computers (never passwords)
+                              your other computers (not passwords: see vault)
+  quaver vault [status|create|unlock|change-passphrase|reset|repair]
+                              passwords and private links, encrypted on the
+                              card with a passphrase (quaver vault help)
   quaver update-check         check now for a newer quaver (CLI commands say so
                               by themselves: at most once a day, in the background)
   quaver podcast search TERMS | add FEED-URL | import FILE.opml | list
@@ -164,6 +167,8 @@ func run(args []string) error {
 		return installCmd(args)
 	case "settings":
 		return settingsCmd(args)
+	case "vault":
+		return vaultCmd(os.Stdout, args) // SET-T01
 	case "cards", "card":
 		return cardsCmd(os.Stdout, os.Stdin, args)
 	case "eject":

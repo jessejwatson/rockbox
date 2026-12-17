@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package keychain
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func TestMemoryAndEncoding(t *testing.T) {
 	var s Store = &Memory{}
@@ -24,4 +27,13 @@ func TestMemoryAndEncoding(t *testing.T) {
 	if _, err := s.Get(acc); err != ErrNotFound {
 		t.Fatal("not deleted")
 	}
+}
+
+// TestMain keeps the tests out of the user's config folder.
+func TestMain(m *testing.M) {
+	dir, _ := os.MkdirTemp("", "quaver-keychain-test")
+	os.Setenv("QUAVER_CONFIG_DIR", dir)
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
 }

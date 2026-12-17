@@ -3,21 +3,25 @@
 package cardsettings
 
 import (
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+
+	"quaver/internal/config"
 )
 
-// What never goes on the card: secrets, and what only makes sense on one
-// computer. The briefing's parts have settings of their own types, added
-// over time, so private ones are known by name (secretWords, localWords):
-// name a new setting with one of these words and it stays here. The same
-// rules apply to what is read from a card, so a card can't bring a command
-// to run or an address to send a briefing to.
-
-var secretWords = []string{"key", "apikey", "token", "secret", "password", "passphrase", "passwd", "auth", "authorization",
-	"credential", "credentials", "cookie", "cookies", "header", "headers", "signature", "sig"}
+// What never goes in settings.json, which anyone with the card can read:
+//
+//   - secrets (travels). They go in the card's vault (SET-T01), once the
+//     user has chosen a passphrase; until then they stay here.
+//   - what only makes sense on one computer. It stays here, always: not
+//     even the vault brings a command to run or an address to send a
+//     briefing to.
+//
+// The briefing's parts have settings of their own types, added over time,
+// so both are known by name (config.SecretWords, localWords, addressWords):
+// name a new setting with one of these words. The same rules apply to what
+// is read from a card, which may have been edited by anyone.
 
 var localWords = []string{"path", "paths", "dir", "folder", "file", "cache", "command", "cmd", "script", "args", "env",
 	"bin", "binary", "executable", "socket",
@@ -31,43 +35,9 @@ var localWords = []string{"path", "paths", "dir", "folder", "file", "cache", "co
 // addressWords are a service's address (the local Ollama), outside sections.
 var addressWords = []string{"url", "endpoint", "host", "port", "server", "address"}
 
-// hasWord says a setting's name (api_key, apiKey, base-url) has one of words.
-func hasWord(name string, words []string) bool {
-	var b strings.Builder
-	for i, r := range name {
-		if r >= 'A' && r <= 'Z' && i > 0 && name[i-1] >= 'a' && name[i-1] <= 'z' {
-			b.WriteByte('_')
-		}
-		b.WriteRune(r)
-	}
-	for _, w := range strings.FieldsFunc(strings.ToLower(b.String()), func(r rune) bool { return r == '_' || r == '-' || r == '.' || r == ' ' }) {
-		if slices.Contains(words, w) {
-			return true
-		}
-	}
-	return false
-}
+func hasWord(name string, words []string) bool { return config.HasWord(name, words) }
 
-// secretURL says a URL signs its reader in: a user or password in it, or a
-// parameter such as token= or auth=.
-func secretURL(s string) bool {
-	if !strings.Contains(s, "://") {
-		return false
-	}
-	u, err := url.Parse(strings.TrimSpace(s))
-	if err != nil {
-		return true // can't tell
-	}
-	if u.User != nil {
-		return true
-	}
-	for k := range u.Query() {
-		if hasWord(k, secretWords) {
-			return true
-		}
-	}
-	return false
-}
+func secretURL(s string) bool { return config.SecretURL(s) }
 
 // hasSecretURL looks for one anywhere in v.
 func hasSecretURL(v any) bool {
@@ -80,7 +50,7 @@ func hasSecretURL(v any) bool {
 	return false
 }
 
-// privateField says a field stays here. section is the kind of the
+// privateField says a field isn't for settings.json. section is the kind of the
 // briefing section it's in, or "" elsewhere.
 func privateField(section, name string, v any) bool {
 	if section != "" && headerNames(name, v) {
@@ -89,7 +59,7 @@ func privateField(section, name string, v any) bool {
 	if s, ok := v.(string); ok && section == "url" && name == "path" && !strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "~") {
 		return false // where a field is in the JSON (DB-T06), not a file
 	}
-	if hasWord(name, secretWords) || hasWord(name, localWords) || hasSecretURL(v) {
+	if hasWord(name, config.SecretWords) || hasWord(name, localWords) || hasSecretURL(v) {
 		return true
 	}
 	if section == "" {
@@ -98,10 +68,15 @@ func privateField(section, name string, v any) bool {
 	return privateLinks && (name == "calendars" || name == "ics" || (section == "instapaper" && name == "url"))
 }
 
-// privateLinks keeps a calendar's ICS address and Instapaper's feed here:
-// whoever has one reads the calendar or the list. Setting it to false is
-// all it takes for them to travel (one with a password or token in it
-// still doesn't).
+// travels says a private field (privateField) goes in the vault: it's a
+// secret, and not this computer's own.
+func travels(section, name string, v any) bool {
+	return privateField(section, name, v) && !hasWord(name, localWords) && !(section == "" && hasWord(name, addressWords))
+}
+
+// privateLinks keeps a calendar's ICS address and Instapaper's feed out of
+// settings.json: whoever has one reads the calendar or the list. With false
+// they'd travel there (one with a password or token in it still wouldn't).
 const privateLinks = true
 
 var headerName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*$`)
@@ -147,22 +122,111 @@ func strip(section string, v any) (any, []string) {
 	return v, nil
 }
 
-// overlay is a shared value with this computer's private fields put back.
-func overlay(section string, old, shared any) any {
+// secretsOf is what strip leaves out of v and the vault takes: the same
+// shape with only those fields, nil if there are none. An item of a list
+// without any is nil, so the others keep their place.
+func secretsOf(section string, v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, x := range v {
+			if privateField(section, k, x) {
+				if travels(section, k, x) && !empty(x) {
+					out[k] = withoutLocal(x)
+				}
+			} else if y := secretsOf(section, x); y != nil {
+				out[k] = y
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	case []any:
+		out, any := make([]any, len(v)), false
+		for i, x := range v {
+			out[i] = secretsOf(section, x)
+			any = any || out[i] != nil
+		}
+		if any {
+			return out
+		}
+	}
+	return nil
+}
+
+// withoutLocal is v without fields that are one computer's own.
+func withoutLocal(v any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		out := map[string]any{}
+		for k, x := range v {
+			if !hasWord(k, localWords) {
+				out[k] = withoutLocal(x)
+			}
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, x := range v {
+			out[i] = withoutLocal(x)
+		}
+		return out
+	}
+	return v
+}
+
+// withSecrets puts the vault's fields (secretsOf) back in v, and takes out
+// those the vault no longer has. A field that's one computer's own isn't
+// taken even from a vault.
+func withSecrets(section string, v, secrets any) any {
+	switch v := v.(type) {
+	case map[string]any:
+		m, _ := secrets.(map[string]any)
+		for k, x := range v {
+			if travels(section, k, x) {
+				delete(v, k)
+			} else if !privateField(section, k, x) {
+				v[k] = withSecrets(section, x, m[k])
+			}
+		}
+		for k, x := range m {
+			if travels(section, k, x) {
+				v[k] = withoutLocal(x)
+			}
+		}
+	case []any:
+		l, _ := secrets.([]any)
+		for i, x := range v {
+			var y any
+			if len(l) == len(v) {
+				y = l[i]
+			}
+			v[i] = withSecrets(section, x, y)
+		}
+	}
+	return v
+}
+
+// overlay is a shared value with this computer's private fields put back;
+// with a vault here (vaulted), only its own: the vault has the rest.
+func overlay(section string, old, shared any, vaulted bool) any {
 	switch n := shared.(type) {
 	case map[string]any:
 		o, _ := old.(map[string]any)
 		for k, x := range o {
+			if vaulted && travels(section, k, x) {
+				continue
+			}
 			if privateField(section, k, x) {
 				n[k] = x
 			} else if y, ok := n[k]; ok {
-				n[k] = overlay(section, x, y)
+				n[k] = overlay(section, x, y, vaulted)
 			}
 		}
 	case []any:
 		if o, ok := old.([]any); ok && len(o) == len(n) {
 			for i := range n {
-				n[i] = overlay(section, o[i], n[i])
+				n[i] = overlay(section, o[i], n[i], vaulted)
 			}
 		}
 	}
