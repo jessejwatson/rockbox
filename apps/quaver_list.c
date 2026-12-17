@@ -159,7 +159,9 @@ static void home_slide(struct gui_synclist *l, int from, int to)
 
 /* A wheel step on Line's Home: one item at a time, whatever the wheel's
  * acceleration, and no wrapping (the hidden part stays hidden until the
- * slide). */
+ * slide). KM-T06: the item it moves to is selected first, so the slide's
+ * frames show it selected as it moves into place (the selection doesn't
+ * blink off for the slide and on again after it). */
 static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
 {
     int sel = l->selected_item;
@@ -172,18 +174,18 @@ static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
         l->quaver_travel = 0;
         if (sel == v + 1)               /* the hidden part closes */
         {
-            home_slide(l, HOME_PITCH * home_first, 0);
             gui_synclist_select_item(l, v);
+            home_slide(l, HOME_PITCH * home_first, 0);
         }
         else if (slid)
         {
             int row = sel - 2;          /* the row it moves to */
+            gui_synclist_select_item(l, sel - 1);
             if (row < home_first)
             {
                 home_slide(l, HOME_PITCH * home_first, HOME_PITCH * row);
                 home_first = row;
             }
-            gui_synclist_select_item(l, sel - 1);
         }
         else if (sel > 0)
             gui_synclist_select_item(l, sel - 1);
@@ -202,12 +204,12 @@ static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
         if (sel < l->nb_items - 1)      /* at the last, the end: stays */
         {
             int row = sel;              /* the row it moves to */
+            gui_synclist_select_item(l, sel + 1);
             if (row > home_first + 1)
             {
                 home_slide(l, HOME_PITCH * home_first, HOME_PITCH * (row - 1));
                 home_first = row - 1;
             }
-            gui_synclist_select_item(l, sel + 1);
         }
         return true;
     }
@@ -222,10 +224,8 @@ static bool home_wheel(struct gui_synclist *l, int dir, bool fast, long gap)
     if (++l->quaver_travel >= QUAVER_JUMP_DETENTS)
     {
         home_first = home_base(v, rows);
-        home_anim = 0;  /* the hidden rows show as the rows move */
-        home_slide(l, 0, HOME_PITCH * home_first);
-        home_anim = -1;
         gui_synclist_select_item(l, v + 1);
+        home_slide(l, 0, HOME_PITCH * home_first);
     }
     return true;
 }
@@ -353,7 +353,7 @@ static void home_layout(const struct gui_synclist *l)
         /* the last of the hidden part (Settings, Leave Kids Mode) has no
          * border: its name is in the accent when it's selected */
         bool plain = item == l->nb_items - 1 && r >= v;
-        bool on = !sliding && item == sel;
+        bool on = item == sel;  /* in a slide's frames too (KM-T06) */
         home_pos[p].style = plain ? (on ? QUAVER_HOME_ROW_PLAIN_SEL : QUAVER_HOME_ROW_PLAIN)
                                   : (on ? QUAVER_HOME_ROW_SEL : QUAVER_HOME_ROW);
         int icon = l->callback_get_item_icon ?

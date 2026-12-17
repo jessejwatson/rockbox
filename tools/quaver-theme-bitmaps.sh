@@ -40,6 +40,8 @@
 #   row.bmp      288x42  a row's border (as frame.bmp at the row's size),
 #                        filled with the page colour: the rows that slide
 #                        under the card hide Settings behind them
+#   rowsel.bmp   288x42  the selected row (KM-T06): as framesel.bmp at the
+#                        row's size, in the accent
 #   fade.bmp     288x18  the page colour, opaque at the top to clear at the
 #                        bottom: drawn under the card's lower edge over the
 #                        rows sliding under it
@@ -104,6 +106,9 @@ line() { # dir mute divider text page [accent ink]
     svg "$1/framesel.bmp" 36 36 "<rect x='1.5' y='1.5' width='33' height='33' rx='12' fill='none' stroke='$a' stroke-width='3'/>"
     # Home's slide (B1-T51): a row, filled; and the fade under the card
     svg "$1/row.bmp" 288 42 "<rect x='0.75' y='0.75' width='286.5' height='40.5' rx='12' fill='$5' stroke='$3' stroke-width='1.5'/>"
+    # KM-T06: the selected row in a slide's frames, as framesel.bmp at the
+    # row's size
+    svg "$1/rowsel.bmp" 288 42 "<rect x='1.5' y='1.5' width='285' height='39' rx='12' fill='$5' stroke='$a' stroke-width='3'/>"
     svg "$1/fade.bmp" 288 18 "<defs><linearGradient id='f' x1='0' y1='0' x2='0' y2='1'>\
 <stop offset='0' stop-color='$5' stop-opacity='1'/><stop offset='1' stop-color='$5' stop-opacity='0'/></linearGradient></defs>\
 <rect width='288' height='18' fill='url(#f)'/>"
