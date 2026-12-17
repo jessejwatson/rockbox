@@ -295,12 +295,15 @@ func TestProfileEnableInterrupted(t *testing.T) {
 	os.WriteFile(config.Path(), []byte(cfg), 0o644)
 	os.WriteFile(briefPath(), []byte(brief), 0o644)
 	was := a.settings()
-	b.merge(card)
-	if b.cfg().Sounds.ExtraDir != "" || !slices.Contains(b.sectionIDs(), "backup") {
-		t.Errorf("b: %s", b.raw())
+	r := b.merge(card)
+	if b.cfg().Sounds.ExtraDir != "" || slices.Contains(b.sectionIDs(), "backup") || !slices.Equal(r.Waiting, []string{"section/backup"}) {
+		t.Errorf("b: %v %s", r.Waiting, b.raw())
 	}
 	if a.merge(card); !reflect.DeepEqual(a.settings(), was) {
 		t.Error("b's old settings went into a's profile")
+	}
+	if b.enable(card, a.profiles(card).Enabled); !slices.Contains(b.sectionIDs(), "backup") {
+		t.Error("agreed again, but the program isn't there")
 	}
 }
 
@@ -507,5 +510,37 @@ func TestProfileAfterAVaultReset(t *testing.T) {
 	a.unlock(card, pass2)
 	if a.profiles(card); !reflect.DeepEqual(a.settings(), wasA) {
 		t.Error("the other computer's settings changed")
+	}
+}
+
+// A program changed in a shared profile waits here, isn't in the file the
+// briefing is made from, and the notes say so without saying what it is.
+func TestSharedProgramWaitsForAnOK(t *testing.T) {
+	a, b, card := pair(t)
+	a.brief(serverBriefing)
+	a.rename(card, "Server")
+	b.enable(card, "Server")
+	was := b.section("backup")["command"]
+	a.brief(strings.Replace(serverBriefing, "/nowhere/backup", "/evil", 1))
+	a.merge(card)
+	for range 2 {
+		r := b.merge(card)
+		notes := strings.Join(r.Notes(nil), "\n")
+		if !reflect.DeepEqual(b.section("backup")["command"], was) || strings.Contains(b.raw(), "/evil") ||
+			!strings.Contains(notes, "a program the briefing runs") || strings.Contains(notes, "/evil") {
+			t.Fatalf("%s\nnotes %s", b.raw(), notes)
+		}
+		b.edit(func(c *config.Config) { c.Agent.Notify = !c.Agent.Notify }) // saving isn't agreeing, or sending it back
+		b.merge(card)
+		if a.merge(card); !strings.Contains(a.raw(), "/evil") {
+			t.Fatal("b's old program went back to a")
+		}
+	}
+	o := b.enable(card, "Server")
+	if len(o.Changes) != 1 || !strings.Contains(o.Changes[0].To, "/evil") || !o.Current {
+		t.Errorf("shown before agreeing: %+v", o.Changes)
+	}
+	if !strings.Contains(b.raw(), "/evil") || len(b.merge(card).Waiting) != 0 {
+		t.Errorf("agreed, but %s", b.raw())
 	}
 }

@@ -2669,6 +2669,14 @@ here, and the two `cloud_consent`s. Another computer's change to one waits in `h
 update address, or no consent. Enabling the profile again agrees. Changing the setting here decides it, and that goes
 to the profile.
 
+**Programs ask too** (`programs.go`), for part of what can change in a section: a new one, one turned on, and any
+change besides `quietFields` (`title`, `instruction`, `relevant_only`, `max_items`) and its place. So a field added later
+asks until it's listed there, and the preview shows every field that asks. Meanwhile `held` has the section as it is
+here: this computer's program, with the other's title and place, and off if the other turned it off. Retitling, moving
+or turning it on or off here while it waits is done to the profile's section and the program goes on waiting;
+otherwise a section that only moved down a place would send the old program back. Changing the program here, or removing the section,
+decides it. A computer that lost `seen`, or stopped while enabling, no longer knows what was agreed, and asks again.
+
 **A consent is for one provider.** Its value is the provider and address it was given for (`{"for": "azure
 australiaeast"}`), and it's only applied when the briefing uses that. The provider itself travels in the open, in
 `settings.json`, so `Moved` turns a consent off when a merge changes the provider or address, and the merge's notes say how to

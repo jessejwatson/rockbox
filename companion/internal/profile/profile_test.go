@@ -222,9 +222,12 @@ func TestOtherCardAndLostCopy(t *testing.T) {
 	a.st.Seen = nil // which profile is known, not what it was
 	a.cfg = config.Defaults()
 	a.brief = nil
-	a.meet(one, t0.Add(time.Hour))
-	if ids(a.brief) != "first backup disk" {
-		t.Errorf("back: %s", ids(a.brief))
+	m := a.meet(one, t0.Add(time.Hour))
+	if a.brief["schedule"] == nil || ids(a.brief) != "" || len(m.Waiting) != 4 { // nor what was agreed to
+		t.Errorf("back: %v, waiting %v", a.brief, m.Waiting)
+	}
+	if a.enable(t, one, "basement", t0.Add(2*time.Hour)); ids(a.brief) != "first backup disk" {
+		t.Errorf("agreed: %s", ids(a.brief))
 	}
 }
 
@@ -238,7 +241,7 @@ func TestPreview(t *testing.T) {
 		got = append(got, c.Kind.String()+": "+c.String())
 	}
 	want := []string{
-		`Programs it runs: Briefing section Backup: /opt/a "x y" (now none)`,
+		`Programs it runs: Briefing section Backup: /opt/a "x y" (timeout: 20s) (now none)`,
 		`Programs it runs: Briefing section disk: "df -h" (in a shell) (off) (now none)`,
 		`Programs it runs: Briefing section first: /bin/first (now none)`,
 		`Where the briefing is sent: Send the script to the cloud voice: yes, to azure (now none)`,

@@ -2311,12 +2311,14 @@ id, which the list shows.
 - **Two computers can share a profile.** A change on one reaches the other at its
   next sync, and the newer change of each setting wins. To stop sharing, run
   `quaver profile new NAME` on one of them.
-- **Two things always need your OK on each computer**, even in a shared profile: a
-  new `update_feed`, and sending the briefing to another cloud provider or
-  address. Until you agree, the computer keeps its update address and sends
-  nothing to the new provider. `quaver profile` says what's waiting, and
-  `quaver profile enable` with the name of the profile you already use shows it
-  and asks.
+- **Three things always need your OK on each computer**, even in a shared
+  profile: a new `update_feed`, sending the briefing to another cloud provider or
+  address, and a program the briefing would run. That's a new program, a changed
+  one or one that was turned on. Until you agree, the computer goes on as it was:
+  it keeps its update address and the program it had, and sends nothing to the new
+  provider. Retitling, moving, turning off or removing a program section applies
+  at once. `quaver profile` says what's waiting, and `quaver profile enable` with
+  the name of the profile you already use shows it and asks.
 - **A shared briefing schedule** makes every computer that uses the profile write
   the briefing. The first one that day goes on the player.
 - **A folder or program this computer doesn't have** is kept in the settings. You

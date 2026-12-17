@@ -6,11 +6,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // Kind groups what a profile brings, the most serious first.
@@ -87,7 +90,7 @@ func describe(name string, a, b json.RawMessage) (Kind, string) {
 				break
 			}
 		}
-		return Programs, "Briefing section " + id
+		return Programs, "Briefing section " + printable(id)
 	}
 	switch name {
 	case UpdateFeed:
@@ -158,7 +161,18 @@ func words(name string, b json.RawMessage) string {
 	case nil:
 		return ""
 	}
-	return fmt.Sprint(v)
+	return printable(fmt.Sprint(v))
+}
+
+// printable is s without what could hide or fake a line on a terminal:
+// another computer wrote it.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return '?'
+		}
+		return r
+	}, s)
 }
 
 func join(l []any, sep string) string {
@@ -170,7 +184,7 @@ func join(l []any, sep string) string {
 }
 
 // program is the whole command line of a section, quoted so that nothing
-// in it hides, and whether it's on.
+// in it hides, how it's run, and whether it's on.
 func program(b json.RawMessage) string {
 	var s section
 	if json.Unmarshal(b, &s) != nil {
@@ -187,6 +201,13 @@ func program(b json.RawMessage) string {
 	out := strings.Join(q, " ")
 	if s.Section["shell"] == true {
 		out += " (in a shell)"
+	}
+	more := s.runs() // all that asks for an OK shows
+	for _, k := range []string{"id", "kind", "command", "shell"} {
+		delete(more, k)
+	}
+	for _, k := range slices.Sorted(maps.Keys(more)) {
+		out += printable(fmt.Sprintf(" (%s: %v)", k, more[k]))
 	}
 	if s.Section["enabled"] != true {
 		out += " (off)"

@@ -66,7 +66,8 @@ type Held struct {
 
 // Asks says another computer's change to this value is only used once
 // someone here agrees: where updates are installed from, and sending the
-// briefing to a cloud provider.
+// briefing to a cloud provider. A program asks too, for part of what can
+// change in it (allowed).
 func Asks(name string) bool {
 	return name == UpdateFeed || name == WriterConsent || name == VoiceConsent
 }
@@ -256,6 +257,10 @@ func Meet(items Items, st *State, cur Values, c Computer) Met {
 	theirs := values(items, st.Enabled)
 	m.Values = maps.Clone(theirs)
 	for k := range union(cur, theirs) {
+		if IsProgram(k) {
+			m.program(st, k, cur[k], theirs[k])
+			continue
+		}
 		b, differs := theirs[k], !bytes.Equal(cur[k], theirs[k])
 		_, waits := st.Held[k]
 		if differs && !waits && Asks(k) && (k == UpdateFeed || b != nil) {
@@ -290,6 +295,28 @@ func Meet(items Items, st *State, cur Values, c Computer) Met {
 	return m
 }
 
+// program is Meet for a section that runs a program.
+func (m *Met) program(st *State, k string, here, theirs json.RawMessage) {
+	if h, ok := st.Held[k]; ok {
+		here = h.Here
+	}
+	v, waits := allowed(here, theirs)
+	delete(st.Held, k)
+	if waits {
+		if st.Held == nil {
+			st.Held = map[string]Held{}
+		}
+		st.Held[k] = Held{Here: v}
+		m.Waiting = append(m.Waiting, k)
+	}
+	if delete(m.Values, k); v != nil {
+		m.Values[k] = v
+	}
+	if !bytes.Equal(here, v) {
+		m.Changed = append(m.Changed, k)
+	}
+}
+
 // Edits puts the edits made here in the enabled profile, with their time,
 // and no more: for when a settings file was just saved. The next Meet does
 // the rest.
@@ -317,12 +344,18 @@ func (c Computer) edits(items Items, st *State, cur Values) {
 }
 
 // unheld is cur with what waits for an OK as it is in the profile: not an
-// edit. What isn't as it was left was decided here, and waits no more.
+// edit. What isn't as it was left was decided here, and waits no more; but
+// a program that was only retitled, moved or turned on or off goes on
+// waiting, with that done to the profile's.
 func unheld(st *State, cur Values) Values {
 	cur = maps.Clone(cur)
 	held := map[string]Held{}
 	for k, h := range st.Held {
 		if !bytes.Equal(h.Here, cur[k]) {
+			if v, ok := edit(st.Seen[k], h.Here, cur[k]); ok && IsProgram(k) {
+				held[k] = Held{Here: cur[k]}
+				cur[k] = v
+			}
 			continue
 		}
 		held[k] = h

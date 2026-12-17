@@ -272,8 +272,11 @@ func waiting(name string, keys []string) string {
 	var what []string
 	for _, k := range keys {
 		w := "sending the briefing to a cloud provider"
-		if k == profile.UpdateFeed {
+		switch {
+		case k == profile.UpdateFeed:
 			w = "where updates come from"
+		case profile.IsProgram(k):
+			w = "a program the briefing runs"
 		}
 		if !slices.Contains(what, w) {
 			what = append(what, w)
