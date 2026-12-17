@@ -59,6 +59,7 @@
 #define QK_POOL      (48 * 1024 + 1) /* [0] is ""; offsets fit in 16 bits */
 #define QK_LINE      600
 #define QK_HASH_ROUNDS 10000
+#define QK_PIN       (16 + 1 + 16 + 1) /* "<salt> <hash>" */
 
 struct qk_cfg {
     int generation;         /* the companion's number for the file, -1 none */
@@ -79,6 +80,9 @@ struct qk_state {
     int extra;              /* minutes, on date */
     char bed_ok[12];        /* the evening allowed, "-" none */
     int tries;
+    /* a PIN set on the player, until kids.cfg has it or a computer's newer
+     * one ("" for none), and kids.cfg's as it was set ("-" for none) */
+    char pin[QK_PIN], pin_was[QK_PIN];
 };
 
 struct qk_entry {
@@ -88,6 +92,7 @@ struct qk_entry {
 
 static struct qk_cfg cfg;
 static struct qk_state st = { .date = "-", .bed_ok = "-" };
+static bool pin_sent;           /* kids-edits.txt ends with st.pin */
 static struct qk_entry list[QK_ITEMS];
 static int list_count;
 static char pool[QK_POOL];
@@ -247,6 +252,50 @@ static int hhmm(const char *s)
     return h < 24 ? h * 60 + m : -1;
 }
 
+/* "<salt> <hash>", 16 hex digits each; false, and nothing changes, if it
+ * isn't that */
+static bool qk_pin(const char *p)
+{
+    uint64_t v, hash;
+    if (strlen(p) != 16 + 1 + 16 || p[16] != ' ' || !hex16(p, &v) ||
+        !hex16(p + 17, &hash))
+        return false;
+    memcpy(cfg.salt, p, 16);
+    cfg.salt[16] = '\0';
+    cfg.hash = hash;
+    cfg.has_pin = true;
+    return true;
+}
+
+/* kids.cfg's PIN as its line has it, "-" for none */
+static void qk_pin_text(char *buf)
+{
+    if (cfg.has_pin)
+        snprintf(buf, QK_PIN, "%s %08lx%08lx", cfg.salt,
+                 (unsigned long)(cfg.hash >> 32),
+                 (unsigned long)(cfg.hash & 0xffffffffu));
+    else
+        strcpy(buf, "-");
+}
+
+/* After kids.cfg is read: the PIN set on the player stays until the file has
+ * it, or has another than the one it replaced (a computer's later change).
+ * A companion that doesn't know "pin" edits writes the replaced one again.
+ * True if the player's own was dropped: save the state. */
+static bool qk_own_pin(void)
+{
+    char now[QK_PIN];
+
+    if (!st.pin[0])
+        return false;
+    qk_pin_text(now);
+    if (strcmp(now, st.pin) && (!cfg.has_pin || !strcmp(now, st.pin_was)) &&
+        qk_pin(st.pin))
+        return false;
+    st.pin[0] = '\0';
+    return true;
+}
+
 static void qk_cfg_reset(void)
 {
     memset(&cfg, 0, sizeof(cfg));
@@ -270,12 +319,7 @@ static void qk_cfg_line(char *line)
     if (!strncmp(line, "allow ", 6))
         qk_allow(line + 6, true);
     else if (!strncmp(line, "pin ", 4))
-    {
-        uint64_t v;
-        cfg.has_pin = strlen(line) == 4 + 16 + 1 + 16 && line[20] == ' ' &&
-                      hex16(line + 4, &v) && hex16(line + 21, &cfg.hash);
-        memcpy(cfg.salt, line + 4, cfg.has_pin ? 16 : 0);
-    }
+        cfg.has_pin = qk_pin(line + 4);
     else if (!strncmp(line, "generation ", 11))
         cfg.generation = line[11] >= '0' && line[11] <= '9' ? atoi(line + 11) : -1;
     else if (!strncmp(line, "volume_max ", 11))
@@ -299,8 +343,9 @@ static void qk_cfg_line(char *line)
     }
 }
 
-/* "1765962000 12 + allow podcast Story Time"; 12, the generation, only if
- * kids.cfg had one */
+/* "1765962000 12 + allow podcast Story Time" or "1765962000 12 pin <salt>
+ * <hash>"; 12, the generation, only if kids.cfg had one. The PIN is for the
+ * companion: the player's is in kids.state (qk_own_pin()). */
 static void qk_edit_line(char *line)
 {
     char *p = line;
@@ -310,6 +355,11 @@ static void qk_edit_line(char *line)
     if (p > line && p[0] == ' ' && p[1] >= '0' && p[1] <= '9')
         for (p++; *p >= '0' && *p <= '9'; p++)
             ;
+    if (p > line && !strncmp(p, " pin ", 5))
+    {
+        pin_sent = !strcmp(p + 5, st.pin);
+        return;
+    }
     if (p == line || p[0] != ' ' || (p[1] != '+' && p[1] != '-') ||
         strncmp(p + 2, " allow ", 7))
         return;
@@ -337,6 +387,8 @@ static void qk_state_line(char *line)
         snprintf(st.bed_ok, sizeof(st.bed_ok), "%.11s", v);
     else if (!strcmp(line, "tries"))
         st.tries = atoi(v) > 0 ? atoi(v) : 0;
+    else if (!strcmp(line, "pin") || !strcmp(line, "pin_was"))
+        snprintf(line[3] ? st.pin_was : st.pin, QK_PIN, "%.33s", v);
 }
 
 /* year: 2026; mon, day from 1; back: the day before */
@@ -415,6 +467,8 @@ static char seen[MAX_PATH];         /* the last track asked about, */
 static unsigned int seen_generation;
 static bool seen_ok;                /* and the answer */
 
+static bool write_state(void);
+
 /* The next line, or false at the end; a line too long is skipped */
 static bool next_line(int fd)
 {
@@ -430,6 +484,38 @@ static bool next_line(int fd)
     return false;
 }
 
+/* kids-edits.txt, with the start of a line written: the time and, if
+ * kids.cfg had one, its generation */
+static int open_edits(void)
+{
+    char gen[16] = "";
+    int fd;
+
+    if (cfg.generation >= 0)
+        snprintf(gen, sizeof(gen), " %d", cfg.generation);
+    if (!dir_exists(QUAVER_DATA_DIR))
+        mkdir(QUAVER_DATA_DIR);
+    fd = open(QUAVER_KIDS_EDITS, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0 && fdprintf(fd, "%ld%s ", (long)mktime(get_time()), gen) <= 0)
+    {
+        close(fd);
+        fd = -1;
+    }
+    return fd;
+}
+
+/* The player's own PIN to the companion. If it can't be written, or a
+ * companion that didn't know it deleted it, the next read_cfg() does. */
+static void send_pin(void)
+{
+    int fd = open_edits();
+    if (fd >= 0)
+    {
+        fdprintf(fd, "pin %s\n", st.pin);
+        close(fd);
+    }
+}
+
 static void read_cfg(void)
 {
     int fd = open(QUAVER_KIDS_CFG, O_RDONLY);
@@ -441,6 +527,9 @@ static void read_cfg(void)
                 qk_cfg_line(line);
         close(fd);
     }
+    if (qk_own_pin())
+        write_state();
+    pin_sent = false;
     fd = open(QUAVER_KIDS_EDITS, O_RDONLY);
     if (fd >= 0)
     {
@@ -448,6 +537,8 @@ static void read_cfg(void)
             qk_edit_line(line);
         close(fd);
     }
+    if (st.pin[0] && !pin_sent)
+        send_pin();
     generation++;
 }
 
@@ -477,6 +568,8 @@ static bool write_state(void)
                  "used %ld\nextra %d\nbedtime_ok %s\ntries %d\n",
                  st.on, st.volume_limit, st.date, st.used, st.extra, st.bed_ok,
                  st.tries);
+    if (r > 0 && st.pin[0])
+        r = fdprintf(fd, "pin %s\npin_was %s\n", st.pin, st.pin_was);
     if (close(fd) < 0 || r <= 0)
         return false;
     next_save = current_tick + SAVE_EVERY;
@@ -788,7 +881,6 @@ static void flat(char *out, const char *s, size_t size)
 bool quaver_kids_edit(bool add, int kind, const char *name, const char *artist)
 {
     static char n[MAX_PATH], a[MAX_PATH];
-    char gen[16] = "";
     int fd, r;
 
     if (active || kind < 0 || kind >= QUAVER_KIDS_KINDS || !name || !*name)
@@ -801,14 +893,9 @@ bool quaver_kids_edit(bool add, int kind, const char *name, const char *artist)
     if (!qk_change(add, kind, n, a))
         return false;
     generation++;
-    if (cfg.generation >= 0)
-        snprintf(gen, sizeof(gen), " %d", cfg.generation);
-    if (!dir_exists(QUAVER_DATA_DIR))
-        mkdir(QUAVER_DATA_DIR);
-    fd = open(QUAVER_KIDS_EDITS, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    fd = open_edits();
     r = fd < 0 ? -1 :
-        fdprintf(fd, "%ld%s %c allow %s %s%s%s\n", (long)mktime(get_time()), gen,
-                 add ? '+' : '-', kind_words[kind], a,
+        fdprintf(fd, "%c allow %s %s%s%s\n", add ? '+' : '-', kind_words[kind], a,
                  kind == QUAVER_KIDS_ALBUM ? "\t" : "", n);
     if (fd >= 0 && close(fd) < 0)
         r = -1;
@@ -855,6 +942,61 @@ bool quaver_kids_pin_try(const char *pin)
     return ok;
 }
 
+static uint64_t stirred;
+
+/* The salt's randomness: when the buttons were pressed, never which */
+void quaver_kids_stir(void)
+{
+    uint32_t t[4] = { current_tick, mktime(get_time()), stirred, stirred >> 32 };
+    stirred = fnv1a((unsigned char *)t, sizeof(t));
+}
+
+/* Only the salt and hash are kept, in kids.state, and sent to the
+ * companion in kids-edits.txt */
+static bool set_pin(const char *pin)
+{
+    char was[QK_PIN];
+    struct qk_cfg cfg_was;
+
+    if (reload)
+        read_card();
+    strcpy(was, st.pin);
+    cfg_was = cfg;
+    if (!st.pin[0])
+        qk_pin_text(st.pin_was); /* else still kids.cfg's */
+    quaver_kids_stir();
+    snprintf(cfg.salt, sizeof(cfg.salt), "%08lx%08lx",
+             (unsigned long)(stirred >> 32),
+             (unsigned long)(stirred & 0xffffffffu));
+    cfg.hash = qk_hash(cfg.salt, pin);
+    cfg.has_pin = true;
+    qk_pin_text(st.pin);
+    if (!write_state())
+    {
+        strcpy(st.pin, was); /* it would be gone after a restart */
+        cfg = cfg_was;
+        return false;
+    }
+    send_pin();
+    return true;
+}
+
+/* The dial, the new PIN twice, after the current one unless it was just
+ * entered; says how it went. True if it changed. */
+static bool change_pin(bool ask)
+{
+    bool had = cfg.has_pin, ok;
+    char pin[5];
+
+    if (!quaver_kids_new_pin(ask && had, pin))
+        return false;
+    ok = set_pin(pin);
+    memset(pin, 0, sizeof(pin));
+    splash(HZ, !ok ? ID2P(LANG_FAILED) : had ? ID2P(LANG_QUAVER_KIDS_PIN_CHANGED)
+                                             : ID2P(LANG_QUAVER_KIDS_PIN_IS_SET));
+    return ok;
+}
+
 bool quaver_kids_set(bool on)
 {
     if (reload)
@@ -888,17 +1030,54 @@ bool quaver_kids_set(bool on)
 
 bool quaver_kids_leave(void)
 {
-    return quaver_kids_pin_prompt(str(LANG_QUAVER_KIDS_LEAVE)) &&
-           quaver_kids_set(false);
+    MENUITEM_STRINGLIST(menu, ID2P(LANG_QUAVER_KIDS_MODE), NULL,
+                        ID2P(LANG_QUAVER_KIDS_LEAVE),
+                        ID2P(LANG_QUAVER_KIDS_CHANGE_PIN));
+
+    if (!quaver_kids_pin_prompt(str(LANG_QUAVER_KIDS_LEAVE)))
+        return false;
+    if (cfg.has_pin)
+    {
+        int sel = do_menu(&menu, NULL, NULL, false);
+        if (sel == 1)
+            change_pin(false);
+        if (sel != 0)
+            return false;
+    }
+    return quaver_kids_set(false);
 }
 
-/* Home's Kids Mode row (KM-T02) */
-int quaver_kids_screen(void)
+/* The question, with what's allowed, so an empty list is seen before it's
+ * turned on. True if it was answered Yes, or USB was plugged in: *usb. */
+static bool ask_turn_on(bool *usb)
 {
     static char music[64], more[64];
     static const char *lines[] = { ID2P(LANG_QUAVER_KIDS_CONFIRM), music, more,
                                    ID2P(LANG_QUAVER_KIDS_CONFIRM_2) };
     static const struct text_message message = { lines, 4 };
+
+    snprintf(music, sizeof(music), "%s: %d, %s: %d",
+             str(LANG_PLAYLISTS), quaver_kids_count(QUAVER_KIDS_PLAYLIST),
+             str(LANG_QUAVER_KIDS_ALBUMS), quaver_kids_count(QUAVER_KIDS_ALBUM));
+    snprintf(more, sizeof(more), "%s: %d, %s: %d",
+             str(LANG_QUAVER_KIDS_ARTISTS), quaver_kids_count(QUAVER_KIDS_ARTIST),
+             str(LANG_QUAVER_KIDS_PODCASTS), quaver_kids_count(QUAVER_KIDS_PODCAST));
+    enum yesno_res r = gui_syncyesno_run(&message, NULL, NULL);
+    *usb = r == YESNO_USB;
+    return *usb || r == YESNO_YES;
+}
+
+/* Home's Kids Mode row (KM-T02) */
+int quaver_kids_screen(void)
+{
+    MENUITEM_STRINGLIST(change, ID2P(LANG_QUAVER_KIDS_MODE), NULL,
+                        ID2P(LANG_QUAVER_KIDS_TURN_ON),
+                        ID2P(LANG_QUAVER_KIDS_CHANGE_PIN));
+    MENUITEM_STRINGLIST(first, ID2P(LANG_QUAVER_KIDS_MODE), NULL,
+                        ID2P(LANG_QUAVER_KIDS_TURN_ON),
+                        ID2P(LANG_QUAVER_KIDS_SET_PIN));
+    int at = 0;
+    bool usb;
 
     if (reload)
         read_card();
@@ -911,30 +1090,37 @@ int quaver_kids_screen(void)
         }
         return 0;
     }
-    if (!cfg.has_pin)
+    while (true)
     {
-        splash(HZ * 3, ID2P(LANG_QUAVER_KIDS_NO_PIN));
-        return 0;
-    }
-    /* what's allowed, so an empty list is seen before it's turned on */
-    snprintf(music, sizeof(music), "%s: %d, %s: %d",
-             str(LANG_PLAYLISTS), quaver_kids_count(QUAVER_KIDS_PLAYLIST),
-             str(LANG_QUAVER_KIDS_ALBUMS), quaver_kids_count(QUAVER_KIDS_ALBUM));
-    snprintf(more, sizeof(more), "%s: %d, %s: %d",
-             str(LANG_QUAVER_KIDS_ARTISTS), quaver_kids_count(QUAVER_KIDS_ARTIST),
-             str(LANG_QUAVER_KIDS_PODCASTS), quaver_kids_count(QUAVER_KIDS_PODCAST));
-    enum yesno_res r = gui_syncyesno_run(&message, NULL, NULL);
-    if (r == YESNO_USB)
-        return MENU_ATTACHED_USB;
-    if (r != YESNO_YES)
-        return 0;
-    if (!quaver_kids_set(true))
+        int sel = do_menu(cfg.has_pin ? &change : &first, &at, NULL, false);
+        if (sel == MENU_ATTACHED_USB)
+            return MENU_ATTACHED_USB;
+        if (sel < 0)
+            return 0;
+        if (reload)
+            read_card();
+        if (sel == 1)
+        {
+            if (change_pin(true))
+                at = 0; /* on to turning it on */
+            continue;
+        }
+        if (!cfg.has_pin)
+        {
+            splash(HZ, ID2P(LANG_QUAVER_KIDS_NO_PIN));
+            if (!change_pin(false))
+                continue;
+        }
+        if (!ask_turn_on(&usb))
+            continue;
+        if (usb)
+            return MENU_ATTACHED_USB;
+        if (quaver_kids_set(true))
+            break;
         splash(HZ * 2, ID2P(LANG_FAILED));
-    else
-    {
-        splash(HZ, ID2P(LANG_QUAVER_KIDS_IS_ON));
-        quaver_home_request();
     }
+    splash(HZ, ID2P(LANG_QUAVER_KIDS_IS_ON));
+    quaver_home_request();
     return 0;
 }
 

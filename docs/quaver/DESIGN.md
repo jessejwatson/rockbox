@@ -1717,7 +1717,7 @@ the next briefing.
 ## Kids Mode (KM-T01)
 
 Only the music and podcasts a parent allowed, with a volume cap, a daily time limit and a bedtime. Turning it on is
-free; leaving it needs a 4-digit PIN, which is set in the companion. The player core is `apps/quaver_kids.c` (the API is
+free; leaving it needs a 4-digit PIN, which is set in the companion or on the player. The player core is `apps/quaver_kids.c` (the API is
 in `apps/quaver.h`); Home and the quick add are KM-T02, the companion is KM-T03.
 
 ### The files on the card
@@ -1746,7 +1746,7 @@ allow podcast Story Time
 |---|---|---|
 | `quaver-kids 1` | The first line; the number changes only if old firmware would misread the file | The whole file is ignored, as if it weren't there |
 | `generation <n>` | The companion's number for this file (see "Companion: Kids Mode's settings") | Edits are written without one |
-| `pin <salt> <hash>` | 16 hex digits each, see below | Kids Mode can't be turned on, and can be left without a PIN |
+| `pin <salt> <hash>` | 16 hex digits each, see below | No PIN, unless `kids.state` has the player's own: it's set before Kids Mode is turned on, and Kids Mode can be left without one |
 | `volume_max <dB>` or `off` | The cap, a whole number of dB (the H2: -74 to 0) | No cap |
 | `daily_minutes <n>` | Playing time a day, 1 to 1440; `0` is no limit | No limit |
 | `bedtime HH:MM HH:MM` or `off` | No playback from the first time to the second, over midnight if it's the earlier one; the same time twice is off | Off |
@@ -1769,6 +1769,8 @@ used 3120
 extra 15
 bedtime_ok 2026-12-17
 tries 0
+pin 0123456789abcdef 7b6de6d1a99dafd2
+pin_was 0123456789abcdef 9e9bcfa3f86b647d
 ```
 
 | Line | Meaning |
@@ -1778,16 +1780,18 @@ tries 0
 | `date`, `used`, `extra` | The day, the seconds played on it and the minutes the PIN added; a new day starts both at 0 |
 | `bedtime_ok` | The evening (the date bedtime started on) the PIN allowed, `-` for none |
 | `tries` | Wrong PINs in a row, so a restart doesn't give five new ones |
+| `pin`, `pin_was` | Only while a PIN set on the player isn't in `kids.cfg` yet: that PIN, and the one `kids.cfg` had (`-` for none) |
 
 It's saved at once when Kids Mode or an allowance changes or a PIN is wrong, as playback pauses or stops, and at most
 every 60 s while it plays.
 
-**`/.quaver/kids-edits.txt`**: the parent's quick adds and removes on the player, appended in order. There is no header.
+**`/.quaver/kids-edits.txt`**: the parent's quick adds and removes on the player, and a PIN changed there (KM-T05), appended in order. There is no header.
 The player counts them on top of `kids.cfg` straight away.
 
 ```
 1765962000 12 + allow podcast Story Time
 1765962030 12 - allow album The Wiggles<TAB>Hot Potato
+1765962060 12 pin 0123456789abcdef 9e9bcfa3f86b647d
 ```
 
 The first number is the player's Unix time, which is local wall-clock seconds as in the play log. The second is the
@@ -1796,11 +1800,15 @@ both forms. The companion applies the
 lines in order to its own list, writes the new `kids.cfg`, then deletes the file. Applying a line twice changes
 nothing, so a sync stopped between the two is harmless.
 
+A `pin` line is `<salt> <hash>` as in `kids.cfg`. It's only for the companion: the player's own copy is in
+`kids.state`.
+
 ### On the player
 
 **On and off.** The way in and out is a *Kids Mode* row in the hidden part of Home, above *Settings* (KM-T02), which
-calls `quaver_kids_screen()`. While off it asks to confirm, with how many of each kind are allowed, or says *Set a PIN in
-the companion first*. While on it asks for the PIN. Both then go Home. `quaver_kids_set()` saves `kids.state`
+calls `quaver_kids_screen()`. While off it lists *Turn On* and *Change PIN* (*Set PIN* with none). *Turn On* has a PIN
+set first if there's none, then asks to confirm, with how many of each kind are allowed. While on it asks for the PIN,
+then lists *Leave Kids Mode* and *Change PIN*. Turning it on or off goes Home. `quaver_kids_set()` saves `kids.state`
 first and changes nothing if that fails, so a restart never undoes it.
 
 **The PIN dial** (`apps/quaver_kidspin.c`) stands for the wheel: 0 to 9 round Orbit's ring (round 160, 131, radius
@@ -1809,6 +1817,16 @@ digit at a time, clockwise for clockwise whatever *Scrolling* says, and round pa
 takes one back or leaves, and the fourth is checked at once. A wrong PIN shakes the dots. After five in a row it waits
 a minute; a restart starts the minute again. It's drawn like the Sleep Timer's picker (shapes in
 `apps/quaver_shapes.h`, the theme's loaded fonts), so it's safe while music plays. A turn redraws two digits only.
+
+**Changing the PIN** (KM-T05) is the same dial: the current PIN (with the wait after five wrong ones; not asked again
+just after it was entered to leave), then the new one twice. If the two differ it starts again at the new one. The
+player uses the new PIN at once. The salt comes from when the buttons were pressed and the clock, never from which. If
+`kids.state` can't be written, the old PIN stays.
+
+The player's own PIN counts over `kids.cfg`'s until the file has the same one (it arrived), or one that is neither it
+nor the one it replaced (a computer changed it since, or reset a forgotten one). A companion from before KM-T05 deletes
+the `pin` line unread and writes the replaced PIN again, perhaps in a new generation: the player keeps its own, and
+adds the line again for the next sync. That's why it goes by the replaced PIN and not by the generation.
 
 **What may play.** `playlist_start()` asks first, so nothing that isn't allowed starts, including the resume at power
 on. A track reached another way (further on in a playlist, or playing as Kids Mode is turned on) is stopped at the
@@ -1825,6 +1843,8 @@ BACK leaves it paused. With the clock not set, bedtime is off and the time playe
 that menu. The Now Playing menu has no *Like*, *Add to Playlist* or *Playing Next*.
 
 ![The PIN dial in each theme, the wait, and the two limits](screenshots/kids/player.png)
+
+![The Kids Mode list, the dial for the current PIN and the new one, and the list after the PIN in Kids Mode](screenshots/kids/change-pin.png)
 
 Checks: `tools/quaver-kids-test/run.sh` (the files, the hash, the limits).
 
@@ -1858,7 +1878,7 @@ KM-T01's core decides what may play; this is what a child sees and how a parent 
 `apps/quaver_kids_ui.c`, with the Home items in `apps/root_menu.c` and the database parts in `apps/tagtree.c`.
 
 **Home's items.** `QUAVER_ROOT_MENU` is `wps, database, podcasts, briefing, kids, settings`: *Kids Mode* is in Home's
-hidden part between *Daily Briefing* and *Settings* (not in Settings). OK on it is `quaver_kids_screen()`: it asks (with the counts) and turns
+hidden part between *Daily Briefing* and *Settings* (not in Settings). OK on it is `quaver_kids_screen()`: *Turn On* asks (with the counts) and turns
 Kids Mode on, and Home is rebuilt. While Kids Mode is on, `quaver_home_items()` swaps Home's items for its own list:
 
 | Item | Shows | Hidden while |
@@ -1866,7 +1886,7 @@ Kids Mode on, and Home is rebuilt. While Kids Mode is on, `quaver_home_items()` 
 | *Player* | The now-playing card; a track Kids Mode doesn't allow isn't on it (`quaver_card_load()`) | never |
 | *Music* | `GO_TO_QUAVER_KIDS_MUSIC`: the allowed playlists, albums and artists in one list, A to Z | none are allowed |
 | *Podcasts* | The usual Podcasts, with only the allowed shows (`load_shows()`) | none are allowed |
-| *Leave Kids Mode* | The hidden part's only row: `quaver_kids_screen()` asks for the PIN, then Home | never |
+| *Leave Kids Mode* | The hidden part's only row: `quaver_kids_screen()` asks for the PIN, then to leave or change it | never |
 
 The swap is of the root menu's `submenus` pointer and item count, so nothing is allocated. With nothing allowed at all,
 Line's card says *Nothing here yet* / *Ask a grown-up* (`%QK` = 2) and the page has no rows; *Leave Kids Mode* is
@@ -3223,7 +3243,7 @@ removed:                       # taken out, with when: an older add doesn't brin
 volume_max: -20                # dB, -74 to 0; left out for none
 daily_minutes: 90              # 1 to 1440; left out for none
 bedtime: {from: "19:30", to: "06:30"}   # over midnight when "to" is earlier; left out for none
-pin: {salt: <16 hex>, hash: <16 hex>}
+pin: {salt: <16 hex>, hash: <16 hex>, at: 2026-12-17T09:00:00Z}   # at: when it was set
 ```
 
 An item is named as the player finds it: a playlist by its path on the card, an album by `<album artist>\t<album>`
@@ -3237,7 +3257,9 @@ change for the card (`config.OnSave`).
 
 **The PIN** is 4 digits, never stored, logged or printed. Only its salt (8 random bytes, new each time) and the
 iterated FNV-1a hash are kept, so `quaver kids pin set` is also the reset: the player takes the new hash at the next
-sync. Kevin's test vectors are in `kids_test.go`.
+sync. Kevin's test vectors are in `kids_test.go`. A PIN changed on the player comes back as a `pin` line and is weighed
+as an item's edit is (below): it wins unless a computer set another PIN after that generation was written. If Kids
+Mode was set up on the player only (edits on the card, no `kids.cfg`), the sync sets it up on the computer from them.
 
 **Generations.** `kids.cfg` has a `generation N` line after `quaver-kids 1`. N goes up by one each time a computer
 writes a `kids.cfg` that differs from the card's, carrying on from the card's (another computer's) number. The

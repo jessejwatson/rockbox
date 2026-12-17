@@ -179,6 +179,72 @@ func TestApplyEdits(t *testing.T) {
 	check("a parent's changes since", map[Item]bool{{Kind: Playlist, Name: car}: false, {Kind: Artist, Name: "The Beatles"}: true})
 }
 
+// The PIN changed on the player (KM-T05): it wins unless a computer set
+// another after the kids.cfg the player had was written.
+func TestApplyPINEdit(t *testing.T) {
+	gens := Generations{5: at("2026-12-17T10:00:00Z")}
+	line := func(gen, pin string) string {
+		p, err := NewPIN(pin)
+		must(t, err)
+		return "100 " + gen + "pin " + p.Salt + " " + p.Hash + "\n"
+	}
+	now := at("2026-12-17T12:00:00Z")
+	for _, c := range []struct {
+		name, set, edits, want string // set: when the computer's PIN, 1111, was set
+	}{
+		{"set before the player's kids.cfg", "2026-12-17T09:00:00Z", line("5 ", "2222"), "2222"},
+		{"the player's later change", "2026-12-17T09:00:00Z", line("5 ", "2222") + line("5 ", "3333"), "3333"},
+		{"changed on a computer since", "2026-12-17T10:30:00Z", line("5 ", "2222"), "1111"},
+		{"a generation not known", "2026-12-17T09:00:00Z", line("9 ", "2222"), "1111"},
+		{"the player had no generation", "2026-12-17T09:00:00Z", line("", "2222"), "1111"},
+		{"no PIN here", "", line("", "2222"), "2222"},
+		{"cut short", "2026-12-17T09:00:00Z", strings.TrimRight(line("5 ", "2222"), "\n")[:40], "1111"},
+	} {
+		s := &Settings{}
+		if c.set != "" {
+			setNow(t, c.set)
+			must(t, s.SetPIN("1111"))
+		}
+		edits, _, err := ParseEdits(strings.NewReader(c.edits))
+		must(t, err)
+		if got := s.ApplyEdits(edits, gens.Written, now); got != (c.want != "1111") {
+			t.Errorf("%s: changed %v", c.name, got)
+		}
+		if !s.PIN.Matches(c.want) {
+			t.Errorf("%s: the PIN isn't %s", c.name, c.want)
+		}
+		if s.ApplyEdits(edits, gens.Written, now) {
+			t.Errorf("%s: the same edits again changed something", c.name)
+		}
+	}
+	for _, bad := range []string{"100 5 pin", "100 5 pin 1234", "100 5 pin 0123456789ABCDEF 9e9bcfa3f86b647d", "pin 0123456789abcdef 9e9bcfa3f86b647d", "100 5 pin 0123456789abcdef 9e9bcfa3f86b647d x"} {
+		if edits, n, _ := ParseEdits(strings.NewReader(bad)); len(edits) != 0 || n != 1 {
+			t.Errorf("%q was read: %+v", bad, edits)
+		}
+	}
+}
+
+// The first PIN set on the player, with Kids Mode set up on no computer.
+func TestSyncPlayerOnly(t *testing.T) {
+	mount := setup(t)
+	must(t, os.WriteFile(EditsPath(mount), []byte("rubbish\n"), 0o644))
+	must(t, Sync(mount, nil, nil, nil))
+	if _, err := os.Stat(CfgPath(mount)); err == nil || There() {
+		t.Error("set up from a line that can't be read")
+	}
+	must(t, os.WriteFile(EditsPath(mount), []byte("100 pin 0123456789abcdef 9e9bcfa3f86b647d\n"), 0o644))
+	must(t, Sync(mount, nil, nil, nil))
+	s, err := Load()
+	must(t, err)
+	b, _ := os.ReadFile(CfgPath(mount))
+	if !s.PIN.Matches("1234") || !strings.Contains(string(b), "\npin 0123456789abcdef 9e9bcfa3f86b647d\n") {
+		t.Errorf("the player's PIN didn't arrive: %+v\n%s", s, b)
+	}
+	if _, err := os.Stat(EditsPath(mount)); err == nil {
+		t.Error("the edits are still there")
+	}
+}
+
 // Kevin's test vectors (KM-T01, tools/quaver-kids-pin.py --check).
 func TestPINHash(t *testing.T) {
 	for _, v := range [][3]string{

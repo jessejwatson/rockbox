@@ -808,21 +808,23 @@ struct quaver_kids_item {
 
 /* Kids Mode is on. Cheap: a flag in RAM. */
 bool quaver_kids_active(void);
-/* A 4-digit PIN is set in kids.cfg (without one it can't be turned on) */
+/* A 4-digit PIN is set, in kids.cfg or on the player (without one it can't be turned on) */
 bool quaver_kids_has_pin(void);
 /* Turns it on (true at once if it was on) or off, saves that, and applies
- * or lifts the limits. On needs a PIN in kids.cfg: false, and nothing
+ * or lifts the limits. On needs a PIN: false, and nothing
  * changes, without one; it stops what plays if that isn't allowed. Off
  * doesn't ask for the PIN: call quaver_kids_pin_prompt() first, or use
  * quaver_kids_leave(). The screens above should then go Home
  * (quaver_home_request()). */
 bool quaver_kids_set(bool on);
-/* The way out: the PIN screen, then off. True once it's off. */
+/* The way out: the PIN screen, then "Leave Kids Mode" or "Change PIN"
+ * (KM-T05). True once it's off; false after changing the PIN. */
 bool quaver_kids_leave(void);
-/* Home's Kids Mode row (KM-T02). While off it asks to turn it on, with how
- * much is allowed, or says a PIN has to be set first; while on it is
- * quaver_kids_leave(). Goes Home after a change. MENU_ATTACHED_USB if USB
- * was plugged in at the question, else 0. */
+/* Home's Kids Mode row (KM-T02). While off it's a list: turn it on (it asks
+ * first, with how much is allowed, and has a PIN set if there's none) and
+ * change or set the PIN (KM-T05); while on it is quaver_kids_leave(). Goes
+ * Home after turning it on or off. MENU_ATTACHED_USB if USB was plugged in
+ * at the list or the question, else 0. */
 int quaver_kids_screen(void);
 
 /* The PIN dial, full screen: the wheel moves round the digits, OK enters

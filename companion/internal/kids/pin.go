@@ -80,8 +80,14 @@ func (s *Settings) SetPIN(pin string) error {
 	if err != nil {
 		return err
 	}
+	p.At = stamp(Now())
 	s.PIN = p
 	return nil
+}
+
+// same says they're the same salt and hash, whenever they were set.
+func (p *PIN) same(q *PIN) bool {
+	return p != nil && q != nil && p.Salt == q.Salt && p.Hash == q.Hash
 }
 
 // Matches says pin is the PIN.

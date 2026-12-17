@@ -163,6 +163,73 @@ static void limits(void)
     qk_date(b, sizeof(b), 2027, 3, 1, true);    OK(!strcmp(b, "2027-02-28"));
 }
 
+#define PIN_A "0123456789abcdef 9e9bcfa3f86b647d" /* 1234 */
+#define PIN_B "0123456789abcdef 7b6de6d1a99dafd2" /* 0000 */
+#define PIN_C "00000000deadbeef 1e4d6a83c580307f" /* 9075 */
+
+static bool pin_is(const char *pin)
+{
+    return cfg.has_pin && qk_hash(cfg.salt, pin) == cfg.hash;
+}
+
+/* kids.cfg read with this generation and PIN; true: the player's was dropped */
+static bool next_cfg(const char *gen, const char *pin)
+{
+    qk_cfg_reset();
+    if (gen)
+        feed(qk_cfg_line, gen);
+    if (pin)
+        feed(qk_cfg_line, pin);
+    return qk_own_pin();
+}
+
+/* A PIN set on the player (KM-T05): B, over kids.cfg's A */
+static void own_pin(void)
+{
+    struct qk_state was = st;
+    char text[QK_PIN];
+
+    OK(!next_cfg("generation 5", "pin " PIN_A) && pin_is("1234"));
+    qk_pin_text(text);
+    OK(!strcmp(text, PIN_A));
+
+    feed(qk_state_line, "pin " PIN_B);
+    feed(qk_state_line, "pin_was " PIN_A);
+    OK(!next_cfg("generation 5", "pin " PIN_A) && pin_is("0000"));
+    OK(!next_cfg("generation 6", "pin " PIN_A) && pin_is("0000")); /* an older companion */
+    OK(!next_cfg(NULL, "pin " PIN_A) && pin_is("0000"));
+    OK(!next_cfg(NULL, NULL) && pin_is("0000"));                   /* no kids.cfg */
+    OK(next_cfg("generation 6", "pin " PIN_B) && pin_is("0000"));  /* it arrived */
+    OK(!st.pin[0]);
+    OK(!next_cfg("generation 7", "pin " PIN_A) && pin_is("1234"));
+
+    feed(qk_state_line, "pin " PIN_B);
+    OK(next_cfg("generation 1", "pin " PIN_C) && pin_is("9075"));  /* a computer's since */
+
+    feed(qk_state_line, "pin " PIN_B);
+    feed(qk_state_line, "pin_was -");                              /* the first one */
+    OK(!next_cfg("generation 1", NULL) && pin_is("0000"));
+    OK(next_cfg("generation 2", "pin " PIN_C) && pin_is("9075"));
+
+    feed(qk_state_line, "pin rubbish");
+    OK(next_cfg("generation 3", "pin " PIN_A) && pin_is("1234") && !st.pin[0]);
+
+    /* its line for the companion: there or not */
+    feed(qk_state_line, "pin " PIN_B);
+    pin_sent = false;
+    feed(qk_edit_line, "100 5 pin " PIN_B "\r");
+    OK(pin_sent && pin_is("1234"));
+    feed(qk_edit_line, "101 5 pin " PIN_A);
+    OK(!pin_sent);
+    feed(qk_edit_line, "102 pin " PIN_B);
+    OK(pin_sent);
+    feed(qk_edit_line, "102 5 pin 0123456789abcdef 7b6de6");       /* cut short */
+    OK(!pin_sent);
+    feed(qk_edit_line, "103 5 + allow podcast pin " PIN_B);
+    OK(!pin_sent && list_count == 1);
+    st = was;
+}
+
 int main(void)
 {
     hash();
@@ -170,6 +237,7 @@ int main(void)
     allowed();
     state();
     limits();
+    own_pin();
     printf("%d failed\n", failed);
     return failed != 0;
 }

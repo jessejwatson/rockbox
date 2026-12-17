@@ -78,9 +78,12 @@ func (f *files) kidsItems(add func(string, any)) {
 	}
 }
 
-// kidsAt is when a Kids Mode item was allowed or removed here; zero for
-// the other settings, which take the file's time.
+// kidsAt is when a Kids Mode item was allowed or removed here, or the PIN
+// set; zero for the other settings, which take the file's time.
 func (f *files) kidsAt(key string) time.Time {
+	if f.kids != nil && key == keyKidsPIN && f.kids.PIN != nil {
+		return f.kids.PIN.At
+	}
 	if f.kids == nil || !strings.HasPrefix(key, keyKidsItem) {
 		return time.Time{}
 	}
@@ -127,6 +130,7 @@ func (f *files) applyKids(key string, v any, it Item) {
 		s.PIN = nil
 		var p kids.PIN
 		if v != nil && as(v, &p) {
+			p.At = it.UpdatedAt // weighed against the player's (kids.ApplyEdits)
 			s.PIN = &p
 		}
 	}
