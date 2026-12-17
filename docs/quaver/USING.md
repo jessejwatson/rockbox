@@ -16,13 +16,18 @@ On Line's Home the card, *Music* and *Podcasts* fill the screen, and *Settings* 
 moves the selection over the card, *Music* and *Podcasts*. At *Podcasts* it stops, as at the end of a list; keep
 turning (three slow clicks after a pause, as for *Jump to top*) and *Music* and *Podcasts* slide up under the card,
 uncovering *Settings*, which is then selected: it has no border, its name turns to your accent colour instead.
-One click back slides them down again, to *Podcasts*. A fast spin stops at *Podcasts*. Orbit's Home has the same
-four items on its ring.
+As they slide, the card shrinks to half its height, keeping the cover and the title (and the artist), so up to three
+of the rows under it fit at once. One click back slides them down again, to *Podcasts*, and the card grows back. A
+fast spin stops at *Podcasts*. Orbit's Home has the same four items on its ring.
+
+| Home | The hidden part shown |
+|---|---|
+| ![Line's Home with the card whole](screenshots/home/whole-light.png) | ![Line's Home with the card small and three rows under it](screenshots/home/compact-light.png) |
 
 **Daily Briefing** is a fifth item, between *Podcasts* and *Settings*, when the companion has put a briefing on the
 card (see [Daily Briefing](#daily-briefing)). On Line's Home it's in the hidden part with *Settings*: the same slide
-moves *Music* and *Podcasts* up under the card and brings up *Daily Briefing* and *Settings* together, with *Daily
-Briefing* selected. One more click selects *Settings*. From *Daily Briefing*, one click back slides down to
+moves *Music* and *Podcasts* up under the card and brings up *Daily Briefing* first, selected, with the rows after
+it under it. Turning on moves down them, sliding them up when you pass the last one shown. From *Daily Briefing*, one click back slides down to
 *Podcasts*. On Orbit's ring it's between *Podcasts* and *Settings*. OK on it goes straight to Now Playing with the
 latest briefing, from where you left it, or from the start if you haven't started it or finished it; there's no list.
 BACK in Now Playing returns to Home on *Daily Briefing*. Without a briefing on the card the item isn't there, and Home

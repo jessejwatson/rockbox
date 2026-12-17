@@ -52,6 +52,7 @@
 #include "strmemccpy.h"
 #ifdef QUAVER
 #include "quaver.h" /* quaver (B1-T58, B1-T60): the resume card, a show's cover */
+#include "buffering.h" /* quaver (KM-T07): Home's art */
 #endif
 
 #define MAX_LINE 1024
@@ -96,6 +97,9 @@ static bool skin_rendering;
 /* quaver (B1-T58): the resume card's drawings in this viewport, done
  * after its lines are written (1 << QUAVER_CARD_DRAW_*) */
 static unsigned quaver_card_pending;
+/* quaver (KM-T07): %QD(0) in this viewport: Line's Home drawn after its
+ * lines, as the card's drawings are */
+static bool quaver_home_pending;
 #else
 #define LIST_DRAW() false
 #endif
@@ -232,6 +236,17 @@ static bool do_non_text_tags(struct gui_wps *gwps, struct skin_draw_info *info,
         case SKIN_TOKEN_QUAVER_CARD_PROGRESS:
             if (do_refresh && LIST_DRAW())
                 quaver_card_pending |= 1 << QUAVER_CARD_DRAW_PROGRESS;
+            break;
+        /* quaver (KM-T07): Line's Home's list layer (apps/quaver_home.c) */
+        case SKIN_TOKEN_QUAVER_HOME_DRAW:
+            if (do_refresh && LIST_DRAW())
+            {
+                if (token->value.i)
+                    quaver_home_colour(token->value.i,
+                        (*gwps->display->current_viewport)->fg_pattern);
+                else
+                    quaver_home_pending = true;
+            }
             break;
 #endif
         case SKIN_TOKEN_DRAWRECTANGLE:
@@ -488,6 +503,19 @@ static void do_tags_in_hidden_conditional(struct skin_element* branch,
                     {
                         if (skin_viewport->hidden_flags&VP_DRAW_HIDDEN)
                             skin_viewport->hidden_flags |= VP_DRAW_WASHIDDEN;
+#ifdef QUAVER
+                        /* quaver (KM-T07): Line's Home's card text hides
+                         * as a slide starts; the list draw has just drawn
+                         * the frame under it, the text included, so
+                         * clearing it would erase that. A line of it that
+                         * scrolls stops (or it would go on drawing over the
+                         * frames, and the text where it moves to). */
+                        else if (quaver_home_layout() == QUAVER_HOME_SLIDE)
+                        {
+                            gwps->display->scroll_stop_viewport(&skin_viewport->vp);
+                            skin_viewport->hidden_flags |= VP_DRAW_HIDDEN;
+                        }
+#endif
                         else
                         {
 #if (LCD_DEPTH > 1) || (defined(HAVE_REMOTE_LCD) && (LCD_REMOTE_DEPTH > 1))
@@ -805,6 +833,47 @@ bool skin_render_alternator(struct skin_element* element, struct skin_draw_info 
     return changed_lines || ret;
 }
 
+#ifdef QUAVER
+/* quaver (KM-T07): Line's Home's images, by their labels in the skin,
+ * and the playing track's album art at the skin's size (%Cl) */
+static struct bitmap *quaver_skin_bitmap(struct wps_data *data,
+                                         const char *label, int *sub_h)
+{
+    struct gui_img *img = skin_find_item(label, SKIN_FIND_IMAGE, data);
+    if (!img || !img->loaded)
+        return NULL;
+    img->bm.data = core_get_data(img->buflib_handle);
+    if (sub_h)
+        *sub_h = img->subimage_height;
+    return &img->bm;
+}
+
+static void quaver_home_draw_skin(struct gui_wps *gwps, struct viewport *vp)
+{
+    struct wps_data *data = gwps->data;
+    struct quaver_home_images im = {
+        .frame = quaver_skin_bitmap(data, "F", NULL),
+        .framesel = quaver_skin_bitmap(data, "G", NULL),
+        .noart = quaver_skin_bitmap(data, "N", NULL),
+        .titles = quaver_skin_bitmap(data, "T", &im.titles_h),
+        .segon = quaver_skin_bitmap(data, "S", NULL),
+        .segoff = quaver_skin_bitmap(data, "O", NULL),
+        .fade = quaver_skin_bitmap(data, "fade", NULL),
+    };
+#ifdef HAVE_ALBUMART
+    if (SKINOFFSETTOPTR(skin_buffer, data->albumart))
+    {
+        int handle = playback_current_aa_hid(data->playback_aa_slot);
+        struct bitmap *bm;
+        if (handle >= 0 && bufgetdata(handle, 0, (void **)&bm) > 0 && bm
+            && bm->width > 0 && bm->height > 0)
+            im.art = bm;
+    }
+#endif
+    quaver_home_draw(gwps->display, vp, &im);
+}
+#endif
+
 void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
                         struct skin_viewport* skin_viewport, unsigned long refresh_type)
 {
@@ -926,6 +995,11 @@ void skin_render_viewport(struct skin_element* viewport, struct gui_wps *gwps,
             quaver_card_draw(what, skinlist_current(), display,
                              &skin_viewport->vp);
         quaver_card_pending &= ~(1 << what);
+    }
+    if (quaver_home_pending)
+    {
+        quaver_home_pending = false;
+        quaver_home_draw_skin(gwps, &skin_viewport->vp);
     }
 #endif
     wps_display_images(gwps, &skin_viewport->vp);

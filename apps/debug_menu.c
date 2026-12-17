@@ -27,6 +27,9 @@
 #include "lang.h"
 #include "menu.h"
 #include "debug_menu.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver (KM-T07): Home slide frames */
+#endif
 #include "kernel.h"
 #include "action.h"
 #include "debug.h"
@@ -3022,6 +3025,24 @@ static bool dbg_shutdown(void)
 }
 
 /****** The menu *********/
+#ifdef QUAVER
+/* quaver (KM-T07): Line's Home slide, its frames' draw times */
+static const char *dbg_quaver_home_getname(int item, void *data,
+                                           char *buf, size_t len)
+{
+    (void)data;
+    return quaver_home_frames_line(item, buf, len);
+}
+
+static bool dbg_quaver_home(void)
+{
+    struct simplelist_info info;
+    simplelist_info_init(&info, "Home slide frames", 4, NULL);
+    info.get_name = dbg_quaver_home_getname;
+    return simplelist_show_list(&info);
+}
+#endif
+
 static const struct {
     unsigned char *desc; /* string or ID */
     bool (*function) (void); /* return true if USB was connected */
@@ -3098,6 +3119,9 @@ static const struct {
         { "View database info", dbg_tagcache_info },
 #endif
         { "View buffering thread", dbg_buffering_thread },
+#ifdef QUAVER
+        { "Quaver: Home slide frames", dbg_quaver_home },
+#endif
 #ifdef PM_DEBUG
         { "pm histogram", peak_meter_histogram},
 #endif /* PM_DEBUG */

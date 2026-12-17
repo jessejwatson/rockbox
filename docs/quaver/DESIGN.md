@@ -144,6 +144,9 @@ three `%Qj` states, plus the numbers, the title and the buttons). It's buflib me
 
 ### Line Home
 
+*Since KM-T07 the firmware draws Home's card and rows, and the card shrinks while the hidden part is shown: see
+[Line's Home: the small card](#lines-home-the-small-card-km-t07). The layout at rest below is unchanged.*
+
 Home is the root menu: four items, *Player*, *Music*, *Podcasts* and *Settings* (`QUAVER_ROOT_MENU`; *Library*
 became *Music* and *Podcasts* moved out of it to Home in B1-T51), in a list titled "Quaver". Line draws it in the `.sbs`, from the same generator as the lists (`tools/quaver-line-lists.py`,
 `home_list()` and `home()`), when the list title is "Quaver" (`QUAVER_NAME`). Every other list viewport has
@@ -1938,7 +1941,7 @@ and the skin draws whatever row is at each place:
   first. Moving on past the window's second row slides everything up one row; moving back past its first, down one
   row. One step back from the first hidden row slides all the way down. Each slide is three frames, 12 px apart
   for a one-row move (`QUAVER_HOME_FRAMES`, `QUAVER_HOME_FRAME_TICKS`), every row moving together.
-- **The skin's places:** 11 row tops, 112 to 232 px, 12 px apart (`QUAVER_HOME_POSITIONS`); every row in every frame
+- **The skin's places** (until KM-T07, which draws the rows in the firmware): 11 row tops, 112 to 232 px, 12 px apart (`QUAVER_HOME_POSITIONS`); every row in every frame
   is at one of them. For each, `%QH(n)` is the row's name, `%Qq(n)` its look (1 bordered, 2 bordered and selected, 3 no
   border, 4 that selected: the hidden part's last row, *Settings* or *Leave Kids Mode*, has no border and its name
   in the accent when selected), `%Qz(n)` its icon's frame in `titles.bmp` (the menu item's icon + 1), all empty where
@@ -1961,11 +1964,101 @@ and the skin draws whatever row is at each place:
 
   A row's name is still drawn only when its whole line fits. So the plain last row (*Settings*, *Leave Kids Mode*)
   shows only its icon below 196 px while it slides in. `docs/quaver/screenshots/home/slide-*` are the frames before
-  and after.
+  and after. KM-T07 moved the rows into the firmware's drawing, and `row.bmp`, `rowsel.bmp` and the cut labels went.
 
 The names and icons come from the menu (`callback_get_item_name`, `callback_get_item_icon`), so a new Home item needs
 no skin change. Kids Mode's icon is the footprints (`Icon_Preset`), *Leave Kids Mode*'s the arrow back
 (`Icon_Reverse_Cursor`). Orbit's Home is its ring of the same items, with no skin change.
+
+### Line's Home: the small card (KM-T07)
+
+The user's request: while the hidden part is shown, the card takes half its height, keeping its art and title, so
+more of the hidden rows fit; it grows back as the hidden part closes, in one smooth motion with the rows.
+
+**What fits.** At Home's row pitch (rows 42 px tall, 48 px apart, 6 px under the card), four hidden rows can't fit
+under any useful card. With the card at 56 px (half of 112), the rows start at 92 px and **three** fit (92, 140,
+188). So the hidden part's window is three rows. Kids Mode's Home (*Music*, *Podcasts*, *Leave Kids Mode*) shows
+all of it at once: opening only shrinks the card and slides *Leave Kids Mode* in. The adult hidden part (*Daily
+Briefing*, *Sounds*, *Kids Mode*, *Settings*) shows three, and *Settings* is one slide further.
+
+**The layout states** (`%Qh`, `quaver_home_layout()`):
+
+| `%Qh` | State | Card | Rows | Card text drawn by |
+|---|---|---|---|---|
+| 1 | the card selected | whole: 16, 30, 288 × 112, the accent border | *Music*, *Podcasts* at 148, 196 | the skin, group `h` |
+| 2 | a page row selected | whole | the same | the skin, group `h` |
+| 3 | a slide's frame | anywhere between whole and small | anywhere, cut off at the card's edge | the firmware |
+| 4 | the hidden part shown | small: 16, 30, 288 × 56 | a window of three, from 92 | the skin, group `c` (something plays) or `e` (nothing) |
+
+| Part | Whole card | Small card |
+|---|---|---|
+| Card | 288 × 112, edge at 142 | 288 × 56, edge at 86 |
+| Art | 78 px at 29, 38, radius 7 | 40 px at 29, 38, radius 3.6 (in proportion) |
+| Title | 117, 38, `23-Inter-SemiBold` | 81, 38; alone (nothing plays) 81, 47, centred on the art |
+| Line 2 | 117, 68, the artist (`17-Inter`) | 81, 61, the artist; nothing when nothing plays |
+| Line 3, progress | 117, 90; 29, 124 | gone |
+| First row | 148 | 92 |
+
+With nothing playing, the small card is the no-art tile and *Nothing playing* (in Kids Mode with nothing allowed,
+*Nothing here yet*) centred on it: *Pick something in / Music or Podcasts* refers to rows that are then out of sight.
+`docs/quaver/screenshots/home/compact-*.png` show them.
+
+**The motion.** One parameter, the card's shrink *k* (0 whole to `QUAVER_HOME_K`), moves everything: the card's edge,
+the art's size and corner radius, the text's x (and line 2's y, or the lone title's), and the rows' top, all in
+proportion. The rows' offset (the window) moves with it. Line 3 and the progress are wiped up a little ahead of the
+card's edge, so they're gone by the time it reaches the artist's line; when nothing plays, line 2 too. `home_slide()`
+eases both over 200 ms (`HOME_SLIDE_MS`, ease-out cubic: it answers the wheel at once and settles softly). It is
+time-based: each frame is drawn for the time it will be on screen (a `sleep(1)`, then the eased position for the
+tick now), so a slow frame makes the motion coarser, never longer. The same slide moves the window within the
+hidden part (the card stays small) and closes it (the card grows back, the rows slide down).
+
+**Drawn by the firmware.** A skin's viewports are fixed, so a card that changes size smoothly can't be viewports.
+`apps/quaver_home.c` draws Home's list layer instead: the card's border, the art, the rows (border, icon, name) and
+the fade, from `quaver_home_scene()` (`apps/quaver_list.c`: *k*, the card's selection, and each row's top, look,
+icon and name). It does this in every state, at rest too, so the frames on either side of a slide are exactly the
+layouts at rest (B1-T51 and KM-T02's skin drew rest and frames with different viewports, KM-T06's subject). The
+skin's list layer for Home is now three viewports (`home_list()`): `%QD(1)` and `%QD(2)` give the firmware the muted
+text colour and the accent (their viewport's `%Vf`, so `tools/quaver-accents.py` swaps the accent as for any
+text), and `%QD(0)` draws, in its viewport's `%Vf` (text) and `%Vb` (page). It uses the skin's own images, found by
+label (`F` frame.bmp, `G` framesel.bmp, `N` noart.bmp, `T` titles.bmp, `S`/`O` the segments, `fade`), its fonts (by
+file, `quaver_loaded_font()`) and the album art at the skin's `%Cl` size. At rest the whole layer draws
+pixel-identically to KM-T06's skin (compared in the sim: 0 pixels differ in the list area).
+
+- **The card's border** is `frame.bmp` / `framesel.bmp` as a 9-segment image at the card's current height, as `%x9`
+  draws it.
+- **The art:** at 78 px, the cover as `%Cd` draws it, rounded as `%Qu(7)`. Smaller, it is averaged down (a box filter,
+  at most 78 × 78 source pixels) into a static buffer and rounded in proportion (`quaver_round_corners()`). The
+  no-art tile has an alpha channel (its rounded corners); it is blended on the page colour first. Nothing is
+  allocated.
+- **The rows** are cut off at the card's current edge (a viewport from there down), so a name can be cut too: the
+  plain last row shows its name as it slides in (KM-T06's skin drew names only whole). The fade is drawn over the
+  rows that have slid under the card (top above the edge + 6 px), not over a row at rest (KM-T06). The selected row
+  is drawn selected through the slide (KM-T06).
+- **The card's text at rest** is the status bar's, as before, because it follows playback and a long title scrolls.
+  Group `h` (the whole card's text and progress) shows at `%Qh` 1–2; groups `c` (the small card's title and artist)
+  and `e` (its lone title) at 4. In a slide's frames (`%Qh` 3) none shows, and the firmware draws the text where it
+  moves: the same fonts, colours and lines (`card_lines()`: the title or the file's name, the artist or album
+  artist, the album; or *Nothing playing* / *Nothing here yet*), clipped, not scrolled, and the progress from the
+  segments. A title that was scrolling starts again from its beginning when the slide ends.
+- **Hiding a group in a frame** (`skin_render.c`): a `%Vd` group that stops showing is cleared, which in a slide's
+  first frame erased the text the firmware had just drawn there. In a Home slide's frame it isn't cleared (the list
+  draw drew the whole frame just before), and its scrolling lines are stopped, or they went on drawing the old
+  title over the frames and the small card's. Outside a slide (playback stopping or starting while the card is
+  small, `c` ↔ `e`), the stock clear applies.
+
+**Frame time.** Each frame is one list draw (the list area cleared and its viewports drawn, the firmware's layer
+among them) and the status bar's update that pushes it to the screen, as a wheel step already did. What the slide
+adds is the art's scaling (under 6,100 source pixels, a few hundred thousand instructions) and the corner rounding.
+In the sim (this host), a frame takes 1.1–3 ms on average, 4 ms at most (one outlier of 16 ms with a playing
+cover), and a 200 ms slide shows 8–9 frames, at the sim's tick. On the H2 the clock ticks every 10 ms, so a
+slide has up to 19 frames if a frame takes under 10 ms, and about 10 if it takes 15 ms: the motion keeps its length
+either way. The H2's numbers are measured by the player itself: *System > Debug (Keep Out) > Quaver: Home slide
+frames* shows the last slide's frame count and draw time (average and worst, µs, from the X1000's OS timer) and the
+same since boot (`quaver_home_frames_line()`). KM-T07 was built without an H2 at hand, so these are still to be
+read on one.
+
+**Orbit** has no card on Home (*Player* is an item of the ring like the rest), so nothing crowds its ring: KM-T07
+leaves it unchanged.
 
 ## Boot screen
 
