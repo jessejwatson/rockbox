@@ -60,12 +60,13 @@ var kokoroModel = Download{"Kokoro voice", sherpaReleases + "tts-models/kokoro-i
 	"72c347230107ef8a31098ec4d468a605244beef5f1ed00db97efa13518800653", 132353410}
 
 var piperModels = map[string]Download{
-	"en_US-lessac-medium":      {"", "", "9e3febfacf0abf4270172d2958bcec246032b7e88efc2720840cc80c93de334e", 67230653},
-	"en_US-amy-medium":         {"", "", "9a5d1fc497f85e8022b785bff5f8105203b1e33099ee6265203efc70b0cb0264", 67223746},
-	"en_US-ryan-medium":        {"", "", "c546af78b6395b4e7c4ce1ed899438b64426a362f5d4ec5fecd090ded9ad7505", 67213100},
-	"en_GB-alan-medium":        {"", "", "a48d4017da0f77668b27bed63fe6e04dd64c6397e1fadad4f460efb0ef7c9012", 67220121},
-	"en_GB-jenny_dioco-medium": {"", "", "a0888024569bafbefc05a4b48ddf8419d8dbbf3205f4af37cf7c6f1a87cc20c5", 67225842},
-	"en_GB-cori-medium":        {"", "", "49c9a5361bbdd95d7ca9687c4de11e5908481f65e7c7c368960df79949fdac2b", 67257412},
+	"en_US-lessac-medium":                {"", "", "9e3febfacf0abf4270172d2958bcec246032b7e88efc2720840cc80c93de334e", 67230653},
+	"en_US-amy-medium":                   {"", "", "9a5d1fc497f85e8022b785bff5f8105203b1e33099ee6265203efc70b0cb0264", 67223746},
+	"en_US-ryan-medium":                  {"", "", "c546af78b6395b4e7c4ce1ed899438b64426a362f5d4ec5fecd090ded9ad7505", 67213100},
+	"en_GB-alan-medium":                  {"", "", "a48d4017da0f77668b27bed63fe6e04dd64c6397e1fadad4f460efb0ef7c9012", 67220121},
+	"en_GB-northern_english_male-medium": {"", "", "2bb2c1e709f58c11f17c693b3b38f500e110e7f54f2651774ec48b8d41f12c55", 67210490},
+	"en_GB-jenny_dioco-medium":           {"", "", "a0888024569bafbefc05a4b48ddf8419d8dbbf3205f4af37cf7c6f1a87cc20c5", 67225842},
+	"en_GB-cori-medium":                  {"", "", "49c9a5361bbdd95d7ca9687c4de11e5908481f65e7c7c368960df79949fdac2b", 67257412},
 }
 
 func piperDownload(id string) (Download, bool) {

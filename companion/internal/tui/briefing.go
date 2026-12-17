@@ -414,7 +414,7 @@ func (s *briefingScreen) rows(m *Model) []brow {
 			return nil
 		}))
 	}})
-	text("Voice", "Engine", "The text-to-speech engine (e.g. kokoro, piper); empty: the default",
+	text("Voice", "Engine", "The text-to-speech engine (kokoro, piper, say, espeak-ng, azure, google); empty: kokoro",
 		func() string { return settingStr(v.Settings, "engine") }, func(x string) error { setSetting(&v.Settings, "engine", x); return nil })
 	add(brow{group: "Voice", label: "Speed", value: func() string { return fmt.Sprintf("%.1f×", voiceRate(v.Settings)) }, change: func(d int) {
 		if d == 0 {
@@ -1163,77 +1163,6 @@ func (a *aboutEditor) update(m *Model, msg tea.Msg) tea.Cmd {
 func (a *aboutEditor) view(m *Model) string {
 	return sDim.Render("  What the briefing's writer knows of you: what you do, where you go, what matters, what to leave out.") +
 		"\n\n" + a.area.View() + "\n\n" + sDim.Render(fmt.Sprintf("  %d words", len(strings.Fields(a.area.Value())))) + "\n"
-}
-
-// voicePicker picks a voice from the engine's list (briefing.Voices).
-type voicePicker struct {
-	list
-	parent  *briefingScreen
-	choices []briefing.VoiceChoice
-	loading bool
-	err     error
-}
-
-type voicesMsg struct {
-	choices []briefing.VoiceChoice
-	err     error
-}
-
-func newVoicePicker(p *briefingScreen) *voicePicker { return &voicePicker{parent: p, loading: true} }
-
-func (v *voicePicker) title() string { return "Voice" }
-func (v *voicePicker) keys() string  { return "↑/↓ move · enter choose" }
-
-func (v *voicePicker) init(m *Model) tea.Cmd {
-	vc := v.parent.cfg.Voice
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		cs, err := briefing.Voices(ctx, vc)
-		return voicesMsg{cs, err}
-	}
-}
-
-func (v *voicePicker) update(m *Model, msg tea.Msg) tea.Cmd {
-	switch msg := msg.(type) {
-	case voicesMsg:
-		v.loading, v.choices, v.err = false, msg.choices, msg.err
-		v.n = len(v.choices) + 1
-		for i, c := range v.choices {
-			if c.ID == v.parent.cfg.Voice.ID {
-				v.cursor = i + 1
-			}
-		}
-	case tea.KeyMsg:
-		if v.move(msg) || msg.String() != "enter" || v.loading {
-			return nil
-		}
-		id := ""
-		if v.cursor > 0 {
-			id = v.choices[v.cursor-1].ID
-		}
-		if id != v.parent.cfg.Voice.ID {
-			v.parent.cfg.Voice.ID = id
-			v.parent.changed()
-		}
-		return m.pop()
-	}
-	return nil
-}
-
-func (v *voicePicker) view(m *Model) string {
-	switch {
-	case v.loading:
-		return sDim.Render("  Finding voices…") + "\n"
-	case v.err != nil:
-		return sErr.Render("  ✗ "+v.err.Error()) + "\n"
-	}
-	var b strings.Builder
-	b.WriteString(row(v.cursor == 0, "default"))
-	for i, c := range v.choices {
-		b.WriteString(row(v.cursor == i+1, fmt.Sprintf("%-24s %s", c.ID, sDim.Render(c.Label))))
-	}
-	return b.String()
 }
 
 // briefingPreview fetches the facts and writes the script now, and shows

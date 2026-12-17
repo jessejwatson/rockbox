@@ -330,16 +330,24 @@ func TestParseVoices(t *testing.T) {
 Amélie              fr_CA    # Bonjour! Je m’appelle Amélie.
 Eddy (English (UK)) en_GB    # Hello! My name is Eddy.
 Karen               en_AU    # Hello! My name is Karen.
+Lee (Premium)       en_AU    # Hello! My name is Lee.
 `)
-	if len(say) != 3 || say[1].ID != "Eddy (English (UK))" || say[2].Name != "Karen (en_AU)" {
+	if len(say) != 4 || say[1].ID != "Eddy (English (UK))" || say[1].Accent != "en-GB" ||
+		say[2].Name != "Karen (Australian English, female)" || say[2].Accent != "en-AU" {
 		t.Fatalf("%+v", say)
+	}
+	// Lee (DB-T13): the Australian man, by his name and locale
+	if lee := say[3]; lee.ID != "Lee (Premium)" || lee.Accent != "en-AU" || lee.Gender != "male" ||
+		lee.Name != "Lee (Premium) (Australian English, male)" {
+		t.Fatalf("%+v", lee)
 	}
 	esp := parseEspeakVoices(`Pty Language       Age/Gender VoiceName          File                 Other Languages
  2  en-gb           --/M      English_(Great_Britain) gmw/en               (en 2)
  2  en-us           --/M      English_(America)  gmw/en-US            (en 3)
  2  en-us           --/M      duplicate          gmw/en-US
 `)
-	if len(esp) != 2 || esp[0].ID != "en-gb" || esp[0].Name != "English (Great Britain)" {
+	if len(esp) != 2 || esp[0].ID != "en-gb" || esp[0].Name != "English (Great Britain)" ||
+		esp[0].Accent != "en-GB" || esp[0].Gender != "male" || esp[1].Accent != "en-US" {
 		t.Fatalf("%+v", esp)
 	}
 }
@@ -540,10 +548,80 @@ func TestHooks(t *testing.T) {
 		t.Fatal("a voice that can't speak")
 	}
 	cs, err := Choices(context.Background(), engines, briefing.VoiceConfig{})
-	if err != nil || len(cs) != 1 || cs[0].ID != "default" {
+	// every engine's voices, the configured one's first, with its engine
+	if err != nil || len(cs) != 2 || cs[0].ID != "default" || cs[0].Engine != Kokoro || cs[1].Engine != Espeak || cs[0].Cloud != "" {
 		t.Fatalf("%+v %v", cs, err)
 	}
 	if briefing.NewVoice == nil || briefing.Voices == nil {
 		t.Fatal("hooks not set")
+	}
+}
+
+// DB-T13, with QUAVER_TEST_TTS_DIR: each British man that's set up speaks
+// a briefing of three sections, each a chapter that starts where its
+// section's speech does; and a cloud voice not set up here falls back to
+// Kokoro's George.
+func TestRealBritishMen(t *testing.T) {
+	dir := os.Getenv("QUAVER_TEST_TTS_DIR")
+	if os.Getenv("QUAVER_TEST_TTS") == "" || dir == "" {
+		t.Skip("QUAVER_TEST_TTS=1 QUAVER_TEST_TTS_DIR=<a set-up tts folder> to try them")
+	}
+	engines := Engines(dir)
+	sections := []Section{
+		{"Weather", "Good morning. Expect a top of twenty-four degrees in Newcastle, with a thirty percent chance of rain."},
+		{"Calendar", "Your first meeting is at nine."},
+		{"News", "The library will open later on weekends, from next month."},
+	}
+	ran := 0
+	for _, v := range append(append([]voiceDef{}, kokoroVoices...), piperVoices...) {
+		if v.Accent != "en-GB" || v.Gender != "male" {
+			continue
+		}
+		e := Find(engines, Kokoro)
+		if !strings.HasPrefix(v.ID, "bm_") {
+			e = Find(engines, Piper)
+		}
+		if e.Ready() != nil || voiceReady(e, v.ID) != nil {
+			t.Logf("%s: not set up", v.ID)
+			continue
+		}
+		ran++
+		tmp := t.TempDir()
+		start := time.Now()
+		ep, err := Render(context.Background(), Choice{Engine: e, Voice: v.ID, Rate: 1}, sections, Tags{}, tmp, filepath.Join(tmp, "b.mp3"), nil)
+		if err != nil || len(ep.Chapters) != 3 {
+			t.Fatalf("%s: %+v %v", v.ID, ep, err)
+		}
+		// each section alone, to see where the next chapter should start
+		var lens []time.Duration
+		for _, s := range sections {
+			wav := filepath.Join(tmp, "s.wav")
+			if err := e.Speak(context.Background(), s.Text, v.ID, 1, wav); err != nil {
+				t.Fatal(err)
+			}
+			p, _ := ReadWAV(wav)
+			p = TrimSilence(Resample(p, SampleRate), lead)
+			lens = append(lens, samplesDuration(len(p.Samples)))
+		}
+		want := ChapterStarts(lens, Pause)
+		tol := 50 * time.Millisecond
+		if e.Name() == Piper {
+			tol = 500 * time.Millisecond // VITS's lengths vary from one run to the next
+		}
+		for i, c := range ep.Chapters {
+			if d := c.Start - want[i]; d < -tol || d > tol {
+				t.Errorf("%s: chapter %d at %v, its speech at %v", v.ID, i, c.Start, want[i])
+			}
+		}
+		t.Logf("%s: %v spoken, chapters at %v, %v to make", v.ID, ep.Duration.Round(10*time.Millisecond),
+			[]time.Duration{ep.Chapters[0].Start, ep.Chapters[1].Start.Round(10 * time.Millisecond), ep.Chapters[2].Start.Round(10 * time.Millisecond)},
+			time.Since(start).Round(100*time.Millisecond))
+	}
+	if ran == 0 {
+		t.Skip("no British man set up")
+	}
+	ch, err := Choose(engines, Config{Engine: Azure, Voice: "en-AU-WilliamNeural"})
+	if err != nil || ch.Engine.Name() != Kokoro || ch.Voice != "bm_george" || !strings.Contains(ch.Warning, "agreed") {
+		t.Fatalf("%+v %v", ch, err)
 	}
 }

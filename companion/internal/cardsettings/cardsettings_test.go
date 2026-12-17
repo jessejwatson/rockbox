@@ -843,3 +843,22 @@ func TestBriefingScheduleStays(t *testing.T) {
 	a.merge(card)
 	want(t, "A's schedule", a.briefing()["schedule"], any(map[string]any{"at": "05:30", "days": []any{"mon", "tue"}}))
 }
+
+// DB-T13: a cloud voice's go-ahead (cloud_consent) is this computer's own:
+// the voice goes on the card, the consent doesn't, and another computer's
+// answer is left as it is.
+func TestBriefingCloudConsentStays(t *testing.T) {
+	a, b, card := newComputer(t), newComputer(t), newCard(t)
+	a.brief("enabled: true\nvoice: {engine: azure, id: en-AU-WilliamNeural, region: australiaeast, cloud_consent: true}\n")
+	b.brief("enabled: true\n")
+	a.merge(card)
+	if onCard := readAll(t, card); strings.Contains(onCard, "consent") || !strings.Contains(onCard, "en-AU-WilliamNeural") {
+		t.Fatalf("on the card: %s", onCard)
+	}
+	b.merge(card)
+	v := b.briefing()["voice"].(map[string]any)
+	want(t, "B's voice", v["id"], any("en-AU-WilliamNeural"))
+	want(t, "B's consent", v["cloud_consent"], nil)
+	a.merge(card)
+	want(t, "A's consent", a.briefing()["voice"].(map[string]any)["cloud_consent"], any(true))
+}

@@ -32,9 +32,10 @@ func init() {
 	briefingCommands["setup"] = briefingSetupCmd
 	briefingSetupSteps = append(briefingSetupSteps, briefingSetupStep{Name: "voice", Order: 10, Run: voiceSetupStep})
 	briefingHelp = append(briefingHelp, `  quaver briefing setup           set up each part in turn: the voice, then the writer
-  quaver briefing voices [--engine ENGINE]
+  quaver briefing voices [--engine ENGINE] [--accent en-GB] [--gender male]
                                   the voices: kokoro (natural, the default), piper,
-                                  say (macOS), espeak-ng (Linux)
+                                  say (macOS), espeak-ng (Linux), azure and google
+                                  (cloud, opt-in); e.g. --accent en-AU
   quaver briefing voice           the voice the briefing is spoken with
   quaver briefing voice setup [--engine kokoro|piper] [--voice ID]
                                   download the speech engine and voice (~150 MB
@@ -42,7 +43,10 @@ func init() {
   quaver briefing voice set ENGINE [ID] [--rate R]
                                   e.g. quaver briefing voice set kokoro bf_emma --rate 1.1
   quaver briefing voice sample [ID] [--engine ENGINE] [--out FILE] [--text TEXT]
-                                  say a sample: played, or written to FILE (.mp3 or .wav)`)
+                                  say a sample: played, or written to FILE (.mp3 or .wav)
+  quaver briefing voice cloud azure|google [--region REGION] [--off]
+                                  allow a cloud voice on this computer: agree to the
+                                  script being sent, and give its key (kept in the keychain)`)
 }
 
 // voiceEngines are the engines (tests replace them).
@@ -94,8 +98,14 @@ func briefingVoicesCmd(w io.Writer, args []string) error {
 	fs := flag.NewFlagSet("voices", flag.ContinueOnError)
 	fs.SetOutput(w)
 	only := fs.String("engine", "", "only this engine's voices")
+	accent := fs.String("accent", "", "only voices of this accent: en-GB, en-AU, en-US…")
+	gender := fs.String("gender", "", "only male or female voices")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	want := voice.Accent(*accent)
+	if *gender != "" && *gender != "male" && *gender != "female" {
+		return errors.New("--gender is male or female")
 	}
 	cfg, err := briefing.Load()
 	if err != nil {
@@ -103,32 +113,61 @@ func briefingVoicesCmd(w io.Writer, args []string) error {
 	}
 	cur, _ := voice.ConfigOf(cfg.Voice)
 	ctx := context.Background()
+	shown, sayShown := 0, false
 	for _, e := range voiceEngines() {
 		if *only != "" && e.Name() != *only {
 			continue
 		}
+		e = voice.For([]voice.Engine{e}, voice.Config{Engine: e.Name(), Region: cur.Region, Consent: cur.Consent})
 		status := "ready"
 		if err := e.Ready(); err != nil {
 			status = strings.TrimPrefix(err.Error(), "voice: ")
 		}
-		fmt.Fprintf(w, "%s: %s\n", e.Name(), status)
 		vs, err := e.Voices(ctx)
+		var keep []voice.Info
+		for _, v := range vs {
+			if (want == "" || v.Accent == want) && (*gender == "" || v.Gender == *gender) {
+				keep = append(keep, v)
+			}
+		}
+		if (want != "" || *gender != "") && len(keep) == 0 && *only == "" {
+			continue // nothing of the kind here
+		}
+		if voice.IsCloud(e.Name()) && status == "ready" {
+			status = "ready (cloud: the script is sent to " + voice.ProviderName(e.Name()) + ")"
+		}
+		fmt.Fprintf(w, "%s: %s\n", e.Name(), status)
 		if err != nil {
 			continue
 		}
+		sayShown = sayShown || e.Name() == voice.Say
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-		for _, v := range vs {
+		for _, v := range keep {
 			mark := " "
 			if e.Name() == cur.EngineName() && (v.ID == cur.Voice || cur.Voice == "" && v.ID == e.DefaultVoice()) {
 				mark = "*"
 			}
 			name := v.Name
 			if !v.Installed {
-				name += ", not downloaded"
+				if voice.IsCloud(e.Name()) {
+					name += ", not set up"
+				} else {
+					name += ", not downloaded"
+				}
 			}
-			fmt.Fprintf(tw, "  %s %s\t%s\n", mark, v.ID, name)
+			fmt.Fprintf(tw, "  %s %s\t%s\t%s\t%s\n", mark, v.ID, or(v.Accent, "?"), or(v.Gender, "?"), name)
+			shown++
 		}
 		tw.Flush()
+	}
+	if shown == 0 && (want != "" || *gender != "") {
+		fmt.Fprintf(w, "No %s voices here.\n", strings.TrimSpace(want+" "+*gender))
+	}
+	if runtime.GOOS == "darwin" && (sayShown || want == "en-AU") {
+		fmt.Fprintln(w, "\n"+voice.SayPremiumHelp)
+	} else if want == "en-AU" {
+		fmt.Fprintln(w, "\nNo local voice speaks Australian English here: macOS's Lee (say) is the Mac's; on Linux, the cloud voices"+
+			" (quaver briefing voice cloud azure), or a British one: quaver briefing voices --accent en-GB --gender male")
 	}
 	fmt.Fprintln(w, "\n* the briefing's voice. quaver briefing voice set ENGINE ID to change it; quaver briefing voice sample ID to hear one.")
 	return nil
@@ -205,12 +244,12 @@ func briefingVoiceCmd(w io.Writer, args []string) error {
 			cur.Voice = "" // another engine: its default voice
 		}
 		if voice.Find(voiceEngines(), engine) == nil {
-			return fmt.Errorf("no engine %q: kokoro, piper, say or espeak-ng", engine)
+			return fmt.Errorf("no engine %q: %s", engine, voice.EngineNames)
 		}
 		if *rate != 0 && (*rate < 0.5 || *rate > 2) {
 			return errors.New("the rate is 0.5 to 2 (1 is normal)")
 		}
-		nc := voice.Config{Engine: engine, Voice: cur.Voice, Rate: *rate}
+		nc := voice.Config{Engine: engine, Voice: cur.Voice, Rate: *rate, Region: cur.Region, Consent: cur.Consent}
 		if id != "" {
 			nc.Voice = id
 		}
@@ -223,8 +262,10 @@ func briefingVoiceCmd(w io.Writer, args []string) error {
 		return showVoice(w, nc)
 	case "sample":
 		return voiceSample(ctx, w, cur, args)
+	case "cloud":
+		return voiceCloud(w, cfg, cur, args)
 	}
-	return fmt.Errorf("quaver briefing voice: unknown command %q (setup, set, sample)", sub)
+	return fmt.Errorf("quaver briefing voice: unknown command %q (setup, set, sample, cloud)", sub)
 }
 
 // showVoice says which voice speaks, and what speaks instead if it can't.
@@ -240,6 +281,9 @@ func showVoice(w io.Writer, c voice.Config) error {
 		v = "the system's voice"
 	}
 	fmt.Fprintf(w, "Voice: %s, %s, rate %s\n", c.EngineName(), v, strconv.FormatFloat(c.Speed(), 'f', -1, 64))
+	if voice.IsCloud(c.EngineName()) {
+		fmt.Fprintln(w, "Cloud: each briefing's script is sent to "+voice.ProviderName(c.EngineName())+" to be spoken.")
+	}
 	ch, err := voice.Choose(engines, c)
 	switch {
 	case err != nil:
@@ -252,13 +296,19 @@ func showVoice(w io.Writer, c voice.Config) error {
 	return nil
 }
 
-// engineOf is the engine that has the voice id: Kokoro's and Piper's are
-// known; any other is taken as the configured engine's.
+// engineOf is the engine that has the voice id (the configured engine's
+// first); one no engine lists is taken as the configured engine's.
 func engineOf(id, configured string) string {
-	for _, e := range voiceEngines() {
-		if e.Name() != voice.Kokoro && e.Name() != voice.Piper {
-			continue
+	es := voiceEngines()
+	if e := voice.Find(es, configured); e != nil {
+		vs, _ := e.Voices(context.Background())
+		for _, v := range vs {
+			if v.ID == id {
+				return configured
+			}
 		}
+	}
+	for _, e := range es {
 		vs, _ := e.Voices(context.Background())
 		for _, v := range vs {
 			if v.ID == id {
@@ -296,10 +346,11 @@ func voiceSample(ctx context.Context, w io.Writer, cur voice.Config, args []stri
 	if id == "" && c.Engine == cur.EngineName() {
 		c.Voice = cur.Voice
 	}
+	c.Region, c.Consent = cur.Region, cur.Consent
 	engines := voiceEngines()
-	e := voice.Find(engines, c.EngineName())
+	e := voice.For(engines, c)
 	if e == nil {
-		return fmt.Errorf("no engine %q: kokoro, piper, say or espeak-ng", c.Engine)
+		return fmt.Errorf("no engine %q: %s", c.Engine, voice.EngineNames)
 	}
 	if err := e.Ready(); err != nil { // a sample is of this voice: no fallback
 		return err
@@ -415,9 +466,9 @@ func voiceSetupStep(ctx context.Context, w io.Writer) error {
 			return err
 		}
 	default:
-		e := voice.Find(voiceEngines(), c.EngineName())
+		e := voice.For(voiceEngines(), c)
 		if e == nil {
-			return fmt.Errorf("no engine %q: kokoro, piper, say or espeak-ng", c.Engine)
+			return fmt.Errorf("no engine %q: %s", c.Engine, voice.EngineNames)
 		}
 		if err := e.Ready(); err != nil {
 			return err

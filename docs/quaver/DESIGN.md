@@ -2540,3 +2540,66 @@ player shows *Synced. Safe to unplug. Briefing at HH:MM* (DB-T09's screen).
 **CLI.** `quaver briefing schedule HH:MM [--days mon-fri] | off`, and with no arguments its status
 (`Scheduler.Status`), which `quaver agent status` also prints. The status gives the next run, a briefing waiting
 for a card, held cards, a failed run, and "no voice in this version" while `Deliver` isn't set.
+
+## Companion: voices by accent, and an Australian man (DB-T13)
+
+The user syncs from an Ubuntu server and wants a male voice, Australian if
+possible. In order of priority:
+
+1. a local British man that runs on the server;
+2. macOS's Australian Lee for Mac users;
+3. an opt-in cloud Australian man.
+
+**No local Australian man.** We checked every model sherpa-onnx can run:
+
+- Piper has no en_AU voice.
+- MeloTTS's English model has an Australian speaker, but she's a woman.
+- Coqui's VCTK VITS has two Australian men (p326, p374). It ships no speaker
+  map, and the map Coqui publishes doesn't match the speakers' pitch (53 of
+  109 disagree), so we can't name them. Its quality is also below Kokoro's.
+
+So the local choice is a British man.
+
+**Accent and gender.** Each voice now has an `Accent` (a BCP-47 tag: en-GB,
+en-AU) and a `Gender`. They come from:
+
+- Kokoro: its id prefix;
+- Piper: a table;
+- `say`: its locale column, with genders from a table of macOS's English
+  voice names (`say -v '?'` doesn't give them);
+- espeak-ng: its Age/Gender column;
+- the cloud: the provider's voice list.
+
+`voices --accent/--gender` filters on them. The TUI's picker lists every
+engine's voices, not only the configured engine's (`briefing.VoiceChoice`
+gained Engine, Accent, Gender and Cloud), and choosing a voice sets its
+engine. Piper's `en_GB-northern_english_male-medium` joins `alan` as a
+second British man.
+
+**Cloud engines** (`voice/cloud.go`): `azure` (Speech REST, SSML,
+`riff-24khz-16bit-mono-pcm`) and `google` (`text:synthesize`, LINEAR16).
+They're engines like the others, so per-section rendering and chapters are
+unchanged.
+
+- **Ready** needs three things: `cloud_consent: true` in the voice settings,
+  a key in the keychain (`briefing:voice:<provider>`, never in YAML), and for
+  Azure a region.
+- **Consent stays on this computer.** "consent" is in cardsettings'
+  `localWords`, so the card never carries it. A Mac's Lee and a server's
+  cloud voice are separate decisions.
+- **Text is sent in pieces.** It goes in whole sentences of at most 4,000
+  bytes (Google takes 5,000), and a 429 or 5xx is retried once.
+- **Errors never contain the key.** The key goes in a header, never the
+  URL, and URL errors are unwrapped so the address isn't printed.
+
+**Fallback.**
+
+- *Cloud or `say` can't speak at choice time:* Choose picks the best local
+  voice instead: Kokoro, then Piper, then the system's. It matches the
+  configured voice's gender, so an Australian man becomes Kokoro's
+  `bm_george`.
+- *A cloud voice fails partway through:* Render speaks the whole briefing
+  again with `Choice.Fallback` and puts a warning in `Episode.Warning`. One
+  voice throughout keeps the chapters consistent, rather than switching
+  voices mid-episode.
+- *Other engines:* they keep DB-T03's system fallback.

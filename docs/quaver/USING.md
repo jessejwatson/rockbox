@@ -520,7 +520,8 @@ quaver briefing [enable | disable | add KIND | remove ID | move ID POS
                             the Daily Briefing, a spoken episode made at each
                             sync (see "Daily Briefing")
 quaver briefing setup       set up the voice, then the writer
-quaver briefing voices | voice [setup | set ENGINE [ID] | sample [ID]]
+quaver briefing voices [--accent en-GB] [--gender male]
+                | voice [setup | set ENGINE [ID] | sample [ID] | cloud azure|google]
                             the briefing's voice (see "The briefing's voice")
 quaver update-check         check now for a newer quaver
 quaver version              this version and channel, the agent, and a newer
@@ -879,7 +880,12 @@ or `w`, as on the card screens.
     screen (saved or not) and shows how long it took. It needs no network
     unless the writer does.
 - **Voice:** choose a voice, the *Engine* (text-to-speech engine) and the
-  *Speed* (←/→, 0.5× to 2×), and *Play a sample* to hear it.
+  *Speed* (←/→, 0.5× to 2×), and *Play a sample* to hear it. The voice list
+  has every engine's voices, each with its engine, accent and gender. Press `a`
+  to show one accent at a time (en-GB, en-AU, …) and `m` to show only men or
+  only women. Choosing a voice also chooses its engine. A cloud voice is
+  marked ☁. Before one is chosen, the screen says what is sent to whom, and you
+  press `y` to agree (see "An Australian voice").
 - **After the briefing** and **Schedule** show their settings once those
   features are in your version.
 - **Preview** (or `v`) fetches the facts and writes the script now, with the
@@ -1009,8 +1015,8 @@ never fails because of the briefing.
 
 #### The briefing's voice
 
-The briefing is spoken on this computer, with no internet service. Set it up
-once:
+The briefing is spoken on this computer, with no internet service unless you
+choose a cloud voice (below). Set it up once:
 
 ```
 quaver briefing setup
@@ -1024,16 +1030,99 @@ computer it takes about as long to speak a briefing as to listen to it, and
 less on a faster one. The sync waits for it.
 
 **Choosing a voice.** `quaver briefing voices` lists the voices of each
-engine and marks the briefing's with `*`.
+engine, with each voice's accent and gender, and marks the briefing's with
+`*`. `--accent` shows one accent (`en-GB`, `en-AU`, `en-US`…) and `--gender`
+shows only `male` or `female` voices:
+
+```
+quaver briefing voices --accent en-GB --gender male
+```
 
 - **kokoro** (the default): natural voices in US and British English. Its
-  default voice is `af_heart`.
+  default voice is `af_heart`. Its British men are `bm_george`, `bm_daniel`,
+  `bm_fable` and `bm_lewis`.
 - **piper**: much faster and less natural. Its voices are downloaded one at
   a time (~67 MB each) with `quaver briefing voice setup --engine piper
-  --voice en_GB-alan-medium`.
-- **say**: the voices that come with macOS. Nothing to download.
+  --voice en_GB-alan-medium`. Its British men are `en_GB-alan-medium` and
+  `en_GB-northern_english_male-medium`.
+- **say**: the voices that come with macOS, among them the Australian Lee.
+  Nothing to download, except for the better voices (below).
 - **espeak-ng**: the robotic Linux voice. Install it with
   `sudo apt install espeak-ng`.
+- **azure** and **google**: cloud voices, off until you turn them on (below).
+
+**A British man on a Linux server.** Kokoro's British men run on any computer,
+a server included, with nothing sent anywhere. George is a good start:
+
+```
+quaver briefing voice setup                    Kokoro, once (~150 MB)
+quaver briefing voice sample bm_george --out george.mp3
+quaver briefing voice set kokoro bm_george
+```
+
+On a small two-core server Kokoro takes about twice as long to speak a
+briefing as to listen to it: a five-minute briefing takes about ten minutes,
+which suits a nightly sync. Piper's `en_GB-alan-medium` is quicker, taking about a
+fifth of the listening time, and sounds less natural.
+
+#### An Australian voice
+
+No voice that runs on the computer itself has an Australian man. There are
+two ways to get one.
+
+**On a Mac: Lee.** macOS has an Australian man, Lee, and its Premium version
+sounds natural. To download it: System Settings → Accessibility → Spoken
+Content → System voice → *Manage Voices…* → English (Australia) → *Lee
+(Premium)*. Then:
+
+```
+quaver briefing voices --accent en-AU          Lee (Premium) is listed under say
+quaver briefing voice sample "Lee (Premium)"
+quaver briefing voice set say "Lee (Premium)"
+```
+
+`say` is only on macOS. The voice settings travel with the card, so if your
+Linux server makes the briefing, the server can't speak with Lee. It uses its
+own best voice instead (Kokoro's George if it's set up), and the sync log has
+a warning.
+
+**On a server: a cloud voice (opt-in).** Microsoft Azure and Google Cloud have
+natural Australian men. Turning one on sends **each briefing's script** to
+that company to be spoken. The script includes your calendar, the news and
+what you've told the writer about yourself. Nothing is sent until you agree on
+that computer. Your agreement isn't copied to the card, so each computer asks
+for its own.
+
+1. Make an Azure Speech resource (its free tier covers a daily briefing) and
+   note its key and region, e.g. `australiaeast`. For Google, make an API key
+   with the Cloud Text-to-Speech API enabled.
+2. On the server:
+
+   ```
+   quaver briefing voice cloud azure --region australiaeast
+   ```
+
+   It shows what is sent and asks you to agree, then asks for the key. The
+   key isn't shown as you type it, and it's kept in the keychain (or
+   `~/.config/quaver/credentials.json`, readable only by you, where there is no
+   keychain), never in `briefing.yaml`. From a script:
+   `quaver briefing voice cloud azure --region australiaeast --yes < keyfile`.
+3. Choose the voice:
+
+   ```
+   quaver briefing voices --engine azure --accent en-AU
+   quaver briefing voice sample en-AU-WilliamNeural
+   quaver briefing voice set azure en-AU-WilliamNeural
+   ```
+
+   With Google: `voice cloud google`, then `voice set google en-AU-Neural2-B`.
+
+If the cloud voice can't be used (no key, not agreed on this computer, or no
+network), or fails partway through, the local voice speaks the whole briefing
+instead, so the briefing is one voice throughout and its chapters line up.
+That's Kokoro's George if Kokoro is set up. The sync log has a warning.
+`quaver briefing voice cloud azure --off` withdraws your agreement on that
+computer and forgets the key.
 
 To listen to a voice, then choose it:
 
@@ -1051,8 +1140,10 @@ player.
 
 **If the voice isn't set up.** If the chosen voice can't speak (it isn't
 downloaded, for example), the briefing uses the computer's own voice instead:
-`say` on macOS, `espeak-ng` on Linux. The sync log has a warning. If neither
-can speak, no briefing is made that day, and the sync still succeeds.
+`say` on macOS, `espeak-ng` on Linux. If the chosen voice is `say` or a cloud
+voice, it uses the best local voice instead: Kokoro, then Piper, then the
+computer's own. The sync log has a warning. If no voice can speak, no briefing
+is made that day, and the sync still succeeds.
 
 **On the player.** The briefing is a show in Podcasts called **Daily
 Briefing**, with its own cover. Each episode is named for the day it covers
@@ -1114,9 +1205,11 @@ profile:
 writer:
   kind: template
 voice:
-  engine: kokoro     # kokoro, piper, say or espeak-ng
+  engine: kokoro     # kokoro, piper, say, espeak-ng, azure or google
   id: af_heart       # the engine's voice (quaver briefing voices)
   rate: 1.0          # 0.5 to 2
+  # region: australiaeast   # azure: the Speech resource's region
+  # cloud_consent: true     # azure, google: agreed on this computer (stays here)
 ```
 
 #### Briefing sections from any address or program
@@ -1572,7 +1665,7 @@ both stay.
 | Travels | Stays on each computer |
 | --- | --- |
 | podcast subscriptions and pre-download | passwords and API keys |
-| the briefing: sections, About me, writer and voice choices, after | calendar (ICS) links, the Instapaper feed, API keys and addresses in the briefing, the briefing's schedule |
+| the briefing: sections, About me, writer and voice choices, after | calendar (ICS) links, the Instapaper feed, API keys and addresses in the briefing, the briefing's schedule, agreeing to a cloud voice |
 | servers: name, URL and username | `auto_sync`, `notify`, `watch_paths`, `auto_mount`, `update_feed`, file paths and caches |
 | `channel`, `auto_update_firmware`, `update_check` | briefing sections that run a command |
 

@@ -15,14 +15,18 @@ import (
 // briefing.yaml's voice: section:
 //
 //	voice:
-//	  engine: kokoro    # kokoro (default), piper, say, espeak-ng
+//	  engine: kokoro    # kokoro (default), piper, say, espeak-ng, azure, google
 //	  id: af_heart      # the engine's voice ("" its default)
 //	  rate: 1.0         # 0.5–2
+//	  region: australiaeast  # azure's
+//	  cloud_consent: true    # azure, google: this computer agreed (stays here)
 
 // settings are the voice: section's keys besides id.
 type settings struct {
-	Engine string  `yaml:"engine,omitempty"`
-	Rate   float64 `yaml:"rate,omitempty"`
+	Engine  string  `yaml:"engine,omitempty"`
+	Rate    float64 `yaml:"rate,omitempty"`
+	Region  string  `yaml:"region,omitempty"`
+	Consent bool    `yaml:"cloud_consent,omitempty"`
 }
 
 // ConfigOf is the voice the briefing's config chooses.
@@ -31,7 +35,7 @@ func ConfigOf(vc briefing.VoiceConfig) (Config, error) {
 	if err := vc.Settings.Decode(&st); err != nil {
 		return Config{Voice: vc.ID}, fmt.Errorf("briefing.yaml voice: %w", err)
 	}
-	return Config{Engine: st.Engine, Voice: vc.ID, Rate: st.Rate}, nil
+	return Config{Engine: st.Engine, Voice: vc.ID, Rate: st.Rate, Region: st.Region, Consent: st.Consent}, nil
 }
 
 // SetConfig writes c into the briefing's voice: section (other keys
@@ -41,7 +45,7 @@ func SetConfig(vc *briefing.VoiceConfig, c Config) error {
 	if err := vc.Settings.Decode(&st); err != nil {
 		return err
 	}
-	st.Engine, st.Rate = c.Engine, c.Rate
+	st.Engine, st.Rate, st.Region, st.Consent = c.Engine, c.Rate, c.Region, c.Consent
 	m := briefing.Settings{}
 	if err := m.Encode(st); err != nil {
 		return err
@@ -49,8 +53,9 @@ func SetConfig(vc *briefing.VoiceConfig, c Config) error {
 	if vc.Settings == nil {
 		vc.Settings = briefing.Settings{}
 	}
-	delete(vc.Settings, "engine")
-	delete(vc.Settings, "rate")
+	for _, k := range []string{"engine", "rate", "region", "cloud_consent"} {
+		delete(vc.Settings, k)
+	}
 	for k, v := range m {
 		vc.Settings[k] = v
 	}
@@ -126,9 +131,9 @@ func NewSpeaker(engines []Engine, vc briefing.VoiceConfig) (*Speaker, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := Find(engines, c.EngineName())
+	e := For(engines, c)
 	if e == nil {
-		return nil, fmt.Errorf("no voice engine %q (kokoro, piper, say or espeak-ng)", c.Engine)
+		return nil, fmt.Errorf("no voice engine %q (%s)", c.Engine, EngineNames)
 	}
 	if err := e.Ready(); err != nil {
 		return nil, err
@@ -143,28 +148,54 @@ func NewSpeaker(engines []Engine, vc briefing.VoiceConfig) (*Speaker, error) {
 	return &Speaker{Choice: Choice{Engine: e, Voice: c.Voice, Rate: c.Speed()}, Dir: os.TempDir()}, nil
 }
 
-// Choices are the configured engine's voices to choose from, labelled
-// ("Heart (US English, female)", ", not downloaded" when it isn't).
+// Choices are every engine's voices to choose from (the TUI's picker),
+// each with its engine, accent and gender: the configured engine's
+// first, then the rest in order of preference. An engine that can't list
+// its voices here (say, off macOS) is left out. A cloud voice's label
+// says so; choosing one asks first (CloudNotice).
 func Choices(ctx context.Context, engines []Engine, vc briefing.VoiceConfig) ([]briefing.VoiceChoice, error) {
 	c, err := ConfigOf(vc)
 	if err != nil {
 		return nil, err
 	}
-	e := Find(engines, c.EngineName())
-	if e == nil {
-		return nil, fmt.Errorf("no voice engine %q (kokoro, piper, say or espeak-ng)", c.Engine)
+	first := For(engines, c)
+	if first == nil {
+		return nil, fmt.Errorf("no voice engine %q (%s)", c.Engine, EngineNames)
 	}
-	vs, err := e.Voices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]briefing.VoiceChoice, 0, len(vs))
-	for _, v := range vs {
-		label := v.Name
-		if !v.Installed {
-			label += ", not downloaded"
+	order := []Engine{first}
+	for _, e := range engines {
+		if e.Name() != first.Name() {
+			order = append(order, For(engines, Config{Engine: e.Name(), Region: c.Region, Consent: c.Consent}))
 		}
-		out = append(out, briefing.VoiceChoice{ID: v.ID, Label: label})
+	}
+	var out []briefing.VoiceChoice
+	var firstErr error
+	for _, e := range order {
+		vs, err := e.Voices(ctx)
+		if err != nil {
+			if e == first {
+				firstErr = err
+			}
+			continue
+		}
+		for _, v := range vs {
+			label := v.Name
+			if !v.Installed {
+				if IsCloud(e.Name()) {
+					label += ", not set up"
+				} else {
+					label += ", not downloaded"
+				}
+			}
+			ch := briefing.VoiceChoice{ID: v.ID, Label: label, Engine: e.Name(), Accent: v.Accent, Gender: v.Gender}
+			if IsCloud(e.Name()) {
+				ch.Cloud = CloudNotice(e.Name())
+			}
+			out = append(out, ch)
+		}
+	}
+	if len(out) == 0 && firstErr != nil {
+		return nil, firstErr
 	}
 	return out, nil
 }

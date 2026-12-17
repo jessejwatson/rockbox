@@ -192,6 +192,7 @@ func (s *Session) produceBriefing(ctx context.Context, f briefing.Facts, sc brie
 
 // briefingPlan is what a briefing will say, and how.
 type briefingPlan struct {
+	log      *slog.Logger
 	ch       voice.Choice
 	sections []voice.Section
 	f        briefing.Facts
@@ -213,7 +214,7 @@ func planBriefing(engines []voice.Engine, f briefing.Facts, sc briefing.Script, 
 		log.Warn("briefing: "+ch.Warning, "configured", vc.EngineName())
 	}
 	sections := voice.Sections(sc)
-	return &briefingPlan{ch: ch, sections: sections, f: f, notes: sc.Notes,
+	return &briefingPlan{log: log, ch: ch, sections: sections, f: f, notes: sc.Notes,
 		covers: f.Covers.Format("2006-01-02"), sum: briefingSum(ch, sections, sc.Notes)}, nil
 }
 
@@ -245,6 +246,9 @@ func (p *briefingPlan) prepare(ctx context.Context, dir string, now time.Time, p
 	ep, err := voice.Render(ctx, p.ch, p.sections, tags, work, filepath.Join(dir, preparedAudio), progress)
 	if err != nil {
 		return nil, err
+	}
+	if ep.Warning != "" && p.log != nil {
+		p.log.Warn("briefing: " + ep.Warning)
 	}
 	text := podcast.EpisodeText(&podcast.Episode{Title: BriefingShow, Published: p.f.Covers, Duration: ep.Duration, Notes: p.notes})
 	if text != "" {
