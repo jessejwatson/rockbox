@@ -52,6 +52,7 @@ func (s *Session) afterWrite(cfg *briefing.Config) func(context.Context, briefin
 // card (outside a sync too: MakeBriefing, without the plan's metadata); it adds the pick's line to the script's notes. A failure is a
 // warning: the briefing goes ahead without a pick.
 func (s *Session) briefingAfter(ctx context.Context, cfg *briefing.Config, f briefing.Facts, sc *briefing.Script) {
+	s.briefStage(BriefStageAfter, 0, 0) // DB-T15
 	set, err := after.Load(cfg)
 	if err != nil {
 		s.Log.Warn("briefing: nothing set to play after it", "err", err)

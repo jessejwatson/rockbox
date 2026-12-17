@@ -50,6 +50,12 @@ type Status struct {
 	Firmware        string `json:"firmware,omitempty"`
 	FirmwareFrom    string `json:"firmware_from,omitempty"`
 	FirmwareSkipped string `json:"firmware_skipped,omitempty"`
+	// Estimate is how long the downloads and the Daily Briefing are
+	// expected to take (DB-T15), set as the sync starts running; Percent
+	// the whole sync's progress ×100 from it, which only goes up and is
+	// under 100% until it's done (overallPercent). Every surface shows it.
+	Estimate *Estimate `json:"estimate,omitempty"`
+	Percent  int       `json:"percent"`
 }
 
 // Stages of a sync, as published in Status.Stage.
@@ -141,6 +147,10 @@ func (st Status) Clone() Status {
 		p := *st.Problem
 		c.Problem = &p
 	}
+	if st.Estimate != nil {
+		e := *st.Estimate
+		c.Estimate = &e
+	}
 	return c
 }
 
@@ -209,9 +219,17 @@ func (st *Status) ProgressLine() string {
 	case "download":
 		return fmt.Sprintf("download %d/%d  %s  %s", e.Done, e.Total, HumanBytes(e.Bytes), e.File)
 	case PhaseBriefing:
-		return BriefingLine(e)
+		return BriefingLine(e) + st.percentText()
 	}
-	return fmt.Sprintf("%s %d/%d %s", e.Phase, e.Done, e.Total, e.File)
+	return fmt.Sprintf("%s %d/%d %s", e.Phase, e.Done, e.Total, e.File) + st.percentText()
+}
+
+// percentText is "  (42%)", the whole sync's percent (DB-T15), or "".
+func (st *Status) percentText() string {
+	if st.Estimate == nil || st.Stage == StagePreparing || st.Stage == StagePlanned {
+		return ""
+	}
+	return fmt.Sprintf("  (%d%%)", st.Percent/100)
 }
 
 // UpdatingFirmware reports whether the sync is updating the player's
@@ -281,12 +299,13 @@ func (w *statusWriter) start() {
 
 // event records e. It's written now, unless the last write was under
 // StatusEvery ago and the phase is the same: then it's written when that
-// time is up (so the latest event is never held back for long).
-func (w *statusWriter) event(e Event) {
+// time is up (so the latest event is never held back for long). It returns
+// the whole sync's percent with it (Event.Overall).
+func (w *statusWriter) event(e Event) int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.done {
-		return
+		return w.st.Percent
 	}
 	if e.Phase == PhasePaused { // keep the last progress on screen; publish now
 		if w.st.Stage != StagePaused {
@@ -294,7 +313,7 @@ func (w *statusWriter) event(e Event) {
 		}
 		w.st.Stage, w.st.Note = StagePaused, e.File
 		w.flush()
-		return
+		return w.st.Percent
 	}
 	resumed := false
 	if w.st.Stage == StagePaused && w.resume != "" {
@@ -311,14 +330,31 @@ func (w *statusWriter) event(e Event) {
 			w.st.Recent = append(w.st.Recent[:0:0], w.st.Recent[n:]...)
 		}
 	}
+	w.percent()
 	if wait := StatusEvery - w.now().Sub(w.last); e.Phase == phase && wait > 0 && !resumed {
 		if !w.pending {
 			w.pending = true
 			w.after(wait, w.trailing)
 		}
-		return
+		return w.st.Percent
 	}
 	w.flush()
+	return w.st.Percent
+}
+
+// setEstimate sets the sync's Estimate (DB-T15).
+func (w *statusWriter) setEstimate(e *Estimate) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.st.Estimate = e
+}
+
+// percent brings Status.Percent up to the progress now; it never goes
+// down (a resume, a new estimate).
+func (w *statusWriter) percent() {
+	if p := overallPercent(&w.st, w.dl); p > w.st.Percent {
+		w.st.Percent = p
+	}
 }
 
 // stage records a new stage (and plan, if p isn't nil) and writes it now.
@@ -393,6 +429,9 @@ func (w *statusWriter) finish(r *Result, err error) {
 	w.done = true
 	close(w.stop)
 	w.st.Finished, w.st.Stage, w.st.Note = true, StageDone, ""
+	if err == nil && w.st.Estimate != nil {
+		w.st.Percent = 10000 // DB-T15: only now
+	}
 	if r != nil {
 		rc := *r
 		rc.Problems = cloneProblems(r.Problems)
@@ -437,11 +476,9 @@ func (s *Session) PublishStage(stage, note string) {
 	}
 }
 
-// BriefingLine is the briefing's progress: "Briefing: writing…", then
-// "Briefing: speaking… 2/5".
+// BriefingLine is the briefing's progress: "Briefing: gathering 2 of 5",
+// "Briefing: writing…", "Briefing: voice 3 of 7" (DB-T15: the stage's text,
+// BriefingStageText, says its counts).
 func BriefingLine(e Event) string {
-	if e.Total > 0 {
-		return fmt.Sprintf("Briefing: %s %d/%d", e.File, e.Done, e.Total)
-	}
 	return "Briefing: " + e.File
 }

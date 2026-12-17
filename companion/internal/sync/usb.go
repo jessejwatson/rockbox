@@ -75,7 +75,23 @@ func usbBlock(st *Status, dl Event) usbstatus.Block {
 		b.Message = phaseMessage(st.Event.Phase)
 	}
 	progress(&b, st, dl)
+	if st.Event.Phase == PhaseBriefing && st.Stage != StagePaused {
+		// DB-T15: its stage under the heading (the player shows the
+		// title first, so none: it's the last song downloaded)
+		b.Title, b.Message = "", short(BriefingMaking+briefingStep(st.Event.File))
+	}
 	return b
+}
+
+// BriefingMaking is the USB screen's words while the briefing is made
+// (DB-T15), before its stage: "Making your Daily Briefing: voice 3 of 7".
+const BriefingMaking = "Making your Daily Briefing"
+
+func briefingStep(file string) string {
+	if file == "" || file == "done" {
+		return ""
+	}
+	return ": " + file
 }
 
 // firmwareBlock is a firmware install in progress (B1-T53): "Updating
@@ -162,6 +178,8 @@ func progress(b *usbstatus.Block, st *Status, dl Event) {
 		b.BytesTotal = uint64(max(st.Plan.AddBytes, 0))
 	}
 	switch {
+	case st.Estimate != nil: // DB-T15: the whole sync's, by expected time
+		b.Percent = uint16(min(max(st.Percent, 0), 10000))
 	case downloaded(st.Event.Phase):
 		b.Percent = 10000
 	case b.BytesTotal > 0:

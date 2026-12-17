@@ -93,7 +93,7 @@ func MakeBriefing(ctx context.Context, mount string, cfg *briefing.Config, deps 
 			return s.produceBriefing(ctx, f, sc, cfg)
 		}
 		env.AfterWrite = s.afterWrite(cfg) // DB-T05: what plays after it
-		s.Progress(Event{Phase: PhaseBriefing, File: BriefingWriting})
+		env.Stage = s.briefStage           // DB-T15
 		return briefing.Run(ctx, cfg, env, mount, s.Now())
 	})
 }
@@ -193,10 +193,15 @@ func (s *Session) produceBriefing(ctx context.Context, f briefing.Facts, sc brie
 	defer os.RemoveAll(work)
 	dir := filepath.Join(work, "prepared")
 	if _, err := p.prepare(ctx, dir, s.Now(), func(done, total int) {
-		s.Progress(Event{Phase: PhaseBriefing, File: "speaking…", Done: done, Total: total})
+		if done >= total { // all spoken: the MP3 is made next (voice.Render)
+			s.briefStage(BriefStageEncode, 0, 0)
+			return
+		}
+		s.briefStage(BriefStageVoice, done, total)
 	}); err != nil {
 		return err
 	}
+	s.briefStage(BriefStageCopy, 0, 0) // DB-T15
 	return s.deliverBriefing(dir)
 }
 

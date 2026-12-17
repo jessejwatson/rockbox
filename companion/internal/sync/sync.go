@@ -50,8 +50,13 @@ type Event struct {
 	Err        string `json:",omitempty"` // a download that failed (File)
 	Song       string `json:",omitempty"` // a download's song, "Artist – Title" (B1-T16)
 	// Percent is a firmware install's progress ×100 (0..10000), with its
-	// step in File (B1-T53: PhaseFirmware; File "" while checking).
+	// step in File (B1-T53: PhaseFirmware; File "" while checking); and
+	// the Daily Briefing's (DB-T15: PhaseBriefing, its stage in File).
 	Percent int `json:",omitempty"`
+	// Overall is the whole sync's percent ×100 when the event was sent
+	// (DB-T15, Status.Percent): what quaver sync prints; 0 before it's
+	// known.
+	Overall int `json:",omitempty"`
 }
 
 // Deps are injectable dependencies.
@@ -264,8 +269,13 @@ type Session struct {
 	podMarks        *podcast.State
 	removedEpisodes []string
 	podDownloaded   int
-	briefingDone    bool           // the briefing was made (or failed) this sync
-	podCache        *podcast.Cache // podcasts.cache on (B1-T42), as at the plan
+	briefingDone    bool // the briefing was made (or failed) this sync
+	// DB-T15: the briefing's expected stages (Session.estimate), and its
+	// tracker while it's made
+	briefStages []briefStage
+	brTrack     *briefingTracker
+	brProgress  func(Event)    // Progress without the tracker's lock
+	podCache    *podcast.Cache // podcasts.cache on (B1-T42), as at the plan
 	// rebuild: state.json and its backup were both damaged (B1-T71); this
 	// sync rebuilds the state by adopting the files already on the card
 	rebuild bool
@@ -335,7 +345,7 @@ func Open(ctx context.Context, mount string, c *subsonic.Client, deps Deps, dryR
 		s.status.start()
 		progress := s.Progress
 		s.Progress = func(e Event) {
-			s.status.event(e)
+			e.Overall = s.status.event(e)
 			progress(e)
 		}
 		s.pausable()
@@ -605,6 +615,7 @@ func (s *Session) pruneDirs(rel string) {
 func (s *Session) Execute(ctx context.Context) (*Result, error) {
 	defer s.enter()()
 	if s.status != nil && !s.DryRun {
+		s.status.setEstimate(s.estimate(LoadTimings())) // DB-T15
 		s.status.stage(StageRunning, "", nil)
 	}
 	r, err := s.execute(ctx)
@@ -642,7 +653,10 @@ func (s *Session) execute(ctx context.Context) (*Result, error) {
 					jobs = append(jobs, it)
 				}
 			}
-			return s.download(ctx, append(jobs, eps...))
+			t0, b0 := s.Now(), s.Result.Bytes
+			err := s.download(ctx, append(jobs, eps...))
+			s.recordRate(s.Result.Bytes-b0, s.Now().Sub(t0)) // DB-T15
+			return err
 		},
 		s.art,             // 8. art
 		s.podcastArt,      // the shows' covers

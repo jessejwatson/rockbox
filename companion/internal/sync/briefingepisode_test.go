@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -109,14 +110,23 @@ func TestBriefingEpisode(t *testing.T) {
 	if !b.exists(st.Cover) {
 		t.Fatal("no cover")
 	}
-	// quietly in the progress: writing, then speaking
+	// quietly in the progress: gathering, writing, then speaking (DB-T15:
+	// the stages in order)
 	var phases []string
 	for _, e := range b.events {
-		if e.Phase == PhaseBriefing {
+		if e.Phase == PhaseBriefing && (len(phases) == 0 || phases[len(phases)-1] != BriefingLine(e)) {
 			phases = append(phases, BriefingLine(e))
 		}
 	}
-	if len(phases) < 2 || phases[0] != "Briefing: writing…" || !strings.HasPrefix(phases[1], "Briefing: speaking… ") {
+	at := func(prefix string) int {
+		for i, p := range phases {
+			if strings.HasPrefix(p, prefix) {
+				return i
+			}
+		}
+		return -1
+	}
+	if g, w, v := at("Briefing: gathering"), at("Briefing: writing…"), at("Briefing: voice 1 of "); g < 0 || w <= g || v <= w {
 		t.Fatalf("%q", phases)
 	}
 
@@ -249,7 +259,11 @@ func TestMakeBriefingOutsideSync(t *testing.T) {
 	if st == nil || st.Covers != "2026-12-18" || !b.exists(st.Path) || b.exists("Podcasts/Daily Briefing/2026-12-17 Daily Briefing.mp3") {
 		t.Fatalf("%+v", st)
 	}
-	if len(events) < 2 || events[0].File != BriefingWriting {
+	writing := false
+	for _, e := range events {
+		writing = writing || e.File == BriefingWriting
+	}
+	if len(events) < 2 || !writing {
 		t.Fatalf("%+v", events)
 	}
 	if entries, _ := os.ReadDir(b.card + "/.quaver/tmp"); len(entries) != 0 {
@@ -371,7 +385,10 @@ func TestSyncDeliversPrepared(t *testing.T) {
 	b.ready = func(covers string) (string, bool) { asked = append(asked, covers); return dir, true }
 	b.sync()
 	st := b.state().Briefing
-	if len(asked) != 1 || asked[0] != "2026-12-17" || st == nil || st.Sum != rec.Sum || !b.exists(st.Path) {
+	// asked for the day it covers: for the progress's estimate (DB-T15),
+	// then at the briefing's step
+	if len(asked) == 0 || slices.ContainsFunc(asked, func(c string) bool { return c != "2026-12-17" }) ||
+		st == nil || st.Sum != rec.Sum || !b.exists(st.Path) {
 		t.Fatalf("asked %v; %+v", asked, st)
 	}
 	if len(b.engine.Said) != said {

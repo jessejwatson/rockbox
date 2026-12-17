@@ -549,9 +549,14 @@ func recent(b *strings.Builder, items []qsync.Activity, n int, failedOnly bool) 
 func (s *syncScreen) progress(b *strings.Builder, width int) {
 	e := s.st.Event
 	frac := 0.0
-	if e.TotalBytes > 0 {
+	pct := ""
+	switch {
+	case s.st.Estimate != nil: // DB-T15: the whole sync's, as the player shows it
+		frac = float64(s.st.Percent) / 10000
+		pct = fmt.Sprintf("%d%%  ", s.st.Percent/100)
+	case e.TotalBytes > 0:
 		frac = min(float64(e.Bytes)/float64(e.TotalBytes), 1)
-	} else if e.Total > 0 {
+	case e.Total > 0:
 		frac = float64(e.Done) / float64(e.Total)
 	}
 	w := 50
@@ -565,10 +570,10 @@ func (s *syncScreen) progress(b *strings.Builder, width int) {
 		speed = qsync.HumanBytes(int64(float64(e.Bytes)/el)) + "/s"
 	}
 	if e.Phase == qsync.PhaseBriefing { // DB-T03: quietly, one line
-		b.WriteString(sText.Render("  "+qsync.BriefingLine(e)) + "\n\n")
+		b.WriteString(sText.Render("  "+pct+qsync.BriefingLine(e)) + "\n\n")
 		return
 	}
-	b.WriteString(sText.Render(fmt.Sprintf("  %s %d/%d  %s  %s", e.Phase, e.Done, e.Total, qsync.HumanBytes(e.Bytes), speed)) + "\n")
+	b.WriteString(sText.Render(fmt.Sprintf("  %s%s %d/%d  %s  %s", pct, e.Phase, e.Done, e.Total, qsync.HumanBytes(e.Bytes), speed)) + "\n")
 	b.WriteString(sDim.Render("  "+e.File) + "\n")
 }
 
