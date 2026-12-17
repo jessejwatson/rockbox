@@ -3229,6 +3229,76 @@ from a card) is kept.
 - The screen says the schedule is local (it's in `cardsettings`' private list), and warns when
   `Env.AgentRunning()` is false.
 
+## Companion: the sync's progress (DB-T15)
+
+Before DB-T15 the player's percentage was the downloads' bytes, so it sat at 100% through the Daily Briefing, which
+can take minutes (a local AI writer, Kokoro on the CPU). Now one percentage covers the whole sync. It's
+`Status.Percent` (×100), worked out in `internal/sync/progress.go`. The player's USB block, the TUI's bar and
+`quaver sync`'s line (`Event.Overall`) all show the same number.
+
+**Weights: expected time.** As the sync starts running (`Execute`), `Session.estimate` sets `Status.Estimate`, in
+seconds:
+- **Downloads:** the plan's bytes (`AddBytes`) over this computer's recent download rate. That's the median of the
+  last 5 syncs that downloaded at least 8 MB for at least 5 s, or 3 MB/s before any. Without sizes it's 3 s a file.
+- **The briefing:** the sum of its stages' estimates (below), or 0 when it's off or already made this sync.
+- **Sleep & Focus Sounds** (SFS-T02, copied after the briefing): 5 s for each sound to add.
+- **The rest:** cover art, notes and chapters before the briefing, lyrics and playlists after. It's 4% of the
+  others, at least 2 s, half before the briefing and half after.
+
+The percentage is each part's share times how far along it is. Downloads go by bytes (or files). Art, notes and
+chapters go by their counts. The briefing uses its own fraction (`Event.Percent` on `PhaseBriefing` events). Sounds
+go by their count. Lyrics
+go by count, up to 80% of their half. The percentage never goes down: a resume, or an event from an earlier step,
+leaves it where it was. It stays at most 99% (`RunningMax`) until the final status, which alone says 100%.
+
+**The briefing's stages,** in order, with their first-run defaults:
+
+| Stage | Measured by | Default |
+|---|---|---|
+| `sources` | sources fetched, n of N (`briefing.Env.Stage`) | 5 s |
+| `writing` | time (one call) | AI 90 s (a local model), template 1 s |
+| `after` | time (DB-T05's pick) | 2 s |
+| `voice` | sections spoken, n of N (`voice.Render`'s progress) | Kokoro 120 s, Piper 30 s, say / espeak-ng 15 s, a cloud voice 60 s |
+| `encode` | time (joining and the MP3) | 10 s |
+| `copy` | time (onto the card) | 3 s |
+
+A briefing prepared ahead of time (DB-T07) has only `copy` then `after`.
+
+Each run that finishes records how long each stage took in `config.LogDir()/timings.json`, keeping the last 10.
+The download rates are kept there too. An estimate is the median of the latest 5 runs that have that stage. For
+`writing`, only runs with the same writer count. For `voice` and `encode`, only runs with the same engine count.
+The file is best-effort: if it's missing or damaged, the defaults are used.
+
+**Always moving.** `briefingTracker` follows the stages. A stage with steps (sources, sections) moves by its steps.
+Between steps, and in a stage without any, it moves by elapsed time against the estimate (`fill`): straight up to
+90% of the stage's share at 90% of its estimate, then closer and closer to 99%, but never the stage's end until it
+really ends. A ticker publishes every second (`TrackerEvery`), so the percentage keeps creeping during one long AI
+call. While the tracker runs, `Session.Progress` is locked, because the ticker and the sync's own events must not
+overlap; it gets its plain self back when the briefing ends.
+
+**What the screens say.** The player shows `Making your Daily Briefing: <stage>` in the message, e.g.
+*gathering 2 of 5*, *writing…*, *choosing what plays after…*, *voice 3 of 7*, *encoding…* or
+*copying to the player…*. The title is cleared, because `get_sync_view()` shows a title before the message and the
+title would be the last song downloaded. The player needed no change. Held blocks (DB-T07, the time first) aren't
+touched. The TUI and the CLI show `Briefing: <stage>` with the same percentage.
+
+**Why the briefing isn't made in parallel with the downloads.** What the briefing says depends on them. The
+`new-on-card` section reads what this sync added, which is only known once the downloads have succeeded. DB-T05's
+pick of what plays after looks at what's on the card. So only the `sources` stage could overlap, a few seconds.
+It would add a second goroutine to the step machine that pauses and resumes for firmware installs (B1-T53), and
+competition for the CPU and the network with the transcoding downloads. The way to take the briefing out of the
+sync is DB-T07's Prepare: a briefing made ahead of time is only copied.
+
+**Tests** (`progress_test.go`):
+- The estimate follows the recorded runs: medians by writer and engine, defaults before any, and copy only when
+  prepared.
+- The tracker on a fake clock: steps, time against the estimate, a stage that overruns still moving and never
+  reaching its end, and the times recorded.
+- The whole percentage: never down, the shares by the estimate, the USB block's stage text with no title, and 100%
+  only at the end.
+- A whole sync with a briefing: the blocks the player reads only go up, say every stage, and reach 100% only in the
+  final Done block.
+
 ## Companion: Kids Mode's settings (KM-T03)
 
 Kids Mode's settings are made on the computer (`companion/internal/kids`, `quaver kids`, the TUI's Kids Mode

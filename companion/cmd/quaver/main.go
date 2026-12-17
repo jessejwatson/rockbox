@@ -513,20 +513,31 @@ func printEvent(w io.Writer, e qsync.Event) {
 			fmt.Fprintf(w, "\r\033[KPaused for %s", e.File)
 		}
 	case "download":
-		fmt.Fprintf(w, syncing+"download %d/%d  %s  %s", e.Done, e.Total, qsync.HumanBytes(e.Bytes), e.File)
+		fmt.Fprintf(w, syncing+"%sdownload %d/%d  %s  %s", overall(e), e.Done, e.Total, qsync.HumanBytes(e.Bytes), e.File)
 	case qsync.PhaseFirmware:
 		if e.File == "" {
 			fmt.Fprint(w, syncing+"checking for new firmware…")
 		} else { // B1-T53: installing
 			fmt.Fprint(w, "\r\033[K"+qsync.FirmwareUpdating+" "+progressLine(e.Percent, e.File))
 		}
-	case "upload", "plan", "playlists":
+	case "upload", "plan":
 		fmt.Fprintf(w, syncing+"%s…", e.Phase)
+	case "playlists":
+		fmt.Fprintf(w, syncing+"%splaylists…", overall(e))
 	case qsync.PhaseBriefing:
-		fmt.Fprint(w, syncing+qsync.BriefingLine(e))
+		fmt.Fprint(w, syncing+overall(e)+qsync.BriefingLine(e))
 	default:
-		fmt.Fprintf(w, syncing+"%s %d/%d %s", e.Phase, e.Done, e.Total, e.File)
+		fmt.Fprintf(w, syncing+"%s%s %d/%d %s", overall(e), e.Phase, e.Done, e.Total, e.File)
 	}
+}
+
+// overall is the whole sync's percent (DB-T15), "42%  ", or "" before
+// it's known.
+func overall(e qsync.Event) string {
+	if e.Overall <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d%%  ", e.Overall/100)
 }
 
 // planHeader is what `quaver sync` prints once the plan is ready.

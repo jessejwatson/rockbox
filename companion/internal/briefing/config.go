@@ -214,6 +214,23 @@ type Env struct {
 	// to its session's: speaking, the files, state.json, progress); it
 	// comes before the package's Produce.
 	Produce func(ctx context.Context, f Facts, s Script) error
+	// Stage, if set, is told where the briefing is (DB-T15, for the
+	// sync's progress): StageSources with how many sources are done of
+	// how many, then StageWriting.
+	Stage func(stage string, done, total int)
+}
+
+// The stages Env.Stage is told of (DB-T15).
+const (
+	StageSources = "sources"
+	StageWriting = "writing"
+)
+
+// stage tells env.Stage, if set.
+func (env *Env) stage(stage string, done, total int) {
+	if env.Stage != nil {
+		env.Stage(stage, done, total)
+	}
 }
 
 // BaseURLs are the services' addresses (tests replace them).

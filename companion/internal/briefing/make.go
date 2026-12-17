@@ -103,6 +103,9 @@ func GatherFor(ctx context.Context, cfg *Config, env *Env, now, covers time.Time
 	}
 	res := make([]result, len(enabled))
 	var wg gosync.WaitGroup
+	var mu gosync.Mutex
+	fetched := 0
+	env.stage(StageSources, 0, len(enabled))
 	for i, sc := range enabled {
 		src, ok := Sources[sc.Kind]
 		if !ok {
@@ -120,6 +123,10 @@ func GatherFor(ctx context.Context, cfg *Config, env *Env, now, covers time.Time
 			sctx, cancel := context.WithTimeout(ctx, max(SourceTimeout, sc.Timeout+5*time.Second)) // a section's own timeout ends it first
 			defer cancel()
 			res[i].sec, res[i].err = src.Fetch(sctx, sc, env, covers)
+			mu.Lock() // DB-T15: told in order, one at a time
+			fetched++
+			env.stage(StageSources, fetched, len(enabled))
+			mu.Unlock()
 		}(i, sc)
 	}
 	wg.Wait()
@@ -202,6 +209,7 @@ func MakeFor(ctx context.Context, cfg *Config, env *Env, w Writer, now, covers t
 	if err != nil {
 		return f, Script{}, err
 	}
+	env.stage(StageWriting, 0, 0)
 	s, err := w.Write(ctx, f, cfg.Profile, Options{Now: now, Writer: cfg.Writer})
 	return f, s, err
 }
