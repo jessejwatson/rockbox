@@ -864,6 +864,37 @@ or chosen shows: a checklist of your subscriptions), *Episodes to keep per
 show* (←/→, 1 to 20; up to 50 by editing `device.yaml`), and *Remove played
 at sync*. Save with `w` or ctrl+s, as for the other settings.
 
+### Kids Mode in the terminal UI
+
+Kids Mode limits the player to the music and podcasts you choose. Press `m` on
+Home, or choose *Kids Mode*, to set it up. Each change is saved as you make it,
+and the player gets it at the next sync.
+
+- **Allowed music:** *Playlists*, *Albums* and *Artists* each open a list.
+  - What's on the card comes first. The rest of your library follows, marked
+    *(not on the card)*. You can allow those too, but allowing something
+    doesn't put it on the card: that's still up to the card's own settings.
+  - space or enter ticks an item. `/` filters the list by name (or by artist,
+    for albums), `t` shows only what's ticked, and `r` reads the list again.
+  - Something you allowed stays in the list when it's no longer on the card
+    or in your library, so you can untick it.
+- **Allowed podcasts:** *Shows* lists the shows on the card and the ones you
+  subscribe to.
+- **PIN:** *Set PIN* (or *Change PIN*) asks for 4 to 8 digits, twice, and
+  doesn't show them. Without a PIN, Kids Mode can't be turned on. If you forget
+  it, set a new one here and sync. Only a hash of the PIN is saved.
+- **Limits:** space turns each one on or off, ←/→ change it, and enter lets
+  you type it.
+  - *Loudest volume* is how far up the player's volume goes, as a percentage
+    of its range and in dB. You type it in dB (`-20`).
+  - *Listening a day* is in quarter hours; you can type any number of minutes
+    (`50`, `1h30m`).
+  - *Bedtime* is when nothing plays (`19:30 06:30`). Its *from* and *to* also
+    have rows of their own.
+- **On the player:** for each card plugged in, whether Kids Mode is on and how
+  long it was used today. Press `r` to read it again. What's added or removed
+  on the player itself arrives here by the next sync.
+
 ### Daily Briefing
 
 The Daily Briefing is a short spoken episode the companion makes at each sync

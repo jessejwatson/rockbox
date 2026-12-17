@@ -27,6 +27,9 @@ type tickData struct {
 	items  []tickItem
 	note   string // what the list is missing, and why
 	err    error
+	marks  bool    // say which items aren't on the card: there is one
+	more   tea.Cmd // the rest of the list, still to be read
+	done   func()  // run as the items are shown (the owner keeps them)
 }
 
 // tickPicker ticks items on and off in a list that can be filtered. The
@@ -36,18 +39,20 @@ type tickPicker struct {
 	label  string // "Albums"
 	load   func(*Model) tea.Cmd
 	has    func(id string) bool
-	set    func(it tickItem, on bool)
+	set    func(m *Model, it tickItem, on bool)
 	chosen func() []tickItem // what's ticked, for the items the list doesn't have
 
 	items   []tickItem
 	loading bool
+	loaded  bool // read once already
+	marks   bool
 	note    string
 	loadErr string
 	filter  textinput.Model
 	only    bool // just the ticked ones
 }
 
-func newTickPicker(label string, load func(*Model) tea.Cmd, has func(string) bool, set func(tickItem, bool), chosen func() []tickItem) *tickPicker {
+func newTickPicker(label string, load func(*Model) tea.Cmd, has func(string) bool, set func(*Model, tickItem, bool), chosen func() []tickItem) *tickPicker {
 	f := textinput.New()
 	f.Cursor.SetMode(cursor.CursorStatic)
 	f.Prompt = "/ "
@@ -146,7 +151,12 @@ func (p *tickPicker) update(m *Model, msg tea.Msg) tea.Cmd {
 		if sh := p.shown(); p.cursor > 0 && p.cursor < len(sh) {
 			at = sh[p.cursor].id
 		}
-		p.loading, p.note, p.loadErr = false, msg.note, ""
+		p.loading, p.note, p.loadErr = msg.more != nil, msg.note, ""
+		p.marks = msg.marks
+		p.loaded = p.loaded || msg.more == nil
+		if msg.done != nil {
+			msg.done()
+		}
 		if msg.err != nil {
 			p.loadErr = msg.err.Error()
 		}
@@ -157,7 +167,7 @@ func (p *tickPicker) update(m *Model, msg tea.Msg) tea.Cmd {
 			}
 		}
 		clamp()
-		return nil
+		return msg.more
 	case tea.KeyMsg:
 		k := msg.String()
 		if p.filter.Focused() {
@@ -201,7 +211,7 @@ func (p *tickPicker) update(m *Model, msg tea.Msg) tea.Cmd {
 		case " ", "enter":
 			if sh := p.shown(); p.cursor < len(sh) {
 				it := sh[p.cursor]
-				p.set(it, !p.has(it.id))
+				p.set(m, it, !p.has(it.id))
 				clamp() // unticked under "only the ticked": it's gone
 			}
 		}
@@ -234,7 +244,7 @@ func (p *tickPicker) view(m *Model) string {
 		if it.detail != "" {
 			s += "  " + clip(it.detail, 32)
 		}
-		if !it.onCard {
+		if p.marks && !it.onCard {
 			s += "  (not on the card)"
 		}
 		b.WriteString(row(i == cur && !p.filter.Focused(), s))

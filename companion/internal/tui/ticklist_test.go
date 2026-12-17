@@ -16,9 +16,9 @@ func picker(t *testing.T, items []tickItem, ticked map[string]tickItem) (*Model,
 	m := New(newFixture(t).env)
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	var p *tickPicker
-	p = newTickPicker("Albums", func(*Model) tea.Cmd { return func() tea.Msg { return tickData{picker: p, items: items} } },
+	p = newTickPicker("Albums", func(*Model) tea.Cmd { return func() tea.Msg { return tickData{picker: p, items: items, marks: true} } },
 		func(id string) bool { _, ok := ticked[id]; return ok },
-		func(it tickItem, on bool) {
+		func(_ *Model, it tickItem, on bool) {
 			if on {
 				ticked[it.id] = it
 			} else {
