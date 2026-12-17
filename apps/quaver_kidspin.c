@@ -37,6 +37,7 @@
 #include "settings.h"
 #include "lang.h"
 #include "misc.h"
+#include "string-extra.h"
 #include "fixedpoint.h"
 #include "gui/list.h"
 #include "quaver.h"
@@ -224,27 +225,41 @@ static void screen_close(void)
     viewportmanager_theme_undo(SCREEN_MAIN, true);
 }
 
-bool quaver_kids_pin_prompt(const char *why)
+static void shake_dots(void)
 {
     static const signed char shake[] = { 9, -9, 7, -7, 4, -4, 0 };
-    char pin[5] = "", note[32] = "", shown[32] = "";
-    int n = 0, at = 0, result = -1;
+    for (unsigned i = 0; i < sizeof(shake); i++)
+    {
+        draw_dots(4, shake[i]);
+        sleep(HZ / 25);
+    }
+    button_clear_queue();
+}
 
-    if (!quaver_kids_has_pin())
-        return true;
-    screen_open();
+/* Four digits on the open screen. check: until they're the PIN, with the
+ * wait after too many tries. note is under the dots until the first digit.
+ * False if cancelled. */
+static bool ask(const char *why, const char *said, bool check, char pin[5])
+{
+    char note[32], shown[32] = "";
+    int n = 0, at = 0;
+    bool waiting = false;
+
+    strmemccpy(note, said, sizeof(note));
+    pin[4] = '\0';
     draw_dial(why, at);
     draw_dots(0, 0);
 
-    while (result < 0)
+    while (true)
     {
-        int wait = quaver_kids_pin_wait(), was = at;
+        int wait = check ? quaver_kids_pin_wait() : 0, was = at;
 
         if (wait)
             snprintf(note, sizeof(note), str(LANG_QUAVER_KIDS_WAIT),
                      wait / 60, wait % 60);
-        else if (strcmp(note, str(LANG_QUAVER_KIDS_TRY_AGAIN)))
+        else if (waiting)
             note[0] = '\0';
+        waiting = wait;
         if (strcmp(note, shown))
         {
             draw_note(note);
@@ -254,6 +269,8 @@ bool quaver_kids_pin_prompt(const char *why)
         /* the settings context, so clockwise is always on (as the Sleep
          * Timer's picker) */
         int action = get_action(CONTEXT_SETTINGS, wait ? HZ / 4 : HZ);
+        if (action != ACTION_NONE)
+            quaver_kids_stir();
         switch (action)
         {
             case ACTION_SETTINGS_INC:
@@ -282,35 +299,27 @@ bool quaver_kids_pin_prompt(const char *why)
                 draw_dots(n, 0);
                 if (n < 4)
                     break;
-                if (quaver_kids_pin_try(pin))
+                if (!check || quaver_kids_pin_try(pin))
                 {
                     sleep(HZ / 8); /* the fourth dot is seen */
-                    result = true;
-                    break;
+                    return true;
                 }
-                for (unsigned i = 0; i < sizeof(shake); i++)
-                {
-                    draw_dots(4, shake[i]);
-                    sleep(HZ / 25);
-                }
+                shake_dots();
                 n = 0;
                 draw_dots(0, 0);
                 strcpy(note, str(LANG_QUAVER_KIDS_TRY_AGAIN));
-                button_clear_queue();
                 break;
             case ACTION_STD_CANCEL:
-                if (n)
-                    draw_dots(--n, 0);
-                else
-                    result = false;
+                if (!n)
+                    return false;
+                draw_dots(--n, 0);
                 break;
             case ACTION_STD_MENU:               /* hold MENU */
             case ACTION_STD_QUICKSCREEN:        /* MENU */
-                result = false;
-                break;
+                return false;
             default:
                 if (default_event_handler(action) == SYS_USB_CONNECTED)
-                    result = false;
+                    return false;
                 break;
         }
         if (at != was)
@@ -319,9 +328,44 @@ bool quaver_kids_pin_prompt(const char *why)
             draw_digit(at, true, true);
         }
     }
+}
+
+bool quaver_kids_pin_prompt(const char *why)
+{
+    char pin[5];
+    bool ok;
+
+    if (!quaver_kids_has_pin())
+        return true;
+    screen_open();
+    ok = ask(why, "", true, pin);
     memset(pin, 0, sizeof(pin));
     screen_close();
-    return result;
+    return ok;
+}
+
+bool quaver_kids_new_pin(bool current, char pin[5])
+{
+    const char *note = "";
+    char again[5];
+    bool ok;
+
+    screen_open();
+    ok = !current || ask(str(LANG_QUAVER_KIDS_CURRENT_PIN), "", true, again);
+    while (ok)
+    {
+        ok = ask(str(LANG_QUAVER_KIDS_NEW_PIN), note, false, pin) &&
+             ask(str(LANG_QUAVER_KIDS_PIN_AGAIN), "", false, again);
+        if (!ok || !strcmp(pin, again))
+            break;
+        shake_dots();
+        note = str(LANG_QUAVER_KIDS_PINS_DIFFER);
+    }
+    memset(again, 0, sizeof(again));
+    if (!ok)
+        memset(pin, 0, 5);
+    screen_close();
+    return ok;
 }
 
 /* --- a limit ------------------------------------------------------------- */

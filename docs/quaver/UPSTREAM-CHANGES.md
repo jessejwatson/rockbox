@@ -213,7 +213,7 @@ self-contained.
 | `apps/onplay.c` | KM-T01 | `onplay()` does nothing in Kids Mode |
 | `apps/root_menu.c` | KM-T01 | `wpsscrn()`: Home when Kids Mode didn't let the resume play |
 | `apps/playlist_viewer.c` | KM-T01 | No context menu and no hotkey in the playlist viewer in Kids Mode |
-| `apps/lang/english.lang` | KM-T01 | `LANG_QUAVER_KIDS_*` (appended, `*: none` for other targets) |
+| `apps/lang/english.lang` | KM-T01, KM-T05 | `LANG_QUAVER_KIDS_*` (appended, `*: none` for other targets) |
 | `apps/SOURCES` | KM-T02 | Build `quaver_kids_ui.c` when `QUAVER` |
 | `apps/root_menu.c`, `apps/root_menu.h` | KM-T02 | Under `#ifdef QUAVER`: Home's *Kids Mode* item (`kids` in `menu_table`, `GO_TO_QUAVER_KIDS`, `kids_screen()` calls `quaver_kids_screen()`); the kids Home's items (`kids_home[]`: *Player*, *Music* = `GO_TO_QUAVER_KIDS_MUSIC`, *Podcasts*, *Leave Kids Mode*) swapped in by `quaver_home_items()` at `GO_TO_ROOT`; `item_callback` hides *Music* or *Podcasts* with nothing allowed; `quaver_kids_browse()` opens the database browser at an artist or album. `QUAVER_ROOT_MENU` gains `kids` before `settings` |
 | `apps/tagtree.c`, `apps/tree.c` | KM-T02 | Under `#ifdef QUAVER`: `quaver_tagtree_kids_open()`, `_floor()`, `_close()`, `_find()`, `_row()` (the browser placed at Artists → artist → album, its kind and names for the quick add); BACK at that level in `dirbrowse()` leaves the browser (`GO_TO_PREVIOUS`) |

@@ -106,12 +106,13 @@ func OnCard(avail []Item) func(Item) bool {
 	return func(it Item) bool { return there[it.Key()] }
 }
 
-// Edit is one of the player's edits: an item added or removed, with the
-// generation of kids.cfg the player had then.
+// Edit is one of the player's edits: an item added or removed, or a new
+// PIN, with the generation of kids.cfg the player had then.
 type Edit struct {
 	Gen  int // -1: not said (an older player)
 	Add  bool
 	Item Item
+	PIN  *PIN // the new PIN's salt and hash (KM-T05); nil for an item's edit
 }
 
 // ParseEdits reads kids-edits.txt (KM-T01): a line an edit, appended by
@@ -119,6 +120,7 @@ type Edit struct {
 //
 //	<seconds> <generation> + allow <kind> <name>      allowed
 //	<seconds> <generation> - allow <kind> <name>      taken out
+//	<seconds> <generation> pin <salt> <hash>          the PIN changed
 //
 // The seconds are the player's clock, which may be anything: they're not
 // used. The generation is the one of the kids.cfg the player had loaded;
@@ -158,6 +160,11 @@ func parseEdit(line string) (Edit, bool) {
 			e.Gen, rest = n, r
 		}
 	}
+	if v, ok := strings.CutPrefix(rest, "pin "); ok {
+		salt, hash, _ := strings.Cut(strings.TrimRight(v, " "), " ")
+		e.PIN = &PIN{Salt: salt, Hash: hash}
+		return e, e.PIN.Valid()
+	}
 	f := strings.SplitN(rest, " ", 4)
 	if len(f) != 4 || f[1] != "allow" {
 		return Edit{}, false
@@ -189,8 +196,8 @@ func parseEdit(line string) (Edit, bool) {
 // ones of an item win over the earlier. An applied edit counts as made
 // when its generation was written (the player's clock isn't used: it may
 // be years off), so the same edits merged again change nothing, and a
-// change made on a computer since still wins over them. It reports
-// whether s changed.
+// change made on a computer since still wins over them. The PIN is weighed
+// the same way. It reports whether s changed.
 func (s *Settings) ApplyEdits(edits []Edit, written func(gen int) (time.Time, bool), now time.Time) bool {
 	type win struct {
 		e  Edit
@@ -198,9 +205,16 @@ func (s *Settings) ApplyEdits(edits []Edit, written func(gen int) (time.Time, bo
 	}
 	final := map[string]win{} // each item's last edit that wins
 	var order []string
+	const pinKey = "pin" // no item's: those have a colon
 	for _, e := range edits {
 		key := e.Item.Key()
 		last := s.changedAt(key) // before these edits: s isn't changed yet
+		if e.PIN != nil {
+			key, last = pinKey, time.Time{}
+			if s.PIN != nil {
+				last = s.PIN.At
+			}
+		}
 		at, ok := written(e.Gen)
 		if e.Gen == 0 { // the player had no kids.cfg: it knew of no change here
 			at, ok = time.Time{}, true
@@ -219,6 +233,13 @@ func (s *Settings) ApplyEdits(edits []Edit, written func(gen int) (time.Time, bo
 	changed := false
 	for _, key := range order {
 		w := final[key]
+		if key == pinKey {
+			if !w.e.PIN.same(s.PIN) {
+				s.PIN = &PIN{Salt: w.e.PIN.Salt, Hash: w.e.PIN.Hash, At: stamp(w.at)}
+				changed = true
+			}
+			continue
+		}
 		if s.Allows(w.e.Item.Kind, w.e.Item.Name) == w.e.Add {
 			continue // so already: its time stays
 		}
@@ -312,12 +333,20 @@ func cardGen(mount string) int {
 	return 0
 }
 
+// playerOnly says Kids Mode was set up on the player (the PIN, KM-T05) and
+// by no computer: there are edits on the card, and no kids.cfg.
+func playerOnly(mount string) bool {
+	_, err := os.Stat(CfgPath(mount))
+	_, err2 := os.Stat(EditsPath(mount))
+	return errors.Is(err, os.ErrNotExist) && err2 == nil
+}
+
 // MergeEdits merges the card's kids-edits.txt into kids.yaml, the caller
 // holding config.Lock. The edits file stays: WriteCard removes it. It does
 // nothing where Kids Mode isn't set up (see Sync), and reports whether
 // kids.yaml changed.
 func MergeEdits(mount string, log *slog.Logger) (bool, error) {
-	if !There() {
+	if !There() && !playerOnly(mount) {
 		return false, nil
 	}
 	edits, bad, err := ReadEdits(mount)
@@ -354,9 +383,10 @@ func MergeEdits(mount string, log *slog.Logger) (bool, error) {
 // stopped before 4), they change nothing. A computer where Kids Mode isn't
 // set up leaves the card's alone: another computer may have set it up
 // there (the sync's first merge with the card's settings.json brings it
-// here if that one shares it).
+// here if that one shares it). Set up on the player only, it's set up here
+// from the edits.
 func Sync(mount string, avail []Item, share func() error, log *slog.Logger) error {
-	if !There() {
+	if !There() && !playerOnly(mount) {
 		return nil
 	}
 	unlock, err := config.Lock()
@@ -367,6 +397,9 @@ func Sync(mount string, avail []Item, share func() error, log *slog.Logger) erro
 	unlock()
 	if err != nil {
 		return err
+	}
+	if !There() {
+		return nil // no edit on the card could be used
 	}
 	if changed {
 		config.Saved() // the player's edits get their time, for the card

@@ -193,6 +193,10 @@ func (b Bedtime) String() string { return b.From + "-" + b.To }
 type PIN struct {
 	Salt string `yaml:"salt" json:"salt"`
 	Hash string `yaml:"hash" json:"hash"`
+	// At is when it was set, here, on another computer or the player; zero
+	// in a kids.yaml from before KM-T05 (the next exchange of the settings
+	// with a card fills it in).
+	At time.Time `yaml:"at,omitempty" json:"-"`
 }
 
 // Settings are Kids Mode's settings. The zero value is a Kids Mode with

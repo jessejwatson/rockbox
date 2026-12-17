@@ -190,6 +190,57 @@ func TestKidsTravel(t *testing.T) {
 	}
 }
 
+// KM-T05: the PIN changed on the player reaches settings.json, kids.cfg
+// and the other computer; one changed on a computer since wins over it.
+func TestKidsPlayerPIN(t *testing.T) {
+	a, b, card := newComputer(t), newComputer(t), newCard(t)
+	pin := func(c *computer, p string) {
+		c.kids(func(s *kids.Settings) error { return s.SetPIN(p) })
+	}
+	player := func(p string) *kids.PIN {
+		n, err := kids.NewPIN(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock = clock.Add(time.Hour)
+		playerEdit(t, card, "pin "+n.Salt+" "+n.Hash)
+		return n
+	}
+	check := func(when, p string) {
+		t.Helper()
+		if !a.kidsSettings().PIN.Matches(p) || !b.kidsSettings().PIN.Matches(p) {
+			t.Errorf("%s: the PIN isn't %s on both", when, p)
+		}
+	}
+	pin(a, "1111")
+	a.merge(card)
+	a.sync(card)
+	b.merge(card)
+
+	n := player("2222")
+	a.sync(card)
+	for _, f := range []string{"settings.json", kids.CfgFile} {
+		x, err := os.ReadFile(filepath.Join(card, ".quaver", f))
+		if err != nil || !strings.Contains(string(x), n.Salt) || !strings.Contains(string(x), n.Hash) {
+			t.Errorf("%s hasn't the player's PIN (%v):\n%s", f, err, x)
+		}
+	}
+	b.merge(card)
+	check("changed on the player", "2222")
+
+	pin(b, "3333") // the player doesn't know of it yet
+	player("4444")
+	b.merge(card)
+	b.sync(card)
+	a.merge(card)
+	check("changed on a computer since", "3333")
+
+	player("5555") // it knows now; the other computer's sync brings it
+	a.sync(card)
+	b.merge(card)
+	check("changed on the player again", "5555")
+}
+
 // What a card can bring for Kids Mode: only items in their places and a
 // PIN's salt and hash, nothing else under their names.
 func TestKidsHostileCard(t *testing.T) {

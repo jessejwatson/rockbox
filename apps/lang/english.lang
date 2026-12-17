@@ -18726,19 +18726,19 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_KIDS_NO_PIN
-  desc: quaver: splash: Kids Mode can't be turned on (KM-T01)
+  desc: quaver: splash: turning Kids Mode on without a PIN; the PIN dial is next (KM-T01)
   user: core
   <source>
     *: none
-    erosqnative: "Set a PIN in the companion first"
+    erosqnative: "Set a PIN first"
   </source>
   <dest>
     *: none
-    erosqnative: "Set a PIN in the companion first"
+    erosqnative: "Set a PIN first"
   </dest>
   <voice>
     *: none
-    erosqnative: "Set a PIN in the companion first"
+    erosqnative: "Set a PIN first"
   </voice>
 </phrase>
 <phrase>
@@ -18943,5 +18943,158 @@
   <voice>
     *: none
     erosqnative: "Podcasts"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_TURN_ON
+  desc: quaver: the Kids Mode list (KM-T05)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Turn On"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Turn On"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Turn On"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_CHANGE_PIN
+  desc: quaver: the Kids Mode list (KM-T05)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Change PIN"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Change PIN"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Change PIN"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_SET_PIN
+  desc: quaver: the Kids Mode list, with no PIN yet (KM-T05)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Set PIN"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Set PIN"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Set PIN"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_CURRENT_PIN
+  desc: quaver: the PIN dial: before a new one (KM-T05)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Current PIN"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Current PIN"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Current PIN"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_NEW_PIN
+  desc: quaver: the PIN dial (KM-T05)
+  user: core
+  <source>
+    *: none
+    erosqnative: "New PIN"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "New PIN"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "New PIN"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_PIN_AGAIN
+  desc: quaver: the PIN dial: the new one a second time (KM-T05)
+  user: core
+  <source>
+    *: none
+    erosqnative: "New PIN again"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "New PIN again"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "New PIN again"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_PINS_DIFFER
+  desc: quaver: the PIN dial: the two weren't the same (up to 11 letters) (KM-T05)
+  user: core
+  <source>
+    *: none
+    erosqnative: "PINs differ"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "PINs differ"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "PINs differ"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_PIN_CHANGED
+  desc: quaver: splash (KM-T05)
+  user: core
+  <source>
+    *: none
+    erosqnative: "PIN changed"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "PIN changed"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "PIN changed"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_KIDS_PIN_IS_SET
+  desc: quaver: splash: the first PIN (KM-T05)
+  user: core
+  <source>
+    *: none
+    erosqnative: "PIN set"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "PIN set"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "PIN set"
   </voice>
 </phrase>
