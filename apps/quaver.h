@@ -407,26 +407,29 @@ void quaver_list_reset(struct gui_synclist *l);
 void quaver_list_drawing(const struct gui_synclist *l);
 /* B1-T38: the list drawn last is Home's own (quaver_home_list()) */
 bool quaver_list_home_shown(void);
-/* Line's Home (B1-T51): the card, Music and Podcasts fill the page; the
- * selection stops at Podcasts, and the wheel's extra travel there (as for
- * Jump to top, QUAVER_JUMP_DETENTS after a pause) slides Music and
- * Podcasts up under the card in QUAVER_HOME_FRAMES frames, uncovering
- * Settings, which it selects. One step back slides them down to Podcasts.
- * %Qh, quaver_home_layout(): what Home shows (0 when the list drawn last
- * isn't Home): */
-#define QUAVER_HOME_CARD     1  /* the card selected; Music and Podcasts */
-#define QUAVER_HOME_MUSIC    2  /* Music selected */
-#define QUAVER_HOME_PODCASTS 3  /* Podcasts selected */
-#define QUAVER_HOME_SLIDE    4  /* 4, 5, 6: the slide's frames, 12 px each */
-#define QUAVER_HOME_SETTINGS 7  /* slid up: Podcasts, and Settings selected */
-/* DB-T14: with Daily Briefing (a fifth item, above Settings), the slide
- * moves Music and Podcasts both under the card, uncovering Daily Briefing
- * and Settings, and selects Daily Briefing */
-#define QUAVER_HOME_BRIEFING 8  /* slid up: Daily Briefing selected */
-#define QUAVER_HOME_BRIEFING_SETTINGS 9 /* slid up: Settings selected */
-#define QUAVER_HOME_SLIDE2   10 /* 10, 11, 12: that slide's frames, 24 px */
+/* Line's Home (B1-T51, DB-T14, KM-T02; apps/quaver_list.c): the card and
+ * Music and Podcasts fill the page; the hidden part (Daily Briefing, Kids
+ * Mode, Settings; or Leave Kids Mode) is under them, uncovered by the
+ * wheel's extra travel past the page's last row (as for Jump to top), which
+ * slides the rows up under the card in QUAVER_HOME_FRAMES frames. The rows
+ * sit 48 px apart; the skin has QUAVER_HOME_POSITIONS places for a row,
+ * tops 112 to 232 px, 12 px apart (148 and 196 hold the two rows at rest;
+ * those above 142 are cut off at the card's edge during a slide).
+ * %Qh, quaver_home_layout(): 0 when the list drawn last isn't Line's Home,
+ * else: */
+#define QUAVER_HOME_CARD     1  /* the card selected */
+#define QUAVER_HOME_ROWS     2  /* a row selected */
+#define QUAVER_HOME_SLIDE    3  /* the rows sliding (a frame) */
 #define QUAVER_HOME_FRAMES   3
 #define QUAVER_HOME_FRAME_TICKS (HZ / 30)  /* a frame's time on screen */
+#define QUAVER_HOME_POSITIONS 11
+/* the row at position pos: its name (%QH(pos)), NULL if none; *style
+ * (%Qq(pos)); *icon, titles.bmp's frame from 1 (%Qz(pos)) */
+#define QUAVER_HOME_ROW           1  /* bordered */
+#define QUAVER_HOME_ROW_SEL       2  /* bordered, selected (the accent) */
+#define QUAVER_HOME_ROW_PLAIN     3  /* no border (the last hidden row) */
+#define QUAVER_HOME_ROW_PLAIN_SEL 4  /* ... selected: its name in the accent */
+const char *quaver_home_row(int pos, int *style, int *icon);
 int quaver_home_layout(void);
 int quaver_list_jump(void);  /* the list drawn last: enum quaver_jump */
 /* %Qn / %Qm: item starts with a track number ("03 Song", "3. Song",
@@ -878,6 +881,9 @@ int quaver_kids_music_screen(void);
 /* the allowed playlists, albums and artists, whether on the card or not:
  * Home hides Music without any */
 int quaver_kids_music_rows(void);
+/* %QK: 0 Kids Mode is off, 1 on, 2 on with nothing allowed (Home's card:
+ * "Nothing here yet. Ask a grown-up.") */
+int quaver_kids_home_state(void);
 /* %Qd for Music's rows ("Playlist", "Album · <artist>", "Artist"); NULL
  * for another list's */
 struct gui_synclist;

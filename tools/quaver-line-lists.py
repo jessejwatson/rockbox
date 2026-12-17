@@ -229,177 +229,135 @@ def cards(c):
 # on).
 REDRAW = '%ss(0,0,%Lt)'
 
-# Home (B1-T51): %Qh, what it shows (QUAVER_HOME_* in apps/quaver.h): the
-# card, Music or Podcasts selected (1-3), the slide's frames (4-6), Settings
-# selected (7). DB-T14, with Daily Briefing above Settings: it selected (8),
-# Settings selected (9), and that slide's frames (10-12)
-QH_CARD, QH_MUSIC, QH_PODCASTS, QH_SETTINGS = 1, 2, 3, 7
-QH_SLIDE = (4, 5, 6)
-QH_BRIEFING, QH_BRIEFING_SETTINGS = 8, 9
-QH_SLIDE2 = (10, 11, 12)
-SLIDE = 48            # Music and Podcasts move up one row (pitch 48)
-SLIDE2 = 96           # with Daily Briefing: two rows, both under the card
+# Home (B1-T51; KM-T02 made it any rows): %Qh, what it shows
+# (QUAVER_HOME_* in apps/quaver.h): the card selected (1), a row selected
+# (2), the rows sliding (3). The rows are drawn by position: 11 places for
+# a row's top, 112 to 232 px, 12 px apart (QH_POS0, QH_STEP); %QH(n) is
+# the name of the row there, %Qq(n) its look (1 bordered, 2 that selected,
+# 3 no border, 4 that selected: its name in the accent), %Qz(n) its icon's
+# frame in titles.bmp. At rest the rows are at 148 and 196 (positions 3
+# and 7); in a slide's frames anywhere, cut off at the card's edge or the
+# bottom of the screen.
+QH_CARD, QH_ROWS, QH_SLIDE = 1, 2, 3
+QH_POS0, QH_STEP, QH_POSITIONS = 112, 12, 11
+QH_FRAMES = 3         # QUAVER_HOME_FRAMES: a slide's offsets are 12 px apart
+SLIDE = 48            # the rows' pitch
 CARD_END = 142        # the card's lower edge: the slide is cut off there
 FADE_H = 18           # fade.bmp
-ROW1, ROW2 = 148, 196  # the rows' tops
+ROW1, ROW2 = 148, 196  # the rows' tops at rest
 SCREEN_H = 240
-# Line's icons (titles.bmp, 1-based frames): the note (Icon_Audio), the
-# broadcast mast (Icon_Radio_screen), the gear (Icon_System_menu), the
-# speaking face (Icon_Voice, Daily Briefing's Home item)
-ICON_MUSIC, ICON_PODCASTS, ICON_SETTINGS, ICON_BRIEFING = 1, 29, 25, 23
+# Line's icons (titles.bmp, 1-based frames) for the resume card's no-art
+# tile: the note (Icon_Audio), the broadcast mast (Icon_Radio_screen)
+ICON_MUSIC, ICON_PODCASTS = 1, 29
 
 
 def qh(op, v):
     return '%%if(%%Qh,%s,%d)' % (op, v)
 
 
-def frame_d(i, slide=SLIDE):
-    """The slide's frame i (0-based): how far the rows have moved up."""
-    return slide * (i + 1) // (len(QH_SLIDE) + 1)
+def pos_top(p):
+    return QH_POS0 + QH_STEP * p
 
 
 def cut_label(top):
     """The frame number of the row.bmp / titles.bmp labels (home_images())
     that cut off a row whose top is at top at the card's edge."""
-    for i in range(len(QH_SLIDE)):
-        if ROW1 - frame_d(i) == top:
-            return i + 1
-    raise ValueError('no cut images for a row at %d' % top)
+    k = (ROW1 - top) // QH_STEP
+    if top >= CARD_END or not 1 <= k <= QH_FRAMES or ROW1 - QH_STEP * k != top:
+        raise ValueError('no cut images for a row at %d' % top)
+    return k
 
 
 def home_list(c):
-    """Home's list viewports (B1-T35, B1-T51): borders, the card's art, the
-    rows' icons and names, and the slide's frames. They are all drawn by a
-    list draw, in this order, so the later ones are on top: the slide's
-    frames rely on that. The card's own text and progress follow playback
-    and are the status bar's (home()).
+    """Home's list viewports (B1-T35, B1-T51, KM-T02): borders, the card's
+    art, the rows' icons and names, and the slide's frames. They are all
+    drawn by a list draw, in this order, so the later ones are on top. The
+    card's own text and progress follow playback and are the status bar's
+    (home()).
 
-    The card stays put. Music and Podcasts are rows under it, and Settings
-    is under them: when Settings is selected the rows have moved up one
-    row, Music under the card and Podcasts into Music's place, uncovering
-    Settings, which has no border: its name is in the accent instead. The
-    firmware draws the move in three frames (%Qh 4-6, 12 px each); in
-    them the rows are row.bmp, cut off at the card's lower edge (an image
-    drawn at a negative y in a viewport that starts there), under the fade
-    (fade.bmp), and drawn after Settings, which they hide."""
+    The card stays put; under it, two rows at a time (positions 3 and 7),
+    the firmware's (apps/quaver_list.c): Music and Podcasts, then the hidden
+    part (Daily Briefing, Kids Mode, Settings; or Leave Kids Mode), which
+    the wheel's extra travel past the last row uncovers by sliding the rows
+    up. The hidden part's last row has no border: its name is in the accent
+    instead. A slide is drawn in three frames (%Qh 3), every row moving
+    together: those under the card's edge are row.bmp and titles.bmp cut
+    off there (an image drawn at a negative y in a viewport that starts
+    there), under the fade (fade.bmp); those at the bottom are cut off by
+    the viewport's height. A name is drawn only whole."""
     a = HOME[1:]
-    steady_a = '%s' % qh('<', QH_SLIDE[0])[1:]
     out = ["#\n# Home (B1-T35, B1-T51): the borders of the card and the rows, in\n"
            "# the accent on the selected one; then the card's cover or the\n"
            "# no-art tile, with Now Playing's rounded corners\n"]
     # the card
     out.append('%%Vl(i,16,%d,288,112,-)%%Vb(%s)\n%%?%s<%%?%s<%%x9(G)|%%x9(F)>>\n'
                % (30 - LIST_Y, c['bg'], a, qh('=', QH_CARD)[1:]))
-    # row 1: Music (selected or not), or Podcasts once slid up
-    out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n%%?and(%s,%%or(%s,%s))<%%?%s<%%x9(G)|%%x9(F)>>\n'
-               % (ROW1 - LIST_Y, c['bg'], HOME, qh('<', QH_SLIDE[0]),
-                  qh('=', QH_SETTINGS), qh('=', QH_MUSIC)[1:]))
-    # or Daily Briefing, slid up with it (DB-T14)
-    out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n%%?and(%s,%%or(%s,%s))<%%?%s<%%x9(G)|%%x9(F)>>\n'
-               % (ROW1 - LIST_Y, c['bg'], HOME, qh('=', QH_BRIEFING),
-                  qh('=', QH_BRIEFING_SETTINGS), qh('=', QH_BRIEFING)[1:]))
-    # row 2: Podcasts; nothing once slid up (Settings has no border)
-    out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n%%?and(%s,%s)<%%?%s<%%x9(G)|%%x9(F)>>\n'
-               % (ROW2 - LIST_Y, c['bg'], HOME, qh('<', QH_SLIDE[0]),
-                  qh('=', QH_PODCASTS)[1:]))
+
+    def qq(p, op, v):
+        return '%%if(%%Qq(%d),%s,%d)' % (p, op, v)
+
+    # the rows at rest: a border unless the row is the plain one
+    for top in (ROW1, ROW2):
+        p = (top - QH_POS0) // QH_STEP
+        out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n'
+                   '%%?and(%s,%s,%s,%s)<%%?%s<%%x9(G)|%%x9(F)>>\n'
+                   % (top - LIST_Y, c['bg'], HOME, qh('<', QH_SLIDE),
+                      qq(p, '>', 0), qq(p, '<', 3), qq(p, '=', 2)[1:]))
     # the art, rounded by %Qu (B1-T66): the page colour (%Vf) blended
     # over its corners each time it's drawn
     out.append('%%Vl(i,29,%d,78,78,-)%%Vb(%s)%%Vf(%s)\n%%?%s<%%?C<%%Cd%%Qu(%d)|%%xd(N)>>\n'
                % (38 - LIST_Y, c['bg'], c['bg'], a, ART_R))
 
-    def icon(y, frame, cond, label='T', h=24, x=30):
-        return ('%%Vl(i,%d,%d,24,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(%s,%d)>\n'
-                % (x, y - LIST_Y, h, c['bg'], HOME, cond, label, frame))
+    def icon(y, p, cond, label='T', h=24):
+        return ('%%Vl(i,30,%d,24,%d,-)%%Vb(%s)\n%%?and(%s,%s,%s)<%%xd(%s,%%Qz(%d))>\n'
+                % (y - LIST_Y, h, c['bg'], HOME, cond, qq(p, '>', 0), label, p))
 
-    def name(y, text, col, cond):
-        return ('%%Vl(i,66,%d,220,23,3)%%Vb(%s)%%Vf(%s)\n%%?and(%s,%s)<%s>\n'
-                % (y - LIST_Y, c['bg'], col, HOME, cond, text))
+    def name(y, p, col, cond):
+        return ('%%Vl(i,66,%d,220,23,3)%%Vb(%s)%%Vf(%s)\n%%?and(%s,%s)<%%QH(%d)>\n'
+                % (y - LIST_Y, c['bg'], col, HOME, cond, p))
 
-    out.append('#\n# The rows: Music and Podcasts, or (slid up) Podcasts and Settings,\n'
-               '# its name in the accent. Line\'s icons in the text colour.\n')
-    a_cond, b_cond = qh('<', QH_SLIDE[0]), qh('=', QH_SETTINGS)
-    out.append(icon(ROW1 + 9, ICON_MUSIC, a_cond))
-    out.append(icon(ROW2 + 9, ICON_PODCASTS, a_cond))
-    out.append(icon(ROW1 + 9, ICON_PODCASTS, b_cond))
-    out.append(icon(ROW2 + 9, ICON_SETTINGS, b_cond))
-    out.append(name(ROW1 + 10, 'Music', c['fg'], a_cond))
-    out.append(name(ROW2 + 10, 'Podcasts', c['fg'], a_cond))
-    out.append(name(ROW1 + 10, 'Podcasts', c['fg'], b_cond))
-    out.append(name(ROW2 + 10, 'Settings', ACC, b_cond))
-    # DB-T14: (slid up) Daily Briefing and Settings, Settings's name in the
-    # accent when it's selected
-    c_cond = '%%or(%s,%s)' % (qh('=', QH_BRIEFING), qh('=', QH_BRIEFING_SETTINGS))
-    out.append(icon(ROW1 + 9, ICON_BRIEFING, c_cond))
-    out.append(icon(ROW2 + 9, ICON_SETTINGS, c_cond))
-    out.append(name(ROW1 + 10, 'Daily Briefing', c['fg'], c_cond))
-    out.append(name(ROW2 + 10, 'Settings', c['fg'], qh('=', QH_BRIEFING)))
-    out.append(name(ROW2 + 10, 'Settings', ACC, qh('=', QH_BRIEFING_SETTINGS)))
+    out.append('#\n# The rows at rest (%Qh 1-2): their icons, in the text colour,\n'
+               '# and names, the plain row\'s in the accent when it\'s selected\n')
+    rest = qh('<', QH_SLIDE)
+    for top in (ROW1, ROW2):
+        p = (top - QH_POS0) // QH_STEP
+        out.append(icon(top + 9, p, rest))
+        out.append(name(top + 10, p, c['fg'],
+                        '%s,%s,%s' % (rest, qq(p, '>', 0), qq(p, '<', 4))))
+        out.append(name(top + 10, p, ACC, '%s,%s' % (rest, qq(p, '=', 4))))
 
-    out.append('#\n# The slide\'s frames (%Qh 4-6): Settings, then the rows over it,\n'
-               '# moved up by d, Music cut off at the card\'s edge; the fade on top\n')
-    for i, v in enumerate(QH_SLIDE):
-        d = frame_d(i)
-        f = qh('=', v)
-        out.append('# %d px\n' % d)
-        out.append(icon(ROW2 + 9, ICON_SETTINGS, f))
-        out.append(name(ROW2 + 10, 'Settings', ACC, f))
-        # Podcasts: whole
-        out.append('%%Vl(i,16,%d,288,42,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(row)>\n'
-                   % (ROW2 - d - LIST_Y, c['bg'], HOME, f))
-        out.append(icon(ROW2 + 9 - d, ICON_PODCASTS, f))
-        out.append(name(ROW2 + 10 - d, 'Podcasts', c['fg'], f))
-        # Music: what is below the card's edge
-        top = ROW1 - d
-        out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(row%d)>\n'
-                   % (CARD_END - LIST_Y, top + 42 - CARD_END, c['bg'], HOME, f, i + 1))
-        iy = top + 9
-        if iy + 24 > CARD_END:
-            out.append(icon(CARD_END, ICON_MUSIC, f, 'icon%d' % (i + 1), iy + 24 - CARD_END))
-        if top + 10 >= CARD_END:    # a name can't be cut: only whole
-            out.append(name(top + 10, 'Music', c['fg'], f))
-        out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(fade)>\n'
-                   % (CARD_END - LIST_Y, FADE_H, c['bg'], HOME, f))
-
-    out.append('#\n# DB-T14: the slide\'s frames with Daily Briefing (%Qh 10-12): the\n'
-               '# four rows move up together by d, Music and Podcasts under the\n'
-               '# card (cut off at its edge, the fade on top), Daily Briefing and\n'
-               '# Settings in from the bottom of the screen (cut off there)\n')
-
-    def moving(top, label, frame, f, border=True):
-        # a row that moves: cut off at the card's edge (or gone under it),
-        # whole, or cut off at the bottom of the screen (or not there yet).
-        # A name is drawn only whole.
+    out.append('#\n# The slide\'s frames (%Qh 3): the rows wherever they are, cut off\n'
+               '# at the card\'s edge (the fade on top) or the bottom of the screen\n')
+    f = qh('=', QH_SLIDE)
+    for p in range(QH_POSITIONS):
+        # only where there's a row: an empty name line would still clear
+        # its line, over the row above it
+        here = '%s,%s' % (f, qq(p, '>', 0))
+        top = pos_top(p)
         if top + 42 <= CARD_END or top >= SCREEN_H:
-            return
+            continue
+        out.append('# %d px\n' % top)
+        border = '%s,%s' % (f, qq(p, '=', 1))
         if top < CARD_END:
             k = cut_label(top)
-            if border:
-                out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(row%d)>\n'
-                           % (CARD_END - LIST_Y, top + 42 - CARD_END, c['bg'], HOME, f, k))
+            out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(row%d)>\n'
+                       % (CARD_END - LIST_Y, top + 42 - CARD_END, c['bg'], HOME, border, k))
             if top + 9 + 24 > CARD_END:
-                out.append(icon(CARD_END, frame, f, 'icon%d' % k, top + 9 + 24 - CARD_END))
+                if top + 9 < CARD_END:
+                    out.append(icon(CARD_END, p, f, 'icon%d' % k, top + 9 + 24 - CARD_END))
+                else:
+                    out.append(icon(top + 9, p, f))
             if top + 10 >= CARD_END:
-                out.append(name(top + 10, label, c['fg'], f))
-            return
-        h = min(42, SCREEN_H - top)
-        if border:
-            out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(row)>\n'
-                       % (top - LIST_Y, h, c['bg'], HOME, f))
+                out.append(name(top + 10, p, c['fg'], here))
+            continue
+        out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(row)>\n'
+                   % (top - LIST_Y, min(42, SCREEN_H - top), c['bg'], HOME, border))
         if top + 9 < SCREEN_H:
-            out.append(icon(top + 9, frame, f, h=min(24, SCREEN_H - top - 9)))
+            out.append(icon(top + 9, p, f, h=min(24, SCREEN_H - top - 9)))
         if top + 10 + 23 <= SCREEN_H:
-            out.append(name(top + 10, label, c['fg'], f))
-
-    for i, v in enumerate(QH_SLIDE2):
-        d = frame_d(i, SLIDE2)
-        f = qh('=', v)
-        out.append('# %d px\n' % d)
-        moving(ROW1 - d, 'Music', ICON_MUSIC, f)
-        moving(ROW2 - d, 'Podcasts', ICON_PODCASTS, f)
-        moving(ROW2 + SLIDE - d, 'Daily Briefing', ICON_BRIEFING, f)
-        moving(ROW2 + 2 * SLIDE - d, 'Settings', ICON_SETTINGS, f, border=False)
-        out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(fade)>\n'
-                   % (CARD_END - LIST_Y, FADE_H, c['bg'], HOME, f))
+            out.append(name(top + 10, p, c['fg'], here))
+    out.append('%%Vl(i,16,%d,288,%d,-)%%Vb(%s)\n%%?and(%s,%s)<%%xd(fade)>\n'
+               % (CARD_END - LIST_Y, FADE_H, c['bg'], HOME, f))
     return ''.join(out)
 
 
@@ -409,10 +367,10 @@ def home_images():
     file once, however many labels use it). Labels of one or two letters
     would be read as %xd(Aa), image A's subimage a."""
     out = ['%xl(row,row.bmp,0,0)\n']
-    for i in range(len(QH_SLIDE)):
-        d = frame_d(i)
-        out.append('%%xl(row%d,row.bmp,0,%d)\n' % (i + 1, ROW1 - d - CARD_END))
-        out.append('%%xl(icon%d,titles.bmp,0,%d,32)\n' % (i + 1, ROW1 + 9 - d - CARD_END))
+    for k in range(1, QH_FRAMES + 1):
+        top = ROW1 - QH_STEP * k
+        out.append('%%xl(row%d,row.bmp,0,%d)\n' % (k, top - CARD_END))
+        out.append('%%xl(icon%d,titles.bmp,0,%d,32)\n' % (k, top + 9 - CARD_END))
     out.append('%xl(fade,fade.bmp,0,0)\n')
     return ''.join(out)
 
@@ -431,11 +389,11 @@ def home(c):
 # by the control viewport above. The borders, the art and the rows are list
 # viewports (above).
 %%Vl(h,117,38,175,27,3)%%Vb(%(bg)s)%%Vf(%(fg)s)
-%%s%%?mp<Nothing playing|%%?it<%%it|%%fn>>%(redraw)s
+%%s%%?mp<%%?if(%%QK,=,2)<Nothing here yet|Nothing playing>|%%?it<%%it|%%fn>>%(redraw)s
 %%Vl(h,117,68,175,20,4)%%Vb(%(bg)s)%%Vf(%(mute)s)
-%%s%%?mp<Pick something in|%%?ia<%%ia|%%?iA<%%iA|>>>%(redraw)s
+%%s%%?mp<%%?if(%%QK,=,2)<Ask a grown-up|Pick something in>|%%?ia<%%ia|%%?iA<%%iA|>>>%(redraw)s
 %%Vl(h,117,90,175,18,5)%%Vb(%(bg)s)%%Vf(%(mute)s)
-%%s%%?mp<Music or Podcasts|%%?id<%%id|>>%(redraw)s
+%%s%%?mp<%%?if(%%QK,=,2)<|Music or Podcasts>|%%?id<%%id|>>%(redraw)s
 %%Vl(h,29,124,262,10,-)%%Vb(%(bg)s)
 %%?mp<%%pb(0,0,262,10,nobar,backdrop,O)|%%pb(0,0,262,10,image,S,backdrop,O)>
 """ % dict(redraw=REDRAW, **c)

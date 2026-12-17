@@ -719,10 +719,11 @@ MENUITEM_RETURNVALUE(quaver_briefing, QUAVER_BRIEFING_NAME,
 /* quaver (KM-T02): Kids Mode. Home's hidden part has Kids Mode above
  * Settings; while it's on, Home is Player, Music (the allowed music),
  * Podcasts (the allowed shows) and, hidden, Leave Kids Mode. */
+/* the footprints (Icon_Preset), and the arrow back (Icon_Reverse_Cursor) */
 MENUITEM_RETURNVALUE(kids_item, QUAVER_KIDS_NAME, GO_TO_QUAVER_KIDS,
-                     NULL, Icon_Questionmark);
+                     NULL, Icon_Preset);
 MENUITEM_RETURNVALUE(kids_leave_item, QUAVER_KIDS_LEAVE_NAME,
-                     GO_TO_QUAVER_KIDS, NULL, Icon_Questionmark);
+                     GO_TO_QUAVER_KIDS, NULL, Icon_Reverse_Cursor);
 #ifdef HAVE_TAGCACHE
 MENUITEM_RETURNVALUE(kids_music_item, QUAVER_MUSIC_NAME,
                      GO_TO_QUAVER_KIDS_MUSIC, item_callback, Icon_Audio);

@@ -416,10 +416,11 @@ the companion it says so and stays off.
   an allowed show's episode.
 - Hidden past *Podcasts*: **Leave Kids Mode**, which asks for the PIN.
 
-*Music* or *Podcasts* is hidden while nothing in it is allowed. With nothing allowed at all, Home has the card and
-*Leave Kids Mode*, and *Music* says *Nothing here yet. Ask a grown-up.* if it's opened with nothing of its list on the
-card. *Settings*, *Daily Briefing* and *Kids Mode* itself aren't on the kids Home, and hold OK opens no menu, so
-nothing can be deleted or edited.
+*Music* or *Podcasts* is hidden while nothing in it is allowed, and the other one moves up. With nothing allowed at
+all, the card says *Nothing here yet* / *Ask a grown-up* (in Line) and *Leave Kids Mode* is the only row; *Music* also
+says *Nothing here yet. Ask a grown-up.* if its items are allowed but none of them is on the card. *Settings*, the
+Library, *Daily Briefing*, the Bible and *Kids Mode* itself aren't on the kids Home, and hold OK opens no menu, so
+nothing can be deleted or edited. Line, Orbit, light and dark and every accent show the same items.
 
 **Adding and removing on the player.** With Kids Mode off, hold OK on a playlist (*Music → Playlists*), an album or
 an artist (in any of Music's lists), or a show (in *Podcasts*): the menu's first row is **Add to Kids Mode**, or

@@ -1478,7 +1478,7 @@ const char *get_token_value(struct gui_wps *gwps,
                 *intval = jump + 1;
             return jump_text[jump];
         }
-        /* quaver (B1-T51): what Line's Home shows, %if(%Qh,=,7) */
+        /* quaver (B1-T51): what Line's Home shows, %if(%Qh,=,3), QUAVER_HOME_* */
         case SKIN_TOKEN_QUAVER_HOME:
         {
             int layout = quaver_home_layout();
@@ -1539,6 +1539,35 @@ const char *get_token_value(struct gui_wps *gwps,
                                              token->value.i >> 8,
                                              vp->width, vp->font,
                                              buf, buf_size);
+        }
+        /* quaver (KM-T02): Line's Home, the row at a position */
+        case SKIN_TOKEN_QUAVER_HOME_ROW_NAME:
+        case SKIN_TOKEN_QUAVER_HOME_ROW_STYLE:
+        case SKIN_TOKEN_QUAVER_HOME_ROW_ICON:
+        {
+            int style, icon;
+            const char *name = quaver_home_row(token->value.i, &style, &icon);
+            int v = token->type == SKIN_TOKEN_QUAVER_HOME_ROW_STYLE ? style
+                  : token->type == SKIN_TOKEN_QUAVER_HOME_ROW_ICON ? icon : 0;
+            if (token->type == SKIN_TOKEN_QUAVER_HOME_ROW_NAME)
+                return name;
+            if (intval)
+                *intval = v;
+            if (!v)
+                return NULL;
+            snprintf(buf, buf_size, "%d", v);
+            return buf;
+        }
+        /* quaver (KM-T02): Kids Mode on (1), with nothing allowed (2) */
+        case SKIN_TOKEN_QUAVER_KIDS:
+        {
+            int state = quaver_kids_home_state();
+            if (intval)
+                *intval = state;
+            if (!state)
+                return NULL;
+            snprintf(buf, buf_size, "%d", state);
+            return buf;
         }
         /* quaver (B1-T62): the podcast chapter playing */
         case SKIN_TOKEN_QUAVER_CHAPTER:

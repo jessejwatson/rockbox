@@ -396,3 +396,13 @@ int quaver_kids_menu(const char *title)
 }
 
 #endif /* HAVE_TAGCACHE */
+
+int quaver_kids_home_state(void)
+{
+    if (!quaver_kids_active())
+        return 0;
+    for (int kind = 0; kind < QUAVER_KIDS_KINDS; kind++)
+        if (quaver_kids_count(kind) > 0)
+            return 1;
+    return 2;
+}

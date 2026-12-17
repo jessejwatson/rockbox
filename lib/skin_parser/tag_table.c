@@ -277,6 +277,17 @@ static const struct tag_info legal_tags[] =
      * rounded rectangle of `radius` px is filled with the viewport's
      * foreground colour (the page), anti-aliased over the art (as %Qv) */
     TAG(SKIN_TOKEN_QUAVER_ART_ROUND,         "Qu" , "I", SKIN_REFRESH_STATIC|NOBREAK),
+    /* quaver (KM-T02): Line's Home, the row at position n (0 to 10, tops
+     * 112 to 232 px, 12 px apart; QUAVER_HOME_* in apps/quaver.h): %QH(n)
+     * its name, %Qq(n) its look (1 bordered, 2 that selected, 3 plain, 4
+     * that selected), %Qz(n) its icon's frame in titles.bmp (from 1, for
+     * %xd(T,%Qz(n))); nothing where there's no row */
+    TAG(SKIN_TOKEN_QUAVER_HOME_ROW_NAME,     "QH" , "I", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_QUAVER_HOME_ROW_STYLE,    "Qq" , "I", SKIN_REFRESH_DYNAMIC),
+    TAG(SKIN_TOKEN_QUAVER_HOME_ROW_ICON,     "Qz" , "I", SKIN_REFRESH_DYNAMIC),
+    /* quaver (KM-T02): Kids Mode, %if(%QK,=,2): 1 on, 2 on with nothing
+     * allowed */
+    TAG(SKIN_TOKEN_QUAVER_KIDS,              "QK" , "", SKIN_REFRESH_DYNAMIC),
 
     /* This uses the bar tag params also but the first item can be a string
      * and we don't allow no params. */
