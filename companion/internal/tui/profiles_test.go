@@ -3,7 +3,11 @@
 package tui
 
 import (
+	"os"
+	"strings"
 	"testing"
+
+	"quaver/internal/briefing"
 
 	"quaver/internal/config"
 )
@@ -15,6 +19,20 @@ func (c *pc) feed(url string) {
 	if err := c.m.env.Cfg.Save(); err != nil {
 		c.t.Fatal(err)
 	}
+}
+
+func (c *pc) brief(yaml string) {
+	c.t.Helper()
+	c.on()
+	if err := os.WriteFile(briefing.Path(), []byte(yaml), 0o600); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+func (c *pc) briefing() string {
+	c.on()
+	b, _ := os.ReadFile(briefing.Path())
+	return string(b)
 }
 
 func (c *pc) updateFeed() string {
@@ -92,6 +110,26 @@ func TestProfilesTwoComputers(t *testing.T) {
 	b.press("y")
 	b.shows("Agreed")
 	if b.updateFeed() != "https://updates.example/new.json" {
+		t.Error("not agreed")
+	}
+
+	// a program A's briefing runs: the same, and its command line is shown
+	a.brief("sections: [{id: backup, kind: command, title: Backup, enabled: true, command: [/opt/backup, --quiet]}]")
+	a.look()
+	b.look()
+	if strings.Contains(b.briefing(), "/opt/backup") {
+		t.Fatal("the program was taken without an OK")
+	}
+	b.press("esc", "esc")
+	b.home()
+	b.press("v")
+	b.choose("Profiles")
+	b.selectProfile("Studio")
+	b.press("enter")
+	b.shows("Programs it runs", "/opt/backup --quiet", "y agree")
+	b.shot("A program waits for an OK")
+	b.press("y")
+	if !strings.Contains(b.briefing(), "/opt/backup") {
 		t.Error("not agreed")
 	}
 
