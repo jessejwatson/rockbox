@@ -228,6 +228,8 @@ self-contained.
 | `apps/gui/skin_engine/skin_render.c` | KM-T07 | Under `#ifdef QUAVER`: `%QD` in a skinned-list draw (the colours at once; the draw after the viewport's lines, as the resume card's, by `quaver_home_draw_skin()`, which finds the skin's images by label and the album art at the skin's `%Cl`). A `%Vd` group that hides in a Home slide's frame isn't cleared (the list draw has just drawn that frame under it) and its scrolling lines stop |
 | `apps/debug_menu.c` | KM-T07 | Under `#ifdef QUAVER`: *Quaver: Home slide frames*, the frames' draw times of Home's slide, the last and since boot |
 | `apps/root_menu.c` | SFS-T05 | Under `#ifdef QUAVER`: the kids Home (`kids_home[]`) has the *Sounds* item after *Podcasts*; `wpsscrn()` opens Sounds' Now Playing in Kids Mode too while sounds are on the kids Home |
+| `apps/SOURCES` | B1-T75 | Build `quaver_volume.c` when `QUAVER` |
+| `apps/settings.h`, `apps/settings_list.c` | B1-T75 | Under `#ifdef QUAVER` (inside `HAVE_PITCHCONTROL`): `quaver_volume[4]` in `global_status`, kept in `.resume.cfg` as `music volume:`, `podcast volume:`, `briefing volume:` and `sounds volume:` (default unset: the volume there is) |
 
 ## Known issues
 

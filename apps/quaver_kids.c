@@ -653,7 +653,7 @@ static void volume_apply(void)
     if (cfg.volume)
         v = MAX(sound_min(SOUND_VOLUME), MIN(v, cfg.volume_max));
     global_settings.volume_limit = applied_limit = v;
-    sound_set_volume(global_status.volume); /* down to it, if it's over */
+    quaver_volume_limit_changed();  /* down to it, if it's over (B1-T75) */
 }
 
 static void stop_for_limit(void)
@@ -687,6 +687,7 @@ static void count(bool playing)
 /* Power off, or the computer is about to take the card (apps/misc.c) */
 void quaver_kids_flush(void)
 {
+    quaver_volume_flush();  /* B1-T75: here as it's the first thing saved */
     if (!active || away)
         return;
     count(true);
@@ -1048,7 +1049,7 @@ bool quaver_kids_set(bool on)
     else
     {
         global_settings.volume_limit = st.volume_limit;
-        sound_set_volume(global_status.volume);
+        quaver_volume_limit_changed();  /* each kind's own again (B1-T75) */
         settings_save();
         call_storage_idle_notifys(true); /* now: not the cap after a crash */
     }

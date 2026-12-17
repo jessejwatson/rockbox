@@ -1391,6 +1391,48 @@ Library list and *Settings → Behaviour* (a setting row with the same icon as S
 | Light | ![](screenshots/now-playing-menu/orbit-light-menu.png) | ![](screenshots/now-playing-menu/orbit-light-like.png) | ![](screenshots/now-playing-menu/orbit-light-liked.png) | ![](screenshots/now-playing-menu/orbit-light-library.png) | ![](screenshots/now-playing-menu/orbit-light-behaviour.png) |
 | Dark | ![](screenshots/now-playing-menu/orbit-dark-menu.png) | ![](screenshots/now-playing-menu/orbit-dark-like.png) | ![](screenshots/now-playing-menu/orbit-dark-liked.png) | ![](screenshots/now-playing-menu/orbit-dark-library.png) | ![](screenshots/now-playing-menu/orbit-dark-behaviour.png) |
 
+### A volume for each section (B1-T75)
+
+Music, podcasts, the Daily Briefing and Sounds each have a volume: the speed's kinds (`quaver_speed_kind_of()`), in
+`global_status.quaver_volume[]` (`music volume:`, `podcast volume:`, `briefing volume:`, `sounds volume:` in
+`.resume.cfg`). `apps/quaver_volume.c`.
+
+- **No hook in the callers.** The wheel, buttons, menus, screens and accessories all set `global_status.volume`, and
+  still do. It's the volume of the kind playing, or played last. The module remembers the value it last put there; a
+  different one, at the next action update, before a change of kind or before a save, is the user's, for that kind.
+- **First run.** The settings' default is *unset* (`QUAVER_VOLUME_UNSET`), which takes the volume there is. The same
+  after *Reset Settings*. At boot the kind that played last (`speed podcast:`) is put.
+- **The limit isn't a change.** The saved volume is the one asked for, and `sound_set_volume()` holds the one put to
+  Volume Limit or Kids Mode's cap. A value brought down to a limit lowered since isn't taken as the user's. When the
+  limit changes (`quaver_volume_limit_changed()`, or the tick sees it), the kind's own volume is put again within it.
+- **Temporary volumes.** Sounds' fade holds the module off (`quaver_volume_hold()`); ending it puts Sounds' own volume
+  back, unless another kind has taken over, which ends the hold. The volume buttons in the fade do change Sounds'
+  volume. An accessory's mute leaves `global_status.volume` alone, and a change of kind while muted stays muted. While
+  the player is a USB sound card nothing is kept, and the kind's volume comes back after.
+- **When it changes.** Speed is applied before a track is decoded; volume acts on what's heard, so the old track must be
+  gone first. From quaver.c's existing handlers (no new event slot, as for speed):
+  - `START_PLAYBACK`, from stopped: the kind of the playlist's track. The briefing's next tracks start this way.
+  - `TRACK_FINISH` of a pick: stock drops the old track's queued audio (up to 2 s) just after this event. It's dropped
+    here, then 50 ms for what the mixer has already taken (12 ms on the H2, 46 ms in the simulator), then the volume.
+    So a crossfade doesn't cross from one kind to another on a pick.
+  - `TRACK_FINISH` of Next / Prev: the playlist hasn't moved yet, so the new track isn't known. If a track next to this
+    one is of another kind, the quietest of their volumes stands in until the tick sees the new track playing: the
+    playlist's current track and the one shown are the same only once the skip is done.
+  - `TRACK_FINISH` of an automatic change, only in a playlist that mixes kinds: sent as the new track starts. Its kind
+    is looked up in the old one's last 10 s, so no card read delays it.
+  - The tick puts right anything these missed.
+
+Simulator, SDL `disk` audio driver, a tone of its own for each kind (1, 2, 3, 4 kHz) and volumes -20, -35, -12 and
+-45 dB. Each 5 ms of the recording was checked for its tone and level: "too loud" is over 3 dB above that kind's own.
+
+| Change | Result |
+|---|---|
+| 36 picks among the four, some after a stop | 0 too loud (without the 50 ms: about 20 ms of the old track at the new volume) |
+| Next / Prev in a playlist of all four, single and in quick bursts | 0 too loud |
+| The briefing, then `briefing-next.m3u8`: an episode; a song with `#QUAVER-KIND:podcast` | 0 too loud; both at the podcast volume |
+| Automatic, music → podcast and briefing → podcast in one playlist | the first 20–75 ms at the old volume, varying from run to run (the simulator's output goes in 23 ms blocks, the H2's in 6 ms ones; not measured there) |
+| Sounds' fade: switched, stopped, changed, turned off in the middle, and to its end | Sounds' own volume every time after |
+
 ### Sleep timer picker (B1-T26, B1-T29)
 
 OK on the menu's Sleep Timer row, or on *Settings → Behaviour → Sleep Timer*, opens the picker
