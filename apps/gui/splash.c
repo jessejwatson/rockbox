@@ -35,6 +35,9 @@
 #ifndef BOOTLOADER
 #include "misc.h" /* get_current_activity */
 #endif
+#if defined(QUAVER) && !defined(BOOTLOADER) /* quaver: B1-T79 */
+#include "quaver.h"
+#endif
 
 static long progress_next_tick, talked_tick;
 
@@ -375,6 +378,13 @@ void splashf(int ticks, const char *fmt, ...)
     /* If fmt is a lang ID then get the corresponding string (which
        still might contain % place holders). */
     fmt = P2STR((unsigned char *)fmt);
+#if defined(QUAVER) && !defined(BOOTLOADER) /* quaver: B1-T79, Quaver's own toast or panel */
+    va_start(ap, fmt);
+    bool quaver_done = quaver_splash(ticks, 0, 0, fmt, ap);
+    va_end(ap);
+    if (quaver_done)
+        return;
+#endif
     FOR_NB_SCREENS(i)
     {
         struct screen * screen = &(screens[i]);
@@ -429,6 +439,13 @@ void splash_progress(int current, int total, const char *fmt, ...)
     /* If fmt is a lang ID then get the corresponding string (which
        still might contain % place holders). */
     fmt = P2STR((unsigned char *)fmt);
+#if defined(QUAVER) && !defined(BOOTLOADER) /* quaver: B1-T79 */
+    va_start(ap, fmt);
+    bool quaver_done = quaver_splash(0, current, MAX(total, 1), fmt, ap);
+    va_end(ap);
+    if (quaver_done)
+        return;
+#endif
     FOR_NB_SCREENS(i)
     {
         struct screen * screen = &(screens[i]);
