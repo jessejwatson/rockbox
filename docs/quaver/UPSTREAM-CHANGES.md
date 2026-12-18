@@ -249,6 +249,11 @@ self-contained.
 
 ## Known upstream limitations (not changed)
 
+- **The simulator ignores `kill` while the screen is off** (B1-T77; `firmware/target/hosted/sdl/button-sdl.c`,
+  simulator only). SDL turns SIGTERM into its quit event only when the event thread wakes, and `gui_message_loop()`
+  waits in `SDL_WaitEvent()` with no timeout, so with the screen dark nothing wakes it and the simulator never turns
+  off. Close the window, hold POWER, or move the mouse over it first. The player is unaffected: its ways of turning
+  off go through `queue_broadcast(SYS_POWEROFF)`. See DESIGN.md, *Turning off with the screen off*.
 - In a level with a format (for example Artists → album), **`[All tracks]`** lists the tracks with that level's format,
   so they show as "Album (Year)" rather than titles. This is upstream behaviour in `tagtree.c` `retrieve_entries()`.
   Use the album rows instead.

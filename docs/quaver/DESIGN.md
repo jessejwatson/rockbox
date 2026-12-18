@@ -2223,6 +2223,63 @@ boot:
 - `audio_hard_stop()`: only before a reboot into new firmware (`misc.c`, `filetree.c`).
 - USB and charging at boot: USB stops playback (stock), and a charger does nothing to it.
 
+## Turning off with the screen off (B1-T77)
+
+**The report.** In the simulator, with the screen off (by POWER or by *Screen Timeout*), `kill <pid>` left the main
+thread in `get_action()`: the simulator never exited and the resume point wasn't saved. The worry was that on an
+H2, *Auto Power Off* or holding POWER with the screen off might lose the position and never turn off.
+
+**The cause: the simulator's SDL event loop, not the player.** SDL turns SIGTERM (and SIGINT) into an `SDL_QUIT`
+event only when its event thread pumps events. The simulator's `gui_message_loop()`
+(`firmware/target/hosted/sdl/button-sdl.c`, stock) waits in `SDL_WaitEvent()` with no timeout. While the screen is
+on, each LCD update wakes it, so the quit is seen within a second or so and goes on through `sdl_sys_quit()` →
+`sys_poweroff()`. With the screen dark nothing is drawn, nothing wakes that thread, and the signal waits there.
+A gdb trace shows `sys_poweroff()` never called after the SIGTERM. Moving the mouse over the window, or closing the
+window (a real `WM_DELETE_WINDOW`), wakes it, and it then turns off normally and saves. It's the same on
+quaver-beta with nothing ever played.
+
+Nothing in Quaver's screen-off code is involved. `action_poll_button()` (stock) hands `SYS_` events straight to
+the caller before the USA-T09 power button (`quaver_power_button()` in `do_softlock()`) and UTL-T25's first press
+(`quaver_wake_only()`) run, and `do_backlight()`'s `quaver_dark` return only skips the backlight. On the player,
+every way of turning off is `sys_poweroff()` → `queue_broadcast(SYS_POWEROFF)`, which reaches the UI thread's queue
+with the screen on or off. Each Quaver screen with its own loop (the pickers, Sounds, the Kids Mode PIN, the text
+viewer, the resume wait of UTL-T22/B1-T78) passes what it doesn't use to `default_event_handler()`, and battery
+care's thread answers `SYS_POWEROFF` itself. So there's no code change. The simulator's loop is stock and only
+the simulator has it, so it isn't changed either.
+
+**Testing in the simulator:** to turn the simulator off with the screen off, **close its window, don't kill it**:
+hold POWER (Escape) for 4 s, or send the window a close (`WM_DELETE_WINDOW`; under Xvfb with no window manager,
+`xdotool windowclose` and `wmctrl -c` don't send one, but a few lines of python-xlib do), or move the mouse over the
+window before `kill`. Each of those shuts down cleanly and writes `.resume.cfg.new`. A scripted run that edits
+`config.cfg` between boots should edit `config.cfg.new` too: a clean shutdown leaves the settings there, and
+`settings.c` swaps that in at the next boot over the edit. Likewise don't delete `.resume.cfg.new` between
+boots: it holds the point just saved, and without it the next boot resumes from the older `.resume.cfg`.
+
+**Checked in the simulator** (a test hook, not committed, started what plays). Each way of turning off, with the
+screen on and with it gone off after *Screen Timeout* (5 s), turned off and saved the resume point (the same
+position at the next boot), playing and paused:
+
+| Way of turning off | Song | Episode | Daily Briefing | Sound |
+|---|---|---|---|---|
+| Hold POWER | ✓ playing | ✓ paused | | |
+| Sleep timer | ✓ playing | | ✓ paused | |
+| Sounds' timer ending (fade, then off) | | | | ✓ playing |
+| *Auto Power Off* (1 min) | ✓ paused | ✓ stopped | ✓ paused | ✓ paused |
+| Low battery (shutoff level raised past the simulated battery) | ✓ paused | ✓ playing | | |
+
+A sound isn't resumed at power on (SFS-T01); Home's card shows it as the last thing played (B1-T74).
+
+**With a taken-playback resume pending (B1-T78).** The test hook took all free memory as the database's commit
+does, so playback stopped and `taken_tick()` started the background resume, which then waited. Turning off then
+(hold POWER with the screen on and off, the sleep timer, *Auto Power Off*), playing or paused, saved the position
+where it stopped (the same as `playback-stops.log`'s line). Freed first, the music carried on, and turning off saved
+the later position.
+
+**Home's card after power on (B1-T74)**, through the menus with no test hook: a song carried on from Home, paused at
+1:52, the screen gone off by itself, *Auto Power Off* (1 min) turned it off 54 s later; on again, Home's card showed
+the song at 1:52. Playing, the screen gone off, holding POWER turned it off within 5 s; on again, the card showed it
+at 2:01 and *Player* carried on from there.
+
 ## Boot screen
 
 B1-T25. While Rockbox starts, the H2 shows the Quaver logo instead of the Rockbox one (`apps/quaver_boot.c`, called
