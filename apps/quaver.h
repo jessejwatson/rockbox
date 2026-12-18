@@ -758,6 +758,11 @@ int quaver_loaded_font(const char *path);
  * stock box then). A toast takes the caller's ticks itself. */
 #include <stdarg.h>
 bool quaver_splash(int ticks, int current, int total, const char *fmt, va_list ap);
+/* B1-T80, the same file: yesno.c's question (its text_message lines;
+ * tmo_default 1 yes, 2 no, else 0) and the message after the answer. False:
+ * the stock drawing. */
+bool quaver_yesno(const char **lines, int n, int tmo_default, long end_tick);
+bool quaver_yesno_result(const char **lines, int n);
 
 /* Resume cards (B1-T57, apps/quaver_resume.c; the cards are B1-T58): the
  * player remembers the last music and the last podcast episode apart, across

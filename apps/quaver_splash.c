@@ -27,6 +27,7 @@
 #include "lang.h"
 #include "usb.h"
 #include "viewport.h"
+#include "settings.h"
 #include "quaver.h"
 
 #if LCD_DEPTH == 16 && NB_SCREENS == 1
@@ -35,6 +36,9 @@
 #define BODY_FONT_ORBIT  FONT_DIR "/15-Inter.fnt"
 #define TITLE_FONT_LINE  FONT_DIR "/23-Inter-SemiBold.fnt"
 #define TITLE_FONT_ORBIT FONT_DIR "/23-InterDisplay-SemiBold.fnt"
+/* a button's name on a yes/no's choices (B1-T80) */
+#define KEY_FONT_LINE   FONT_DIR "/13-Inter-MediumCaps.fnt"
+#define KEY_FONT_ORBIT  FONT_DIR "/14-JetBrainsMono-Medium.fnt"
 
 #define RADIUS      12          /* as the cards */
 #define PANEL_PAD   16
@@ -81,18 +85,36 @@ static bool has_word(const char *low, const char *w)
     return false;
 }
 
+/* busy: a line of it ends with "..." or "…" ("Deleting...\n/Music/…",
+ * B1-T80) */
+static bool has_busy_line(const char *text)
+{
+    const char *line = text;
+    while (*line)
+    {
+        const char *end = strchr(line, '\n');
+        size_t n = end ? (size_t)(end - line) : strlen(line);
+        while (n > 0 && isspace((unsigned char)line[n - 1]))
+            n--;
+        if (n >= 3 && (!strncmp(line + n - 3, "...", 3) ||
+                       !strncmp(line + n - 3, "\xe2\x80\xa6", 3)))
+            return true;
+        if (!end)
+            break;
+        line = end + 1;
+    }
+    return false;
+}
+
 static bool is_panel(const char *text)
 {
+    if (has_busy_line(text))
+        return true;
     char low[160];
     size_t n = strlcpy(low, text, sizeof(low));
     n = MIN(n, sizeof(low) - 1);
     for (size_t i = 0; i < n; i++)
         low[i] = tolower((unsigned char)low[i]);
-    while (n > 0 && isspace((unsigned char)low[n - 1]))
-        low[--n] = '\0';
-    if ((n >= 3 && !strcmp(low + n - 3, "...")) ||
-        (n >= 3 && !strcmp(low + n - 3, "\xe2\x80\xa6")))
-        return true;
     for (size_t i = 0; i < ARRAYLEN(panel_words); i++)
         if (has_word(low, panel_words[i]))
             return true;
@@ -365,7 +387,7 @@ static void text_draw(const struct text *t, struct viewport *vp, int x, int y,
 
 struct colours {
     bool dark;
-    unsigned text, surface, border, acc, track;
+    unsigned text, surface, border, acc, track, muted;
 };
 
 static unsigned mix(unsigned a, unsigned b, int pct) /* pct of a */
@@ -387,6 +409,7 @@ static void get_colours(struct colours *c)
     c->surface = l.dark ? mix(l.fg, l.bg, 9) : mix(LCD_RGBPACK(255, 255, 255), l.bg, 75);
     c->border = mix(l.fg, l.bg, l.dark ? 16 : 24);
     c->track = mix(l.fg, c->surface, 18);
+    c->muted = mix(l.fg, c->surface, 55);
 }
 
 /* a card: the border, then the surface inside it */
@@ -402,10 +425,88 @@ static void card(const struct colours *c, int x, int y, int w, int h,
 /* What a panel has under its text, both optional. Kept apart from splash's
  * arguments so that other screens can draw the same panel (B1-T80, the
  * yes/no questions: a title, wrapped text and the two choices as footer). */
+struct panel_choice {
+    const char *key, *label;    /* the button's name, in a chip, then what it does */
+};
+
 struct panel_parts {
     int current, total;     /* a progress bar in the accent when total > 0 */
-    const char *footer;     /* one line under the text, in the accent */
+    /* two choices in a row under the text (a yes/no): yes in the accent;
+     * secs >= 0 is the time left, shown after the one it falls to */
+    const struct panel_choice *yes, *no;
+    int secs;
+    bool secs_yes;
 };
+
+/* --- the choices (B1-T80) ------------------------------------------------ */
+
+#define CHIP_PAD_X  5
+#define CHIP_GAP    6       /* chip to label */
+#define CHOICE_GAP  28      /* between the two */
+
+struct choices {
+    int key_font, body_font;
+    int chip_h, h;
+    char secs[8];
+};
+
+static int choice_w(const struct choices *cs, const struct panel_choice *ch,
+                    bool with_secs)
+{
+    int w = text_w(ch->key, strlen(ch->key), cs->key_font) + 2 * CHIP_PAD_X +
+            CHIP_GAP + text_w(ch->label, strlen(ch->label), cs->body_font);
+    if (with_secs)
+        w += text_w(cs->secs, strlen(cs->secs), cs->body_font);
+    return w;
+}
+
+static int choices_w(const struct choices *cs, const struct panel_parts *p)
+{
+    return choice_w(cs, p->yes, p->secs >= 0 && p->secs_yes) + CHOICE_GAP +
+           choice_w(cs, p->no, p->secs >= 0 && !p->secs_yes);
+}
+
+static void choices_setup(struct choices *cs, const struct panel_parts *p)
+{
+    cs->key_font = font_of(KEY_FONT_LINE, KEY_FONT_ORBIT);
+    cs->body_font = font_of(BODY_FONT_LINE, BODY_FONT_ORBIT);
+    cs->chip_h = font_get(cs->key_font)->height + 4;
+    cs->h = MAX(cs->chip_h, (int)font_get(cs->body_font)->height);
+    cs->secs[0] = '\0';
+    if (p->secs >= 0)
+        snprintf(cs->secs, sizeof(cs->secs), "  %ds", MIN(p->secs, 999));
+}
+
+/* one choice from x at y (the row's top) in vp: the chip, then the label */
+static int choice_draw(const struct choices *cs, const struct colours *c,
+                       struct viewport *vp, int x, int y,
+                       const struct panel_choice *ch, bool yes, bool with_secs)
+{
+    int kw = text_w(ch->key, strlen(ch->key), cs->key_font);
+    int cw = kw + 2 * CHIP_PAD_X;
+    int cy = y + (cs->h - cs->chip_h) / 2;
+    if (yes)    /* filled in the accent */
+        fill_rrect(vp->x + x, vp->y + cy, cw, cs->chip_h, 4, c->acc, 0, LCD_HEIGHT);
+    else        /* the track's colour */
+        fill_rrect(vp->x + x, vp->y + cy, cw, cs->chip_h, 4, c->track, 0, LCD_HEIGHT);
+    lcd_set_drawmode(DRMODE_FG);
+    vp->font = cs->key_font;
+    lcd_set_foreground(yes ? c->surface : c->text);
+    lcd_putsxy(x + CHIP_PAD_X, cy + 2, ch->key);
+    x += cw + CHIP_GAP;
+    int ly = y + (cs->h - font_get(cs->body_font)->height) / 2;
+    vp->font = cs->body_font;
+    lcd_set_foreground(yes ? c->acc : c->text);
+    lcd_putsxy(x, ly, ch->label);
+    x += text_w(ch->label, strlen(ch->label), cs->body_font);
+    if (with_secs)
+    {
+        lcd_set_foreground(c->muted);
+        lcd_putsxy(x, ly, cs->secs);
+        x += text_w(cs->secs, strlen(cs->secs), cs->body_font);
+    }
+    return x;
+}
 
 static int panel_maxw, panel_maxh;  /* it doesn't shrink while it's up */
 
@@ -423,15 +524,13 @@ static bool draw_panel(struct text *t, const struct panel_parts *p)
     struct colours c;
     get_colours(&c);
     int inner_max = PANEL_MAX_W - 2 * PANEL_PAD;
-    int body_font = font_of(BODY_FONT_LINE, BODY_FONT_ORBIT);
-    char footer[96];
+    struct choices cs;
+    bool choices = p->yes && p->no;
     int foot_h = 0;
-    if (p->footer && *p->footer)
+    if (choices)
     {
-        strlcpy(footer, p->footer, sizeof(footer));
-        if (text_w(footer, strlen(footer), body_font) > inner_max)
-            quaver_ellipsize(footer, sizeof(footer), inner_max, body_font);
-        foot_h = BAR_GAP + font_get(body_font)->height;
+        choices_setup(&cs, p);
+        foot_h = PANEL_PAD + cs.h;
     }
     int under = (bar ? BAR_GAP + BAR_H : 0) + foot_h;
     int fit = area_h - 2 * PANEL_PAD - under;
@@ -443,8 +542,8 @@ static bool draw_panel(struct text *t, const struct panel_parts *p)
     if (moved != 0 || reset)    /* a new panel, or the screen changed under it */
         panel_maxw = panel_maxh = 0;
     int w = MAX(t->w + 2 * PANEL_PAD, PANEL_MIN_W);
-    if (foot_h)
-        w = MAX(w, text_w(footer, strlen(footer), body_font) + 2 * PANEL_PAD);
+    if (choices)    /* a time left is kept room for, so it doesn't jitter */
+        w = MAX(w, choices_w(&cs, p) + 2 * PANEL_PAD);
     int h = text_h(t) + 2 * PANEL_PAD + under;
     w = panel_maxw = MIN(MAX(w, panel_maxw), PANEL_MAX_W);
     h = panel_maxh = MIN(MAX(h, panel_maxh), area_h);
@@ -460,13 +559,15 @@ static bool draw_panel(struct text *t, const struct panel_parts *p)
     struct viewport *last = lcd_set_viewport_ex(&vp, 0);
     int ty = under ? 0 : (vp.height - text_h(t)) / 2;
     text_draw(t, &vp, 0, ty, true, c.text);
-    if (foot_h)
+    if (choices)    /* a line above them, then the two, centred */
     {
-        int fw = text_w(footer, strlen(footer), body_font);
-        vp.font = body_font;
-        lcd_set_foreground(c.acc);
-        lcd_set_drawmode(DRMODE_FG);
-        lcd_putsxy((vp.width - fw) / 2, vp.height - font_get(body_font)->height, footer);
+        int ly = vp.y + vp.height - cs.h - PANEL_PAD / 2 - 1;
+        fill_rrect(x + 1, ly, w - 2, 1, 0, c.border, 0, LCD_HEIGHT);
+        int cx = (vp.width - choices_w(&cs, p)) / 2, cy = vp.height - cs.h;
+        cx = choice_draw(&cs, &c, &vp, cx, cy, p->yes, true,
+                         p->secs >= 0 && p->secs_yes);
+        choice_draw(&cs, &c, &vp, cx + CHOICE_GAP, cy, p->no, false,
+                    p->secs >= 0 && !p->secs_yes);
     }
     lcd_set_viewport_ex(last, 0);
     if (bar)
@@ -515,19 +616,27 @@ static void draw_toast(const struct text *t, const struct colours *c,
     lcd_update_rect(0, toast.y0, LCD_WIDTH, LCD_HEIGHT - toast.y0);
 }
 
+/* lays t out as a toast; false if it doesn't fit its strip */
+static bool toast_layout(struct text *t, struct toast_box *b)
+{
+    int inner = LCD_WIDTH - 2 * TOAST_MARGIN - 2 * TOAST_PAD_X - TOAST_DOT - 8;
+    text_layout(t, inner, TOAST_LINES, false);
+    b->w = t->w + 2 * TOAST_PAD_X + TOAST_DOT + 8;
+    b->h = text_h(t) + 2 * TOAST_PAD_Y;
+    if (b->h + TOAST_MARGIN > TOAST_AREA)
+        return false;   /* a font this big: the stock box */
+    b->x = (LCD_WIDTH - b->w) / 2;
+    b->y = LCD_HEIGHT - TOAST_MARGIN - b->h;
+    return true;
+}
+
 static bool show_toast(struct text *t, int ticks)
 {
     struct colours c;
     get_colours(&c);
-    int inner = LCD_WIDTH - 2 * TOAST_MARGIN - 2 * TOAST_PAD_X - TOAST_DOT - 8;
-    text_layout(t, inner, TOAST_LINES, false);
     struct toast_box b;
-    b.w = t->w + 2 * TOAST_PAD_X + TOAST_DOT + 8;
-    b.h = text_h(t) + 2 * TOAST_PAD_Y;
-    if (b.h + TOAST_MARGIN > TOAST_AREA)
-        return false;   /* a font this big: the stock box */
-    b.x = (LCD_WIDTH - b.w) / 2;
-    b.y = LCD_HEIGHT - TOAST_MARGIN - b.h;
+    if (!toast_layout(t, &b))
+        return false;
     int full = b.h + TOAST_MARGIN;
 
     long start = current_tick;
@@ -570,9 +679,10 @@ static bool show_toast(struct text *t, int ticks)
 
 /* --- from splash.c ------------------------------------------------------- */
 
+static bool busy; /* another thread's message or question: the stock box */
+
 bool quaver_splash(int ticks, int current, int total, const char *fmt, va_list ap)
 {
-    static bool busy; /* another thread's message: the stock box */
     static struct text t;
 
 #if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
@@ -596,7 +706,7 @@ bool quaver_splash(int ticks, int current, int total, const char *fmt, va_list a
             done = show_toast(&t, ticks);
         else
         {
-            struct panel_parts parts = { current, total, NULL };
+            struct panel_parts parts = { current, total, NULL, NULL, -1, false };
             done = draw_panel(&t, &parts);
             if (done && ticks > 0)
                 sleep(ticks);
@@ -607,11 +717,115 @@ bool quaver_splash(int ticks, int current, int total, const char *fmt, va_list a
     return done;
 }
 
+/* --- from yesno.c (B1-T80) ----------------------------------------------- */
+
+static struct text yn_text;
+
+/* a text_message's lines (ID2P or strings), one under the other */
+static bool lines_text(struct text *t, const char **lines, int n)
+{
+    size_t at = 0;
+    t->buf[0] = '\0';
+    for (int i = 0; i < n && at < sizeof(t->buf) - 1; i++)
+    {
+        const char *s = P2STR((const unsigned char *)lines[i]);
+        if (!s || !*s)
+            continue;
+        at += snprintf(t->buf + at, sizeof(t->buf) - at, "%s%s",
+                       at ? "\n" : "", s);
+        at = MIN(at, sizeof(t->buf) - 1);
+    }
+    return text_clean(t);
+}
+
+/* The question: drawn again every half second by yesno.c (the time left,
+ * the status bar), so all it takes in is what changed under it. The panel
+ * says which button is which, as stock does: PLAY (OK on the H2) is yes,
+ * any other button no. tmo_default: 1 yes, 2 no when the time runs out,
+ * else 0. */
+bool quaver_yesno(const char **lines, int n, int tmo_default, long end_tick)
+{
+    static const struct panel_choice yes = { "OK", "Yes" };
+    static const struct panel_choice no = { "BACK", "No" };
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    /* Nothing to draw with the screen asleep; it's drawn again within half
+     * a second of waking. (Stock's box would be taken in as what's behind.) */
+    if (!lcd_active())
+        return true;
+#endif
+    if (busy || !lines_text(&yn_text, lines, n))
+        return false;
+    busy = true;
+    yn_text.n = 0;  /* grows only, as the time left changes */
+    struct panel_parts parts = { 0, 0, &yes, &no, -1, tmo_default == 1 };
+    if (tmo_default == 1 || tmo_default == 2)
+        parts.secs = MAX(0, (int)(end_tick - current_tick + HZ - 1) / HZ);
+    /* as stock: the screen's viewport is dirty, so it's drawn again after */
+    struct viewport *last = lcd_set_viewport_ex(NULL, VP_FLAG_VP_DIRTY);
+    bool done = draw_panel(&yn_text, &parts);
+    lcd_set_viewport_ex(last, 0);
+    busy = false;
+    return done;
+}
+
+/* What stock shows after the answer (e.g. "Deleted"), for the second it
+ * waits: information is a toast, at once (yesno.c's own wait is its time:
+ * sliding would make it longer), over the screen as it was, no longer
+ * dimmed; anything else a panel. */
+bool quaver_yesno_result(const char **lines, int n)
+{
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    if (!lcd_active())
+        return true;    /* as above: nothing to see */
+#endif
+    if (busy || !lines_text(&yn_text, lines, n))
+        return false;
+    busy = true;
+    bool done = false;
+    struct viewport *last = lcd_set_viewport_ex(NULL, VP_FLAG_VP_DIRTY);
+    struct toast_box b;
+    if (!is_panel(yn_text.buf) && panel.live && toast_layout(&yn_text, &b))
+    {
+        struct colours c;
+        get_colours(&c);
+        layer_sync(&panel, panel.y0, panel.y1);
+        layer_put(&panel, false, false);    /* the question goes */
+        lcd_update_rect(0, panel.y0, LCD_WIDTH, panel.y1 - panel.y0);
+        panel.live = false;
+        toast.live = false;
+        layer_sync(&toast, b.y, LCD_HEIGHT);
+        draw_toast(&yn_text, &c, &b, 0);
+        toast.live = false;
+        done = true;
+    }
+    else
+    {
+        struct panel_parts parts = { 0, 0, NULL, NULL, -1, false };
+        yn_text.n = 1;  /* its own size, not the question's */
+        done = draw_panel(&yn_text, &parts);
+    }
+    lcd_set_viewport_ex(last, 0);
+    busy = false;
+    return done;
+}
+
 #else /* another screen: the stock box */
 
 bool quaver_splash(int ticks, int current, int total, const char *fmt, va_list ap)
 {
     (void)ticks, (void)current, (void)total, (void)fmt, (void)ap;
+    return false;
+}
+
+bool quaver_yesno(const char **lines, int n, int tmo_default, long end_tick)
+{
+    (void)lines, (void)n, (void)tmo_default, (void)end_tick;
+    return false;
+}
+
+bool quaver_yesno_result(const char **lines, int n)
+{
+    (void)lines, (void)n;
     return false;
 }
 

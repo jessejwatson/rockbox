@@ -2288,7 +2288,7 @@ their texts and times, and no message waits longer than its caller asked.
 | Timed (`splash(ticks > 0, …)`) information, e.g. *Liked*, *Added to Favourites*, *Settings Saved*, *Kids Mode is on* | **Toast** |
 | `splash(0, …)`: busy, the work goes on behind it | **Panel** |
 | Any `splash_progress()` | **Panel** with a progress bar |
-| Timed, but ending in `...` or `…` (*Loading...*, *Shutting down...*) | **Panel** |
+| Timed, but with a line ending in `...` or `…` (*Loading...*, *Shutting down...*, *Deleting...* with a file name under it; any line since B1-T80) | **Panel** |
 | Timed, with a word from the list below: errors, warnings, *Please reboot* | **Panel** |
 | Anything while USB is connected | **Panel** |
 
@@ -2355,6 +2355,53 @@ The panel's parts are kept apart from splash's arguments: `draw_panel(text, part
 bar (`current`, `total`) and an optional `footer` line in the accent under the text (for a yes/no screen's two
 choices). The dimming (`layer_*`), colours (`get_colours()`), fonts (`font_of()`) and text (`text_clean()`,
 `text_layout()`) are separate functions, so a yes/no screen can use them without a `va_list`.
+
+### Yes/no questions (B1-T80)
+
+Every yes/no question (`gui_syncyesno_run()`, `_w_title()`, `_w_tmo()`, `yesno_pop()`, `yesno_pop_confirm()`) is the
+same panel, with the two choices under the text. A hook in `apps/gui/yesno.c` hands over the drawing
+(`quaver_yesno()`) and the message after the answer (`quaver_yesno_result()`). The input, the timeout, the voice and
+the result stay stock.
+
+- **Text:** the question's lines, one under the other. The first is the title if it fits on one line in the title
+  font (*Delete?*, *Database is not ready*). The rest wraps in the body font, a long file name too (broken mid-word
+  when it has no spaces). The panel grows up to the area under the status bar; past that, the last line is cut
+  with *…*.
+- **Choices:** a line, then **OK Yes** and **BACK No**: the button's name in a small chip (13 Inter Medium Caps in
+  Line, 14 JetBrains Mono in Orbit), then what it does. Yes has an accent chip and its label in the accent. No has
+  a chip in the track colour and its label in the text colour. They say what stock says (*PLAY = Yes*, *Any Other
+  = No*): on the H2, PLAY is the OK button (`keymap-erosq.c`, `ACTION_YESNO_ACCEPT`), and any other button answers
+  no.
+- **A timed question** (`_w_tmo` with a default) shows the seconds left after the choice it falls to, in a muted
+  colour (*Yes 8s*). Room for them is kept, so the panel doesn't move as they count down.
+- **Drawn again every half second** by yesno.c (for the time left and the status bar). Each draw takes in only
+  what changed under the panel since it last drew, so the status bar and a track change underneath cause no
+  flicker. The screen's viewport is marked dirty as stock does, so it's drawn again when the question goes.
+- **After the answer**, stock shows the caller's message for a second (*Deleted*, *Kept*). Information is a
+  toast over the screen as it was, no longer dimmed. It's shown at once, without the slide, because yesno.c's
+  own second is its time and sliding would make it longer. Anything else is a panel (same rule as messages):
+  *Deleting…* with the path under it is a panel, since its first line ends in *…*.
+- **Fallback:** another thread's message or question up at the same time gets the stock drawing. With the LCD
+  asleep nothing is drawn; it's drawn again within half a second of waking (drawing stock's box then would put it
+  behind the panel). It uses the same buffers as messages, with no new memory.
+- When a question starts on a screen without the theme's status bar (a full-screen skin), stock's
+  `viewportmanager_theme_enable()` clears that screen first, so the panel sits over the plain background. That's
+  what stock shows too.
+
+Screenshots (`screenshots/yesno/`): a short question, a long one with a path that wraps, a timed one, the busy
+result after OK (*Deleting…*, a panel) and the toasts after OK and BACK (*Deleted*, *Kept*; the short question's
+results are test messages).
+
+| | Short | Long | Timed | After OK: busy | After OK | After BACK |
+|---|---|---|---|---|---|---|
+| Line Dark | ![](screenshots/yesno/line-dark-short.png) | ![](screenshots/yesno/line-dark-long.png) | ![](screenshots/yesno/line-dark-timed.png) | ![](screenshots/yesno/line-dark-result-busy.png) | ![](screenshots/yesno/line-dark-result-yes.png) | ![](screenshots/yesno/line-dark-result-no.png) |
+| Line Light | ![](screenshots/yesno/line-light-short.png) | ![](screenshots/yesno/line-light-long.png) | ![](screenshots/yesno/line-light-timed.png) | ![](screenshots/yesno/line-light-result-busy.png) | ![](screenshots/yesno/line-light-result-yes.png) | ![](screenshots/yesno/line-light-result-no.png) |
+| Orbit Dark | ![](screenshots/yesno/orbit-dark-short.png) | ![](screenshots/yesno/orbit-dark-long.png) | ![](screenshots/yesno/orbit-dark-timed.png) | ![](screenshots/yesno/orbit-dark-result-busy.png) | ![](screenshots/yesno/orbit-dark-result-yes.png) | ![](screenshots/yesno/orbit-dark-result-no.png) |
+| Orbit Light | ![](screenshots/yesno/orbit-light-short.png) | ![](screenshots/yesno/orbit-light-long.png) | ![](screenshots/yesno/orbit-light-timed.png) | ![](screenshots/yesno/orbit-light-result-busy.png) | ![](screenshots/yesno/orbit-light-result-yes.png) | ![](screenshots/yesno/orbit-light-result-no.png) |
+
+Every changed frame of a timed question while tracks change underneath (simulator, Line Dark): only the time left
+and, once, the status bar change; the *Timeout* toast slides over it and away; then the default answer runs.
+![](screenshots/yesno/timed-frames.png)
 
 ### Screenshots
 
