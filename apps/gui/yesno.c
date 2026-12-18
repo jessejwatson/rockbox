@@ -31,6 +31,9 @@
 #include "splash.h"
 #include "backlight.h"
 #include "statusbar-skinned.h"
+#if defined(QUAVER) && !defined(BOOTLOADER) /* quaver: B1-T80 */
+#include "quaver.h"
+#endif
 
 struct gui_yesno
 {
@@ -83,6 +86,13 @@ static void gui_yesno_draw(struct gui_yesno * yn)
     enum yesno_res def_res = yn->tmo_default_res;
     const struct text_message *main_message = yn->main_message;
     int line_shift = 0;
+#if defined(QUAVER) && !defined(BOOTLOADER) /* quaver: B1-T80, Quaver's own panel */
+    if (display->screen_type == SCREEN_MAIN &&
+        quaver_yesno(main_message->message_lines, main_message->nb_lines,
+                     def_res == YESNO_YES ? 1 : def_res == YESNO_NO ? 2 : 0,
+                     yn->end_tick))
+        return;
+#endif
     struct viewport *last_vp = display->set_viewport_ex(vp, VP_FLAG_VP_SET_CLEAN);
 
     /* do our own clear to avoid stopping scrolling */
@@ -181,6 +191,11 @@ static void gui_yesno_draw_result(struct gui_yesno * yn, const struct text_messa
 {
     struct viewport *vp = &yn->vp;
     struct screen * display=yn->display;
+#if defined(QUAVER) && !defined(BOOTLOADER) /* quaver: B1-T80, a toast or a panel */
+    if (display->screen_type == SCREEN_MAIN &&
+        quaver_yesno_result(message->message_lines, message->nb_lines))
+        return;
+#endif
     struct viewport *last_vp = display->set_viewport_ex(vp, VP_FLAG_VP_SET_CLEAN);
 
     display->clear_viewport();
