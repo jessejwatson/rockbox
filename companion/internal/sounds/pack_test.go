@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -97,15 +98,33 @@ func TestPackWrongFile(t *testing.T) {
 	}
 }
 
+// A download cancelled part of the way, or once every byte is in (the body
+// may already be buffered, so the transport never sees the cancel), stops
+// with the context's error and leaves nothing in the cache.
 func TestPackCancelled(t *testing.T) {
-	withPack(t, []byte(strings.Repeat("x", 1<<20)), nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	_, err := onlySound(t).File(ctx, func(done, total int64) { cancel() })
-	if err == nil {
-		t.Fatal("not stopped")
-	}
-	if left, _ := os.ReadDir(filepath.Join(CacheDir(), "nature")); len(left) != 0 {
-		t.Fatal("left in the cache:", left)
+	for _, tc := range []struct {
+		name string
+		when func(done, total int64) bool
+	}{
+		{"at the start", func(done, total int64) bool { return true }},
+		{"when all is in", func(done, total int64) bool { return done == total }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withPack(t, []byte(strings.Repeat("x", 1<<20)), nil)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			_, err := onlySound(t).File(ctx, func(done, total int64) {
+				if tc.when(done, total) {
+					cancel()
+				}
+			})
+			if !errors.Is(err, context.Canceled) {
+				t.Fatal("not stopped:", err)
+			}
+			if left, _ := os.ReadDir(filepath.Join(CacheDir(), "nature")); len(left) != 0 || onlySound(t).Cached {
+				t.Fatal("left in the cache:", left)
+			}
+		})
 	}
 }
 

@@ -132,10 +132,15 @@ func fetchNature(ctx context.Context, release string, s natureSound, path string
 	}
 	defer os.Remove(tmp.Name()) // nothing half-made is left; gone once renamed
 	h := sha256.New()
-	w := &counter{w: io.MultiWriter(tmp, h), total: s.Size, progress: progress}
+	w := &counter{ctx: ctx, w: io.MultiWriter(tmp, h), total: s.Size, progress: progress}
 	_, err = io.Copy(w, io.LimitReader(resp.Body, s.Size+1))
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
+	}
+	if ctx.Err() != nil {
+		// Cancelled, also when the body was in already and the copy
+		// finished: the context's error, whatever the copy said.
+		err = ctx.Err()
 	}
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", s.Title, err)
@@ -144,20 +149,29 @@ func fetchNature(ctx context.Context, release string, s natureSound, path string
 		return "", fmt.Errorf("%s: the downloaded file isn't the nature pack's (%d bytes, SHA-256 %s; want %d, %s)",
 			s.Title, w.done, got, s.Size, s.SHA256)
 	}
+	if err := ctx.Err(); err != nil { // a cancelled download never reaches the cache
+		return "", fmt.Errorf("%s: %w", s.Title, err)
+	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return "", err
 	}
 	return path, nil
 }
 
-// counter counts what's written, telling progress.
+// counter counts what's written, telling progress. Once ctx is done it
+// writes nothing more, so the copy stops even if the transport has the
+// whole body already and never looks at ctx.
 type counter struct {
+	ctx         context.Context
 	w           io.Writer
 	done, total int64
 	progress    func(done, total int64)
 }
 
 func (c *counter) Write(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
 	n, err := c.w.Write(p)
 	c.done += int64(n)
 	if c.progress != nil {
