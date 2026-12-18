@@ -15,6 +15,7 @@ import (
 	"quaver/internal/config"
 	"quaver/internal/device"
 	"quaver/internal/kids"
+	"quaver/internal/sounds"
 	qsync "quaver/internal/sync"
 )
 
@@ -382,7 +383,9 @@ func TestKidsSounds(t *testing.T) {
 	contains(t, plain(m.View()), "Allowed sounds")
 	bpress(t, m, "enter")
 	v := capture(t, m, "5-kids-sounds")
-	contains(t, v, "0 allowed of 5", "[ ] All sounds  also those added later", "[ ] Brown noise", "[ ] Rain", "[ ] Fan  (not on the card)")
+	pack, _ := sounds.Pack()
+	n := 5 + len(pack) // the four noises and Rain
+	contains(t, v, fmt.Sprintf("0 allowed of %d", n), "[ ] All sounds  also those added later", "[ ] Brown noise", "[ ] Rain", "[ ] Fan  (not on the card)")
 	if strings.Count(v, "Brown noise") != 1 || strings.Contains(v, "credits") || strings.Index(v, "All sounds") > strings.Index(v, "Brown noise") {
 		t.Fatalf("the list:\n%s", v)
 	}
@@ -401,7 +404,7 @@ func TestKidsSounds(t *testing.T) {
 	bpress(t, m, "space")
 	at("All sounds")
 	bpress(t, m, "space")
-	contains(t, plain(m.View()), "[x] All sounds", "[x] Fan", "5 allowed of 5")
+	contains(t, plain(m.View()), "[x] All sounds", "[x] Fan", fmt.Sprintf("%d allowed of %d", n, n))
 	if s := loadKids(t); !s.Allows(kids.Sound, kids.AllSounds) || len(s.Allowed) != 2 {
 		t.Fatalf("%+v", s.Allowed)
 	}
@@ -419,7 +422,7 @@ func TestKidsSounds(t *testing.T) {
 	bpress(t, m, "enter")
 	at("Fan")
 	bpress(t, m, "space")
-	contains(t, capture(t, m, "6-kids-sounds-but-one"), "[ ] All sounds", "[x] Brown noise", "[ ] Fan", "4 allowed of 5")
+	contains(t, capture(t, m, "6-kids-sounds-but-one"), "[ ] All sounds", "[x] Brown noise", "[ ] Fan", fmt.Sprintf("%d allowed of %d", n-1, n))
 	if s := loadKids(t); s.AllowsSound("Fan") || !s.Allows(kids.Sound, "Rain") || !s.Allows(kids.Sound, "Pink noise") {
 		t.Fatalf("%+v", s.Allowed)
 	}

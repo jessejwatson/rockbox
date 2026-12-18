@@ -4282,8 +4282,8 @@ clicks.
   `Quaver`, so scrobbling still knows plays by that one too.
 
 **A sound** (`sounds.Sound`) has an id, a name, its size and version, its credit, and `File`, which makes or downloads
-the file only when it's asked for. `sounds.Pack` is the hook for the nature pack (SFS-T03): it lists the pack without
-the network.
+the file only when it's asked for. `sounds.Pack` lists the nature pack (SFS-T03, below) without the
+network.
 
 **Settings.** The choice is the card's, in `device.yaml`, so it travels with the card, and an edit made while the card
 is unplugged merges field by field (see "known cards"):
@@ -4317,3 +4317,67 @@ What Quaver put there is in `state.json` (`sounds`, `sounds_files`), and other f
 the person's own sounds also records the computer it came from. Only that computer replaces it when the file changes,
 or removes it when it's gone from a folder that can be read: otherwise two computers with different folders would take
 each other's sounds off at every sync. A chosen sound this computer doesn't have stays.
+
+### Sounds: the nature pack
+
+Recordings from [Freesound](https://freesound.org) made into seamless loops (SFS-T03). Only CC0 and CC BY sources are
+used, never CC BY-NC or Sampling+. Both allow the changed files to be passed on; CC BY asks for a credit that says
+they were changed.
+
+| File | What it is |
+|---|---|
+| `tools/sounds/pack.json` | The choice: each sound's source, the part used, the stretches left out, its limits, and why it was chosen. `alternates` are second choices; they aren't in the pack, and `fetch` takes them only with `--alternates` |
+| `tools/sounds/sources.lock.json` | Each source as fetched: page, author, licence, SHA-256, and whether it's the original or a preview |
+| `tools/sounds/pack.py` | `fetch`, `build` and `search` |
+| `tools/sounds/loops.py` | The processing; `test_loops.py` tests it on synthetic sound |
+| `companion/internal/sounds/nature.json` | The companion's built-in list, written by `build`: release, id, title, file, size, SHA-256, credit |
+
+**Fetching.** `pack.py fetch` asks Freesound's API for each sound's licence; one that isn't allowed is an error and isn't
+downloaded. A file comes in about eight pieces that are kept, so an interrupted fetch goes on where it stopped, and an
+original is checked by Freesound's MD5. One that's here already needs no request. Fetching needs `FREESOUND_API_KEY`,
+and for the originals an OAuth2 token, `FREESOUND_OAUTH_TOKEN`, which lasts 24 hours. Without the token it takes the
+previews, and the lock says so: `build` refuses those unless `--previews` is given, to try a sound. A file that isn't
+the one in the lock is an error; `--update` asks again for every source, and takes the ones that changed.
+
+**Getting the OAuth2 token.** Freesound requires PKCE (S256) for new tokens. The app's client ID and secret are on
+its page at freesound.org/apiv2/apply.
+
+1. Make a verifier, a random string of 43 to 128 characters, and its challenge:
+   `V=$(openssl rand -hex 32); C=$(printf %s "$V" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')`
+2. In a browser that's signed in to Freesound, open
+   `https://freesound.org/apiv2/oauth2/authorize/?client_id=ID&response_type=code&code_challenge=C&code_challenge_method=S256`
+   (with the challenge's value for `C`), allow the app, and copy the code it shows. The code works once, for a few minutes.
+3. In the same shell, POST to `https://freesound.org/apiv2/oauth2/access_token/` with `client_id`, `client_secret`,
+   `grant_type=authorization_code`, `code`, and `code_verifier` (the verifier, not the challenge). The answer's
+   `access_token` is `FREESOUND_OAUTH_TOKEN`. Keep it, the secret and the verifier out of git and logs.
+
+**The request budget.** Freesound allows a user 500 requests a day with downloads, counted over the last 24 hours (not
+from midnight). Each range is one, and so are the API's lookups. `pack.py` writes every request, also retries and
+redirects, to `tools/sounds/.requests` (not in git) before sending it, and stops at 150 in any 24 hours and slows down at
+20 a minute. A 429 ends the run at once, with no retry. `pack.py budget` shows the count.
+
+**Processing**, for each sound:
+
+1. Decode to 44.1 kHz stereo. High-pass gently (12 dB an octave, zero phase; 40 Hz unless `pack.json` says otherwise).
+2. Find one-off events: a 50 ms frame 10 dB above the 3 s around it (a *transient*), or 3 s at 6 dB above the whole
+   recording (a *spike*). Fire, birds and thunder are made of events, so `pack.json` gives them higher limits. Planes
+   and engines come up too slowly to be found this way: they're listed by hand in `skip`.
+3. Join the longest stretches between events, with 2 s crossfades, to 10 minutes, or as long as the source allows.
+4. Close the loop: the end is the point in the last 30 s that is quiet and sounds most like the start, and 4 s of it
+   are crossfaded into the start at equal power.
+5. Bring it to -20 LUFS, the same as the noises played on both sides. A limiter that treats the loop as a circle keeps
+   peaks under -1.5 dBTP. Where that would take more than 3 dB (or the sound's `max_limit_db`), the loop is left quieter.
+6. Encode as FLAC, 44.1 kHz, 16-bit, stereo, with `TITLE` and `ARTIST=Sounds`.
+
+The build reports each loop's loudness, peak, events and seam in `manifest.json`. The seam's number is how far the
+spectrum of the second before the loop point is from that of the second after it, next to the same number between
+neighbouring seconds inside the loop.
+
+**Publishing.** The files, `manifest.json` and `credits.txt` are the assets of the `sounds-v1` release. Like
+`toolchain-sources` it's a prerelease, so it's never "latest" and never offered as an update. It starts as a draft: the
+person who publishes it has listened to it first. A published release's files never change, since companions check them
+against their built-in SHA-256s; a changed pack is a new release (`sounds-v2`) and a new `nature.json`.
+
+**In the companion** (`pack.go`), `Pack` lists `nature.json`, so it needs no network. A sound is downloaded when a sync
+or a preview first needs it, checked by size and SHA-256, and kept in
+`<user cache>/quaver/sounds/nature/<id>-<hash>.flac`. A file that doesn't match is never kept.

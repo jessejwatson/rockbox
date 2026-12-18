@@ -1,0 +1,292 @@
+{
+ "pack": "nature",
+ "title": "Quaver nature pack",
+ "release": "sounds-v1",
+ "lufs": -20,
+ "format": {
+  "name": "FLAC, 44.1 kHz, 16-bit, stereo",
+  "ffmpeg": "-c:a flac -compression_level 8 -sample_fmt s16 -ar 44100 -map_metadata -1 -fflags +bitexact -flags:a +bitexact"
+ },
+ "sounds": [
+  {
+   "id": "rain",
+   "title": "Light rain",
+   "file": "rain.flac",
+   "sources": [
+    {
+     "id": 430765,
+     "from": 366,
+     "to": 1240,
+     "skip": [
+      [
+       970,
+       1060
+      ]
+     ]
+    }
+   ],
+   "why": "A long, even, easy rain; the heavy start, the thunder at 16:20 and the splashes after it are left out.",
+   "limits": {
+    "highpass_hz": 80,
+    "max_limit_db": 6
+   }
+  },
+  {
+   "id": "rain-roof",
+   "title": "Rain on a roof",
+   "file": "rain-roof.flac",
+   "sources": [
+    {
+     "id": 203247,
+     "from": 215,
+     "to": 905
+    }
+   ],
+   "why": "Light rain on a tin roof before the dawn birds start; the steadiest part of 33 minutes."
+  },
+  {
+   "id": "thunder",
+   "title": "Distant thunder",
+   "file": "thunder.flac",
+   "sources": [
+    {
+     "id": 583551,
+     "from": 300,
+     "to": 865
+    }
+   ],
+   "why": "Deep, soft rumbles (all under about 500 Hz, no cracks) behind steady rain. The rumbles are the sound, so the event limits are high.",
+   "limits": {
+    "transient_db": 30,
+    "spike_db": 20
+   },
+   "even": true
+  },
+  {
+   "id": "ocean",
+   "title": "Ocean waves",
+   "file": "ocean.flac",
+   "sources": [
+    {
+     "id": 753223
+    }
+   ],
+   "why": "Medium waves on a beach on a summer night, 15 m from the water, with very good microphones; 15 minutes without one event."
+  },
+  {
+   "id": "stream",
+   "title": "Stream",
+   "file": "stream.flac",
+   "sources": [
+    {
+     "id": 730159,
+     "skip": [
+      [
+       650,
+       685
+      ]
+     ]
+    }
+   ],
+   "why": "Close to a stream over stones; the steadiest level of all. A low hum near 11:00 is left out.",
+   "limits": {
+    "highpass_hz": 100,
+    "max_limit_db": 6
+   }
+  },
+  {
+   "id": "fire",
+   "title": "Crackling fire",
+   "file": "fire.flac",
+   "sources": [
+    {
+     "id": 496130
+    }
+   ],
+   "why": "An even fire with regular crackles for its whole six minutes. The crackles are the sound, so the event limits are high. The loudest crackles are softened, so the fire isn't far quieter than the other sounds.",
+   "limits": {
+    "transient_db": 30,
+    "spike_db": 15,
+    "highpass_hz": 80,
+    "max_limit_db": 15
+   }
+  },
+  {
+   "id": "night",
+   "title": "Night crickets",
+   "file": "night.flac",
+   "sources": [
+    {
+     "id": 197328,
+     "to": 840
+    }
+   ],
+   "why": "A Georgia summer night: crickets and cicadas, 16 minutes without one event.",
+   "limits": {
+    "highpass_hz": 120
+   }
+  },
+  {
+   "id": "birds",
+   "title": "Morning birdsong",
+   "file": "birds.flac",
+   "sources": [
+    {
+     "id": 649028
+    }
+   ],
+   "why": "Many birds in a German forest early in the morning, no traffic to be seen. Birdsong comes and goes, so the event limits are high.",
+   "limits": {
+    "transient_db": 20,
+    "spike_db": 10,
+    "highpass_hz": 80
+   }
+  }
+ ],
+ "alternates": [
+  {
+   "id": "rain-leaves",
+   "title": "Rain on leaves",
+   "file": "rain-leaves.flac",
+   "sources": [
+    {
+     "id": 169031,
+     "skip": [
+      [
+       75,
+       200
+      ]
+     ]
+    }
+   ],
+   "why": "For rain: quieter, with drips; a low plane at 1:15 to 3:20 is left out.",
+   "limits": {
+    "transient_db": 20,
+    "spike_db": 10,
+    "max_limit_db": 12
+   }
+  },
+  {
+   "id": "rain-shed",
+   "title": "Rain on a shed roof",
+   "file": "rain-shed.flac",
+   "sources": [
+    {
+     "id": 843483,
+     "from": 600,
+     "to": 1290
+    }
+   ],
+   "why": "For rain-roof: more single drops.",
+   "limits": {
+    "transient_db": 20,
+    "spike_db": 10,
+    "highpass_hz": 80
+   }
+  },
+  {
+   "id": "thunder-city",
+   "title": "Rain and distant thunder",
+   "file": "thunder-city.flac",
+   "sources": [
+    {
+     "id": 393560
+    }
+   ],
+   "why": "For thunder: more thunder, five minutes.",
+   "limits": {
+    "transient_db": 30,
+    "spike_db": 20
+   }
+  },
+  {
+   "id": "ocean-sand",
+   "title": "Waves on sand",
+   "file": "ocean-sand.flac",
+   "sources": [
+    {
+     "id": 470648
+    }
+   ],
+   "why": "For ocean: smaller, closer waves.",
+   "limits": {
+    "transient_db": 25,
+    "spike_db": 15,
+    "highpass_hz": 100
+   }
+  },
+  {
+   "id": "stream-fields",
+   "title": "Stream in the fields",
+   "file": "stream-fields.flac",
+   "sources": [
+    {
+     "id": 732848,
+     "from": 100,
+     "to": 1000
+    }
+   ],
+   "why": "For stream: further from the water, with insects.",
+   "limits": {
+    "highpass_hz": 100
+   }
+  },
+  {
+   "id": "fire-room",
+   "title": "Fireplace",
+   "file": "fire-room.flac",
+   "sources": [
+    {
+     "id": 501417,
+     "from": 140,
+     "to": 560
+    }
+   ],
+   "why": "For fire: a quieter indoor fire.",
+   "limits": {
+    "transient_db": 35,
+    "spike_db": 15,
+    "highpass_hz": 80,
+    "max_limit_db": 15
+   },
+   "even": true
+  },
+  {
+   "id": "night-yard",
+   "title": "Night in the yard",
+   "file": "night-yard.flac",
+   "sources": [
+    {
+     "id": 195969,
+     "from": 10,
+     "to": 495,
+     "skip": [
+      [
+       280,
+       350
+      ]
+     ]
+    }
+   ],
+   "why": "For night: softer crickets; an engine at 4:45 to 5:45 is left out.",
+   "limits": {
+    "highpass_hz": 120
+   }
+  },
+  {
+   "id": "birds-dawn",
+   "title": "Dawn chorus",
+   "file": "birds-dawn.flac",
+   "sources": [
+    {
+     "id": 573080
+    }
+   ],
+   "why": "For birds: closer, busier song.",
+   "limits": {
+    "transient_db": 30,
+    "spike_db": 15
+   }
+  }
+ ]
+}

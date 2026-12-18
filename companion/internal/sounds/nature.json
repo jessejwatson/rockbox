@@ -1,0 +1,69 @@
+{
+ "release": "sounds-v1",
+ "sounds": [
+  {
+   "credit": "\"long_easy_rain_08.wav\" by joedeshon (https://freesound.org/people/joedeshon/sounds/430765/), CC0 1.0",
+   "file": "rain.flac",
+   "id": "rain",
+   "sha256": "dc442935b52afca19de774feef21766afd99a0202ebd3b339677dab853e02202",
+   "size": 73425093,
+   "title": "Light rain"
+  },
+  {
+   "credit": "\"Dawn_2.wav\" by tonant (https://freesound.org/people/tonant/sounds/203247/), CC0 1.0",
+   "file": "rain-roof.flac",
+   "id": "rain-roof",
+   "sha256": "73f16c25a910c890215b58180d77139c4ffc022533a890bae7628d27996d1c1f",
+   "size": 76696691,
+   "title": "Rain on a roof"
+  },
+  {
+   "credit": "\"Rain and Thunder Inside a Partially Collapsed Concrete Building Covered in Trees in Taiwan\" by calebjay (https://freesound.org/people/calebjay/sounds/583551/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited into a loop",
+   "file": "thunder.flac",
+   "id": "thunder",
+   "sha256": "e6b0a19565dee7527fc2559fece574fd5b0678d37d374a50500bea608cef45b3",
+   "size": 62421631,
+   "title": "Distant thunder"
+  },
+  {
+   "credit": "\"AMBIENCE-EXTERIOR-NIGHT-MINDELO-BEACH-WAVES-MEDIUM-MS-4824\" by pblzr (https://freesound.org/people/pblzr/sounds/753223/), CC0 1.0",
+   "file": "ocean.flac",
+   "id": "ocean",
+   "sha256": "39dfb47a163e46f4521e13e9c1c5698b8b66241268b02594e8cc53926293289c",
+   "size": 68697909,
+   "title": "Ocean waves"
+  },
+  {
+   "credit": "\"Stream flow over the stones in the fields in spring\" by lastraindrop (https://freesound.org/people/lastraindrop/sounds/730159/), CC0 1.0",
+   "file": "stream.flac",
+   "id": "stream",
+   "sha256": "08afb4683dad629bbf2a2b26676605a95742b0abd1cd6c24a7cdda8910abbc75",
+   "size": 69973459,
+   "title": "Stream"
+  },
+  {
+   "credit": "\"Fireplace for Six Minutes (Stereo)\" by petebuchwald (https://freesound.org/people/petebuchwald/sounds/496130/), CC0 1.0",
+   "file": "fire.flac",
+   "id": "fire",
+   "sha256": "71ad2816499ba10597e50539919f793a2826cfd18eea906d4a7331ab6538eb4e",
+   "size": 35285517,
+   "title": "Crackling fire"
+  },
+  {
+   "credit": "\"Summer night in Georgia\" by jymdavis (https://freesound.org/people/jymdavis/sounds/197328/), CC0 1.0",
+   "file": "night.flac",
+   "id": "night",
+   "sha256": "61e2d6415ff2740b4e74e872dabb01126a4e4fe4b08c8e0842d7de55fc94707d",
+   "size": 70920996,
+   "title": "Night crickets"
+  },
+  {
+   "credit": "\"Birds singing in the forest at morning\" by AtoMediaDesign (https://freesound.org/people/AtoMediaDesign/sounds/649028/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited into a loop",
+   "file": "birds.flac",
+   "id": "birds",
+   "sha256": "7e1b604ba154f89057e1c413f80a003310a2644e3ca07f211e520f2546074de6",
+   "size": 61290513,
+   "title": "Morning birdsong"
+  }
+ ]
+}
