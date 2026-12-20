@@ -3803,14 +3803,18 @@ is the cover's at that size.
 | Home's card, small (the hidden part shown) | 40 px, 3.6 | the same |
 | Home's card in a slide's frames | 78 → 40, in proportion | the same |
 | Home's card while nothing plays, for what OK resumes (B1-T74) | as above | the same: `quaver_resume_last()`'s path |
+| Sounds' own Now Playing (where a playing sound is seen) | 78 px, 7, centred above the name | `np_draw()`, `apps/quaver_sounds.c` |
 | Line's Now Playing | 78 px, 7 | the skin's viewport `o` with `%Qu(7)`, `apps/quaver_card.c` |
 
 **Home.** The firmware draws the card's art in every state (KM-T07), so `draw_art()` checks the card's item (the
 playing track, else what OK resumes) with `quaver_is_sound()` and draws the tile instead of the art or `noart.bmp`.
 No skin change.
 
-**Now Playing.** While a sound plays, *Player* opens Sounds' own Now Playing (SFS-T01), which has no art, so the
-theme's is only seen with a sound in odd cases. It's covered anyway, without new skin tags: the skin picks a third
+**Sounds' Now Playing.** While a sound plays, *Player* opens Sounds' own Now Playing (SFS-T01). In Line it has the
+tile at the top, under *SOUNDS* (`top` + 8), from `top` + 30, then the name (`top` + 120), the timer and *Playing* /
+*Paused*. Orbit's layout is as it was.
+
+**Now Playing.** So the theme's Now Playing is only seen with a sound in odd cases. It's covered anyway, without new skin tags: the skin picks a third
 viewport over the art for a sound, with stock tags (a file right in `/Sounds`: `%d(1)` is `Sounds` and there's no
 `%d(2)`):
 
