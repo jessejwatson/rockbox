@@ -540,6 +540,7 @@ static void quaver_action_update(unsigned short id, void *data)
     quaver_podcasts_tick(); /* B1-T43: an episode's position */
     quaver_briefing_tick(); /* DB-T10: on to briefing-next.m3u8 */
     quaver_sounds_tick();   /* SFS-T01: a sound's loop and its timer's fade */
+    quaver_pomodoro_tick(); /* PT-T01: its end, the chime and the fade */
     quaver_speed_tick();    /* B1-T52: the speed of what plays */
     quaver_volume_tick();   /* B1-T75: and its volume */
     quaver_resume_tick();   /* B1-T57: the music kept for its card */

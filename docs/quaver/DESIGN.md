@@ -3728,6 +3728,49 @@ companion's own screen does.
 static, and everything runs on the UI thread.
 
 
+## Player: Pomodoro (PT-T01)
+
+A focus timer, `apps/quaver_pomodoro.c`. Its screen fills the space under the status bar in Line's colours and accent,
+whatever the theme (Orbit is going, so there's no Orbit look): a ring of 30 of Line's segments, 10 px thick with round
+ends, filled clockwise from 12 in the accent, empty ones in Line's divider colour, drawn with the Sleep Timer's
+anti-aliased shapes (`SH_SEG`, `quaver_fill_shape()`), no bitmaps. In the middle is the time in
+`64-Inter-SemiBold-Digits` (*25:00*). From an hour, *h:mm* is in those digits and *:ss* in `29-Inter-Bold` on the same
+baseline, because *1:30:00* in the big digits is wider than the ring. *POMODORO* goes under it in
+`13-Inter-MediumCaps`, or *PAUSED* in the accent. Fonts are found loaded, as the picker's are (B1-T31). **Setting:**
+the wheel and PREV/NEXT step 5 min, from 5 min to 6 h, and the ring shows the time's place in that range. It opens at
+the last time started (`pomodoro minutes`, 25 at first). Hold OK goes back to 25. **Running:** OK starts it. The time
+left counts down each second and the ring empties with it. OK pauses and resumes, hold OK asks *Stop the timer?*, and
+BACK leaves the screen with the timer still running. The timer is `current_tick`'s, in RAM: it survives leaving the
+screen, not a restart.
+
+**The end.** `quaver_pomodoro_tick()` runs it from `quaver_action_update()` on the UI thread. That update only runs
+when `get_action()` is called, and Now Playing waits in `get_action(TIMEOUT_BLOCK)`. So a tick task (`tick_add_task`,
+interrupt context, does nothing but compare ticks) posts an empty `BUTTON_NONE` to the button queue once the time
+is up, and every 200 ms while the end runs. `get_action()` returns `ACTION_NONE`, the next call sends the update, and
+the end runs on time with the screen off and nothing pressed. In the simulator it was 0–1 ticks late. What happens
+is *Settings → Behaviour → Pomodoro end* (`pomodoro end`):
+
+- **Chime and fade music** (the default): the chime, then once it has rung (3.2 s), the fade.
+- **Chime only**: the music goes on.
+- **Fade music only**: the fade, at once.
+
+The **chime** is made in code: A5 then E5 450 ms later, each a sine with a quieter octave over it, a 6 ms rise and
+an exponential fall (about 0.75 s time constant), peaks around −22 dBFS. It plays on the mixer's beep channel
+(`PCM_MIXER_CHAN_BEEP`), a 512-frame block at a time from a 1024-entry sine table, so it's heard over the music or on
+its own. The **fade** applies to whatever plays (music, a podcast, a Sound) and is Sounds' timer fade
+(SFS-T01): `quaver_volume_hold(true)`, then the volume set down in its dB steps to the lowest over 10 s. The volume
+buttons move what it fades from. Then `audio_pause()`, and a second later `quaver_volume_hold(false)` puts the
+kind's volume back. Paused or stopped during the fade, the volume comes back at once. Nothing playing: chime only.
+
+`apps/quaver.h` has the contract for Home's row and the way back to the screen (POM-T02): `quaver_pomodoro_screen()`,
+`quaver_pomodoro_running()`, `quaver_pomodoro_tick()`. Until then the screen opens from *Settings → Behaviour →
+Pomodoro*, next to *Pomodoro end*.
+
+| Set (25 min) | Set (1 h 30) | Running | Paused | Stop? |
+| --- | --- | --- | --- | --- |
+| ![](screenshots/pomodoro/line-dark-set.png) | ![](screenshots/pomodoro/line-dark-set-hours.png) | ![](screenshots/pomodoro/line-dark-running.png) | ![](screenshots/pomodoro/line-dark-paused.png) | ![](screenshots/pomodoro/line-dark-stop.png) |
+| ![](screenshots/pomodoro/line-light-set.png) | ![](screenshots/pomodoro/line-light-set-hours.png) | ![](screenshots/pomodoro/line-light-running.png) | ![](screenshots/pomodoro/line-light-paused.png) | ![](screenshots/pomodoro/line-light-stop.png) |
+
 ## Companion: the scheduled briefing (DB-T07)
 
 **Config.** `schedule:` in `briefing.yaml` (`Config.ScheduleOf`, `SetSchedule`) holds `at: "HH:MM"` (in the
