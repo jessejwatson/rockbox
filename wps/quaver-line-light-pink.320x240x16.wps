@@ -53,21 +53,27 @@ now playing · %pp/%pe
 # has the sound tile instead: %Qu in a viewport on the page (%Vb = %Vf)
 # with no art draws it while a sound plays (apps/quaver_card.c), the
 # accent tile and a waveform.
+# SFS-T09: the tile also draws a sound's title beside it, its name as the
+# Sounds screen shows it (the skin can't make it from a file name), so the
+# art's viewports come after the text's, and a sound's title line here is
+# empty and its artist "Sounds".
 %?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<%Vd(o)|%?C<%Vd(a)|%Vd(n)>>
+#
+# Title, artist, album beside the art (each scrolls when it's long)
+%V(106,34,198,27,3)%Vb(F4F4F1)%Vf(121212)
+%s%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<|%?it<%it|%fn>>
+%V(106,64,198,20,4)%Vb(F4F4F1)%Vf(66665F)
+%s%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<Sounds|%?ia<%ia|%?iA<%iA|>>>
+%V(106,86,198,18,5)%Vb(F4F4F1)%Vf(66665F)
+%s%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<|%?id<%id|>>
+#
+# The art's viewports (above)
 %Vl(a,16,34,78,78,-)%Vb(DADAD4)%Vf(F4F4F1)
 %Cd%Qu(7)
 %Vl(n,16,34,78,78,-)%Vb(F4F4F1)
 %xd(N)
 %Vl(o,16,34,78,78,-)%Vb(F4F4F1)%Vf(F4F4F1)
 %Qu(7)
-#
-# Title, artist, album beside the art (each scrolls when it's long)
-%V(106,34,198,27,3)%Vb(F4F4F1)%Vf(121212)
-%s%?it<%it|%fn>
-%V(106,64,198,20,4)%Vb(F4F4F1)%Vf(66665F)
-%s%?ia<%ia|%?iA<%iA|>>
-%V(106,86,198,18,5)%Vb(F4F4F1)%Vf(66665F)
-%s%?id<%id|>
 #
 # Time: elapsed (big), then the length. Digits are all the same width, so
 # the length goes after M:SS (s, 108 px), further right for MM:SS (l, 141 px)
