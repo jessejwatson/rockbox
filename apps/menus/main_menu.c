@@ -613,6 +613,8 @@ MENUITEM_FUNCTION(quaver_timedate_item, MENU_FUNC_CHECK_RETVAL,
 /* quaver: the Pomodoro (PT-T01, apps/quaver_pomodoro.c): what happens
  * when it's up. Its screen opens from Home's row (PT-T02). */
 MENUITEM_SETTING(quaver_pomodoro_end_item, &global_settings.quaver_pomodoro_end, NULL);
+/* quaver: the dial's maximum (PT-T06) */
+MENUITEM_SETTING(quaver_pomodoro_max_item, &global_settings.quaver_pomodoro_max, NULL);
 /* quaver: List Wraparound (B1-T32), stock's setting, Off by default */
 MENUITEM_SETTING(quaver_wraparound_item, &global_settings.list_wraparound, NULL);
 MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
@@ -622,6 +624,7 @@ MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
 #endif
           &quaver_backlight_item, &quaver_poweroff_item, &quaver_sleep_item,
           &quaver_pomodoro_end_item /* PT-T01 */,
+          &quaver_pomodoro_max_item /* PT-T06 */,
 #if CONFIG_RTC
           &quaver_timedate_item,
 #endif

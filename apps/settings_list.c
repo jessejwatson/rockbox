@@ -2701,6 +2701,12 @@ const struct settings_list settings[] = {
                    ID2P(LANG_QUAVER_POMODORO_FADE)),
     INT_SETTING(0, quaver_pomodoro_mins, LANG_QUAVER_POMODORO, 25,
                 "pomodoro minutes", UNIT_MIN, 5, 360, 5, NULL, NULL, NULL),
+    /* quaver: Behaviour > Pomodoro maximum (PT-T06): the dial's last step,
+     * minutes; chosen lower than the time last started, that's lowered */
+    INT_SETTING(F_CB_ON_SELECT_ONLY, quaver_pomodoro_max,
+                LANG_QUAVER_POMODORO_MAX, 150, "pomodoro maximum", UNIT_MIN,
+                30, 360, 30, quaver_pomodoro_max_format, NULL,
+                quaver_pomodoro_max_changed),
 #endif /* QUAVER */
 
 #if defined(DX50) || defined(DX90)

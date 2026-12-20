@@ -19217,3 +19217,20 @@
     erosqnative: "Fade music only"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_POMODORO_MAX
+  desc: quaver: Settings > Behaviour > Pomodoro maximum, the longest time the Pomodoro's dial goes to (PT-T06)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Pomodoro maximum"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Pomodoro maximum"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Pomodoro maximum"
+  </voice>
+</phrase>

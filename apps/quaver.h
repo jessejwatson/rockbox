@@ -314,6 +314,14 @@ enum quaver_pomodoro_end {
 void quaver_pomodoro_screen(void);   /* opens the screen; returns when the user leaves */
 bool quaver_pomodoro_running(void);  /* a timer is running or paused */
 void quaver_pomodoro_tick(void);     /* call from quaver_action_update(); handles the end */
+/* PT-T06: the dial's maximum in minutes (Settings > Behaviour > Pomodoro
+ * maximum, 30..360 in 30s, 150 by default); the dial runs 5 min to it */
+int quaver_pomodoro_max_mins(void);
+/* the setting's formatter ("2h 30min") and callback (the time last started
+ * clamped to it) */
+const char *quaver_pomodoro_max_format(char *buf, size_t size, int mins,
+                                       const char *unit);
+void quaver_pomodoro_max_changed(int mins);
 /* The sleep timer's time left for the skins' %Qs (B1-T27): "1h 15min",
  * "1h", "5min" (minutes rounded up), "45s" under a minute; hours only from
  * 10 h. NULL when the timer is off. Reads stock get_sleep_timer_active()
