@@ -296,6 +296,21 @@ struct quaver_picker {
 };
 int quaver_picker(struct quaver_picker *p);
 int quaver_sleep_screen(void);             /* the menu item's function */
+/* PT-T01, apps/quaver_pomodoro.c: the Pomodoro timer. screen: its full
+ * screen (set, start, pause, stop); returns when the user leaves, the
+ * timer still running. running: a timer is running or paused. tick: from
+ * quaver_action_update(), runs its end (the chime, the fade; Settings >
+ * Behaviour > Pomodoro end). A tick task wakes the UI thread for the end
+ * with nothing pressed. */
+enum quaver_pomodoro_end {
+    QUAVER_POMODORO_END_CHIME_FADE = 0, /* default */
+    QUAVER_POMODORO_END_CHIME,
+    QUAVER_POMODORO_END_FADE,
+    QUAVER_POMODORO_END_COUNT
+};
+void quaver_pomodoro_screen(void);   /* opens the screen; returns when the user leaves */
+bool quaver_pomodoro_running(void);  /* a timer is running or paused */
+void quaver_pomodoro_tick(void);     /* call from quaver_action_update(); handles the end */
 /* The sleep timer's time left for the skins' %Qs (B1-T27): "1h 15min",
  * "1h", "5min" (minutes rounded up), "45s" under a minute; hours only from
  * 10 h. NULL when the timer is off. Reads stock get_sleep_timer_active()

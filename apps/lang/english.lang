@@ -19098,3 +19098,122 @@
     erosqnative: "PIN set"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_POMODORO
+  desc: quaver: the Pomodoro timer, its screen's caption (PT-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Pomodoro"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Pomodoro"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Pomodoro"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POMODORO_PAUSED
+  desc: quaver: the Pomodoro screen's caption while paused (PT-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Paused"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Paused"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Paused"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POMODORO_STOP
+  desc: quaver: the Pomodoro screen, hold OK while it runs (PT-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Stop the timer?"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Stop the timer?"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Stop the timer?"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POMODORO_END
+  desc: quaver: Settings > Behaviour > Pomodoro end, what happens when the time is up (PT-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Pomodoro end"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Pomodoro end"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Pomodoro end"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POMODORO_CHIME_FADE
+  desc: quaver: Pomodoro end: a chime, and what plays fades out (PT-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Chime and fade music"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Chime and fade music"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Chime and fade music"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POMODORO_CHIME
+  desc: quaver: Pomodoro end: only a chime (PT-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Chime only"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Chime only"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Chime only"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POMODORO_FADE
+  desc: quaver: Pomodoro end: what plays fades out, no chime (PT-T01)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Fade music only"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Fade music only"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Fade music only"
+  </voice>
+</phrase>

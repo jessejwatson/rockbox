@@ -1,0 +1,676 @@
+/***************************************************************************
+ *             __________               __   ___.
+ *   Open      \______   \ ____   ____ |  | _\_ |__   _______  ___
+ *   Source     |       _//  _ \_/ ___\|  |/ /| __ \ /  _ \  \/  /
+ *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
+ *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
+ *                     \/            \/     \/    \/            \/
+ *
+ * Quaver: the Pomodoro timer and its screen (PT-T01).
+ *
+ * The screen fills the space under the status bar in Line's colours and
+ * accent (whatever the theme: Orbit is going), like the Sleep Timer's
+ * picker: a ring of Line's segments, thick and round-ended, filled
+ * clockwise from 12 in the accent, empty ones in the divider colour, and
+ * the time large in its middle with POMODORO under it.
+ *
+ * Set: the wheel and PREV/NEXT step the time by 5 min, 5 min to 6 h; the
+ * ring shows its place in that range. It opens at the last time started
+ * (quaver_pomodoro_mins, 25 min at first). OK starts it.
+ * Running: the time left counts down and the ring empties. OK pauses and
+ * resumes, hold OK asks to stop it, BACK leaves it running.
+ *
+ * The timer is current_tick's, kept in RAM, whether the screen is open or
+ * not. Its end runs in quaver_pomodoro_tick() (each action update) on the
+ * UI thread. With nothing pressed the UI thread may be blocked in
+ * get_action() (Now Playing waits for a button), so a tick task posts an
+ * empty event to the button queue once the time is up (and through the
+ * fade): get_action() returns and the next one runs the update.
+ *
+ * The end (Settings > Behaviour > Pomodoro end):
+ * - the chime, a soft two-note bell made here (sines with a slow decay)
+ *   on the mixer's beep channel, over the music or on its own;
+ * - the fade: what plays (music, a podcast, a Sound) fades out over
+ *   FADE_S seconds in the volume's dB steps and pauses; a second later
+ *   the volume is as it was. As Sounds' sleep timer fade does
+ *   (apps/quaver_sounds.c): quaver_volume_hold() so the fade's volume
+ *   isn't kept as the kind's. With the chime, it starts once the chime
+ *   has rung, so the chime isn't faded too.
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
+ * KIND, either express or implied.
+ *
+ ****************************************************************************/
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "config.h"
+#include "system.h"
+#include "kernel.h"
+#include "action.h"
+#include "button.h"
+#include "lcd.h"
+#include "font.h"
+#include "viewport.h"
+#include "settings.h"
+#include "lang.h"
+#include "misc.h"
+#include "audio.h"
+#include "sound.h"
+#include "pcm_mixer.h"
+#include "fixedpoint.h"
+#include "gui/yesno.h"
+#include "quaver.h"
+#include "quaver_shapes.h"
+#include "bitmaps/quaver_usb_art.h"
+
+#define MINS_MIN    5
+#define MINS_MAX    360
+#define MINS_STEP   5
+#define STEPS       ((MINS_MAX - MINS_MIN) / MINS_STEP + 1)    /* 72 */
+
+/* --- the timer ---------------------------------------------------------- */
+
+enum { POM_IDLE, POM_RUNNING, POM_PAUSED };
+enum { END_NONE, END_CHIME, END_FADE, END_RESTORE };
+
+#define FADE_S      10
+#define WAKE_EVERY  (HZ / 5)
+
+static struct {
+    volatile int state;
+    long deadline;      /* running: when it ends */
+    long left;          /* paused: ticks left */
+    long total;         /* ticks it was started with */
+    volatile int end;   /* END_*: the end in progress */
+    long end_since;     /* when that part began */
+    int fade_base, fade_set;
+    long next_wake;
+    bool task;          /* the tick task is in */
+} pt;
+
+static long ticks_left(void)
+{
+    switch (pt.state)
+    {
+        case POM_RUNNING:
+        {
+            long left = pt.deadline - current_tick;
+            return left > 0 ? left : 0;
+        }
+        case POM_PAUSED:
+            return pt.left;
+    }
+    return 0;
+}
+
+bool quaver_pomodoro_running(void)
+{
+    return pt.state != POM_IDLE;
+}
+
+/* In the tick interrupt: wakes the UI thread (see the top) when there's
+ * something for quaver_pomodoro_tick() to do */
+static void wake_task(void)
+{
+    bool due = (pt.state == POM_RUNNING &&
+                !TIME_BEFORE(current_tick, pt.deadline)) ||
+               pt.end != END_NONE;
+    if (due && !TIME_BEFORE(current_tick, pt.next_wake))
+    {
+        pt.next_wake = current_tick + WAKE_EVERY;
+        button_queue_post(BUTTON_NONE, 0);
+    }
+}
+
+static void timer_start(int mins)
+{
+    pt.total = (long)mins * 60 * HZ;
+    pt.deadline = current_tick + pt.total;
+    pt.next_wake = current_tick;
+    if (!pt.task)
+    {
+        tick_add_task(wake_task);
+        pt.task = true;
+    }
+    pt.state = POM_RUNNING;
+}
+
+static void timer_pause(bool pause)
+{
+    if (pause && pt.state == POM_RUNNING)
+    {
+        pt.left = ticks_left();
+        pt.state = POM_PAUSED;
+    }
+    else if (!pause && pt.state == POM_PAUSED)
+    {
+        pt.deadline = current_tick + pt.left;
+        pt.state = POM_RUNNING;
+    }
+}
+
+/* --- the chime ---------------------------------------------------------- */
+
+/* Two notes, A5 then E5, each a sine with a quieter octave over it that
+ * dies sooner; a 6 ms rise and an exponential fall. Made in the mixer's
+ * callback, a block at a time (its interrupt: no division, a table). */
+#define SINE_BITS   10
+#define BLOCK       512                 /* frames */
+#define CHIME_MS    3200
+#define NOTE2_MS    450
+#define ATTACK_MS   6
+
+struct partial {
+    unsigned freq;      /* Hz */
+    int amp;            /* of 32767 */
+    int decay;          /* env -= env >> decay, each frame */
+    int start_ms;
+};
+static const struct partial partials[] = {
+    { 880,  2600, 15, 0 },          /* A5 */
+    { 1760,  700, 12, 0 },
+    { 659,  2600, 15, NOTE2_MS },   /* E5 */
+    { 1318,  700, 12, NOTE2_MS },
+};
+#define PARTIALS ARRAYLEN(partials)
+
+static int16_t sine[1 << SINE_BITS];
+static int16_t chime_buf[BLOCK * 2] __attribute__((aligned(4)));
+static struct {
+    uint32_t phase[PARTIALS], step[PARTIALS];
+    int32_t env[PARTIALS];          /* Q30 */
+    int start[PARTIALS];            /* frame it starts at */
+    int attack;                     /* frames */
+    int pos, len;                   /* frames */
+} ch;
+
+static void chime_rate(uint32_t fs)
+{
+    for (unsigned i = 0; i < PARTIALS; i++)
+    {
+        ch.step[i] = fp_div(partials[i].freq, fs, 32);
+        ch.start[i] = fs / 1000 * partials[i].start_ms;
+    }
+    ch.attack = fs / 1000 * ATTACK_MS;
+    ch.len = fs / 1000 * CHIME_MS;
+}
+
+static void chime_more(const void **start, size_t *size)
+{
+    int n = MIN(BLOCK, ch.len - ch.pos);
+
+    if (n <= 0)
+    {
+        *start = NULL;
+        *size = 0;
+        return;
+    }
+    for (int f = 0; f < n; f++)
+    {
+        int pos = ch.pos + f;
+        int32_t s = 0;
+        for (unsigned i = 0; i < PARTIALS; i++)
+        {
+            int t = pos - ch.start[i];
+            if (t < 0)
+                continue;
+            int32_t v = sine[ch.phase[i] >> (32 - SINE_BITS)] *
+                        partials[i].amp >> 15;
+            int32_t env = ch.env[i] >> 15;          /* Q15 */
+            if (t < ch.attack)
+                env = env * t / ch.attack;
+            s += v * env >> 15;
+            ch.phase[i] += ch.step[i];
+            ch.env[i] -= ch.env[i] >> partials[i].decay;
+        }
+        chime_buf[2 * f] = chime_buf[2 * f + 1] = s;
+    }
+    ch.pos += n;
+    *start = chime_buf;
+    *size = n * 2 * sizeof(int16_t);
+}
+
+static void chime_play(void)
+{
+    static const struct mixer_play_cbs cbs = {
+        .get_more = chime_more,
+        .sampr_changed = chime_rate,
+    };
+
+    mixer_channel_stop(PCM_MIXER_CHAN_BEEP);
+    if (!sine[1 << (SINE_BITS - 2)])            /* the table, once */
+        for (int i = 0; i < 1 << SINE_BITS; i++)
+            sine[i] = fp_sincos((unsigned long)i << (32 - SINE_BITS), NULL)
+                      >> 16;
+    chime_rate(mixer_get_frequency());
+    for (unsigned i = 0; i < PARTIALS; i++)
+    {
+        ch.phase[i] = 0;
+        ch.env[i] = 1 << 30;
+    }
+    ch.pos = 0;
+    mixer_channel_set_amplitude(PCM_MIXER_CHAN_BEEP, MIX_AMP_UNITY);
+    mixer_channel_play_data(PCM_MIXER_CHAN_BEEP, &cbs, NULL, 0);
+}
+
+/* --- the end ------------------------------------------------------------ */
+
+static bool playing(void)
+{
+    int st = audio_status();
+    return (st & AUDIO_STATUS_PLAY) && !(st & AUDIO_STATUS_PAUSE);
+}
+
+static void fade_begin(void)
+{
+    quaver_volume_hold(true);   /* the fade's volume isn't the kind's */
+    pt.fade_base = pt.fade_set = global_status.volume;
+    pt.end = END_FADE;
+    pt.end_since = current_tick;
+}
+
+static void end_begin(void)
+{
+    int how = global_settings.quaver_pomodoro_end;
+
+    pt.state = POM_IDLE;
+    pt.end = END_NONE;
+    if (how != QUAVER_POMODORO_END_FADE)
+        chime_play();
+    if (how == QUAVER_POMODORO_END_CHIME || !playing())
+        return;
+    if (how == QUAVER_POMODORO_END_FADE)
+        fade_begin();
+    else
+    {
+        pt.end = END_CHIME;     /* the fade once it has rung */
+        pt.end_since = current_tick;
+    }
+}
+
+/* The fade's step: in the volume's dB steps from where it was to the
+ * lowest over FADE_S seconds, then paused; the volume back a second later
+ * (a pause fades out on its own: a louder volume would be heard in its
+ * tail). Stopped or paused meanwhile: the volume back now. */
+static void end_step(void)
+{
+    long since = current_tick - pt.end_since;
+
+    switch (pt.end)
+    {
+        case END_CHIME:
+            if (!playing())
+                pt.end = END_NONE;
+            else if (since >= CHIME_MS * HZ / 1000)
+                fade_begin();
+            break;
+        case END_FADE:
+        {
+            if (!playing())
+            {
+                quaver_volume_hold(false);
+                pt.end = END_NONE;
+                break;
+            }
+            if (global_status.volume != pt.fade_set)
+            {
+                /* the volume buttons in the fade move what it fades from */
+                pt.fade_base = MAX(sound_min(SOUND_VOLUME),
+                                   MIN(sound_max(SOUND_VOLUME),
+                                       pt.fade_base + global_status.volume -
+                                       pt.fade_set));
+                quaver_volume_held_set(pt.fade_base);
+            }
+            if (since >= FADE_S * HZ)
+            {
+                audio_pause();
+                pt.end = END_RESTORE;
+                pt.end_since = current_tick;
+                break;
+            }
+            int vmin = sound_min(SOUND_VOLUME);
+            int v = pt.fade_base + (vmin - pt.fade_base) * since / (FADE_S * HZ);
+            if (v != pt.fade_set || global_status.volume != pt.fade_set)
+            {
+                sound_set_volume(v);
+                pt.fade_set = global_status.volume;  /* as limited */
+            }
+            break;
+        }
+        case END_RESTORE:
+            if (since >= HZ)
+            {
+                quaver_volume_hold(false);
+                pt.end = END_NONE;
+            }
+            break;
+    }
+}
+
+void quaver_pomodoro_tick(void)
+{
+    if (pt.state == POM_RUNNING && !TIME_BEFORE(current_tick, pt.deadline))
+        end_begin();
+    if (pt.end != END_NONE)
+        end_step();
+}
+
+/* --- the screen --------------------------------------------------------- */
+
+#define SEGS        30
+#define SEG_THICK   10      /* px: as thick as Line's segments */
+#define SEG_SLOT_GAP 5      /* px between them, on the circle */
+#define CX          (LCD_WIDTH / 2)
+
+#define FONT_DIGITS_LINE  FONT_DIR "/64-Inter-SemiBold-Digits.fnt" /* Line .wps */
+#define FONT_DIGITS_ORBIT FONT_DIR "/58-InterDisplay-Medium.fnt"   /* Orbit .wps */
+#define FONT_MID_LINE     FONT_DIR "/29-Inter-Bold.fnt"            /* Line .sbs */
+#define FONT_MID_ORBIT    FONT_DIR "/23-InterDisplay-SemiBold.fnt"
+#define FONT_CAPS_LINE    FONT_DIR "/13-Inter-MediumCaps.fnt"      /* Line .sbs */
+#define FONT_CAPS_ORBIT   FONT_DIR "/14-JetBrainsMono-Medium.fnt"
+
+static struct {
+    struct quaver_look l;
+    unsigned empty;
+    int big, mid, caps;     /* font ids, FONT_UI if not loaded */
+    int top, cy, r;         /* the space under the status bar; the ring */
+    int lit;                /* segments drawn lit, -1 none drawn */
+    int tx, ty, tw, th;     /* where the time and caption were drawn */
+    struct viewport vp;
+} sc;
+
+/* Line's accent whatever the theme: Orbit's own accent (only "original"
+ * differs) taken back to Line's */
+static void look(void)
+{
+    quaver_get_look(&sc.l);
+    if (sc.l.style != QUAVER_THEME_LINE)
+        for (int a = 0; a < QUAVER_USB_ACCENTS; a++)
+            if (quaver_usb_accent[QUAVER_THEME_ORBIT][sc.l.dark][a][0] == sc.l.acc)
+            {
+                sc.l.acc = quaver_usb_accent[QUAVER_THEME_LINE][sc.l.dark][a][0];
+                sc.l.ink = quaver_usb_accent[QUAVER_THEME_LINE][sc.l.dark][a][1];
+                break;
+            }
+    sc.empty = QUAVER_LINE_DIVIDER(sc.l.dark);
+}
+
+static int font_or(const char *a, const char *b)
+{
+    int id = quaver_loaded_font(a);
+    return id != FONT_UI ? id : quaver_loaded_font(b);
+}
+
+static int text_w(const char *s, int font)
+{
+    int w = 0;
+    font_getstringsize(s, &w, NULL, font);
+    return w;
+}
+
+/* the ring: n of SEGS lit, clockwise from 12 */
+static void draw_ring(int n)
+{
+    int C = CX * SUB + SUB / 2, M = sc.cy * SUB + SUB / 2;
+    int rad = SEG_THICK * SUB / 2;
+    /* half a segment's angle less half the gap and its round end, in
+     * 1/2^32 turns: the slot is 1/SEGS of the circle */
+    long circ = 2 * 314159L * sc.r / 100000;        /* px */
+    long cut = (long)(SEG_SLOT_GAP + SEG_THICK) * 0x80000000UL / circ;
+    unsigned long half = 0x80000000UL / SEGS - cut;
+
+    for (int i = 0; i < SEGS; i++)
+    {
+        unsigned long mid = (unsigned long)((uint64_t)(2 * i + 1) *
+                                            0x80000000UL / SEGS);
+        long s0, c0, s1, c1;
+        s0 = fp_sincos(mid - half, &c0);
+        s1 = fp_sincos(mid + half, &c1);
+        int x0 = C + (int)(((int64_t)s0 * (sc.r * SUB)) >> 31);
+        int y0 = M - (int)(((int64_t)c0 * (sc.r * SUB)) >> 31);
+        int x1 = C + (int)(((int64_t)s1 * (sc.r * SUB)) >> 31);
+        int y1 = M - (int)(((int64_t)c1 * (sc.r * SUB)) >> 31);
+        struct quaver_shape sh = { .type = SH_SEG, .x0 = x0, .y0 = y0,
+                                   .x1 = x1, .y1 = y1, .r = rad };
+        int bx = MIN(x0, x1) / SUB - SEG_THICK / 2 - 1;
+        int by = MIN(y0, y1) / SUB - SEG_THICK / 2 - 1;
+        int bw = abs(x1 - x0) / SUB + SEG_THICK + 3;
+        int bh = abs(y1 - y0) / SUB + SEG_THICK + 3;
+        lcd_set_foreground(sc.l.bg);
+        lcd_fillrect(bx, by, bw, bh);
+        quaver_fill_shape(&sh, i < n ? sc.l.acc : sc.empty, bx, by, bw, bh);
+    }
+    sc.lit = n;
+}
+
+/* text drawn at x on the baseline in font; returns its width */
+static int put(const char *t, int x, int base, int font, bool draw)
+{
+    if (draw)
+    {
+        sc.vp.font = font;
+        lcd_putsxy(x, base - font_get(font)->ascent, t);
+    }
+    return text_w(t, font);
+}
+
+/* The time, centred on the ring's middle: "25:00" in the big digits; from
+ * an hour "1:30" in them and ":00", the seconds, in the smaller font on
+ * the same baseline (h:mm:ss in the big ones is wider than the ring).
+ * Returns its width. */
+static int put_time(long secs, int base, bool draw)
+{
+    char hm[12], ss[8];
+    int h = secs / 3600, m = secs / 60 % 60, s = secs % 60;
+
+    if (!h)
+    {
+        snprintf(hm, sizeof(hm), "%d:%02d", m, s);
+        int w = put(hm, 0, base, sc.big, false);
+        return put(hm, CX - w / 2, base, sc.big, draw);
+    }
+    snprintf(hm, sizeof(hm), "%d:%02d", h, m);
+    snprintf(ss, sizeof(ss), ":%02d", s);
+    int w1 = put(hm, 0, base, sc.big, false);
+    int w = w1 + 1 + put(ss, 0, base, sc.mid, false);
+    put(hm, CX - w / 2, base, sc.big, draw);
+    put(ss, CX - w / 2 + w1 + 1, base, sc.mid, draw);
+    return w;
+}
+
+/* the inside of the ring: the time and the caption, what was there before
+ * cleared */
+static void draw_centre(long secs, int caption, bool accent_caption)
+{
+    int asc = font_get(sc.big)->ascent;
+    int base = sc.cy + asc / 2 - 4;
+    int cap_y = base + 12;
+
+    lcd_set_foreground(sc.l.bg);
+    if (sc.tw)
+        lcd_fillrect(sc.tx, sc.ty, sc.tw, sc.th);
+
+    lcd_set_drawmode(DRMODE_FG);
+    lcd_set_foreground(sc.l.fg);
+    int w = put_time(secs, base, true);
+
+    const char *cap = str(caption);
+    char upper[32];
+    size_t n;
+    for (n = 0; cap[n] && n < sizeof(upper) - 1; n++)
+        upper[n] = (cap[n] >= 'a' && cap[n] <= 'z') ? cap[n] - 'a' + 'A'
+                                                     : cap[n];
+    upper[n] = '\0';
+    lcd_set_foreground(accent_caption ? sc.l.acc : sc.l.muted);
+    int cw = put(upper, CX - text_w(upper, sc.caps) / 2, cap_y + 
+                 font_get(sc.caps)->ascent, sc.caps, true);
+    lcd_set_drawmode(DRMODE_SOLID);
+
+    /* what to clear next time */
+    w = MAX(w, cw) + 4;
+    sc.tx = CX - w / 2;
+    sc.ty = base - asc;
+    sc.tw = w;
+    sc.th = cap_y + font_get(sc.caps)->height - sc.ty;
+}
+
+static int mins_idx(int mins)
+{
+    mins = MAX(MINS_MIN, MIN(MINS_MAX, mins));
+    return (mins - MINS_MIN) / MINS_STEP;
+}
+
+/* segments lit: setting, the time's place in 5 min..6 h (at least one);
+ * running, the part left, rounded up */
+static int lit_for(int idx)
+{
+    if (pt.state == POM_IDLE)
+        return ((idx + 1) * SEGS + STEPS / 2) / STEPS ?: 1;
+    long left = ticks_left();
+    return pt.total ? (int)(((int64_t)left * SEGS + pt.total - 1) / pt.total)
+                    : 0;
+}
+
+static void draw(int idx, bool all)
+{
+    long secs;
+    int caption = LANG_QUAVER_POMODORO;
+
+    lcd_set_viewport(&sc.vp);
+    if (all)
+    {
+        lcd_set_foreground(sc.l.bg);
+        lcd_fillrect(0, sc.top, LCD_WIDTH, LCD_HEIGHT - sc.top);
+        sc.lit = -1;
+        sc.tw = 0;
+    }
+    int n = lit_for(idx);
+    if (n != sc.lit)
+        draw_ring(n);
+    if (pt.state == POM_IDLE)
+        secs = (long)(MINS_MIN + idx * MINS_STEP) * 60;
+    else
+        secs = (ticks_left() + HZ - 1) / HZ;    /* as a countdown reads */
+    if (pt.state == POM_PAUSED)
+        caption = LANG_QUAVER_POMODORO_PAUSED;
+    draw_centre(secs, caption, pt.state == POM_PAUSED);
+    lcd_update_rect(0, sc.top, LCD_WIDTH, LCD_HEIGHT - sc.top);
+}
+
+void quaver_pomodoro_screen(void)
+{
+    struct viewport *last;
+    int idx = mins_idx(global_settings.quaver_pomodoro_mins);
+    bool done = false, redraw = true, all = true;
+    long shown = -1;
+    int shown_state = -1;
+
+    look();
+    {
+        /* the screen under the status bar, before it goes off */
+        struct viewport ui;
+        viewport_set_defaults(&ui, SCREEN_MAIN);
+        sc.top = ui.y;
+    }
+    sc.cy = sc.top + (LCD_HEIGHT - sc.top) / 2;
+    sc.r = (LCD_HEIGHT - sc.top) / 2 - SEG_THICK / 2 - 6;
+    sc.big = font_or(FONT_DIGITS_LINE, FONT_DIGITS_ORBIT);
+    sc.mid = font_or(FONT_MID_LINE, FONT_MID_ORBIT);
+    sc.caps = font_or(FONT_CAPS_LINE, FONT_CAPS_ORBIT);
+    /* the skinned status bar off while it shows, as the Sleep Timer's
+     * picker: its updates would draw over it */
+    viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
+    viewport_set_fullscreen(&sc.vp, SCREEN_MAIN);
+    sc.vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
+    last = lcd_set_viewport(&sc.vp);
+
+    while (!done)
+    {
+        long now = pt.state == POM_IDLE ? idx : (ticks_left() + HZ - 1) / HZ;
+        if (redraw || now != shown || pt.state != shown_state)
+        {
+            draw(idx, all || pt.state != shown_state);
+            shown = now;
+            shown_state = pt.state;
+            redraw = all = false;
+        }
+        int action = get_action(CONTEXT_SETTINGS,
+                                pt.state == POM_RUNNING ? HZ / 5 : HZ);
+        switch (action)
+        {
+            case ACTION_SETTINGS_INC:
+            case ACTION_SETTINGS_INCREPEAT:
+            case ACTION_STD_NEXT:
+            case ACTION_STD_NEXTREPEAT:
+                if (pt.state == POM_IDLE && idx < STEPS - 1)
+                    idx++;
+                break;
+            case ACTION_SETTINGS_DEC:
+            case ACTION_SETTINGS_DECREPEAT:
+            case ACTION_STD_PREV:
+            case ACTION_STD_PREVREPEAT:
+                if (pt.state == POM_IDLE && idx > 0)
+                    idx--;
+                break;
+            case ACTION_SETTINGS_INCBIGSTEP:    /* the volume buttons */
+                adjust_volume(1);
+                break;
+            case ACTION_SETTINGS_DECBIGSTEP:
+                adjust_volume(-1);
+                break;
+            case ACTION_STD_OK:
+                if (pt.state == POM_IDLE)
+                {
+                    int mins = MINS_MIN + idx * MINS_STEP;
+                    if (global_settings.quaver_pomodoro_mins != mins)
+                    {
+                        global_settings.quaver_pomodoro_mins = mins;
+                        settings_save();
+                    }
+                    timer_start(mins);
+                }
+                else
+                    timer_pause(pt.state == POM_RUNNING);
+                break;
+            case ACTION_STD_CONTEXT:            /* hold OK */
+                if (pt.state == POM_IDLE)
+                    idx = mins_idx(25);         /* back to the usual */
+                else
+                {
+                    if (yesno_pop(str(LANG_QUAVER_POMODORO_STOP)))
+                        pt.state = POM_IDLE;
+                    /* the question's dimmed the status bar too: drawn
+                     * again, then off again */
+                    viewportmanager_theme_undo(SCREEN_MAIN, true);
+                    viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
+                    lcd_set_viewport(&sc.vp);
+                    redraw = all = true;
+                }
+                break;
+            case ACTION_STD_CANCEL:             /* BACK: it keeps running */
+            case ACTION_STD_QUICKSCREEN:
+                done = true;
+                break;
+            case ACTION_STD_MENU:               /* hold MENU: Home */
+                quaver_home_request();
+                done = true;
+                break;
+            case ACTION_REDRAW:
+                redraw = all = true;
+                break;
+            default:
+                if (default_event_handler(action) == SYS_USB_CONNECTED)
+                    done = true;
+                break;
+        }
+    }
+
+    lcd_set_viewport(last);
+    viewportmanager_theme_undo(SCREEN_MAIN, true);
+}

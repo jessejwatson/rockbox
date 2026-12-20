@@ -2690,6 +2690,17 @@ const struct settings_list settings[] = {
     TABLE_SETTING(0, quaver_battery_care, LANG_QUAVER_CHARGE_LIMIT, 0,
                   "battery care", "off", UNIT_PERCENT, quaver_battery_format,
                   getlang_unit_0_is_off, NULL, 5, 0, 60, 70, 80, 90),
+    /* quaver: the Pomodoro (PT-T01, apps/quaver_pomodoro.c): Behaviour >
+     * Pomodoro end, what happens when it's up; and the time last started,
+     * where its screen opens */
+    CHOICE_SETTING(0, quaver_pomodoro_end, LANG_QUAVER_POMODORO_END,
+                   QUAVER_POMODORO_END_CHIME_FADE, "pomodoro end",
+                   "chime and fade,chime,fade", NULL, QUAVER_POMODORO_END_COUNT,
+                   ID2P(LANG_QUAVER_POMODORO_CHIME_FADE),
+                   ID2P(LANG_QUAVER_POMODORO_CHIME),
+                   ID2P(LANG_QUAVER_POMODORO_FADE)),
+    INT_SETTING(0, quaver_pomodoro_mins, LANG_QUAVER_POMODORO, 25,
+                "pomodoro minutes", UNIT_MIN, 5, 360, 5, NULL, NULL, NULL),
 #endif /* QUAVER */
 
 #if defined(DX50) || defined(DX90)
