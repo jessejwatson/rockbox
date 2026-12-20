@@ -19,7 +19,8 @@
  * titles.bmp, segon.bmp, segoff.bmp, fade.bmp), fonts and colours. At rest
  * the card's text and progress are the skin's (they follow playback, and
  * a long title scrolls); in a slide's frames they are drawn here, where
- * they move.
+ * they move. A sound's card has the sound tile in place of the art, at
+ * every size (SFS-T08, quaver_sound_tile()).
  *
  * The geometry, on the screen (the whole card; the small one):
  *   the card       16,30 288x112          16,30 288x56
@@ -205,12 +206,31 @@ static void scale(const struct bitmap *src, int dw, int dh, unsigned bg)
     }
 }
 
+/* SFS-T08: the card's item is a sound: what plays, else what OK resumes */
+static bool card_sound(void)
+{
+    const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+    if (id3)
+        return quaver_is_sound(id3->path);
+    const struct quaver_resume_info *last = quaver_resume_last();
+    return last && quaver_is_sound(last->path);
+}
+
 /* the art (or noart.bmp) in the s px box at ART_X, ART_Y, rounded on bg:
- * at the whole size exactly as the skin draws it (%Cd%Qu(7), %xd(N)) */
+ * at the whole size exactly as the skin draws it (%Cd%Qu(7), %xd(N)); a
+ * sound's tile for a sound (SFS-T08), at every size */
 static void draw_art(struct screen *d, const struct viewport *base,
                      const struct clip *c, const struct quaver_home_images *im,
                      int s, unsigned bg)
 {
+    if (card_sound())
+    {
+        if (d->screen_type == SCREEN_MAIN
+            && clip_to(d, base, c, ART_X, ART_Y, s, s))
+            quaver_sound_tile(bg, ART_X - cvp.x, ART_Y - cvp.y, s,
+                              ART_R_X8 * s / ART);
+        return;
+    }
     const struct bitmap *src = im->art ? im->art : im->noart;
     if (!src || src->width <= 0 || src->height <= 0)
         return;

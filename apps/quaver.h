@@ -690,6 +690,13 @@ void quaver_art_round_mark(const struct viewport *vp, int radius);
 void quaver_art_round_draw(struct screen *display, struct viewport *vp,
                            int x, int y, int w, int h);
 void quaver_art_round_done(const struct viewport *vp);
+/* SFS-T08: a sound's tile, in place of the cover wherever a sound plays
+ * (Line's Home card, its Now Playing): noart.bmp's tile, the accent
+ * rounded by r_x8 (1/8 px) on bg, with a waveform in the ink on it, s x s
+ * at x, y in the current viewport. %Qu in a viewport on the page (%Vb
+ * the same as %Vf) where no album art was drawn draws it there while a
+ * sound plays: the whole viewport, %Qu's radius (apps/quaver_card.c). */
+void quaver_sound_tile(unsigned bg, int x, int y, int s, int r_x8);
 void quaver_podcasts_cover_mark(const struct viewport *vp, int radius);
 void quaver_podcasts_cover_draw(struct screen *display, struct viewport *vp);
 const char *quaver_podcasts_desc_line(int line, int lines, int width,

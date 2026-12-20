@@ -564,6 +564,8 @@ static void put_centre(const char *s, int y, int font, unsigned colour)
     lcd_set_drawmode(DRMODE_SOLID);
 }
 
+#define NP_TILE         78          /* SFS-T08: the sound tile, Line */
+#define NP_TILE_R_X8    (7 * 8)
 static void np_draw(const struct quaver_look *l, int top, int title, int caps)
 {
     char name[MAX_PATH], line[48], left[24];
@@ -573,7 +575,18 @@ static void np_draw(const struct quaver_look *l, int top, int title, int caps)
     lcd_set_foreground(l->bg);
     lcd_fillrect(0, top, LCD_WIDTH, LCD_HEIGHT - top);
 
-    put_centre("SOUNDS", top + 26, caps, l->muted);
+    /* SFS-T08: Line has the sound tile above the name, as on its Home
+     * card and Now Playing (78 px, radius 7); the text moves down */
+    bool tile = l->style == QUAVER_THEME_LINE;
+    int y_name = tile ? top + 120 : top + 80;
+    if (tile)
+    {
+        put_centre("SOUNDS", top + 8, caps, l->muted);
+        quaver_sound_tile(l->bg, (LCD_WIDTH - NP_TILE) / 2, top + 30,
+                          NP_TILE, NP_TILE_R_X8);
+    }
+    else
+        put_centre("SOUNDS", top + 26, caps, l->muted);
     quaver_sound_name(id3 ? path_file(id3->path) : last_sound, name, sizeof(name));
     /* a long name in the UI's own font size: cut, not wrapped */
     int w, h;
@@ -589,7 +602,7 @@ static void np_draw(const struct quaver_look *l, int top, int title, int caps)
         }
         strlcat(name, "\xe2\x80\xa6", sizeof(name));
     }
-    put_centre(name, top + 80, title, l->fg);
+    put_centre(name, y_name, title, l->fg);
 
     if (get_sleep_timer_active())
     {
@@ -602,8 +615,8 @@ static void np_draw(const struct quaver_look *l, int top, int title, int caps)
     }
     else
         strmemccpy(line, "Timer: Off", sizeof(line));
-    put_centre(line, top + 118, caps, l->muted);
-    put_centre(paused ? "PAUSED" : "PLAYING", top + 150, caps,
+    put_centre(line, y_name + 38, caps, l->muted);
+    put_centre(paused ? "PAUSED" : "PLAYING", y_name + (tile ? 62 : 70), caps,
                paused ? l->muted : l->acc);
     lcd_update_rect(0, top, LCD_WIDTH, LCD_HEIGHT - top);
 }

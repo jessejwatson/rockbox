@@ -67,6 +67,7 @@
 #include "kernel.h"
 #include "misc.h"
 #include "quaver.h"
+#include "quaver_shapes.h"
 
 #define ART_R_X8    (5 * 8)     /* the cover's corner radius, 1/8 px */
 
@@ -607,14 +608,60 @@ void quaver_round_corners(struct screen *display, unsigned colour,
     display->set_foreground(fg);
 }
 
-/* B1-T66: %Qu, the viewport whose album art to round, and the radius */
+/* --- a sound's tile (SFS-T08) ------------------------------------------ */
+
+/* The waveform: five bars with round ends, centred, in proportion to the
+ * tile so it reads the same at 78 px (Now Playing, Home's card) and at
+ * 40 px (the small card): heights and pitch in % of the tile */
+#define WAVE_BARS   5
+#define WAVE_PITCH  14      /* bar to bar */
+#define WAVE_W      9       /* a bar's width */
+static const unsigned char wave_h[WAVE_BARS] = { 24, 48, 70, 48, 24 };
+
+void quaver_sound_tile(unsigned bg, int x, int y, int s, int r_x8)
+{
+    struct quaver_look l;
+    if (s <= 0)
+        return;
+    quaver_get_look(&l);
+    unsigned fg = lcd_get_foreground();
+    /* the tile on the page, as noart.bmp: its corners blend into bg */
+    lcd_set_drawmode(DRMODE_SOLID);
+    lcd_set_foreground(bg);
+    lcd_fillrect(x, y, s, s);
+    struct quaver_shape tile = {
+        SH_RRECT, x * SUB, y * SUB, (x + s) * SUB, (y + s) * SUB,
+        MIN(r_x8, s * SUB / 2)
+    };
+    quaver_fill_shape(&tile, l.acc, x, y, s, s);
+    /* the bars, each a segment from top to bottom (r its half width) */
+    int r = MAX(s * SUB * WAVE_W / 200, SUB);       /* at least 1 px */
+    int cy = y * SUB + s * SUB / 2;
+    for (int i = 0; i < WAVE_BARS; i++)
+    {
+        int cx = x * SUB + s * SUB / 2
+               + (2 * i - (WAVE_BARS - 1)) * s * SUB * WAVE_PITCH / 200;
+        int half = MAX(s * SUB * wave_h[i] / 200 - r, 0);
+        struct quaver_shape bar = { SH_SEG, cx, cy - half, cx, cy + half, r };
+        int bx = (cx - r) / SUB, by = (cy - half - r) / SUB;
+        quaver_fill_shape(&bar, l.ink, bx, by,
+                          (cx + r + SUB - 1) / SUB - bx,
+                          (cy + half + r + SUB - 1) / SUB - by);
+    }
+    lcd_set_foreground(fg);
+}
+
+/* B1-T66: %Qu, the viewport whose album art to round, and the radius.
+ * SFS-T08: whether art was drawn there, else a sound's tile */
 static const struct viewport *round_vp;
 static int round_r;
+static bool round_art;
 
 void quaver_art_round_mark(const struct viewport *vp, int radius)
 {
     round_vp = vp;
     round_r = radius;
+    round_art = false;
 }
 
 void quaver_art_round_draw(struct screen *display, struct viewport *vp,
@@ -622,6 +669,7 @@ void quaver_art_round_draw(struct screen *display, struct viewport *vp,
 {
     if (!vp || vp != round_vp || round_r <= 0 || w <= 0 || h <= 0)
         return;
+    round_art = true;
     /* on a surface card (%Vb isn't the page colour, %Vf): round the card,
      * the whole box; on the page: round the art itself */
     if (vp->bg_pattern != vp->fg_pattern)
@@ -631,8 +679,18 @@ void quaver_art_round_draw(struct screen *display, struct viewport *vp,
 
 void quaver_art_round_done(const struct viewport *vp)
 {
-    if (vp == round_vp)
-        round_vp = NULL;
+    if (vp != round_vp)
+        return;
+    /* SFS-T08: a viewport on the page (%Vb is %Vf: not an art card, whose
+     * art may just not be redrawn this time) with no art drawn in it,
+     * while a sound plays: the sound's tile, over the whole viewport (the
+     * current one: wps_display_images() draws in it) */
+    const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+    if (!round_art && vp->bg_pattern == vp->fg_pattern
+        && id3 && quaver_is_sound(id3->path) && lcd_current_viewport == vp)
+        quaver_sound_tile(vp->fg_pattern, 0, 0, MIN(vp->width, vp->height),
+                          round_r * SUB);
+    round_vp = NULL;
 }
 
 void quaver_card_draw(int what, const struct gui_synclist *l,
