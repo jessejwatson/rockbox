@@ -33,9 +33,14 @@
  * - the fade: what plays (music, a podcast, a Sound) fades out over
  *   FADE_S seconds in the volume's dB steps and pauses; a second later
  *   the volume is as it was. As Sounds' sleep timer fade does
- *   (apps/quaver_sounds.c): quaver_volume_hold() so the fade's volume
- *   isn't kept as the kind's. With the chime, it starts once the chime
- *   has rung, so the chime isn't faded too.
+ *   (apps/quaver_sounds.c), the volume is held (quaver_volume_hold_by(),
+ *   PT-T05: the Pomodoro's own hold) so the fade's volume isn't kept as
+ *   the kind's. With the chime, it starts once the chime has rung, so the
+ *   chime isn't faded too. Something else played in the fade (another
+ *   kind), or a pause or stop, ends it with that kind's volume.
+ * - PT-T05: what the fade paused, while it's still paused, is resumed by
+ *   the next timer's start, fading in from silence to the volume over
+ *   FADE_IN_S seconds. Played, stopped or changed meanwhile: not.
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -61,6 +66,8 @@
 #include "lang.h"
 #include "misc.h"
 #include "audio.h"
+#include "metadata.h"
+#include "string-extra.h"
 #include "sound.h"
 #include "pcm_mixer.h"
 #include "fixedpoint.h"
@@ -77,9 +84,10 @@
 /* --- the timer ---------------------------------------------------------- */
 
 enum { POM_IDLE, POM_RUNNING, POM_PAUSED };
-enum { END_NONE, END_CHIME, END_FADE, END_RESTORE };
+enum { END_NONE, END_CHIME, END_FADE, END_RESTORE, END_FADE_IN };
 
 #define FADE_S      10
+#define FADE_IN_S   5       /* PT-T05: a bit quicker than the fade out */
 #define WAKE_EVERY  (HZ / 5)
 
 static struct {
@@ -90,6 +98,10 @@ static struct {
     volatile int end;   /* END_*: the end in progress */
     long end_since;     /* when that part began */
     int fade_base, fade_set;
+    int fade_kind;      /* QUAVER_SPEED_*: what's fading */
+    /* PT-T05: what the fade paused (its file), while it may fade in */
+    bool paused_by_fade;
+    char paused_path[MAX_PATH];
     long next_wake;
     bool task;          /* the tick task is in */
 } pt;
@@ -128,6 +140,8 @@ static void wake_task(void)
     }
 }
 
+static void fade_in_begin(void);
+
 static void timer_start(int mins)
 {
     pt.total = (long)mins * 60 * HZ;
@@ -139,6 +153,7 @@ static void timer_start(int mins)
         pt.task = true;
     }
     pt.state = POM_RUNNING;
+    fade_in_begin();    /* PT-T05 */
 }
 
 static void timer_pause(bool pause)
@@ -267,11 +282,58 @@ static bool playing(void)
     return (st & AUDIO_STATUS_PLAY) && !(st & AUDIO_STATUS_PAUSE);
 }
 
+/* what plays (or is paused): its file, NULL if nothing */
+static const char *track_path(void)
+{
+    const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+    return id3 && id3->path[0] ? id3->path : NULL;
+}
+
+/* the kind of what plays, -1 if nothing */
+static int track_kind(void)
+{
+    const char *path = track_path();
+    return path ? quaver_speed_kind_of(path) : -1;
+}
+
+/* the fade's hold let go: the kind's own volume back (quaver_volume.c),
+ * whichever kind it is now */
+static void fade_done(void)
+{
+    quaver_volume_hold_by(QUAVER_VOLUME_BY_POMODORO, false);
+    pt.end = END_NONE;
+}
+
 static void fade_begin(void)
 {
-    quaver_volume_hold(true);   /* the fade's volume isn't the kind's */
+    /* the fade's volume isn't the kind's */
+    quaver_volume_hold_by(QUAVER_VOLUME_BY_POMODORO, true);
     pt.fade_base = pt.fade_set = global_status.volume;
+    pt.fade_kind = track_kind();
     pt.end = END_FADE;
+    pt.end_since = current_tick;
+}
+
+/* PT-T05: a new timer's start resumes what the last one's fade paused,
+ * if it's still paused, fading in from silence to the volume */
+static void fade_in_begin(void)
+{
+    const char *path = track_path();
+    bool still = pt.paused_by_fade && path &&
+                 (audio_status() & AUDIO_STATUS_PAUSE) &&
+                 !strcmp(path, pt.paused_path);
+    pt.paused_by_fade = false;
+    if (!still)
+        return;
+    if (pt.end == END_RESTORE)  /* its second after the pause isn't up */
+        fade_done();
+    quaver_volume_hold_by(QUAVER_VOLUME_BY_POMODORO, true);
+    pt.fade_base = global_status.volume;    /* the volume to come back to */
+    pt.fade_kind = quaver_speed_kind_of(path);
+    sound_set_volume(sound_min(SOUND_VOLUME));
+    pt.fade_set = global_status.volume;
+    audio_resume();
+    pt.end = END_FADE_IN;
     pt.end_since = current_tick;
 }
 
@@ -280,6 +342,8 @@ static void end_begin(void)
     int how = global_settings.quaver_pomodoro_end;
 
     pt.state = POM_IDLE;
+    if (pt.end != END_NONE && pt.end != END_CHIME)
+        fade_done();    /* the last end's hold, still on: let go first */
     pt.end = END_NONE;
     if (how != QUAVER_POMODORO_END_FADE)
         chime_play();
@@ -297,10 +361,14 @@ static void end_begin(void)
 /* The fade's step: in the volume's dB steps from where it was to the
  * lowest over FADE_S seconds, then paused; the volume back a second later
  * (a pause fades out on its own: a louder volume would be heard in its
- * tail). Stopped or paused meanwhile: the volume back now. */
+ * tail). Stopped, paused or something else (another kind) played
+ * meanwhile: the fade's over, the volume back now. PT-T05: the fade in,
+ * from the lowest to the volume over FADE_IN_S seconds; a volume button
+ * in it ends it at the volume chosen. */
 static void end_step(void)
 {
     long since = current_tick - pt.end_since;
+    int vmin = sound_min(SOUND_VOLUME);
 
     switch (pt.end)
     {
@@ -312,16 +380,15 @@ static void end_step(void)
             break;
         case END_FADE:
         {
-            if (!playing())
+            if (!playing() || track_kind() != pt.fade_kind)
             {
-                quaver_volume_hold(false);
-                pt.end = END_NONE;
+                fade_done();
                 break;
             }
             if (global_status.volume != pt.fade_set)
             {
                 /* the volume buttons in the fade move what it fades from */
-                pt.fade_base = MAX(sound_min(SOUND_VOLUME),
+                pt.fade_base = MAX(vmin,
                                    MIN(sound_max(SOUND_VOLUME),
                                        pt.fade_base + global_status.volume -
                                        pt.fade_set));
@@ -329,12 +396,16 @@ static void end_step(void)
             }
             if (since >= FADE_S * HZ)
             {
+                const char *path = track_path();
                 audio_pause();
+                /* what may fade in at the next timer's start */
+                pt.paused_by_fade = path != NULL;
+                if (path)
+                    strmemccpy(pt.paused_path, path, sizeof(pt.paused_path));
                 pt.end = END_RESTORE;
                 pt.end_since = current_tick;
                 break;
             }
-            int vmin = sound_min(SOUND_VOLUME);
             int v = pt.fade_base + (vmin - pt.fade_base) * since / (FADE_S * HZ);
             if (v != pt.fade_set || global_status.volume != pt.fade_set)
             {
@@ -345,16 +416,53 @@ static void end_step(void)
         }
         case END_RESTORE:
             if (since >= HZ)
+                fade_done();
+            break;
+        case END_FADE_IN:
+        {
+            if (!playing() || track_kind() != pt.fade_kind)
             {
-                quaver_volume_hold(false);
-                pt.end = END_NONE;
+                fade_done();    /* paused, stopped or changed: as it was */
+                break;
+            }
+            if (global_status.volume != pt.fade_set)
+            {
+                /* a volume button: the volume chosen is the kind's */
+                quaver_volume_held_set(global_status.volume);
+                fade_done();
+                break;
+            }
+            if (since >= FADE_IN_S * HZ)
+            {
+                fade_done();    /* the kind's volume: where it was */
+                break;
+            }
+            int v = vmin + (pt.fade_base - vmin) * since / (FADE_IN_S * HZ);
+            if (v != pt.fade_set)
+            {
+                sound_set_volume(v);
+                pt.fade_set = global_status.volume;  /* as limited */
             }
             break;
+        }
     }
+}
+
+/* PT-T05: what the fade paused stops being the fade's once it's played,
+ * stopped or replaced */
+static void paused_check(void)
+{
+    if (!pt.paused_by_fade)
+        return;
+    const char *path = track_path();
+    if (!path || !(audio_status() & AUDIO_STATUS_PAUSE) ||
+        strcmp(path, pt.paused_path))
+        pt.paused_by_fade = false;
 }
 
 void quaver_pomodoro_tick(void)
 {
+    paused_check();
     if (pt.state == POM_RUNNING && !TIME_BEFORE(current_tick, pt.deadline))
         end_begin();
     if (pt.end != END_NONE)
