@@ -3656,11 +3656,18 @@ files people add play, with a small step at each loop.
 
 **Looping without touching Repeat.** Repeat One loops gaplessly too (the same measurement), but it's
 `global_settings.repeat_mode`, and any `settings_save()` while a sound plays would write it to `config.cfg`. Instead
-a sound plays as a playlist of the same file three times; at each action update, when fewer than two copies are left
-after the one playing, `quaver_sounds_tick()` adds one at the end (`playlist_insert_track(..., sync)`). That's an
-ordinary gapless track change to the playback engine, and the playlist change (a flush and reload of the tracks after
-the current one) comes right after a copy starts, long before the next change. Measured as above: no discontinuity
-over 6 loops. The playlist grows by one entry a loop: a 3 min sound over 8 h is 160 entries.
+a sound plays as a playlist of the same file three times; as each copy starts, when fewer than two copies are left
+after it, one is added at the end (`playlist_insert_track()`, then one `playlist_sync()`). That's an ordinary gapless
+track change to the playback engine, and the playlist change (a flush and reload of the tracks after the current one)
+comes right after a copy starts, long before the next change. Measured as above: no discontinuity over 6 loops. The
+playlist grows by one entry a loop: a 3 min sound over 8 h is 160 entries.
+
+The copies are added in playback's `PLAYBACK_EVENT_TRACK_CHANGE` handler (`track_change()` in `quaver_sounds.c`), in
+the audio thread, which changes the playlist there as stock's `playlist_next()` does (the same lock). It used to be
+`quaver_sounds_tick()` at the UI's action update (SFS-T01), which runs only while a screen asks for buttons: a copy
+that starts without one leaves no new copy, and after the three queued at the start the sound stops (SFS-T07, two
+or three plays on the player). The handler only adds copies while `playlist_peek(0)` is the sound in the event, so a
+playlist `play_sound()` is replacing gets no copy of the old sound. The timer's fade stays at the action update.
 
 - **Not a short play:** a sound shorter than 2 s, or one the user skipped, would trip UTL-T18's short-play guard;
   `short_play_track_finish()` skips paths under `/Sounds`.
