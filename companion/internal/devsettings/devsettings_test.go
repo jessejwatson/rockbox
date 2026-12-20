@@ -116,6 +116,13 @@ func TestValidate(t *testing.T) {
 		{"power button", "turn off screen", "screen off"},
 		{"power button", "Screen Off and Lock", "screen off and lock"},
 		{"power button", "screen off", "screen off"},
+		{"pomodoro end", "Chime only", "chime"}, // PT-T01: the player's labels
+		{"pomodoro end", "fade music only", "fade"},
+		{"pomodoro end", "chime and fade", "chime and fade"},
+		{"pomodoro maximum", "2h 30min", "150"}, // PT-T06: as the player shows it, or minutes
+		{"pomodoro maximum", "30min", "30"},
+		{"pomodoro maximum", "6h", "360"},
+		{"pomodoro maximum", "90", "90"},
 		{"font", "/.rockbox/fonts/15-Inter.fnt", "/.rockbox/fonts/15-Inter.fnt"},
 	}
 	for _, c := range ok {
@@ -140,6 +147,11 @@ func TestValidate(t *testing.T) {
 		{"quaver sleep timer", "43230"},
 		{"power button", "off"},
 		{"power button", "screen"},
+		{"pomodoro end", "beep"},
+		{"pomodoro maximum", "25"},
+		{"pomodoro maximum", "0"},
+		{"pomodoro maximum", "390"},
+		{"pomodoro maximum", "7h"},
 		{"foreground color", "red"},
 		{"no such setting", "1"},
 		{"font", "a\nb"},
@@ -476,6 +488,61 @@ func TestPowerButton(t *testing.T) {
 	}
 	if err := Queue(card, File{{"power button", "sideways"}}); err == nil {
 		t.Fatal("invalid value queued")
+	}
+}
+
+// PT-T01, PT-T06: Behaviour > Pomodoro end and Pomodoro maximum, after
+// Auto Power Off (the player's Sleep Timer between them isn't a .cfg
+// setting) and before Scrolling, with the player's labels and defaults, and
+// the firmware's values queued for the player.
+func TestPomodoro(t *testing.T) {
+	for key, name := range map[string]string{"pomodoro-end": "pomodoro end", "pomodoro-max": "pomodoro maximum"} {
+		if got, err := Resolve(key); err != nil || got != name {
+			t.Fatalf("%s: %q %v", key, got, err)
+		}
+	}
+	end, ok := LookupItem("pomodoro-end")
+	if !ok || end.Section != "Behaviour" || end.Label != "Pomodoro end" || !end.Quaver {
+		t.Fatalf("%+v", end)
+	}
+	max, ok := LookupItem("pomodoro maximum")
+	if !ok || max.Section != "Behaviour" || max.Label != "Pomodoro maximum" || !max.Quaver {
+		t.Fatalf("%+v", max)
+	}
+	i := slices.IndexFunc(Items, func(x Item) bool { return x.Key == "pomodoro-end" })
+	if i < 1 || Items[i-1].Key != "auto-power-off" || Items[i+1].Key != "pomodoro-max" || Items[i+2].Key != "scrolling" {
+		t.Fatalf("order at %d", i)
+	}
+	if end.Default != "chime and fade" || end.Show(end.Default) != "Chime and fade music" ||
+		end.Show("chime") != "Chime only" || end.Show("fade") != "Fade music only" {
+		t.Fatal("end labels")
+	}
+	if end.Next("fade", 1) != "chime and fade" {
+		t.Fatal("end doesn't wrap like the player's list")
+	}
+	// 30 min to 6 h in 30 min steps, 2h 30min by default, as the player
+	// writes them (quaver_sleep_format())
+	if len(max.Choices) != 12 || max.Default != "150" || max.Show("150") != "2h 30min" ||
+		max.Show("30") != "30min" || max.Show("60") != "1h" || max.Show("360") != "6h" {
+		t.Fatalf("maximum labels %v", max.Choices)
+	}
+	if max.Next("150", 1) != "180" || max.Next("150", -1) != "120" || max.Next("360", 1) != "30" {
+		t.Fatal("maximum steps")
+	}
+	// the last time started is the player's state: not on the screen
+	if _, ok := LookupItem("pomodoro minutes"); ok {
+		t.Fatal("pomodoro minutes is an item")
+	}
+	card := t.TempDir()
+	write(t, ConfigPath(card), "pomodoro end: chime and fade\npomodoro maximum: 150\n")
+	if err := Queue(card, File{{"pomodoro end", "Fade music only"}, {"pomodoro maximum", "1h"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := Load(PendingPath(card)); !slices.Equal(p, File{{"pomodoro end", "fade"}, {"pomodoro maximum", "60"}}) {
+		t.Fatalf("pending %q", p)
+	}
+	if err := Queue(card, File{{"pomodoro maximum", "45"}}); err == nil {
+		t.Fatal("off-step maximum queued")
 	}
 }
 

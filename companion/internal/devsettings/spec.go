@@ -61,6 +61,23 @@ type Item struct {
 // the player lists No first (stock on/off settings)
 var yesNo = []Choice{{"off", "No"}, {"on", "Yes"}}
 
+// hoursMins lists minutes from..to in steps, labelled as the player's
+// quaver_sleep_format() shows them: "30min", "1h", "2h 30min"
+func hoursMins(from, to, step int) []Choice {
+	var cs []Choice
+	for m := from; m <= to; m += step {
+		l := fmt.Sprintf("%dmin", m%60)
+		switch {
+		case m >= 60 && m%60 == 0:
+			l = fmt.Sprintf("%dh", m/60)
+		case m >= 60:
+			l = fmt.Sprintf("%dh %dmin", m/60, m%60)
+		}
+		cs = append(cs, Choice{strconv.Itoa(m), l})
+	}
+	return cs
+}
+
 // Items is the Settings screen, in the player's order, with its labels
 // (agreed with Jim for USA-T02).
 var Items = []Item{
@@ -90,6 +107,15 @@ var Items = []Item{
 			{"1", "1 s"}, {"2", "2 s"}, {"3", "3 s"}, {"4", "4 s"}, {"5", "5 s"}, {"6", "6 s"}, {"7", "7 s"}, {"8", "8 s"}, {"9", "9 s"}, {"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"25", "25 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "1 min"}, {"90", "1.5 min"}, {"120", "2 min"}, {"180", "3 min"}, {"240", "4 min"}, {"300", "5 min"}, {"600", "10 min"}, {"900", "15 min"}, {"1200", "20 min"}, {"1500", "25 min"}, {"1800", "30 min"}, {"2700", "45 min"}, {"3600", "1 h"}, {"4500", "1¼ h"}, {"5400", "1½ h"}, {"6300", "1¾ h"}, {"7200", "2 h"}}},
 	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour", Label: "Auto Power Off", Min: 0, Max: 60, Step: 1,
 		Unit: "min", Zero: "Off", Default: "10"},
+	// PT-T01: what happens when the Pomodoro's time is up (apps/quaver_pomodoro.c)
+	{Key: "pomodoro-end", Name: "pomodoro end", Section: "Behaviour", Label: "Pomodoro end", Quaver: true,
+		Default: "chime and fade", Choices: []Choice{{"chime and fade", "Chime and fade music"},
+			{"chime", "Chime only"}, {"fade", "Fade music only"}}},
+	// PT-T06: the longest time the Pomodoro's dial goes to, minutes, shown as
+	// the player shows it ("2h 30min"). Its last time started ("pomodoro
+	// minutes") is the player's state, not a setting, so it isn't here
+	{Key: "pomodoro-max", Name: "pomodoro maximum", Section: "Behaviour", Label: "Pomodoro maximum", Quaver: true,
+		Min: 30, Max: 360, Step: 30, Default: "150", Choices: hoursMins(30, 360, 30)},
 	// USA-T08: "theme" (the default, never offered) followed the theme; since
 	// B1-T76 it is Standard in every theme. Picking a value keeps it
 	{Key: "scrolling", Name: "scrolling", Section: "Behaviour", Label: "Scrolling", Quaver: true, Default: "theme",
