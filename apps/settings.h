@@ -984,6 +984,8 @@ struct user_settings
      * last time started, minutes (5..360 in 5s) */
     int quaver_pomodoro_end;
     int quaver_pomodoro_mins;
+    /* quaver: the Pomodoro's maximum, minutes (30..360 in 30s, PT-T06) */
+    int quaver_pomodoro_max;
 #endif
 };
 

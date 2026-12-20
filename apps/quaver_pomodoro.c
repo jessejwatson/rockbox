@@ -14,8 +14,9 @@
  * clockwise from 12 in the accent, empty ones in the divider colour, and
  * the time large in its middle with POMODORO under it.
  *
- * Set: the wheel and PREV/NEXT step the time by 5 min, 5 min to 6 h; the
- * ring shows its place in that range. It opens at the last time started
+ * Set: the wheel and PREV/NEXT step the time by 5 min, 5 min to the
+ * maximum (Settings > Behaviour > Pomodoro maximum, 2.5 h at first; PT-T06);
+ * the ring shows its place in that range. It opens at the last time started
  * (quaver_pomodoro_mins, 25 min at first). OK starts it.
  * Running: the time left counts down and the ring empties. OK pauses and
  * resumes, hold OK asks to stop it, BACK leaves it running.
@@ -70,9 +71,32 @@
 #include "bitmaps/quaver_usb_art.h"
 
 #define MINS_MIN    5
-#define MINS_MAX    360
 #define MINS_STEP   5
-#define STEPS       ((MINS_MAX - MINS_MIN) / MINS_STEP + 1)    /* 72 */
+/* the dial's last step: Settings > Behaviour > Pomodoro maximum (PT-T06) */
+#define MINS_MAX    quaver_pomodoro_max_mins()
+#define STEPS       ((MINS_MAX - MINS_MIN) / MINS_STEP + 1)    /* 30 at 2.5 h */
+
+/* PT-T06: the dial's maximum, minutes: the setting, 30 min to 6 h */
+int quaver_pomodoro_max_mins(void)
+{
+    return MAX(30, MIN(360, global_settings.quaver_pomodoro_max));
+}
+
+/* the setting's value: "2h 30min" */
+const char *quaver_pomodoro_max_format(char *buf, size_t size, int mins,
+                                       const char *unit)
+{
+    (void)unit;
+    return quaver_sleep_format(buf, size, mins * 60, NULL);
+}
+
+/* the setting chosen: the time last started (where the dial opens) is no
+ * more than it */
+void quaver_pomodoro_max_changed(int mins)
+{
+    if (global_settings.quaver_pomodoro_mins > mins)
+        global_settings.quaver_pomodoro_mins = mins;
+}
 
 /* --- the timer ---------------------------------------------------------- */
 
@@ -526,7 +550,7 @@ static int mins_idx(int mins)
     return (mins - MINS_MIN) / MINS_STEP;
 }
 
-/* segments lit: setting, the time's place in 5 min..6 h (at least one);
+/* segments lit: setting, the time's place in 5 min..the maximum (at least one);
  * running, the part left, rounded up */
 static int lit_for(int idx)
 {
