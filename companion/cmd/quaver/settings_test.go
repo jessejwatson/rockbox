@@ -56,6 +56,19 @@ func TestSettingsCommand(t *testing.T) {
 	if out := must("get", "dark-from"); out != "19:00 (default)\n" {
 		t.Fatalf("%q", out)
 	}
+	// PT-T01, PT-T06: the Pomodoro's settings, with the player's labels
+	if out := must("get", "pomodoro-end"); out != "Chime and fade music (default)\n" {
+		t.Fatalf("%q", out)
+	}
+	if out := must("get", "pomodoro-max"); out != "2h 30min (default)\n" {
+		t.Fatalf("%q", out)
+	}
+	if out := must("set", "pomodoro-max", "1h"); !strings.Contains(out, "Pomodoro maximum: 1h (pending") {
+		t.Fatal(out)
+	}
+	if _, err := run("set", "pomodoro-max", "45"); err == nil {
+		t.Fatal("off-step maximum accepted")
+	}
 	out := must()
 	for _, want := range []string{"Kitchen", "Appearance", "Light / Dark", "Theme", "Orbit  (pending)", "Behaviour",
 		"Screen Timeout", "Resume on Power On", "Sound", "ReplayGain", "Advanced (Rockbox names)", "shuffle", "/.rockbox/wps/x.wps",
