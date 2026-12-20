@@ -3783,6 +3783,51 @@ removed the temporary *Settings → Behaviour → Pomodoro* row; *Pomodoro end* 
 | ![](screenshots/pomodoro/line-dark-set.png) | ![](screenshots/pomodoro/line-dark-set-hours.png) | ![](screenshots/pomodoro/line-dark-running.png) | ![](screenshots/pomodoro/line-dark-paused.png) | ![](screenshots/pomodoro/line-dark-stop.png) |
 | ![](screenshots/pomodoro/line-light-set.png) | ![](screenshots/pomodoro/line-light-set-hours.png) | ![](screenshots/pomodoro/line-light-running.png) | ![](screenshots/pomodoro/line-light-paused.png) | ![](screenshots/pomodoro/line-light-stop.png) |
 
+
+## Player: one sound tile in place of the cover (SFS-T08)
+
+A sound has no album art, so where Line shows a cover it showed the no-art tile, the same as a song without one.
+Now a sound gets its own tile everywhere Line shows a cover: `noart.bmp`'s rounded tile in the accent, with a
+waveform in the ink (the colour drawn on the accent: the theme's near-black or white, as `quaver_get_look()` gives
+it), drawn in code. No bitmap per variant, so it works in every Line theme (light/dark × the six accents).
+
+**The tile.** `quaver_sound_tile(bg, x, y, s, r_x8)` (`apps/quaver_card.c`), s × s px in the current viewport: the
+box in `bg` (the page), then the tile as `SH_RRECT` in the accent and five bars as `SH_SEG` (round ends) in the ink,
+all anti-aliased with `quaver_fill_shape()` (`apps/quaver_shapes.h`). Everything is in proportion to `s`, so it reads
+the same at every size: the bars 9 % of the tile wide, 14 % apart, 24 / 48 / 70 / 48 / 24 % tall, centred. The radius
+is the cover's at that size.
+
+| Where | Size, radius | Who draws it |
+|-------|--------------|--------------|
+| Home's card, whole (and Kids Mode's Home: the same card) | 78 px, 7 | `draw_art()`, `apps/quaver_home.c` |
+| Home's card, small (the hidden part shown) | 40 px, 3.6 | the same |
+| Home's card in a slide's frames | 78 → 40, in proportion | the same |
+| Home's card while nothing plays, for what OK resumes (B1-T74) | as above | the same: `quaver_resume_last()`'s path |
+| Line's Now Playing | 78 px, 7 | the skin's viewport `o` with `%Qu(7)`, `apps/quaver_card.c` |
+
+**Home.** The firmware draws the card's art in every state (KM-T07), so `draw_art()` checks the card's item (the
+playing track, else what OK resumes) with `quaver_is_sound()` and draws the tile instead of the art or `noart.bmp`.
+No skin change.
+
+**Now Playing.** While a sound plays, *Player* opens Sounds' own Now Playing (SFS-T01), which has no art, so the
+theme's is only seen with a sound in odd cases. It's covered anyway, without new skin tags: the skin picks a third
+viewport over the art for a sound, with stock tags (a file right in `/Sounds`: `%d(1)` is `Sounds` and there's no
+`%d(2)`):
+
+```
+%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<%Vd(o)|%?C<%Vd(a)|%Vd(n)>>
+%Vl(o,16,34,78,78,-)%Vb(<page>)%Vf(<page>)
+%Qu(7)
+```
+
+`%Qu` marks the viewport as it does for art (B1-T66). When `wps_display_images()` is done with it
+(`quaver_art_round_done()`) and no art was drawn there, the viewport is on the page (`%Vb` = `%Vf`: not an art card,
+whose art may just not have been redrawn on this pass) and a sound plays (`quaver_is_sound()`), it draws the tile over
+the whole viewport at `%Qu`'s radius. Orbit's and Line's art viewports have a surface `%Vb`, so they never get it.
+
+**Not changed.** Music shows its cover or `noart.bmp` as before. Orbit (being discontinued) is unchanged. The resume
+cards on Music and Podcasts never hold a sound.
+
 ## Companion: the scheduled briefing (DB-T07)
 
 **Config.** `schedule:` in `briefing.yaml` (`Config.ScheduleOf`, `SetSchedule`) holds `at: "HH:MM"` (in the

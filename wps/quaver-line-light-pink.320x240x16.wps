@@ -49,11 +49,17 @@ now playing · %pp/%pe
 # divider colour, so the bands around non-square art are a rounded card. It
 # ends above the time (y 116): the time's refresh every second would clear
 # an overlapping viewport.
-%?C<%Vd(a)|%Vd(n)>
+# A sound (SFS-T08: a file right in /Sounds, %d(1) Sounds with no %d(2))
+# has the sound tile instead: %Qu in a viewport on the page (%Vb = %Vf)
+# with no art draws it while a sound plays (apps/quaver_card.c), the
+# accent tile and a waveform.
+%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<%Vd(o)|%?C<%Vd(a)|%Vd(n)>>
 %Vl(a,16,34,78,78,-)%Vb(DADAD4)%Vf(F4F4F1)
 %Cd%Qu(7)
 %Vl(n,16,34,78,78,-)%Vb(F4F4F1)
 %xd(N)
+%Vl(o,16,34,78,78,-)%Vb(F4F4F1)%Vf(F4F4F1)
+%Qu(7)
 #
 # Title, artist, album beside the art (each scrolls when it's long)
 %V(106,34,198,27,3)%Vb(F4F4F1)%Vf(121212)
