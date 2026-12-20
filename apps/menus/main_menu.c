@@ -610,15 +610,8 @@ MAKE_MENU(quaver_battery_care_menu, ID2P(LANG_QUAVER_BATTERY_CARE), NULL, Icon_N
 MENUITEM_FUNCTION(quaver_timedate_item, MENU_FUNC_CHECK_RETVAL,
                   ID2P(LANG_QUAVER_DATE_TIME), time_screen, NULL, Icon_Menu_setting);
 #endif
-/* quaver: the Pomodoro (PT-T01, apps/quaver_pomodoro.c): its screen
- * (Home's row comes with POM-T02) and what happens when it's up */
-static int quaver_pomodoro_item_screen(void)
-{
-    quaver_pomodoro_screen();
-    return 0;
-}
-MENUITEM_FUNCTION(quaver_pomodoro_item, 0, ID2P(LANG_QUAVER_POMODORO),
-                  quaver_pomodoro_item_screen, NULL, Icon_NOICON);
+/* quaver: the Pomodoro (PT-T01, apps/quaver_pomodoro.c): what happens
+ * when it's up. Its screen opens from Home's row (PT-T02). */
 MENUITEM_SETTING(quaver_pomodoro_end_item, &global_settings.quaver_pomodoro_end, NULL);
 /* quaver: List Wraparound (B1-T32), stock's setting, Off by default */
 MENUITEM_SETTING(quaver_wraparound_item, &global_settings.list_wraparound, NULL);
@@ -628,7 +621,7 @@ MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
           &quaver_brightness_item,
 #endif
           &quaver_backlight_item, &quaver_poweroff_item, &quaver_sleep_item,
-          &quaver_pomodoro_item, &quaver_pomodoro_end_item /* PT-T01 */,
+          &quaver_pomodoro_end_item /* PT-T01 */,
 #if CONFIG_RTC
           &quaver_timedate_item,
 #endif

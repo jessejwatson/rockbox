@@ -938,6 +938,9 @@ void quaver_power_wake(void)
         quaver_set_dark(false);
 }
 
+/* quaver (PT-T02): the last button's tick, read only */
+long quaver_action_last_tick(void) { return action_last.tick; }
+
 /* true when the button was handled here (cur->action set) */
 static bool quaver_power_button(action_last_t *last, action_cur_t *cur)
 {

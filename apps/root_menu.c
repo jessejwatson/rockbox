@@ -514,6 +514,14 @@ static int kids_screen(void *param)
     return GO_TO_ROOT;
 }
 
+/* quaver (PT-T02): Home → Pomodoro, the timer's screen (PT-T01) */
+static int pomodoro_screen(void *param)
+{
+    (void)param;
+    quaver_pomodoro_open();
+    return GO_TO_ROOT;
+}
+
 #ifdef HAVE_TAGCACHE
 /* quaver (KM-T02): Home → Music while Kids Mode is on */
 static int kids_music_screen(void *param)
@@ -688,6 +696,7 @@ static const struct root_items items[] = {
     [GO_TO_QUAVER_KIDS_MUSIC] = { kids_music_screen, NULL, NULL },
 #endif
     [GO_TO_QUAVER_SOUNDS] = { sounds_screen, NULL, NULL },
+    [GO_TO_QUAVER_POMODORO] = { pomodoro_screen, NULL, NULL },
 #endif
 
 };
@@ -764,6 +773,11 @@ MENUITEM_RETURNVALUE(kids_music_item, QUAVER_MUSIC_NAME,
  * waveform (Icon_EQ), Music has the note */
 MENUITEM_RETURNVALUE(quaver_sounds, QUAVER_SOUNDS_NAME,
                      GO_TO_QUAVER_SOUNDS, item_callback, Icon_EQ);
+/* quaver (PT-T02): Pomodoro, between Daily Briefing and Sounds; not on
+ * the kids Home (kids_home[]). The strips' filled dot (Icon_Recording):
+ * no H2 records. */
+MENUITEM_RETURNVALUE(quaver_pomodoro, QUAVER_POMODORO_NAME,
+                     GO_TO_QUAVER_POMODORO, NULL, Icon_Recording);
 #endif
 MENUITEM_RETURNVALUE(bookmarks, ID2P(LANG_BOOKMARK_MENU_RECENT_BOOKMARKS),
                         GO_TO_RECENTBMARKS,  item_callback,
@@ -859,6 +873,7 @@ static struct menu_table menu_table[] = {
     { "briefing", &quaver_briefing }, /* quaver (DB-T14) */
     { "kids", &kids_item }, /* quaver (KM-T02) */
     { "sounds", &quaver_sounds },     /* quaver (SFS-T01) */
+    { "pomodoro", &quaver_pomodoro }, /* quaver (PT-T02) */
 #endif
 #if defined(CREATIVE_ZVx) && !defined(SIMULATOR)
     { "reboot", &reboot_item },

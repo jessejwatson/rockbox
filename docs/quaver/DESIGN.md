@@ -147,6 +147,11 @@ three `%Qj` states, plus the numbers, the title and the buttons). It's buflib me
 *Since KM-T07 the firmware draws Home's card and rows, and the card shrinks while the hidden part is shown: see
 [Line's Home: the small card](#lines-home-the-small-card-km-t07). The layout at rest below is unchanged.*
 
+*Home's order now (PT-T02): `QUAVER_ROOT_MENU` is `wps, database, podcasts, briefing, pomodoro, sounds, kids,
+settings`. The page shows *Player*, *Music* and *Podcasts*; the hidden part is *Daily Briefing* (with a briefing on the
+card), *Pomodoro*, *Sounds* (with sounds), *Kids Mode* and *Settings*. See
+[Pomodoro on Home, and back to it](#player-pomodoro-on-home-and-back-to-it-pt-t02).*
+
 Home is the root menu: four items, *Player*, *Music*, *Podcasts* and *Settings* (`QUAVER_ROOT_MENU`; *Library*
 became *Music* and *Podcasts* moved out of it to Home in B1-T51), in a list titled "Quaver". Line draws it in the `.sbs`, from the same generator as the lists (`tools/quaver-line-lists.py`,
 `home_list()` and `home()`), when the list title is "Quaver" (`QUAVER_NAME`). Every other list viewport has
@@ -3763,8 +3768,8 @@ buttons move what it fades from. Then `audio_pause()`, and a second later `quave
 kind's volume back. Paused or stopped during the fade, the volume comes back at once. Nothing playing: chime only.
 
 `apps/quaver.h` has the contract for Home's row and the way back to the screen (POM-T02): `quaver_pomodoro_screen()`,
-`quaver_pomodoro_running()`, `quaver_pomodoro_tick()`. Until then the screen opens from *Settings → Behaviour →
-Pomodoro*, next to *Pomodoro end*.
+`quaver_pomodoro_running()`, `quaver_pomodoro_tick()`. PT-T02 put it on Home and
+removed the temporary *Settings → Behaviour → Pomodoro* row; *Pomodoro end* stays there.
 
 | Set (25 min) | Set (1 h 30) | Running | Paused | Stop? |
 | --- | --- | --- | --- | --- |
@@ -4424,3 +4429,43 @@ against their built-in SHA-256s; a changed pack is a new release (`sounds-v2`) a
 **In the companion** (`pack.go`), `Pack` lists `nature.json`, so it needs no network. A sound is downloaded when a sync
 or a preview first needs it, checked by size and SHA-256, and kept in
 `<user cache>/quaver/sounds/nature/<id>-<hash>.flac`. A file that doesn't match is never kept.
+
+## Player: Pomodoro on Home, and back to it (PT-T02)
+
+The second half of the Pomodoro feature. PT-T01 has the screen and the timer (`quaver_pomodoro_screen()`,
+`quaver_pomodoro_running()`); this puts it on Home and brings the player back to it while a timer runs. Line only
+(Orbit is being discontinued).
+
+**The Home item.** `pomodoro` in `QUAVER_ROOT_MENU` between `briefing` and `sounds` (`wps, database, podcasts,
+briefing, pomodoro, sounds, kids, settings`), `GO_TO_QUAVER_POMODORO`, *Pomodoro* (`QUAVER_POMODORO_NAME`) with
+`Icon_Recording`, the strips' filled dot (no H2 records, so nothing else uses it; a timer or tomato in the strips is
+for later). Always shown. `pomodoro_screen()` (`apps/root_menu.c`) runs `quaver_pomodoro_open()` and goes back to
+Home, on the row. It is the only way in: PT-T01's temporary *Settings → Behaviour → Pomodoro* row is gone
+(*Pomodoro end* stays). No skin change: Line's Home takes its hidden rows from the menu. Not on the kids Home
+(`kids_home[]`). Home's rows have one line, so the row doesn't show the time left: that would need a second line on
+every hidden row (`quaver_home_draw()`), which isn't cheap.
+
+**Back to the screen.** While a timer runs, `QUAVER_POMODORO_RETURN` (30) seconds with no button on any screen other
+than Pomodoro's opens it again, the way Kids Mode's limits open their screen over whatever is open: from Quaver's
+action update (`pomodoro_tick()` in `apps/quaver.c`, last, after `taken_tick()` / `resume_tick()`), in
+`get_action()`, so from any screen, with no change to the screens themselves. Over it, as for `quaver_kids_event()`,
+the screen under it is drawn again after (`lcd_clear_display()`, a forced action update, `BUTTON_REDRAW`).
+
+- *When.* No button since `quaver_action_last_tick()` + 30 s (`action_last.tick`, `apps/action.c`'s only change: a
+  read-only getter). The press that only wakes the screen counts as a button. The backlight doesn't matter: with the
+  screen off it still goes back, so waking the player shows the countdown.
+- *Where.* Only a screen waiting on a plain list or on Now Playing: a list waiting in `list_do_action()` (menus,
+  Home, the Library, Settings, a setting's values, the Now Playing menu) asks `quaver_jump_letter_timeout()` just
+  before its `get_action()`, which marks the wait (`list_waiting`); Now Playing is `ACTIVITY_WPS`. A yes/no, a text
+  entry, the USB screen, a plugin and the Quickscreen don't wait there, so they're never interrupted: it goes back
+  once they've closed and 30 s more pass on the list under them. Now Playing itself opens none: its only way to one,
+  the WPS hotkey, isn't mapped in Quaver (the wheel is the volume), and its menu is a list.
+- *Not.* While Pomodoro's screen is open (`pomodoro_shown`, also stopping a second one opening over it), with no timer
+  running (`quaver_pomodoro_running()`: a paused timer counts), or in Kids Mode. The screen waits in its own
+  `get_action()`, not a list, so it is never opened over itself however it was opened.
+
+Checked in the simulator, on PT-T01's screen: the hidden part reads *Daily Briefing,
+Pomodoro, Sounds, Kids Mode, Settings*; *Pomodoro* opens the screen; with a timer running, Music left alone is still
+Music at 15 s and Pomodoro's screen at 33 s, with the screen already off (the 15 s default); BACK there shows Music
+again, whole. The same from Now Playing. *Reset Settings*' yes/no and the New Playlist keyboard stayed for 40 s;
+after No, Pomodoro's screen came 33 s later.
