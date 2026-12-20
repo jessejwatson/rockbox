@@ -20,7 +20,8 @@
  *
  * Line's Home (B1-T51): the Now Playing card, Music and Podcasts fill the
  * page, and the hidden part is under them: Daily Briefing when there is
- * one (DB-T14), Kids Mode and Settings; Leave Kids Mode alone while Kids
+ * one (DB-T14), Pomodoro (PT-T02), Sounds when there are some (SFS-T01),
+ * Kids Mode and Settings; Leave Kids Mode alone while Kids
  * Mode is on (KM-T02, whose Home may lack Music or Podcasts). The
  * selection stops at the page's last row, like at a list's last item; the
  * wheel's extra travel there (as for Jump to top) opens the hidden part:

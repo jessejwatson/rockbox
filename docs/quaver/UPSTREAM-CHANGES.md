@@ -237,6 +237,8 @@ self-contained.
 | `apps/SOURCES` | B1-T79 | Build `quaver_splash.c` when `QUAVER` |
 | `apps/gui/splash.c` | B1-T79 | Under `#if defined(QUAVER) && !defined(BOOTLOADER)`, marked `/* quaver: */`: includes `quaver.h`. In `splashf()` and `splash_progress()`, before stock draws, `quaver_splash()` is asked first, and if it returns true stock returns. The hook is in these two and not in `splash_internal()`, because only `splashf()` knows the message's time. Callers, their texts and their times are not changed |
 | `apps/gui/yesno.c` | B1-T80 | Under `#if defined(QUAVER) && !defined(BOOTLOADER)`, marked `/* quaver: */`: includes `quaver.h`. At the top of `gui_yesno_draw()`, on the main screen, `quaver_yesno()` (the question's lines, which choice a timeout falls to, its end tick) draws the question; in `gui_yesno_draw_result()` `quaver_yesno_result()` draws the message after the answer. If either returns true, stock returns. Input, timeout, voice and results are stock; callers aren't changed |
+| `apps/root_menu.c`, `apps/root_menu.h` | PT-T02 | Under `#ifdef QUAVER`: Home's *Pomodoro* item (`pomodoro` in `menu_table` and `QUAVER_ROOT_MENU`, between `briefing` and `sounds`; `GO_TO_QUAVER_POMODORO` last; `pomodoro_screen()` runs `quaver_pomodoro_open()`, then Home). Not in `kids_home[]` |
+| `apps/action.c` | PT-T02 | Under the power-button `QUAVER` block: `quaver_action_last_tick()` returns `action_last.tick` (read only), for Pomodoro's return to its screen after 30 s with no button |
 
 ## Known issues
 

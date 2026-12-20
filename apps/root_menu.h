@@ -74,6 +74,7 @@ enum {
     GO_TO_QUAVER_KIDS_MUSIC, /* quaver (KM-T02): Kids Mode's Music */
 #endif
     GO_TO_QUAVER_SOUNDS,   /* quaver (SFS-T01): Home → Sounds */
+    GO_TO_QUAVER_POMODORO, /* quaver (PT-T02): Home → Pomodoro */
 #endif
 };
 #ifndef PLUGIN

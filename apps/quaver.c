@@ -521,6 +521,48 @@ static void taken_tick(void)
     }
 }
 
+/* PT-T02: Pomodoro's screen, from Home's row and from pomodoro_tick() */
+static bool pomodoro_shown;
+/* a list is about to wait for a button (quaver_jump_letter_timeout()) */
+static bool list_waiting;
+
+void quaver_pomodoro_open(void)
+{
+    if (pomodoro_shown)
+        return;
+    pomodoro_shown = true;
+    quaver_pomodoro_screen();
+    pomodoro_shown = false;
+}
+
+/* PT-T02: while a timer runs, back to its screen after QUAVER_POMODORO_RETURN
+ * seconds with no button anywhere else. In get_action() (each action
+ * update), so from whatever screen: only one waiting in a list (a menu,
+ * the Library, Home, a setting's values; list_waiting, set just before)
+ * or Now Playing, not a yes/no, a text entry, the USB screen, a plugin,
+ * the Quickscreen, which don't. The screen opens over it, and it's drawn
+ * again after. With the backlight off as well: waking shows the timer. */
+static void pomodoro_tick(void)
+{
+    bool list = list_waiting;
+    list_waiting = false;
+    if (pomodoro_shown || !quaver_pomodoro_running() || quaver_kids_active())
+        return;
+    if (!TIME_AFTER(current_tick, quaver_action_last_tick() +
+                                  QUAVER_POMODORO_RETURN * HZ))
+        return;
+    int activity = get_current_activity();
+    if (!(list || activity == ACTIVITY_WPS) || activity == ACTIVITY_PLUGIN ||
+        activity == ACTIVITY_USBSCREEN || activity == ACTIVITY_QUICKSCREEN)
+        return;
+    quaver_pomodoro_open();
+    /* the screen under it doesn't know (as quaver_kids_event()): all of it
+     * again at its next action, the theme's parts too */
+    lcd_clear_display();
+    send_event(GUI_EVENT_ACTIONUPDATE, (void *)1);
+    button_queue_post(BUTTON_REDRAW, 0);
+}
+
 /* B1-T74, B1-T78: Now Playing closed as its memory was taken: the wait,
  * then back in Now Playing */
 bool quaver_resume_after_commit(void)
@@ -550,6 +592,8 @@ static void quaver_action_update(unsigned short id, void *data)
     quaver_appearance_tick();
     pending_settings_tick();
     quaver_battery_check(); /* DB-T09: the setting may have been turned on */
+    pomodoro_tick();        /* PT-T02: back to Pomodoro's screen; last, as
+                               it may open the screen here */
 }
 
 void quaver_init(void)
@@ -720,6 +764,9 @@ void quaver_jump_letter_step(struct gui_synclist *lists)
 int quaver_jump_letter_timeout(struct gui_synclist *lists, int timeout)
 {
     long left;
+
+    list_waiting = true;    /* PT-T02: list_do_action_timeout() asks here
+                               just before the list's get_action() */
 
     if (!jl_hide_tick)
         return timeout;

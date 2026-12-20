@@ -91,13 +91,16 @@
  * System and Shortcuts live in Settings > Advanced. "podcasts" is
  * root_menu.c's own menu_table entry, GO_TO_QUAVER_PODCASTS. KM-T02:
  * "kids", Kids Mode, between Sounds and Settings (GO_TO_QUAVER_KIDS);
- * while Kids Mode is on, root_menu.c swaps in the kids Home's own items. */
-#define QUAVER_ROOT_MENU "wps, database, podcasts, briefing, sounds, kids, settings"
+ * while Kids Mode is on, root_menu.c swaps in the kids Home's own items.
+ * PT-T02: "pomodoro", Pomodoro, between Daily Briefing and Sounds
+ * (GO_TO_QUAVER_POMODORO), not on the kids Home. */
+#define QUAVER_ROOT_MENU "wps, database, podcasts, briefing, pomodoro, sounds, kids, settings"
 #define QUAVER_PLAYER_NAME   "Player"
 #define QUAVER_MUSIC_NAME    "Music"
 #define QUAVER_PODCASTS_NAME "Podcasts"
 #define QUAVER_BRIEFING_NAME "Daily Briefing"
 #define QUAVER_SOUNDS_NAME "Sounds"   /* SFS-T01 */
+#define QUAVER_POMODORO_NAME "Pomodoro" /* PT-T02 */
 
 /* Music rows that aren't database views (apps/quaver-tagnavi.config):
  *   "Playlists"  %playlists            the playlist catalogue (/Playlists)
@@ -449,7 +452,8 @@ void quaver_list_drawing(const struct gui_synclist *l);
 bool quaver_list_home_shown(void);
 /* Line's Home (B1-T51, DB-T14, KM-T02, KM-T07; apps/quaver_list.c): the
  * card and Music and Podcasts fill the page; the hidden part (Daily
- * Briefing, Sounds, Kids Mode, Settings; or Leave Kids Mode) is under them,
+ * Briefing, Pomodoro, Sounds, Kids Mode, Settings; or Leave Kids Mode) is
+ * under them,
  * uncovered by the wheel's extra travel past the page's last row (as for
  * Jump to top). KM-T07: as it opens the card shrinks to half its height
  * (its art and title stay) and the rows slide up, one eased motion; a
@@ -1073,6 +1077,19 @@ bool quaver_kids_target_valid(void);
 const char *quaver_kids_target_label(void);
 bool quaver_kids_target_toggle(void);
 int quaver_kids_menu(const char *title);
+
+/* PT-T02: Pomodoro on Home, and back to it after idling elsewhere.
+ * quaver_pomodoro_screen(), _running(): PT-T01's (apps/quaver_pomodoro.c).
+ * quaver_pomodoro_open(): Home's Pomodoro row, and the way back: the
+ * screen, marked open meanwhile. While a timer runs and the screen isn't
+ * open, QUAVER_POMODORO_RETURN seconds with no button on a plain list (one
+ * waiting in list_do_action(), quaver_jump_letter_timeout() says) or on
+ * Now Playing open it from the action update, over what's there; never over
+ * a yes/no, a text entry, the USB screen or a plugin, which don't wait
+ * there. quaver_action_last_tick(): the last button's tick (apps/action.c). */
+#define QUAVER_POMODORO_RETURN 30
+void quaver_pomodoro_open(void);
+long quaver_action_last_tick(void);
 
 #endif /* QUAVER */
 
