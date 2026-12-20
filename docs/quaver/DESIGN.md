@@ -3749,7 +3749,10 @@ anti-aliased shapes (`SH_SEG`, `quaver_fill_shape()`), no bitmaps. In the middle
 `64-Inter-SemiBold-Digits` (*25:00*). From an hour, *h:mm* is in those digits and *:ss* in `29-Inter-Bold` on the same
 baseline, because *1:30:00* in the big digits is wider than the ring. *POMODORO* goes under it in
 `13-Inter-MediumCaps`, or *PAUSED* in the accent. Fonts are found loaded, as the picker's are (B1-T31). **Setting:**
-the wheel and PREV/NEXT step 5 min, from 5 min to 6 h, and the ring shows the time's place in that range. It opens at
+the wheel and PREV/NEXT step 5 min, from 5 min to the maximum, and the ring shows the time's place in that range. The
+maximum is *Settings → Behaviour → Pomodoro maximum* (PT-T06, `pomodoro maximum`, minutes: 30 min to 6 h in 30 min
+steps, 2 h 30 min at first; `quaver_pomodoro_max_mins()`). Choosing it lower than the last time started lowers that
+time to it (the setting's callback, on OK). It opens at
 the last time started (`pomodoro minutes`, 25 at first). Hold OK goes back to 25. **Running:** OK starts it. The time
 left counts down each second and the ring empties with it. OK pauses and resumes, hold OK asks *Stop the timer?*, and
 BACK leaves the screen with the timer still running. The timer is `current_tick`'s, in RAM: it survives leaving the
