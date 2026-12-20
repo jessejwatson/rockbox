@@ -75,13 +75,15 @@ PITCH = 36           # ... and one item further down when the last is in row +1
 
 TOP, BOTTOM = 'Jump to top', 'Jump to bottom'
 
-# PT-T04: the Pomodoro's time left in the header's middle: wide enough for
-# "5:59:59" (43 px in 13-Inter-MediumCaps), centred on the screen; the
-# title stops POM_GAP short of it while it shows. Now Playing's header
-# (wps/quaver-line-light.320x240x16.wps) and apps/quaver.c use the same.
+# PT-T04: the Pomodoro's time left in the header's middle: as wide as its
+# widest text, "4:44:44" (48 px in 13-Inter-MediumCaps; the timer goes to
+# 6 h, and 4 is the widest digit), centred on the screen, so its left edge
+# is where that text starts; the title stops POM_GAP short of it while it
+# shows. Now Playing's header (wps/quaver-line-light.320x240x16.wps) and
+# apps/quaver.c use the same.
 POM_W = 48
 POM_X = (320 - POM_W) // 2
-POM_GAP = 8
+POM_GAP = 10
 
 
 def font_width(name, text):

@@ -42,7 +42,7 @@
 %?QF<%Vd(u)|%Vd(u)|%Vd(t)>
 %Vl(t,16,8,200,17,2)%Vb(F4F4F1)%Vf(66665F)
 %?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1),%if(%Qi,<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1),%if(%Qi,<,1)))<|%s%Lt>
-%Vl(u,16,8,112,17,2)%Vb(F4F4F1)%Vf(66665F)
+%Vl(u,16,8,110,17,2)%Vb(F4F4F1)%Vf(66665F)
 %?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1),%if(%Qi,<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1),%if(%Qi,<,1)))<|%s%Lt>
 %V(136,8,48,17,2)%Vb(F4F4F1)%Vf(66665F)
 %ac%QF

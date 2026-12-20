@@ -37,7 +37,7 @@
 #
 # Header: NOW PLAYING · position, battery right. PT-T04: while a Pomodoro
 # timer runs or is paused (%QF), its time left in the middle, as in the
-# status bar (tools/quaver-line-lists.py, POM_*: 136, 48 wide; the clock's
+# status bar (tools/quaver-line-lists.py, POM_*: 136, 48 wide, 10 px gap; the clock's
 # font and colour), and the header stops short of it (u), scrolling if
 # long; else the whole width (t). Chosen before either draws: an empty one
 # drawn after the other would clear it.
@@ -45,7 +45,7 @@
 %?QF<%Vd(u)|%Vd(u)|%Vd(t)>
 %Vl(t,16,8,240,17,2)%Vb(0F0F10)%Vf(9A9A94)
 now playing · %pp/%pe
-%Vl(u,16,8,112,17,2)%Vb(0F0F10)%Vf(9A9A94)
+%Vl(u,16,8,110,17,2)%Vb(0F0F10)%Vf(9A9A94)
 %snow playing · %pp/%pe
 %V(136,8,48,17,2)%Vb(0F0F10)%Vf(9A9A94)
 %ac%QF
