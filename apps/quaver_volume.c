@@ -19,7 +19,11 @@
  * Not the user's, so never kept:
  * - the limit's doing (Volume Limit, Kids Mode's cap): quaver_volume[] has
  *   the volume asked for, put() the volume allowed;
- * - Sounds' fade, between quaver_volume_hold(true) and (false);
+ * - a fade's: Sounds' timer's (quaver_volume_hold()) and the Pomodoro's
+ *   end and start (quaver_volume_hold_by(), PT-T05), each its own hold,
+ *   so one ending doesn't let the other's steps be kept; a change of kind
+ *   in a fade doesn't end it either (its owner does, and the volume is
+ *   then the new kind's);
  * - a stand-in during a skip (below);
  * - the volume while the player is a computer's USB sound card.
  * An accessory's mute (iap_set_mute()) leaves global_status.volume alone.
@@ -71,7 +75,7 @@ static bool ready;          /* quaver_volume_init() has run */
 static int cur;             /* the kind global_status.volume belongs to */
 static int shown;           /* global_status.volume as last put or kept */
 static int limit;           /* the volume limit then */
-static bool held;           /* Sounds' fade has the volume */
+static unsigned held;       /* a fade has the volume: QUAVER_VOLUME_BY_* */
 static bool standin;        /* a skip's stand-in volume */
 static bool computer;       /* it was the computer's */
 
@@ -141,7 +145,7 @@ static void switch_to(int kind)
     if (!ready || computer || computer_has_it() || (kind == cur && !standin))
         return;
     collect();
-    held = standin = waiting = false;
+    standin = waiting = false;  /* not held: its owner ends it (PT-T05) */
     cur = kind;
     put(vol[kind]);
 }
@@ -293,15 +297,21 @@ void quaver_volume_tick(void)
         switch_to(kind);
 }
 
+void quaver_volume_hold_by(unsigned who, bool hold)
+{
+    unsigned was = held;
+    if (hold == ((held & who) != 0))
+        return;
+    if (hold && !was)
+        collect();
+    held = hold ? held | who : held & ~who;
+    if (was && !held)
+        put(vol[cur]);  /* the last fade over: the kind's volume back */
+}
+
 void quaver_volume_hold(bool hold)
 {
-    if (hold == held)
-        return;
-    if (hold)
-        collect();
-    held = hold;
-    if (!hold)
-        put(vol[cur]);
+    quaver_volume_hold_by(QUAVER_VOLUME_BY_SOUNDS, hold);
 }
 
 void quaver_volume_held_set(int v)

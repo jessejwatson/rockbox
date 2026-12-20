@@ -3773,8 +3773,9 @@ The **chime** is made in code: A5 then E5 450 ms later, each a sine with a quiet
 an exponential fall (about 0.75 s time constant), peaks around −22 dBFS. It plays on the mixer's beep channel
 (`PCM_MIXER_CHAN_BEEP`), a 512-frame block at a time from a 1024-entry sine table, so it's heard over the music or on
 its own. The **fade** applies to whatever plays (music, a podcast, a Sound) and is Sounds' timer fade
-(SFS-T01): `quaver_volume_hold(true)`, then the volume set down in its dB steps to the lowest over 10 s. The volume
-buttons move what it fades from. Then `audio_pause()`, and a second later `quaver_volume_hold(false)` puts the
+(SFS-T01): the volume held (PT-T05: `quaver_volume_hold_by()`, its own hold), then the volume set down in its dB
+steps to the lowest over 10 s. The volume
+buttons move what it fades from. Then `audio_pause()`, and a second later letting go of the hold puts the
 kind's volume back. Paused or stopped during the fade, the volume comes back at once. Nothing playing: chime only.
 
 `apps/quaver.h` has the contract for Home's row and the way back to the screen (POM-T02): `quaver_pomodoro_screen()`,
@@ -3786,6 +3787,38 @@ removed the temporary *Settings → Behaviour → Pomodoro* row; *Pomodoro end* 
 | ![](screenshots/pomodoro/line-dark-set.png) | ![](screenshots/pomodoro/line-dark-set-hours.png) | ![](screenshots/pomodoro/line-dark-running.png) | ![](screenshots/pomodoro/line-dark-paused.png) | ![](screenshots/pomodoro/line-dark-stop.png) |
 | ![](screenshots/pomodoro/line-light-set.png) | ![](screenshots/pomodoro/line-light-set-hours.png) | ![](screenshots/pomodoro/line-light-running.png) | ![](screenshots/pomodoro/line-light-paused.png) | ![](screenshots/pomodoro/line-light-stop.png) |
 
+
+## Player: Pomodoro, the volume after its fade and the fade back in (PT-T05)
+
+Testing on the player: the fade left the volume down, and a new timer should bring what it paused back in.
+
+**The cause.** The volume's per-kind memory (B1-T75, `apps/quaver_volume.c`) had one hold, a `bool`, shared by
+Sounds' timer fade and the Pomodoro's. `switch_to()`, a change of kind, cleared it. So when another kind played
+during the Pomodoro's fade (a sound fading and music started, say), the hold was gone. The fade went on stepping the
+new music down, and with nothing held each step was kept as that kind's volume. At the end `quaver_volume_hold(false)`
+did nothing, because nothing was held, so the music stayed at the lowest volume, remembered as Music's, also after a
+power off. Measured in the simulator with the volume logged: a sound fading from −41 dB with music started 4 s in,
+and Music's remembered volume ended at −72 dB, paused. One fade's end could also let go of the other's hold
+(Sounds' timer and the Pomodoro at once), with the same effect. Fading one kind to the end and then playing anything
+did restore correctly in every way tried (a Sound on its own Now Playing, music on the theme's, Home idle, the
+screen reopened by PT-T02, the screen off and locked).
+
+**The fix.**
+
+- `quaver_volume_hold_by(who, hold)`: each fade has its own hold (`QUAVER_VOLUME_BY_SOUNDS`, `_POMODORO`; the
+  old `quaver_volume_hold()` is Sounds'), and the kind's volume comes back when the last one lets go.
+- A change of kind no longer ends a hold. Its owner does: the Pomodoro's fade notes the kind it fades and ends at
+  once, putting the new kind's own volume in place, if something of another kind plays (or it's paused or stopped).
+  Sounds' fade already ended when something else played.
+- Each source's remembered volume isn't touched by a fade, so it's right after a power off too (`quaver_volume_init()`
+  puts it back).
+
+**The fade back in.** When the end's fade pauses, the Pomodoro remembers the file it paused. If that's still paused
+when a timer next starts (the same file, not played, stopped or replaced: checked at each update), the start resumes
+it from the lowest volume and fades it in to the volume over 5 s (`FADE_IN_S`; the fade out is 10 s), held as the fade
+out is. A volume button in it ends it at the volume chosen, which is then that kind's. Paused, stopped or another
+kind played meanwhile: the kind's volume back at once. Nothing faded (*Chime only*, or nothing playing at the end),
+or already played again: a new timer doesn't touch playback.
 
 ## Player: one sound tile in place of the cover (SFS-T08)
 
