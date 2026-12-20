@@ -103,6 +103,10 @@ def font_width(name, text):
 # viewports draw nothing there. Its title is Quaver's name (QUAVER_NAME in
 # apps/quaver.h).
 HOME = '%if(%Lt,=,Quaver)'
+# SFS-T09: the track is a sound, a file right in /Sounds (as quaver_is_sound()):
+# the card's text is then the firmware's (apps/quaver_home.c), its name as the
+# Sounds screen shows it, which the skin can't make from a file name
+SOUND = '%and(%if(%d(1),=,Sounds),%if(%d(2),<,1))'
 NOT_HOME = '%if(%Lt,!=,Quaver)'
 
 
@@ -275,6 +279,8 @@ def home(c):
     small card's while something plays (the title and the artist beside a
     40 px art), group e its title alone when nothing does (%Qh 4). In a
     slide's frames (%Qh 3) the firmware draws the text, where it moves.
+    SFS-T09: while a sound plays it draws it at rest too, and the skin
+    shows group g, the whole card's progress alone, or nothing.
     They don't overlap the art or the borders (home_list()). The other list
     viewports draw nothing on Home (NOT_HOME)."""
     return """#
@@ -293,6 +299,10 @@ def home(c):
 %%s%%?mp<%%?QP(1)<%%QP(3)|%%?if(%%QK,=,2)<|Music or Podcasts>>|%%?id<%%id|>>%(redraw)s
 %%Vl(h,29,124,262,10,-)%%Vb(%(bg)s)
 %%?mp<%%?QP(1)<%%QD(3)|%%pb(0,0,262,10,nobar,backdrop,O)>|%%pb(0,0,262,10,image,S,backdrop,O)>
+#
+# SFS-T09: a sound playing, its progress alone (the firmware draws the text)
+%%Vl(g,29,124,262,10,-)%%Vb(%(bg)s)
+%%pb(0,0,262,10,image,S,backdrop,O)
 #
 # The small card (KM-T07), the hidden part shown: the title and the artist,
 # or the title alone, centred on the art, when nothing plays and there's
@@ -400,10 +410,11 @@ def sbs(mode):
 # small card's. KM-T08: none until Home's list has drawn (%%Qh 0, as on
 # the way back to Home): showing the whole card's for that render and
 # hiding it after the list drew the small card cleared its rectangles
-# over the rows
+# over the rows. SFS-T09: while a sound plays, the whole card's progress
+# alone (g) and no small card's text: the firmware draws the text
 %%V(319,0,1,1,-)%%Vb(%(bg)s)
-%%?%(home)s<%%?if(%%Qh,=,4)<%%?mp<%%?QP(1)<%%Vd(c)|%%Vd(e)>|%%Vd(c)>|%%?and(%%if(%%Qh,>,0),%%if(%%Qh,<,3))<%%Vd(h)>>>
-''' % dict(home=HOME[1:], big=title_big, up=title_up, **c))
+%%?%(home)s<%%?if(%%Qh,=,4)<%%?mp<%%?QP(1)<%%Vd(c)|%%Vd(e)>|%%?%(sound)s<|%%Vd(c)>>|%%?and(%%if(%%Qh,>,0),%%if(%%Qh,<,3))<%%?mp<%%Vd(h)|%%?%(sound)s<%%Vd(g)|%%Vd(h)>>>>>
+''' % dict(home=HOME[1:], sound=SOUND[1:], big=title_big, up=title_up, **c))
 
     # Images first: hiding one clears its rectangle. Home's first of all: they
     # are hidden as Home closes, before the next list draws.

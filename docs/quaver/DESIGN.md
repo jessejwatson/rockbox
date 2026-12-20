@@ -3832,6 +3832,31 @@ the whole viewport at `%Qu`'s radius. Orbit's and Line's art viewports have a su
 **Not changed.** Music shows its cover or `noart.bmp` as before. Orbit (being discontinued) is unchanged. The resume
 cards on Music and Podcasts never hold a sound.
 
+## Player: a sound's name on Home's card and Now Playing (SFS-T09)
+
+Line's Home card and Now Playing show a track's title tag, else its file name (`%?it<%it|%fn>`). So an untagged sound
+read "02 Ocean waves" where the Sounds screen and the card while nothing plays (B1-T74) say "Ocean waves". Now a
+playing sound shows its name everywhere as the Sounds screen does (`quaver_sound_name()`, `apps/quaver_sounds.c`:
+the extension and an "NN " prefix go), with *Sounds* under it, tagged or not. The skin can't strip a prefix from a
+file name, so the firmware draws the name, and the skins hide their own text for a sound with the stock-tag test from
+SFS-T08 (a file right in `/Sounds`: `%d(1)` is `Sounds`, no `%d(2)`).
+
+- **Home's card** (`apps/quaver_home.c`, also Kids Mode's Home): `card_lines()` gives a sound its name and
+  *Sounds* (no line 3), and while one plays `quaver_home_draw()` draws the text at rest too (as in a slide's frames,
+  KM-T07), at the same places, fonts and colours as the skin's, the title "…"-ended if it's too long (the skin's would
+  scroll). The `.sbs` (`tools/quaver-line-lists.py`) then shows group `g`, the whole card's progress alone, for the
+  whole card, and nothing for the small one; the progress stays the skin's, which follows playback.
+- **Line's Now Playing:** the title line is empty for a sound and the artist line says *Sounds* (the skin's own font
+  and colour). The firmware draws the title with the tile (`quaver_art_round_done()`, `apps/quaver_card.c`): beside
+  the art viewport, 12 px right of it to 16 px from the edge, in `23-Inter-SemiBold` and the theme's text colour,
+  over the page each pass. The art viewports now come after the text's in the `.wps`, so the empty title line is
+  drawn first.
+- **Not this way:** setting the title in the playing track's `mp3entry` (one place, no skin change) doesn't hold:
+  playback copies the entry from the buffer again during the track (`id3_write(PLAYING_ID3, bufgetid3(…))`), and
+  setting it there would be a core change.
+
+Music is as before: its tags, else its file name, from the skin.
+
 ## Companion: the scheduled briefing (DB-T07)
 
 **Config.** `schedule:` in `briefing.yaml` (`Config.ScheduleOf`, `SetSchedule`) holds `at: "HH:MM"` (in the

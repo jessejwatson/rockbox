@@ -20,7 +20,9 @@
  * the card's text and progress are the skin's (they follow playback, and
  * a long title scrolls); in a slide's frames they are drawn here, where
  * they move. A sound's card has the sound tile in place of the art, at
- * every size (SFS-T08, quaver_sound_tile()).
+ * every size (SFS-T08, quaver_sound_tile()), and while one plays its text
+ * is drawn here at rest too: its name as Sounds shows it, and "Sounds"
+ * (SFS-T09; the skin's text is hidden then, its progress stays).
  *
  * The geometry, on the screen (the whole card; the small one):
  *   the card       16,30 288x112          16,30 288x56
@@ -206,6 +208,14 @@ static void scale(const struct bitmap *src, int dw, int dh, unsigned bg)
     }
 }
 
+/* SFS-T09: a sound plays (or is paused): the card's text is drawn here at
+ * rest too, the skin's hidden (its .sbs: tools/quaver-line-lists.py) */
+static bool sound_playing(void)
+{
+    const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+    return id3 && quaver_is_sound(id3->path);
+}
+
 /* SFS-T08: the card's item is a sound: what plays, else what OK resumes */
 static bool card_sound(void)
 {
@@ -286,6 +296,14 @@ static bool card_lines(char *l1, char *l2, char *l3, size_t size)
             strmemccpy(l3, "Music or Podcasts", size);
         return false;
     }
+    if (quaver_is_sound(id3->path))
+    {
+        /* SFS-T09: its name as Sounds shows it, tagged or not */
+        const char *n = strrchr(id3->path, '/');
+        quaver_sound_name(n ? n + 1 : id3->path, l1, size);
+        strmemccpy(l2, QUAVER_SOUNDS_NAME, size);
+        return true;
+    }
     if (id3->title && *id3->title)
         strmemccpy(l1, id3->title, size);
     else
@@ -337,13 +355,23 @@ void quaver_home_progress(struct screen *display, struct viewport *vp,
         draw_progress(display, 0, 0, im);
 }
 
+/* the card's text, and its progress unless the skin draws it (a sound's
+ * card at rest, SFS-T09) */
 static void draw_text(struct screen *d, const struct viewport *base, int k,
-                      int edge, const struct quaver_home_images *im)
+                      int edge, const struct quaver_home_images *im,
+                      bool progress)
 {
     static char l1[128], l2[128], l3[128];
     bool song = card_lines(l1, l2, l3, sizeof(l1));
     unsigned fg = base->fg_pattern;
     int x = lerp(TEXT_X, TEXT_X_S, k), w = TEXT_R - x;
+    if (sound_playing())    /* it doesn't scroll as the skin's would */
+    {
+        int tw = 0, font = quaver_loaded_font(FONT_TITLE);
+        font_getstringsize(l1, &tw, NULL, font);
+        if (tw > w)
+            quaver_ellipsize(l1, sizeof(l1), w, font);
+    }
     struct clip in = { CARD_X, CARD_Y, CARD_X + CARD_W, edge - EDGE_IN };
     /* line 3 and the progress (and "Pick something in") are wiped
      * up ahead of the card's edge, gone as it reaches its small size */
@@ -361,7 +389,8 @@ static void draw_text(struct screen *d, const struct viewport *base, int k,
     text(d, base, &wipe, x, L3_Y, w, L3_H, quaver_loaded_font(FONT_LINE3),
          col_mute, l3);
 
-    if (im->segoff && clip_to(d, base, &wipe, PROG_X, PROG_Y, PROG_W, PROG_H))
+    if (progress && im->segoff
+        && clip_to(d, base, &wipe, PROG_X, PROG_Y, PROG_W, PROG_H))
         draw_progress(d, PROG_X - cvp.x, PROG_Y - cvp.y, im);
 }
 
@@ -386,7 +415,9 @@ void quaver_home_draw(struct screen *display, struct viewport *vp,
     struct clip in = { CARD_X, CARD_Y, CARD_X + CARD_W, edge - EDGE_IN };
     draw_art(display, vp, &in, im, lerp(ART, ART_S, k), bg);
     if (sc->frame)
-        draw_text(display, vp, k, edge, im);
+        draw_text(display, vp, k, edge, im, true);
+    else if (sound_playing())   /* SFS-T09: at rest; the skin draws the progress */
+        draw_text(display, vp, k, edge, im, false);
 
     /* the rows, cut off at the card's edge; over those that have slid
      * under it, the fade (KM-T06: a row at rest isn't faded) */

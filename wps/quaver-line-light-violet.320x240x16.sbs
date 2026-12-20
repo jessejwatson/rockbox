@@ -46,9 +46,10 @@
 # small card's. KM-T08: none until Home's list has drawn (%Qh 0, as on
 # the way back to Home): showing the whole card's for that render and
 # hiding it after the list drew the small card cleared its rectangles
-# over the rows
+# over the rows. SFS-T09: while a sound plays, the whole card's progress
+# alone (g) and no small card's text: the firmware draws the text
 %V(319,0,1,1,-)%Vb(F4F4F1)
-%?if(%Lt,=,Quaver)<%?if(%Qh,=,4)<%?mp<%?QP(1)<%Vd(c)|%Vd(e)>|%Vd(c)>|%?and(%if(%Qh,>,0),%if(%Qh,<,3))<%Vd(h)>>>
+%?if(%Lt,=,Quaver)<%?if(%Qh,=,4)<%?mp<%?QP(1)<%Vd(c)|%Vd(e)>|%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<|%Vd(c)>>|%?and(%if(%Qh,>,0),%if(%Qh,<,3))<%?mp<%Vd(h)|%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<%Vd(g)|%Vd(h)>>>>>
 #
 # Home (B1-T35, KM-T07): the card's border and art, the rows and the
 # fade, drawn by the firmware in these colours: the muted text, the
@@ -267,6 +268,10 @@
 %s%?mp<%?QP(1)<%QP(3)|%?if(%QK,=,2)<|Music or Podcasts>>|%?id<%id|>>%ss(0,0,%Lt)
 %Vl(h,29,124,262,10,-)%Vb(F4F4F1)
 %?mp<%?QP(1)<%QD(3)|%pb(0,0,262,10,nobar,backdrop,O)>|%pb(0,0,262,10,image,S,backdrop,O)>
+#
+# SFS-T09: a sound playing, its progress alone (the firmware draws the text)
+%Vl(g,29,124,262,10,-)%Vb(F4F4F1)
+%pb(0,0,262,10,image,S,backdrop,O)
 #
 # The small card (KM-T07), the hidden part shown: the title and the artist,
 # or the title alone, centred on the art, when nothing plays and there's

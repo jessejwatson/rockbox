@@ -50,6 +50,7 @@
 #include "file.h"
 #include "core_alloc.h"
 #include "lcd.h"
+#include "font.h"
 #include "screen_access.h"
 #include "viewport.h"
 #include "audio.h"
@@ -677,6 +678,47 @@ void quaver_art_round_draw(struct screen *display, struct viewport *vp,
     quaver_round_corners(display, vp->fg_pattern, x, y, w, h, round_r * 8);
 }
 
+/* SFS-T09: a sound's title beside its tile on Line's Now Playing, where
+ * the skin's title is (the line after the art, 12 px right of it, to 16 px
+ * from the screen's edge, in its font and the text colour): the name as
+ * Sounds shows it, which the skin can't make from a file name. Its line
+ * there is empty for a sound, and drawn before this. */
+#define NP_TITLE_GAP    12
+#define NP_TITLE_MARGIN 16
+#define NP_TITLE_FONT   FONT_DIR "/23-Inter-SemiBold.fnt"
+static void sound_title(const struct viewport *vp, const char *path)
+{
+    static struct viewport full;
+    static char name[MAX_PATH];
+    struct quaver_look l;
+    int x = vp->x + vp->width + NP_TITLE_GAP, y = vp->y;
+    int w = LCD_WIDTH - NP_TITLE_MARGIN - x;
+    int font = quaver_loaded_font(NP_TITLE_FONT);
+    const char *file = strrchr(path, '/');
+    if (w <= 0)
+        return;
+    quaver_get_look(&l);
+    quaver_sound_name(file ? file + 1 : path, name, sizeof(name));
+    int tw = 0;
+    font_getstringsize(name, &tw, NULL, font);
+    if (tw > w)
+        quaver_ellipsize(name, sizeof(name), w, font);
+    viewport_set_fullscreen(&full, SCREEN_MAIN);
+    struct viewport *last = lcd_set_viewport(&full);
+    unsigned fg = lcd_get_foreground();
+    /* on the page, as each pass draws it again */
+    lcd_set_drawmode(DRMODE_SOLID);
+    lcd_set_foreground(vp->fg_pattern);
+    lcd_fillrect(x, y, w, font_get(font)->height);
+    lcd_setfont(font);
+    lcd_set_foreground(l.fg);
+    lcd_set_drawmode(DRMODE_FG);
+    lcd_putsxy(x, y, name);
+    lcd_set_drawmode(DRMODE_SOLID);
+    lcd_set_foreground(fg);
+    lcd_set_viewport(last);
+}
+
 void quaver_art_round_done(const struct viewport *vp)
 {
     if (vp != round_vp)
@@ -688,8 +730,11 @@ void quaver_art_round_done(const struct viewport *vp)
     const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
     if (!round_art && vp->bg_pattern == vp->fg_pattern
         && id3 && quaver_is_sound(id3->path) && lcd_current_viewport == vp)
+    {
         quaver_sound_tile(vp->fg_pattern, 0, 0, MIN(vp->width, vp->height),
                           round_r * SUB);
+        sound_title(vp, id3->path);
+    }
     round_vp = NULL;
 }
 
