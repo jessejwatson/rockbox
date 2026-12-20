@@ -1104,6 +1104,21 @@ int quaver_kids_menu(const char *title);
  * there. quaver_action_last_tick(): the last button's tick (apps/action.c). */
 #define QUAVER_POMODORO_RETURN 30
 void quaver_pomodoro_open(void);
+
+/* PT-T04: the Pomodoro's time left at the top centre of every other
+ * screen, in the clock's style. remaining: seconds (rounded up), -1 with no
+ * timer; paused: PT-T01's (apps/quaver_pomodoro.c). left: it as the header
+ * shows it, m:ss under an hour, h:mm:ss from one; NULL with no timer or
+ * while its screen is open; *state 1 running, 2 paused, 0 none (%QF). A
+ * tick task wakes the UI thread each second while it runs, so the header
+ * counts every second (apps/quaver.c). header: the firmware-drawn screens'
+ * own header (Sounds' Now Playing, the Sleep Timer): the time centred at
+ * y in the 13 px caps font and the muted colour, nothing with no timer. */
+int quaver_pomodoro_remaining(void);
+bool quaver_pomodoro_paused(void);
+const char *quaver_pomodoro_left(char *buf, size_t size, int *state);
+#define QUAVER_HEADER_Y 8   /* Line's header text: the .sbs's and .wps's */
+void quaver_pomodoro_header(int y, int font, unsigned colour, unsigned bg);
 long quaver_action_last_tick(void);
 
 #endif /* QUAVER */

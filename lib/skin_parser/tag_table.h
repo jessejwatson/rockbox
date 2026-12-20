@@ -353,6 +353,8 @@ enum skin_token_type {
     /* quaver (B1-T74): what Home's Player resumes while nothing plays */
     SKIN_TOKEN_QUAVER_LAST,
     SKIN_TOKEN_QUAVER_KIDS,
+    /* quaver (PT-T04): the Pomodoro's time left */
+    SKIN_TOKEN_QUAVER_POMODORO,
 };
 
 /*

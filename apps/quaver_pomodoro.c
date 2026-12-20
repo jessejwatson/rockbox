@@ -698,3 +698,17 @@ void quaver_pomodoro_screen(void)
     lcd_set_viewport(last);
     viewportmanager_theme_undo(SCREEN_MAIN, true);
 }
+
+/* PT-T04: the time left for the status bar (quaver_pomodoro_left()):
+ * seconds, rounded up as the screen shows them, -1 with no timer */
+int quaver_pomodoro_remaining(void)
+{
+    if (pt.state == POM_IDLE)
+        return -1;
+    return (int)((ticks_left() + HZ - 1) / HZ);
+}
+
+bool quaver_pomodoro_paused(void)
+{
+    return pt.state == POM_PAUSED;
+}

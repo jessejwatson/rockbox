@@ -239,6 +239,8 @@ self-contained.
 | `apps/gui/yesno.c` | B1-T80 | Under `#if defined(QUAVER) && !defined(BOOTLOADER)`, marked `/* quaver: */`: includes `quaver.h`. At the top of `gui_yesno_draw()`, on the main screen, `quaver_yesno()` (the question's lines, which choice a timeout falls to, its end tick) draws the question; in `gui_yesno_draw_result()` `quaver_yesno_result()` draws the message after the answer. If either returns true, stock returns. Input, timeout, voice and results are stock; callers aren't changed |
 | `apps/root_menu.c`, `apps/root_menu.h` | PT-T02 | Under `#ifdef QUAVER`: Home's *Pomodoro* item (`pomodoro` in `menu_table` and `QUAVER_ROOT_MENU`, between `briefing` and `sounds`; `GO_TO_QUAVER_POMODORO` last; `pomodoro_screen()` runs `quaver_pomodoro_open()`, then Home). Not in `kids_home[]` |
 | `apps/action.c` | PT-T02 | Under the power-button `QUAVER` block: `quaver_action_last_tick()` returns `action_last.tick` (read only), for Pomodoro's return to its screen after 30 s with no button |
+| `lib/skin_parser/tag_table.h`, `lib/skin_parser/tag_table.c` | PT-T04 | `%QF`, the Pomodoro's time left (`SKIN_TOKEN_QUAVER_POMODORO`): one enum value after `SKIN_TOKEN_QUAVER_KIDS` (last, so stock token numbers don't move) and one `TAG()` row (no parameters, dynamic) |
+| `apps/gui/skin_engine/skin_tokens.c` | PT-T04 | Under `#ifdef QUAVER`: `SKIN_TOKEN_QUAVER_POMODORO` returns `quaver_pomodoro_left()` (`apps/quaver.c`: *24:56* under an hour, *1:24:56* from one; NULL with no timer or while the Pomodoro screen is open), its number 1 running, 2 paused |
 
 ## Known issues
 

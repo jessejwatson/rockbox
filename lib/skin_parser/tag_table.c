@@ -289,6 +289,9 @@ static const struct tag_info legal_tags[] =
     /* quaver (KM-T02): Kids Mode, %if(%QK,=,2): 1 on, 2 on with nothing
      * allowed */
     TAG(SKIN_TOKEN_QUAVER_KIDS,              "QK" , "", SKIN_REFRESH_DYNAMIC),
+    /* quaver (PT-T04): the Pomodoro's time left, m:ss or h:mm:ss; nothing
+     * with no timer or on its own screen. %?QF<running|paused|none> */
+    TAG(SKIN_TOKEN_QUAVER_POMODORO,          "QF" , "", SKIN_REFRESH_DYNAMIC),
 
     /* This uses the bar tag params also but the first item can be a string
      * and we don't allow no params. */

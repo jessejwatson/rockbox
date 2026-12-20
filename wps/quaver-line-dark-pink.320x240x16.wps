@@ -35,9 +35,20 @@
 %V(319,239,1,1,-)%Vb(0F0F10)
 %?mv(2)<%Vd(v)|%Vd(p)%?ss(6,1,%pc)<%Vd(h)|%?ss(4,1,%pc)<%Vd(l)|%Vd(s)>>>
 #
-# Header: NOW PLAYING · position, battery right
-%V(16,8,240,17,2)%Vb(0F0F10)%Vf(9A9A94)
+# Header: NOW PLAYING · position, battery right. PT-T04: while a Pomodoro
+# timer runs or is paused (%QF), its time left in the middle, as in the
+# status bar (tools/quaver-line-lists.py, POM_*: 136, 48 wide; the clock's
+# font and colour), and the header stops short of it (u), scrolling if
+# long; else the whole width (t). Chosen before either draws: an empty one
+# drawn after the other would clear it.
+%V(318,0,1,1,-)%Vb(0F0F10)
+%?QF<%Vd(u)|%Vd(u)|%Vd(t)>
+%Vl(t,16,8,240,17,2)%Vb(0F0F10)%Vf(9A9A94)
 now playing · %pp/%pe
+%Vl(u,16,8,112,17,2)%Vb(0F0F10)%Vf(9A9A94)
+%snow playing · %pp/%pe
+%V(136,8,48,17,2)%Vb(0F0F10)%Vf(9A9A94)
+%ac%QF
 %V(278,10,26,13,-)%Vb(0F0F10)
 %xd(B)
 %V(281,13,16,7,-)%Vb(0F0F10)%Vf(9A9A94)

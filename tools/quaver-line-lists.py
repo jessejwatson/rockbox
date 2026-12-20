@@ -75,6 +75,14 @@ PITCH = 36           # ... and one item further down when the last is in row +1
 
 TOP, BOTTOM = 'Jump to top', 'Jump to bottom'
 
+# PT-T04: the Pomodoro's time left in the header's middle: wide enough for
+# "5:59:59" (43 px in 13-Inter-MediumCaps), centred on the screen; the
+# title stops POM_GAP short of it while it shows. Now Playing's header
+# (wps/quaver-line-light.320x240x16.wps) and apps/quaver.c use the same.
+POM_W = 48
+POM_X = (320 - POM_W) // 2
+POM_GAP = 8
+
 
 def font_width(name, text):
     """Width of text in a Rockbox .fnt (firmware/font.c's layout)."""
@@ -396,9 +404,20 @@ def sbs(mode):
     out.append('''\
 #
 # Header, as on Now Playing: the list title in small capitals once the big
-# title has scrolled away (always on Home), the clock, the battery
-%%V(16,8,200,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
+# title has scrolled away (always on Home), the clock, the battery.
+# PT-T04: while a Pomodoro timer runs or is paused (%%QF: 1, 2), its time
+# left in the middle, in the clock's font and colour (paused, it stands
+# still), and the title in a narrower viewport (u) that stops short of it;
+# else the whole width (t). One or the other, chosen before either draws:
+# an empty title viewport drawn after the other would clear it.
+%%V(318,0,1,1,-)%%Vb(%(bg)s)
+%%?QF<%%Vd(u)|%%Vd(u)|%%Vd(t)>
+%%Vl(t,16,8,200,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%?or(%%%(big)s,%%%(up)s)<|%%s%%Lt>
+%%Vl(u,16,8,%(tw)d,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
+%%?or(%%%(big)s,%%%(up)s)<|%%s%%Lt>
+%%V(%(px)d,8,%(pw)d,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
+%%ac%%QF
 %%V(216,8,56,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%ar%%?cc<%%?St(time format)<%%cH|%%cl>:%%cM|>
 %%V(278,10,26,13,-)%%Vb(%(bg)s)
@@ -414,7 +433,8 @@ def sbs(mode):
 # alone (g) and no small card's text: the firmware draws the text
 %%V(319,0,1,1,-)%%Vb(%(bg)s)
 %%?%(home)s<%%?if(%%Qh,=,4)<%%?mp<%%?QP(1)<%%Vd(c)|%%Vd(e)>|%%?%(sound)s<|%%Vd(c)>>|%%?and(%%if(%%Qh,>,0),%%if(%%Qh,<,3))<%%?mp<%%Vd(h)|%%?%(sound)s<%%Vd(g)|%%Vd(h)>>>>>
-''' % dict(home=HOME[1:], sound=SOUND[1:], big=title_big, up=title_up, **c))
+''' % dict(home=HOME[1:], sound=SOUND[1:], big=title_big, up=title_up,
+           px=POM_X, pw=POM_W, tw=POM_X - POM_GAP - X, **c))
 
     # Images first: hiding one clears its rectangle. Home's first of all: they
     # are hidden as Home closes, before the next list draws.
