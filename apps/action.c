@@ -896,6 +896,8 @@ static bool quaver_off;       /* Turn off screen: POWER turned it off */
 static bool quaver_dark;      /* screen off and locked: kept off */
 static bool quaver_press_off; /* the screen was off when POWER went down */
 static bool quaver_pressed;   /* quaver_press_off is for this press */
+static long quaver_lit_tick;  /* quaver_screen_wake() lit it, no button */
+static bool quaver_lit;       /* quaver_lit_tick is set */
 
 /* Was the screen off before this button? The button driver turns it on
  * as the button goes down, so is_backlight_on() alone may already say on:
@@ -905,7 +907,10 @@ static bool quaver_screen_was_off(const action_last_t *last)
     if (quaver_off || quaver_dark)
         return true;
     int timeout = backlight_get_current_timeout();
-    if (timeout > 0 && TIME_AFTER(current_tick, last->tick + timeout))
+    long since = last->tick; /* the screen lit last: a button, or a wake */
+    if (quaver_lit && TIME_AFTER(quaver_lit_tick, since))
+        since = quaver_lit_tick;
+    if (timeout > 0 && TIME_AFTER(current_tick, since + timeout))
         return true;
     return !is_backlight_on(false);
 }
@@ -936,6 +941,28 @@ void quaver_power_wake(void)
     quaver_off = false;
     if (quaver_dark)
         quaver_set_dark(false);
+}
+
+/* quaver (PT-T07): light the screen without a button (the Pomodoro's
+ * end), then the backlight timeout as usual. Screen off and lock stays
+ * locked: backlight_on() is let through once (the ignore is only read
+ * there, so it is back on at once and the timeout still turns it off);
+ * POWER still unlocks. The wake counts as the screen lit for the next
+ * press, so it acts (UTL-T25) and POWER turns it off rather than only
+ * lighting it. UI thread. */
+void quaver_screen_wake(void)
+{
+    quaver_off = false;
+    quaver_lit = true;
+    quaver_lit_tick = current_tick;
+    if (quaver_dark)
+    {
+        backlight_on_ignore(false, 0);
+        backlight_on();
+        backlight_on_ignore(true, 0); /* 0: until unlocked */
+    }
+    else
+        backlight_on();
 }
 
 /* quaver (PT-T02): the last button's tick, read only */
@@ -1053,6 +1080,14 @@ static void quaver_wake_only(const action_last_t *last, action_cur_t *cur)
     cur->action = ACTION_NONE;
 }
 #endif /* QUAVER: power button */
+
+#if defined(QUAVER) && !defined(BOOTLOADER) \
+    && (defined(HAS_BUTTON_HOLD) || !defined(HAVE_BACKLIGHT))
+void quaver_screen_wake(void) /* PT-T07, without the power button's modes */
+{
+    backlight_on();
+}
+#endif
 
 /*****************************************************
 * do_softlock Handles softlock once action is known

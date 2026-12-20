@@ -268,6 +268,10 @@ enum quaver_power_button {
 /* Unlock and light the screen if POWER turned it off (USB, power off,
  * reboot: apps/misc.c) */
 void quaver_power_wake(void);
+/* Light the screen without a button (the Pomodoro's end, PT-T07), then
+ * the backlight timeout as usual; Screen off and lock stays locked. UI
+ * thread. apps/action.c. */
+void quaver_screen_wake(void);
 
 /* Sleep Timer (B1-T26), apps/quaver_sleep.c. quaver_sleep is in seconds
  * and shows the timer as it is: quaver_sleep_value() is 0 (Off) when no

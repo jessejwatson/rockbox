@@ -241,6 +241,7 @@ self-contained.
 | `apps/action.c` | PT-T02 | Under the power-button `QUAVER` block: `quaver_action_last_tick()` returns `action_last.tick` (read only), for Pomodoro's return to its screen after 30 s with no button |
 | `lib/skin_parser/tag_table.h`, `lib/skin_parser/tag_table.c` | PT-T04 | `%QF`, the Pomodoro's time left (`SKIN_TOKEN_QUAVER_POMODORO`): one enum value after `SKIN_TOKEN_QUAVER_KIDS` (last, so stock token numbers don't move) and one `TAG()` row (no parameters, dynamic) |
 | `apps/gui/skin_engine/skin_tokens.c` | PT-T04 | Under `#ifdef QUAVER`: `SKIN_TOKEN_QUAVER_POMODORO` returns `quaver_pomodoro_left()` (`apps/quaver.c`: *24:56* under an hour, *1:24:56* from one; NULL with no timer or while the Pomodoro screen is open), its number 1 running, 2 paused |
+| `apps/action.c` | PT-T07 | In the power-button `QUAVER` block: `quaver_screen_wake()` lights the screen without a button (the Pomodoro's end). It clears *Screen off*'s state. Under *Screen off and lock* it lifts `backlight_on_ignore()` for a single `backlight_on()` and sets it again (`true, 0`), so the buttons stay locked and the backlight timeout still turns the screen off. It records the tick (`quaver_lit_tick`), which `quaver_screen_was_off()` counts as well as `last->tick`. Outside that block (hold switch or no backlight) it is just `backlight_on()` |
 
 ## Known issues
 
