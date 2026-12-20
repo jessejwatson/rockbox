@@ -73,6 +73,7 @@
 #include "sound.h"
 #include "playback.h"
 #include "playlist.h"
+#include "appevents.h"
 #include "settings.h"
 #include "misc.h"
 #include "filetypes.h"
@@ -390,6 +391,48 @@ static int sound_index(const char *file)
     return -1;
 }
 
+/* --- the loop: each track change (SFS-T07) -------------------------------- */
+
+/* As a copy starts, copies are added at the end until COPIES - 1 follow it.
+ * The next one is already there, so the flush and reload a playlist change
+ * makes is long before the next track change: gapless as before.
+ *
+ * In playback's track change event, in the audio thread, not at the UI's
+ * action update: that only runs while a screen asks for buttons, and a copy
+ * that starts without one leaves the copies ahead running out (two or three
+ * plays, then silence). The audio thread changes the playlist here as it
+ * does in stock's playlist_next() (the same lock). Only while the playlist
+ * playing is still this sound's: playlist_peek(0) is the file playing, and
+ * play_sound() making a new playlist doesn't get a copy of the old one. */
+static void track_change(unsigned short id, void *data)
+{
+    static char cur[MAX_PATH];  /* the audio thread's only */
+    const struct track_event *ev = data;
+    (void)id;
+
+    if (!ev || !ev->id3 || !quaver_is_sound(ev->id3->path))
+        return;
+    const char *path = playlist_peek(0, cur, sizeof(cur));
+    if (!path || strcmp(path, ev->id3->path))
+        return;
+    int added = 0;
+    while (added < COPIES &&
+           playlist_amount() - playlist_get_display_index() < COPIES - 1)
+    {
+        if (playlist_insert_track(NULL, ev->id3->path, PLAYLIST_INSERT_LAST,
+                                  false, false) < 0)
+            break;
+        added++;
+    }
+    if (added)
+    {
+        playlist_sync(NULL);    /* the control file, then the flush */
+        /* not a change of the user's: playing something else after it
+         * doesn't ask "Erase current playlist?" */
+        playlist_set_modified(NULL, false);
+    }
+}
+
 /* --- each action update (quaver.c) --------------------------------------- */
 
 /* The volume back as it was before the fade. Paused or stopped, a second
@@ -436,18 +479,8 @@ void quaver_sounds_tick(void)
         return;
     }
 
-    /* Looping: copies ahead of the one playing. Added as a copy starts
-     * (the next one is already there), so the flush and reload a playlist
-     * change makes is long before the track change. */
-    int left = playlist_amount() - playlist_get_display_index();
-    if (left < COPIES - 1)
-    {
-        playlist_insert_track(NULL, id3->path, PLAYLIST_INSERT_LAST,
-                              false, true);
-        /* not a change of the user's: playing something else after it
-         * doesn't ask "Erase current playlist?" */
-        playlist_set_modified(NULL, false);
-    }
+    /* The loop's copies are added at each track change (track_change()),
+     * not here. */
 
     /* The timer's fade: from the volume set to the lowest, in the dB
      * steps of the volume setting, over the last FADE_S seconds; paused
@@ -494,6 +527,7 @@ void quaver_sounds_tick(void)
 
 void quaver_sounds_init(void)
 {
+    add_event(PLAYBACK_EVENT_TRACK_CHANGE, track_change);
     state_load();
     if (fading)         /* turned off in a fade: its volume back */
     {
