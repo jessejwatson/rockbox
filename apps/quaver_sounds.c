@@ -619,6 +619,10 @@ static void np_draw(const struct quaver_look *l, int top, int title, int caps)
     put_centre(paused ? "PAUSED" : "PLAYING", y_name + (tile ? 62 : 70), caps,
                paused ? l->muted : l->acc);
     lcd_update_rect(0, top, LCD_WIDTH, LCD_HEIGHT - top);
+    /* PT-T04: the status bar is off here: the Pomodoro's time in its place,
+     * as the status bar has it (Line) */
+    if (tile)
+        quaver_pomodoro_header(QUAVER_HEADER_Y, caps, l->muted, l->bg);
 }
 
 /* Returns 0 (back to the list), GO_TO_ROOT (Home, USB) or GO_TO_WPS

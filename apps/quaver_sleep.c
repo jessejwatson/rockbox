@@ -561,6 +561,14 @@ int quaver_picker(struct quaver_picker *p)
             pk_draw(idx);
             shown = idx;
         }
+        /* PT-T04: the status bar is off here: the Pomodoro's time in its
+         * place, each time round (a second at most: the wake, and HZ) */
+        if (pk.l.style == QUAVER_THEME_LINE)
+        {
+            lcd_set_viewport(&pk.vp);
+            quaver_pomodoro_header(QUAVER_HEADER_Y, pk.caption, pk.l.muted,
+                                   pk.l.bg);
+        }
         /* the settings context: the wheel isn't turned round by Natural
          * scrolling, so clockwise is always more, like the volume */
         int action = get_action(CONTEXT_SETTINGS, HZ);

@@ -32,9 +32,20 @@
 %Lb(i,320,210)
 #
 # Header, as on Now Playing: the list title in small capitals once the big
-# title has scrolled away (always on Home), the clock, the battery
-%V(16,8,200,17,2)%Vb(0F0F10)%Vf(9A9A94)
+# title has scrolled away (always on Home), the clock, the battery.
+# PT-T04: while a Pomodoro timer runs or is paused (%QF: 1, 2), its time
+# left in the middle, in the clock's font and colour (paused, it stands
+# still), and the title in a narrower viewport (u) that stops short of it;
+# else the whole width (t). One or the other, chosen before either draws:
+# an empty title viewport drawn after the other would clear it.
+%V(318,0,1,1,-)%Vb(0F0F10)
+%?QF<%Vd(u)|%Vd(u)|%Vd(t)>
+%Vl(t,16,8,200,17,2)%Vb(0F0F10)%Vf(9A9A94)
 %?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1),%if(%Qi,<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1),%if(%Qi,<,1)))<|%s%Lt>
+%Vl(u,16,8,110,17,2)%Vb(0F0F10)%Vf(9A9A94)
+%?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1),%if(%Qi,<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1),%if(%Qi,<,1)))<|%s%Lt>
+%V(136,8,48,17,2)%Vb(0F0F10)%Vf(9A9A94)
+%ac%QF
 %V(216,8,56,17,2)%Vb(0F0F10)%Vf(9A9A94)
 %ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
 %V(278,10,26,13,-)%Vb(0F0F10)

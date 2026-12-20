@@ -1551,6 +1551,15 @@ const char *get_token_value(struct gui_wps *gwps,
             snprintf(buf, buf_size, "%d", state);
             return buf;
         }
+        /* quaver (PT-T04): the Pomodoro's time left: 1 running, 2 paused */
+        case SKIN_TOKEN_QUAVER_POMODORO:
+        {
+            int state;
+            const char *s = quaver_pomodoro_left(buf, buf_size, &state);
+            if (intval)
+                *intval = state;
+            return s;
+        }
         /* quaver (B1-T74): what Home's Player resumes */
         case SKIN_TOKEN_QUAVER_LAST:
         {

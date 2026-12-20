@@ -51,6 +51,9 @@
 #include "splash.h"
 #include "core_alloc.h"
 #include "action.h"
+#include "backlight.h"
+#include "lcd.h"
+#include "statusbar-skinned.h"
 #ifdef HAVE_TAGCACHE
 #include "tagcache.h"
 #endif
@@ -521,6 +524,11 @@ static void taken_tick(void)
     }
 }
 
+/* PT-T04: the firmware-drawn header's time, where the skins have it
+ * (tools/quaver-line-lists.py, POM_X / POM_W): cleared there, centred */
+#define POMODORO_HEADER_X 136
+#define POMODORO_HEADER_W 48
+
 /* PT-T02: Pomodoro's screen, from Home's row and from pomodoro_tick() */
 static bool pomodoro_shown;
 /* a list is about to wait for a button (quaver_jump_letter_timeout()) */
@@ -531,6 +539,9 @@ void quaver_pomodoro_open(void)
     if (pomodoro_shown)
         return;
     pomodoro_shown = true;
+    /* PT-T04: its header without the time (%QF is empty now): the screen
+     * keeps the status bar's pixels but turns it off */
+    sb_skin_update(SCREEN_MAIN, true);
     quaver_pomodoro_screen();
     pomodoro_shown = false;
 }
@@ -563,6 +574,80 @@ static void pomodoro_tick(void)
     button_queue_post(BUTTON_REDRAW, 0);
 }
 
+/* PT-T04: the time left in every other screen's header (see quaver.h) */
+const char *quaver_pomodoro_left(char *buf, size_t size, int *state)
+{
+    int left = quaver_pomodoro_remaining();
+    *state = 0;
+    if (left < 0 || pomodoro_shown)
+        return NULL;
+    *state = quaver_pomodoro_paused() ? 2 : 1;
+    if (left >= 3600)
+        snprintf(buf, size, "%d:%02d:%02d", left / 3600, left / 60 % 60,
+                 left % 60);
+    else
+        snprintf(buf, size, "%d:%02d", left / 60, left % 60);
+    return buf;
+}
+
+void quaver_pomodoro_header(int y, int font, unsigned colour, unsigned bg)
+{
+    static bool drawn;  /* a time is there: clear it when it goes */
+    char buf[16];
+    int state, w, h = font_get(font)->height;
+    bool show = quaver_pomodoro_left(buf, sizeof(buf), &state) != NULL;
+    if (!show && !drawn)
+        return;         /* the header as it was: nothing to clear */
+    drawn = show;
+    lcd_set_foreground(bg);
+    lcd_fillrect(POMODORO_HEADER_X, y, POMODORO_HEADER_W, h);
+    if (show)
+    {
+        font_getstringsize(buf, &w, &h, font);
+        lcd_setfont(font);
+        lcd_set_foreground(colour);
+        lcd_set_drawmode(DRMODE_FG);
+        lcd_putsxy((LCD_WIDTH - w) / 2, y, buf);
+        lcd_set_drawmode(DRMODE_SOLID);
+    }
+    lcd_update_rect(POMODORO_HEADER_X, y, POMODORO_HEADER_W,
+                    font_get(font)->height);
+}
+
+/* Each second while a timer runs and the screen is on: an empty button,
+ * so get_action() returns and the header is drawn again (a list waits up
+ * to a second, Home's too). In the tick interrupt: reads only. */
+static void pomodoro_header_wake(void)
+{
+    static int shown = -1;
+    if (quaver_pomodoro_paused())
+        return;
+    int left = quaver_pomodoro_remaining();
+    if (left != shown)
+    {
+        shown = left;
+        if (left >= 0 && is_backlight_on(false))
+            button_queue_post(BUTTON_NONE, 0);
+    }
+}
+
+/* the wake runs only while a timer does: added and taken away here */
+static void pomodoro_header_tick(void)
+{
+    static bool waking;
+    bool on = quaver_pomodoro_running();
+    if (on == waking)
+        return;
+    waking = on;
+    if (on)
+        tick_add_task(pomodoro_header_wake);
+    else
+    {
+        tick_remove_task(pomodoro_header_wake);
+        sb_skin_force_next_update(); /* the time goes from the header */
+    }
+}
+
 /* B1-T74, B1-T78: Now Playing closed as its memory was taken: the wait,
  * then back in Now Playing */
 bool quaver_resume_after_commit(void)
@@ -592,6 +677,7 @@ static void quaver_action_update(unsigned short id, void *data)
     quaver_appearance_tick();
     pending_settings_tick();
     quaver_battery_check(); /* DB-T09: the setting may have been turned on */
+    pomodoro_header_tick(); /* PT-T04: the header's time each second */
     pomodoro_tick();        /* PT-T02: back to Pomodoro's screen; last, as
                                it may open the screen here */
 }
