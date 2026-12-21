@@ -4,10 +4,14 @@ package sounds
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"quaver/internal/config"
 )
 
 // How each kind of file loops on the player, as SFS-T01 measured it (AAC
@@ -42,10 +46,27 @@ func folder(dir string) ([]Sound, error) {
 		if err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 {
 			continue
 		}
-		out = append(out, Sound{ID: YoursPrefix + e.Name(), Name: strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())),
+		s := Sound{ID: YoursPrefix + e.Name(), Name: strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())),
 			Group: Yours, Ext: ext, Size: fi.Size(), Version: fmt.Sprintf("%d-%d", fi.Size(), fi.ModTime().Unix()),
 			Credit: "Your own file", Note: note, Cached: true, number: 50,
-			File: func(context.Context, func(done, total int64)) (string, error) { return p, nil }})
+			File: func(context.Context, func(done, total int64)) (string, error) { return p, nil }}
+		// SFS-T13: shorter than ShortLoop it doesn't loop smoothly on the
+		// player. FLAC and WAV go to the card repeated to LongLoop; the
+		// rest get a note.
+		if secs, ok := Duration(p, ext); ok && secs < ShortLoop {
+			if ext == ".flac" || ext == ".wav" {
+				n := copiesFor(secs)
+				s.Version += fmt.Sprintf("-x%d", n) // so a card with the file as it was gets this
+				s.Size = fi.Size() * int64(n)
+				version := s.Version
+				s.File = func(context.Context, func(done, total int64)) (string, error) {
+					return repeated(p, ext, version, n), nil
+				}
+			} else {
+				s.Note = noteShort
+			}
+		}
+		out = append(out, s)
 	}
 	return out, nil
 }
@@ -72,4 +93,42 @@ func CheckFolder(path string) (string, error) {
 		return "", fmt.Errorf("%s isn't a folder", p)
 	}
 	return p, nil
+}
+
+// repeated is the path of the file at p repeated n times (repeatFLAC,
+// repeatWAV), made once into the cache and kept while version is the
+// same; p itself if it can't be made (it plays, just not smoothly at its
+// loop).
+func repeated(p, ext, version string, n int) string {
+	sum := sha256.Sum256([]byte(p))
+	key := hex.EncodeToString(sum[:8])
+	out := filepath.Join(CacheDir(), "yours", key+"-"+version+ext)
+	if _, err := os.Stat(out); err == nil {
+		return out
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return p
+	}
+	if ext == ".flac" {
+		b, err = repeatFLAC(b, n)
+	} else {
+		b, err = repeatWAV(b, n)
+	}
+	if err != nil {
+		return p
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return p
+	}
+	old, _ := filepath.Glob(filepath.Join(filepath.Dir(out), key+"-*"))
+	if err := config.WriteAtomic(out, b, 0o644); err != nil {
+		return p
+	}
+	for _, o := range old {
+		if o != out {
+			os.Remove(o)
+		}
+	}
+	return out
 }

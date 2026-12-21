@@ -3667,6 +3667,17 @@ track change to the playback engine, and the playlist change (a flush and reload
 comes right after a copy starts, long before the next change. Measured as above: no discontinuity over 6 loops. The
 playlist grows by one entry a loop: a 3 min sound over 8 h is 160 entries.
 
+**Only for a file longer than 3 s (SFS-T13).** The flush keeps the track playing and drops and re-buffers everything
+after it. Stock says "precisely removing what it already decoded for the next track is not possible". The PCM buffer
+holds 3 s (`MIN_BUFFER_SIZE`, more than 4 MB of RAM), in 8192-byte chunks: 2048 stereo frames. A copy shorter than
+that is already behind the decoder when it starts playing, so the decoder is into the next copy when the flush comes.
+That copy's first chunk or two, already in the PCM buffer, play, and then it starts again from the top. The result is
+a jump on a 2048-frame boundary at every loop (a 2 s tone: loops 90112 or 92160 frames apart instead of 88200), the
+same before and after SFS-T07. The 10 s tone above was too long to show it. A 20 s tone loops cleanly, and the same
+2 s file as an ordinary playlist (no flush) does too, so playback's gapless change and the FLAC are fine. The
+companion's noises (3 min) and the nature pack (minutes) aren't affected. The player isn't changed: a person's own
+file that short is made long enough by the companion instead (see "Short files" under SFS-T02).
+
 The copies are added in playback's `PLAYBACK_EVENT_TRACK_CHANGE` handler (`track_change()` in `quaver_sounds.c`), in
 the audio thread, which changes the playlist there as stock's `playlist_next()` does (the same lock). It used to be
 `quaver_sounds_tick()` at the UI's action update (SFS-T01), which runs only while a screen asks for buttons: a copy
@@ -4510,6 +4521,28 @@ computer can reset it.
 **The format** is the player's (SFS-T01, measured in the simulator): FLAC, 44.1 kHz, 16-bit, the whole file one loop.
 FLAC repeats bit for bit. MP3 and Vorbis leave a small step at the loop point, from the encoding itself, and Opus
 clicks.
+
+**Short files (SFS-T13).** The player can't loop a file shorter than its 3 s PCM buffer smoothly (see SFS-T01's
+*Only for a file longer than 3 s*). So a person's own FLAC or WAV shorter than `ShortLoop` (4 s, read from its
+header: `Duration()` in `shortloop.go`) goes to the card repeated, in whole copies, to at least `LongLoop` (30 s). It's
+made once into the cache (`<cache>/sounds/yours/`), and its `Version` gets `-x<copies>` so a card with the file as it
+was is given this one. Sample for sample it's the same loop:
+
+- **WAV**: the data chunk *n* times, the other chunks as they were, the RIFF and data sizes new.
+- **FLAC**: not decoded. The frames are copied *n* times into one stream with a variable block size: each frame's
+  header has the blocking bit set and numbers its first sample, and its CRC-8 and CRC-16 are computed again. In the
+  stream info, the total is *n* times as many samples, the block and frame sizes cover the whole, and the MD5 is zero
+  (unknown, as the format allows). The seek table, which no longer fits, and padding are left out; tags and pictures
+  stay. Frames are found by their sync code, where the header's CRC-8 and the frame's CRC-16 both check. Rockbox's
+  decoder reads variable block size streams (`libffmpegFLAC/decoder.c`). Any rate, depth or channel count works.
+- **Other kinds** shorter than 4 s (MP3, Ogg, Opus, M4A, AAC, AIFF; their length read from their headers) get the
+  note *too short to loop smoothly on the player: convert it to FLAC or WAV, or make it at least 4 s*, in the CLI and
+  the TUI like the other notes. WavPack, APE and Musepack aren't read, so get no note.
+
+If it can't be repeated (a file it can't read), the file goes to the card as it is. Tested in
+`shortloop_test.go`: the samples, with ffmpeg where there is one, are the file's *n* times, for mono 16-bit and stereo
+24-bit with a seek table. In the simulator, a 1 s tone repeated by the companion as FLAC and as WAV plays 36 s with
+no discontinuity across its 30 s copy change. As it was, it jumps at every loop (45056 frames apart).
 
 **The noises** (`noise.go`) are 3-minute mono loops from a fixed seed, so each is the same every time:
 
