@@ -1037,6 +1037,61 @@ void quaver_bt_devices_event(const struct quaver_bt_gap_event *ev);
 void quaver_bt_a2dp_connect(const uint8_t *addr);
 void quaver_bt_a2dp_disconnect(const uint8_t *addr);
 void quaver_bt_devices_a2dp_state(const uint8_t *addr, bool connected);
+
+/* B-T08: AVRCP target, apps/quaver_bt_avrcp.c (docs/quaver/DESIGN.md,
+ * "Bluetooth: headphone controls"). The stack's AVRCP binding calls these
+ * from its own thread; they queue, and SYS_QUAVER_BT has the UI thread act
+ * (default_event_handler(), apps/misc.c): Play (resumes; nothing while
+ * playing), Pause and Stop (pause), Next and Prev (as Now Playing's,
+ * chapters first), FFWD and REW (10 s), volume up and down (headphones
+ * without absolute volume). */
+#define SYS_QUAVER_BT         MAKE_SYS_EVENT(SYS_EVENT_CLS_MISC, 0x52)
+enum quaver_bt_key {
+    QUAVER_BT_KEY_PLAY, QUAVER_BT_KEY_PAUSE, QUAVER_BT_KEY_STOP,
+    QUAVER_BT_KEY_NEXT, QUAVER_BT_KEY_PREV, QUAVER_BT_KEY_FFWD,
+    QUAVER_BT_KEY_REW, QUAVER_BT_KEY_VOL_UP, QUAVER_BT_KEY_VOL_DOWN
+};
+enum quaver_bt_play { QUAVER_BT_STOPPED, QUAVER_BT_PLAYING, QUAVER_BT_PAUSED };
+enum quaver_bt_note {           /* what changed, for the headphones */
+    QUAVER_BT_NOTE_STATUS,      /* playing, paused, stopped */
+    QUAVER_BT_NOTE_TRACK        /* another track */
+};
+struct quaver_bt_now {          /* what plays, for the headphones' display */
+    uint8_t status;             /* enum quaver_bt_play */
+    uint32_t pos_ms, len_ms;
+    int track, tracks;          /* 1-based in the playlist; its length */
+    char title[64], artist[64], album[64];  /* UTF-8; title: else the file */
+};
+struct quaver_bt_avrcp_ops {    /* the binding's, called in the UI thread
+                                 * (set_absvol) or in poll()'s (notify) */
+    void (*set_absvol)(int v);  /* the headphones' volume, 0-127 */
+    void (*notify)(int note);   /* enum quaver_bt_note, if they asked */
+};
+/* the binding's side, any thread. bind(): as AVRCP connects; NULL as it
+ * goes. key(): a passthrough command, enum quaver_bt_key; a press acts.
+ * absvol_peer(): the headphones take absolute volume (they registered for
+ * its notification). absvol(): their volume changed, 0-127. now(): what
+ * plays. poll(): from the stack's timer, about once a second: notifies. */
+void quaver_bt_avrcp_bind(const struct quaver_bt_avrcp_ops *ops);
+void quaver_bt_avrcp_key(int key, bool pressed);
+void quaver_bt_avrcp_absvol_peer(bool supported);
+void quaver_bt_avrcp_absvol(int v);
+void quaver_bt_avrcp_now(struct quaver_bt_now *out);
+void quaver_bt_avrcp_poll(void);
+/* A2DP (any thread): the stream to the headphones started or stopped */
+void quaver_bt_avrcp_streaming(bool on);
+/* the Bluetooth sink (any context): true, play at unity; the headphones
+ * have the volume. Changes call setvol(). */
+bool quaver_bt_absvol_active(void);
+/* UI thread: SYS_QUAVER_BT; setvol()'s new volume */
+void quaver_bt_avrcp_event(void);
+void quaver_bt_on_volume(int vol);
+/* the player's volume (sound units) <-> AVRCP's 0-127, linear in steps */
+int  quaver_bt_absvol_to(int vol);
+int  quaver_bt_absvol_from(int v);
+#if defined(SIMULATOR) && !defined(QUAVER_BT_STACK)
+void quaver_bt_avrcp_sim_start(void);   /* the stand-in for the stack */
+#endif
 #endif
 
 /* Resume cards (B1-T57, apps/quaver_resume.c; the cards are B1-T58): the

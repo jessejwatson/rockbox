@@ -95,6 +95,7 @@ quaver_bt_devices.c /* quaver: pairing, remembered devices, reconnect (B-T07) */
 quaver_bt_gap.c /* quaver: the device manager's GAP side over Bluedroid (B-T07) */
 quaver_bt_snoop.c /* quaver: the Bluetooth debug log, btsnoop (B-T07) */
 quaver_bt_fakegap.c /* quaver: the sim's simulated stack (B-T07) */
+quaver_bt_avrcp.c /* quaver: Bluetooth, the headphones' controls (B-T08) */
 #endif
 #endif
 status.c

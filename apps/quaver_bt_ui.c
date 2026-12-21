@@ -141,6 +141,10 @@ static void fake_tick(void)
         power = power == QUAVER_BT_TURNING_ON ? QUAVER_BT_ON : QUAVER_BT_OFF;
         post(QUAVER_BT_EV_CHANGED, NULL, 0);
     }
+#ifdef SIMULATOR
+    if (power == QUAVER_BT_ON)  /* B-T08: AVRCP's stand-in for the stack */
+        quaver_bt_avrcp_sim_start();
+#endif
     for (int i = 0; i < FAKES; i++)
     {
         struct fake_dev *f = &fake[i];
