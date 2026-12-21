@@ -3743,9 +3743,8 @@ static, and everything runs on the UI thread.
 ## Player: Pomodoro (PT-T01)
 
 A focus timer, `apps/quaver_pomodoro.c`. Its screen fills the space under the status bar in Line's colours and accent,
-whatever the theme (Orbit is going, so there's no Orbit look): a ring of 30 of Line's segments, 10 px thick with round
-ends, filled clockwise from 12 in the accent, empty ones in Line's divider colour, drawn with the Sleep Timer's
-anti-aliased shapes (`SH_SEG`, `quaver_fill_shape()`), no bitmaps. In the middle is the time in
+whatever the theme (Orbit is going, so there's no Orbit look): a ring of Line's broken line, filled clockwise from 12
+in the accent, empty dashes in Line's divider colour. In the middle is the time in
 `64-Inter-SemiBold-Digits` (*25:00*). From an hour, *h:mm* is in those digits and *:ss* in `29-Inter-Bold` on the same
 baseline, because *1:30:00* in the big digits is wider than the ring. *POMODORO* goes under it in
 `13-Inter-MediumCaps`, or *PAUSED* in the accent. Fonts are found loaded, as the picker's are (B1-T31). **Setting:**
@@ -3757,6 +3756,40 @@ the last time started (`pomodoro minutes`, 25 at first). Hold OK goes back to 25
 left counts down each second and the ring empties with it. OK pauses and resumes, hold OK asks *Stop the timer?*, and
 BACK leaves the screen with the timer still running. The timer is `current_tick`'s, in RAM: it survives leaving the
 screen, not a restart.
+
+**The ring (PT-T03).** On the device the first ring (30 rotated pills from `SH_SEG`) looked blotchy: each dash was a
+straight capsule at a different angle, sampled 4 × 4, so their edges and lengths wobbled. Each bounding box was also
+cleared before it was drawn, which cut into the next dash's soft edge. It's now drawn by its own rasteriser,
+`draw_ring()`:
+
+- **24 dashes**, each a true annular sector: constant thickness 8 px (a touch under Line's 10 px segments), radial
+  ends with Line's 2.5 px corner radius, and equal angles with a 6 px gap on the centre line. A dash is about 20 px
+  long, so it reads as a line broken up, not as a row of dots. 30 or 36 gave pills hardly longer than they were wide.
+- **Anti-aliased from a distance field.** For each pixel near the ring, `dash_dist()` gives the exact signed distance
+  to a dash: a rounded box in (distance across the ring, distance past the radial end). Coverage is half a pixel
+  either side of the edge, so every edge has the same softness. Fixed point (Q8 px, Q14 directions) and an integer
+  square root, no floats, about 7,600 pixels. It's drawn only when the number lit changes.
+- **Exactly symmetric.** The centre sits between pixels 159 and 160 and on the middle of the space under the status
+  bar. Each pixel is folded into one quadrant (24 is a multiple of 4), its dash found there and mapped back to its
+  place clockwise from 12. Mirrored left/right and top/bottom, the ring is the same to the pixel (checked on
+  screenshots).
+- **Room for the digits.** The radius is as large as the space allows, 3 px from its top and bottom: 102 px to the
+  outside on the 320 × 240 screen, 94 px inside, against 89 px before.
+- **The time and caption centred as one** on the ring's centre: from the big digits' visible top to the caption's
+  baseline (capitals, so its visible bottom), not the fonts' line boxes. The digits' ink starts some rows below their
+  line box's top. `ink_top()` finds how many by drawing a "0" as the screen opens, before the first update, and
+  reading it back. In the simulator the ink runs from row 105 to 164, centred on 135.0, the ring's centre. Before,
+  the time alone was centred and the caption hung below it, so the group sat 13 px low.
+- No partly lit dash at the leading edge. While running, a dash goes out once its whole share of the time has gone,
+  which reads cleaner than a dash half in each colour.
+
+3× crops of the top right, before and after (dark before, dark after, light before, light after): 5 min, 25 min, the
+maximum (6 h before, 2 h 30 after), and halfway through a 5-min run.
+
+![](screenshots/pomodoro/ring-3x-5min.png)
+![](screenshots/pomodoro/ring-3x-25min.png)
+![](screenshots/pomodoro/ring-3x-max.png)
+![](screenshots/pomodoro/ring-3x-midrun.png)
 
 **The end.** `quaver_pomodoro_tick()` runs it from `quaver_action_update()` on the UI thread. That update only runs
 when `get_action()` is called, and Now Playing waits in `get_action(TIMEOUT_BLOCK)`. So a tick task (`tick_add_task`,

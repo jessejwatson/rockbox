@@ -10,7 +10,7 @@
  *
  * The screen fills the space under the status bar in Line's colours and
  * accent (whatever the theme: Orbit is going), like the Sleep Timer's
- * picker: a ring of Line's segments, thick and round-ended, filled
+ * picker: a ring of Line's broken line (24 arc dashes, PT-T03), filled
  * clockwise from 12 in the accent, empty ones in the divider colour, and
  * the time large in its middle with POMODORO under it.
  *
@@ -76,7 +76,6 @@
 #include "fixedpoint.h"
 #include "gui/yesno.h"
 #include "quaver.h"
-#include "quaver_shapes.h"
 #include "bitmaps/quaver_usb_art.h"
 
 #define MINS_MIN    5
@@ -498,9 +497,19 @@ void quaver_pomodoro_tick(void)
 
 /* --- the screen --------------------------------------------------------- */
 
-#define SEGS        30
-#define SEG_THICK   10      /* px: as thick as Line's segments */
-#define SEG_SLOT_GAP 5      /* px between them, on the circle */
+/* The ring (PT-T03): Line's broken line bent into a circle. 24 dashes, each
+ * an annular sector (true arcs, constant thickness, radial ends) with
+ * Line's 2.5 px corners, equal angles, anti-aliased from its distance
+ * field. 24 because a dash is then about 20 px long, twice its thickness:
+ * it reads as a line broken up, not as a row of dots (30 or 36 made pills
+ * hardly longer than wide), and 24 is a multiple of 4, so every point is
+ * folded into one quadrant and the ring is the same left/right and
+ * top/bottom to the pixel. */
+#define DASHES      24
+#define DASH_T      8       /* px thick: a touch under Line's 10 px segments */
+#define DASH_GAP    6       /* px between dashes, on the centre line */
+#define DASH_CORNER 640     /* 2.5 px, Q8 */
+#define RING_MARGIN 3       /* px from the edges of the space it's in */
 #define CX          (LCD_WIDTH / 2)
 
 #define FONT_DIGITS_LINE  FONT_DIR "/64-Inter-SemiBold-Digits.fnt" /* Line .wps */
@@ -514,9 +523,13 @@ static struct {
     struct quaver_look l;
     unsigned empty;
     int big, mid, caps;     /* font ids, FONT_UI if not loaded */
-    int top, cy, r;         /* the space under the status bar; the ring */
+    int top, cy;            /* the space under the status bar; its middle row */
+    int32_t cx8, cy8, r8;   /* the ring's centre and radius, Q8 */
+    int32_t ux[DASHES / 4], uy[DASHES / 4];  /* the dashes' middles, Q14 */
+    int32_t sinb, cosb;     /* a dash's half angle, Q14 */
     int lit;                /* segments drawn lit, -1 none drawn */
     int tx, ty, tw, th;     /* where the time and caption were drawn */
+    int ink;                /* the big digits' visible top, below the line box's */
     struct viewport vp;
 } sc;
 
@@ -549,37 +562,107 @@ static int text_w(const char *s, int font)
     return w;
 }
 
-/* the ring: n of SEGS lit, clockwise from 12 */
+static unsigned mix(unsigned a, unsigned b, int a255) /* a255/255 of a */
+{
+    int r = (RGB_UNPACK_RED(a) * a255 + RGB_UNPACK_RED(b) * (255 - a255)) / 255;
+    int g = (RGB_UNPACK_GREEN(a) * a255 + RGB_UNPACK_GREEN(b) * (255 - a255)) / 255;
+    int bl = (RGB_UNPACK_BLUE(a) * a255 + RGB_UNPACK_BLUE(b) * (255 - a255)) / 255;
+    return LCD_RGBPACK(r, g, bl);
+}
+
+static uint32_t isqrt(uint32_t v)
+{
+    uint32_t r = 0, bit = 1u << 30;
+    while (bit > v)
+        bit >>= 2;
+    while (bit)
+    {
+        if (v >= r + bit)
+        {
+            v -= r + bit;
+            r = (r >> 1) + bit;
+        }
+        else
+            r >>= 1;
+        bit >>= 2;
+    }
+    return r;
+}
+
+/* The ring's geometry, once the space is known: the radius as big as the
+ * space allows (room round the digits), the dashes of one quadrant */
+static void ring_setup(int h)
+{
+    sc.cx8 = LCD_WIDTH * 128;                   /* between pixels 159, 160 */
+    sc.cy8 = sc.top * 256 + h * 128;
+    sc.r8 = h * 128 - (RING_MARGIN * 2 + DASH_T) * 128;
+    for (int j = 0; j < DASHES / 4; j++)
+    {
+        long c, sn = fp_sincos((unsigned long)((uint64_t)(2 * j + 1) *
+                                               0x80000000UL / DASHES), &c);
+        sc.ux[j] = sn >> 17;                    /* Q31 to Q14 */
+        sc.uy[j] = c >> 17;
+    }
+    /* half a slot less half the gap (radians to turns: / 2 pi) */
+    unsigned long half = 0x80000000UL / DASHES -
+        (unsigned long)((uint64_t)DASH_GAP * 256 * 0x80000000UL /
+                        (2 * 314159 * (uint64_t)sc.r8 / 100000));
+    long c, sn = fp_sincos(half, &c);
+    sc.sinb = sn >> 17;
+    sc.cosb = c >> 17;
+}
+
+/* A dash's signed distance (Q8 px) at X, Y (Q8, folded: both >= 0, Y up)
+ * from the radius r: a rounded box in (distance across the ring, distance
+ * past the radial end) */
+static int32_t dash_dist(int j, int32_t X, int32_t Y, int32_t r)
+{
+    int32_t along = (X * sc.ux[j] + Y * sc.uy[j]) >> 14;
+    int32_t perp = abs((X * sc.uy[j] - Y * sc.ux[j]) >> 14);
+    int32_t dr = abs(r - sc.r8) - (DASH_T * 128 - DASH_CORNER);
+    int32_t de = ((perp * sc.cosb - along * sc.sinb) >> 14) + DASH_CORNER;
+    int32_t ox = MIN(MAX(dr, 0), 1024), oy = MIN(MAX(de, 0), 1024);
+    return (int32_t)isqrt(ox * ox + oy * oy) + MIN(MAX(dr, de), 0)
+           - DASH_CORNER;
+}
+
+/* the ring: n of DASHES lit, clockwise from 12. Every pixel near the ring
+ * is set (the page where no dash is), so it redraws over itself. */
 static void draw_ring(int n)
 {
-    int C = CX * SUB + SUB / 2, M = sc.cy * SUB + SUB / 2;
-    int rad = SEG_THICK * SUB / 2;
-    /* half a segment's angle less half the gap and its round end, in
-     * 1/2^32 turns: the slot is 1/SEGS of the circle */
-    long circ = 2 * 314159L * sc.r / 100000;        /* px */
-    long cut = (long)(SEG_SLOT_GAP + SEG_THICK) * 0x80000000UL / circ;
-    unsigned long half = 0x80000000UL / SEGS - cut;
+    int32_t rin = sc.r8 - DASH_T * 128 - 256, rout = sc.r8 + DASH_T * 128 + 256;
+    int ext = rout / 256 + 1;
+    int x0 = sc.cx8 / 256 - ext, y0 = sc.cy8 / 256 - ext;
 
-    for (int i = 0; i < SEGS; i++)
+    for (int y = MAX(y0, sc.top); y < MIN(y0 + 2 * ext + 1, LCD_HEIGHT); y++)
     {
-        unsigned long mid = (unsigned long)((uint64_t)(2 * i + 1) *
-                                            0x80000000UL / SEGS);
-        long s0, c0, s1, c1;
-        s0 = fp_sincos(mid - half, &c0);
-        s1 = fp_sincos(mid + half, &c1);
-        int x0 = C + (int)(((int64_t)s0 * (sc.r * SUB)) >> 31);
-        int y0 = M - (int)(((int64_t)c0 * (sc.r * SUB)) >> 31);
-        int x1 = C + (int)(((int64_t)s1 * (sc.r * SUB)) >> 31);
-        int y1 = M - (int)(((int64_t)c1 * (sc.r * SUB)) >> 31);
-        struct quaver_shape sh = { .type = SH_SEG, .x0 = x0, .y0 = y0,
-                                   .x1 = x1, .y1 = y1, .r = rad };
-        int bx = MIN(x0, x1) / SUB - SEG_THICK / 2 - 1;
-        int by = MIN(y0, y1) / SUB - SEG_THICK / 2 - 1;
-        int bw = abs(x1 - x0) / SUB + SEG_THICK + 3;
-        int bh = abs(y1 - y0) / SUB + SEG_THICK + 3;
-        lcd_set_foreground(sc.l.bg);
-        lcd_fillrect(bx, by, bw, bh);
-        quaver_fill_shape(&sh, i < n ? sc.l.acc : sc.empty, bx, by, bw, bh);
+        int32_t dy = sc.cy8 - (y * 256 + 128);      /* up */
+        for (int x = MAX(x0, 0); x < MIN(x0 + 2 * ext + 1, LCD_WIDTH); x++)
+        {
+            int32_t dx = x * 256 + 128 - sc.cx8;
+            int32_t X = abs(dx), Y = abs(dy);
+            int32_t r = isqrt((uint32_t)(X * X) + (uint32_t)(Y * Y));
+            if (r < rin || r > rout)
+                continue;
+            int32_t d = INT32_MAX;
+            int jn = 0;
+            for (int j = 0; j < DASHES / 4; j++)
+            {
+                int32_t dj = dash_dist(j, X, Y, r);
+                if (dj < d)
+                {
+                    d = dj;
+                    jn = j;
+                }
+            }
+            /* the quadrant's dash back to its place, clockwise from 12 */
+            int i = dx >= 0 ? (dy >= 0 ? jn : DASHES / 2 - 1 - jn)
+                            : (dy >= 0 ? DASHES - 1 - jn : DASHES / 2 + jn);
+            int a = MAX(0, MIN(255, 128 - d));      /* half a px each side */
+            lcd_set_foreground(a ? mix(i < n ? sc.l.acc : sc.empty, sc.l.bg, a)
+                                 : sc.l.bg);
+            lcd_drawpixel(x, y);
+        }
     }
     sc.lit = n;
 }
@@ -619,13 +702,42 @@ static int put_time(long secs, int base, bool draw)
     return w;
 }
 
+/* Rows from the top of a font's line box to the first one with ink in
+ * "0", found by drawing it and reading it back (the screen isn't updated
+ * until the first draw, which clears it) */
+static int ink_top(int font)
+{
+    struct font *pf = font_get(font);
+    int w = text_w("0", font), y0 = sc.top;
+    lcd_set_foreground(sc.l.bg);
+    lcd_fillrect(0, y0, w, pf->height);
+    fb_data bg = *FBADDR(0, y0);
+    lcd_set_drawmode(DRMODE_FG);
+    lcd_set_foreground(sc.l.fg);
+    sc.vp.font = font;
+    lcd_putsxy(0, y0, "0");
+    lcd_set_drawmode(DRMODE_SOLID);
+    for (int y = 0; y < pf->ascent; y++)
+        for (int x = 0; x < w; x++)
+            if (*FBADDR(x, y0 + y) != bg)
+                return y;
+    return 0;
+}
+
+#define CAPTION_GAP 12  /* px from the digits' baseline to the caption's box */
+
 /* the inside of the ring: the time and the caption, what was there before
- * cleared */
+ * cleared. They're centred as one on the ring's centre (PT-T03): from the
+ * digits' visible top to the caption's baseline (capitals: its visible
+ * bottom), not the fonts' line boxes. */
 static void draw_centre(long secs, int caption, bool accent_caption)
 {
     int asc = font_get(sc.big)->ascent;
-    int base = sc.cy + asc / 2 - 4;
-    int cap_y = base + 12;
+    int h = asc - sc.ink;                       /* the digits' visible height */
+    int cap_asc = font_get(sc.caps)->ascent;
+    /* (ink top + caption baseline) / 2 = the centre, in half pixels */
+    int base = (sc.cy8 * 2 / 256 + h - CAPTION_GAP - cap_asc + 1) / 2;
+    int cap_y = base + CAPTION_GAP;
 
     lcd_set_foreground(sc.l.bg);
     if (sc.tw)
@@ -661,14 +773,14 @@ static int mins_idx(int mins)
     return (mins - MINS_MIN) / MINS_STEP;
 }
 
-/* segments lit: setting, the time's place in 5 min..the maximum (at least one);
+/* dashes lit: setting, the time's place in 5 min..the maximum (at least one);
  * running, the part left, rounded up */
 static int lit_for(int idx)
 {
     if (pt.state == POM_IDLE)
-        return ((idx + 1) * SEGS + STEPS / 2) / STEPS ?: 1;
+        return ((idx + 1) * DASHES + STEPS / 2) / STEPS ?: 1;
     long left = ticks_left();
-    return pt.total ? (int)(((int64_t)left * SEGS + pt.total - 1) / pt.total)
+    return pt.total ? (int)(((int64_t)left * DASHES + pt.total - 1) / pt.total)
                     : 0;
 }
 
@@ -714,7 +826,7 @@ void quaver_pomodoro_screen(void)
         sc.top = ui.y;
     }
     sc.cy = sc.top + (LCD_HEIGHT - sc.top) / 2;
-    sc.r = (LCD_HEIGHT - sc.top) / 2 - SEG_THICK / 2 - 6;
+    ring_setup(LCD_HEIGHT - sc.top);
     sc.big = font_or(FONT_DIGITS_LINE, FONT_DIGITS_ORBIT);
     sc.mid = font_or(FONT_MID_LINE, FONT_MID_ORBIT);
     sc.caps = font_or(FONT_CAPS_LINE, FONT_CAPS_ORBIT);
@@ -724,6 +836,7 @@ void quaver_pomodoro_screen(void)
     viewport_set_fullscreen(&sc.vp, SCREEN_MAIN);
     sc.vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     last = lcd_set_viewport(&sc.vp);
+    sc.ink = ink_top(sc.big);
 
     while (!done)
     {
