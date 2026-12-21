@@ -89,6 +89,8 @@ const uint8_t bs_log2_tab[256] ICONST_ATTR = {
 #define IN_SIZE         (24 * 1024)     /* a layer's read buffer */
 #define FRAME_MAX       (16 * 1024)     /* the largest FLAC frame taken */
 #define RAMP_STEPS      10              /* the pause ramp: 10 x 10 ms */
+#define TAKEN_WAIT      (10 * 60 * HZ)  /* as apps/quaver.c's resume tries */
+#define BAD_REOPEN      20              /* failed decodes, then the file again */
 
 enum { T_FLAC, T_WAV };
 
@@ -109,6 +111,7 @@ struct layer {
     int in_pos, in_len;
     int out_pos, out_len;   /* decoded frames not yet mixed */
     int32_t gain, target;   /* Q16 */
+    int bad;                /* SM-T06: decodes failed in a row */
     int32_t dec[2][MAX_BLOCKSIZE];
     uint8_t in[IN_SIZE + FLAC_MAX_OVERREAD];
 };
@@ -354,6 +357,36 @@ static bool decode(struct layer *l)
     return true;
 }
 
+/* SM-T06: a decode that failed (a read error, bytes that aren't a frame:
+ * a tag after the last frame, a damaged one) doesn't end the layer: the
+ * next frame's sync is looked for, and after BAD_REOPEN failures in a row
+ * the file is opened again from its start. A file that can't be opened is
+ * tried again every BAD_REOPEN chunks. */
+static void reopen(struct layer *l, int k)
+{
+    if (l->fd >= 0)
+        close(l->fd);
+    l->fd = hdr_open(&l->h, cur.layer[k + 1].file);
+    l->pos = l->h.start;
+    l->in_pos = l->in_len = l->out_pos = l->out_len = 0;
+}
+
+static void recover(struct layer *l, int k)
+{
+    if (++l->bad % BAD_REOPEN == 0)
+    {
+        reopen(l, k);
+        return;
+    }
+    if (l->h.type != T_FLAC)
+        return;     /* WAV: the read goes on (or loops) next time */
+    int i = l->in_pos + 1;
+    while (i + 1 < l->in_len &&
+           !(l->in[i] == 0xff && (l->in[i + 1] & 0xfe) == 0xf8))
+        i++;
+    l->in_pos = MIN(i, l->in_len);
+}
+
 /* --- the mix ---------------------------------------------------------- */
 
 static int32_t gain_of(int level)
@@ -371,16 +404,20 @@ static void mix_chunk(int16_t *out)
     {
         struct layer *l = &layers[k];
         if (l->fd < 0)
+        {
+            if (++l->bad % BAD_REOPEN == 0)
+                reopen(l, k);   /* the file again (SM-T06) */
             continue;
+        }
         int32_t g = l->gain, step = (l->target - l->gain) / CHUNK;
         for (int f = 0; f < CHUNK; f++)
         {
             if (l->out_pos >= l->out_len && !decode(l))
             {
-                close(l->fd);
-                l->fd = -1;
+                recover(l, k);  /* silent for the rest of this chunk */
                 break;
             }
+            l->bad = 0;
             int i = l->out_pos++;
             int32_t a = l->dec[0][i] >> (FLAC_OUTPUT_DEPTH - 16);
             int32_t b = l->h.channels > 1 ?
@@ -452,7 +489,7 @@ static void layers_open(void)
             continue;
         l->fd = hdr_open(&l->h, cur.layer[k + 1].file);
         l->pos = l->h.start;
-        l->in_pos = l->in_len = l->out_pos = l->out_len = 0;
+        l->in_pos = l->in_len = l->out_pos = l->out_len = l->bad = 0;
         l->gain = l->target = gain_of(cur.layer[k + 1].level);
     }
     produced = consumed = 0;
@@ -467,12 +504,15 @@ static void thread(void)
     long since = 0;         /* the start */
     bool playing = false;   /* not paused (the ramp's direction) */
     int ramp = 0;           /* 0..RAMP_STEPS */
+    long stopped = 0;       /* SM-T06: when playback was seen stopped, 0 if not */
+    bool taken = false;     /* SM-T06: stopped for its memory: waiting */
 
     while (1)
     {
-        /* every 10 ms while a mix plays; asleep otherwise */
+        /* every 10 ms while a mix plays (10 a second while it waits for
+         * playback to resume); asleep otherwise */
         if (on)
-            queue_wait_w_tmo(&q, &ev, HZ / 100);
+            queue_wait_w_tmo(&q, &ev, stopped ? HZ / 10 : HZ / 100);
         else
             queue_wait(&q, &ev);
         switch (ev.id)
@@ -482,8 +522,9 @@ static void thread(void)
                 layers_open();
                 mixer_channel_set_level(PCM_MIXER_CHAN_PLAYBACK,
                                         gain_of(cur.layer[0].level));
-                running = playing = seen = false;
+                running = playing = seen = taken = false;
                 ramp = 0;
+                stopped = 0;
                 since = current_tick;
                 break;
             case Q_STOP:
@@ -494,17 +535,39 @@ static void thread(void)
         if (!on)
             continue;
 
-        /* follow playback: stopped ends the mix; paused, a ramp down */
+        /* follow playback: paused, a ramp down; stopped, the mix ends,
+         * unless the stop took playback's memory (below) */
         int st = audio_status();
         if (st & AUDIO_STATUS_PLAY)
+        {
             seen = true;
+            stopped = 0;
+            taken = false;  /* resumed: the layers carry on */
+        }
         else if (!seen && TIME_BEFORE(current_tick, since + 5 * HZ))
             continue;   /* not started yet */
         else
         {
-            on = false;
-            channel_stop();
-            running = playing = false;
+            if (running)
+            {
+                mixer_channel_stop(PCM_MIXER_CHAN_QUAVER);
+                running = playing = false;
+            }
+            if (!stopped)
+                stopped = current_tick | 1;
+            /* SM-T06: a stop that took playback's buffer (the database's
+             * commit, B1-T78: audio_buffer_size() 0 within a second) is
+             * resumed by apps/quaver.c once there's memory again, layer 0
+             * alone: the mix waits for it, as long as that resume tries.
+             * Anything else that stops it (STOP, the timer) ends the mix */
+            if (!taken && audio_buffer_size() == 0)
+                taken = true;
+            long wait = taken ? TAKEN_WAIT : HZ;
+            if (TIME_AFTER(current_tick, stopped + wait))
+            {
+                on = false;
+                channel_stop();
+            }
             continue;
         }
         bool want = !(st & AUDIO_STATUS_PAUSE) &&
@@ -527,6 +590,11 @@ static void thread(void)
             produced++;
         }
 
+        /* the channel stopped by anyone else (the mixer's own reset): on
+         * again, not silent for good (SM-T06) */
+        if (running &&
+            mixer_channel_status(PCM_MIXER_CHAN_QUAVER) == CHANNEL_STOPPED)
+            running = playing = false;
         if (want && !running)
         {
             mixer_channel_set_amplitude(PCM_MIXER_CHAN_QUAVER, MIX_AMP_MUTE);
@@ -555,12 +623,21 @@ static void thread(void)
     }
 }
 
+/* SM-T06: the same file as the first layer's: its path, or ending in it
+ * after a volume's prefix ("/<0>/Sounds/..."), case aside (FAT's) */
+static bool is_layer0(const char *path)
+{
+    size_t n = strlen(path), m = strlen(layer0);
+    return n >= m && !strcasecmp(path + n - m, layer0) &&
+           (n == m || path[n - m - 1] == '>');
+}
+
 /* In the audio thread: a track that isn't layer 0's file ends the mix */
 static void track_change(unsigned short id, void *data)
 {
     const struct track_event *ev = data;
     (void)id;
-    if (on && ev && ev->id3 && strcmp(ev->id3->path, layer0))
+    if (on && ev && ev->id3 && !is_layer0(ev->id3->path))
     {
         on = false;
         queue_post(&q, Q_STOP, 0);
