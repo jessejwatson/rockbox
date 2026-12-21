@@ -649,6 +649,13 @@ sub buildzip {
         )) {
         copy("$ROOT/docs/$_", "$temp_dir/docs/$_.txt");
     }
+    if ($modelname =~ /erosqnative/) { # quaver: -m arrives quoted
+        # quaver (B-T06): Quaver is distributed under GPLv3, whose text goes
+        # with every copy (GPLv3 4 and 6), and NOTICE.md, the Apache-2.0
+        # parts' notices (docs/quaver/LICENSING.md)
+        copy("$ROOT/LICENSES/GPL-3.0-or-later.txt", "$temp_dir/docs/COPYING-GPLv3.txt");
+        copy("$ROOT/LICENSES/NOTICE.md", "$temp_dir/docs/NOTICE.txt");
+    }
     if ($fonts) {
         copy("$ROOT/docs/profontdoc.txt", "$temp_dir/docs/profontdoc.txt");
     }
