@@ -206,10 +206,11 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
         ev.just_works = true;
         quaver_bt_devices_event(&ev);
         break;
-    case ESP_BT_GAP_KEY_NOTIF_EVT:
     case ESP_BT_GAP_KEY_REQ_EVT:
-        /* passkey entry: not with DisplayYesNo against headphones; a
-         * keyboard would ask. Refused (it times out). */
+        /* passkey entry: not with DisplayYesNo against headphones (a
+         * keyboard would ask). Refused now: unanswered, the pairing
+         * would hang until the controller gives up */
+        esp_bt_gap_ssp_passkey_reply(param->key_req.bda, false, 0);
         break;
     case ESP_BT_GAP_AUTH_CMPL_EVT:
         if (param->auth_cmpl.stat == ESP_BT_STATUS_SUCCESS)

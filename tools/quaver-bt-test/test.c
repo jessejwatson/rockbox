@@ -127,6 +127,7 @@ static const uint8_t AIRPODS[6] = { 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0x01 };
 static const uint8_t CAR[6]     = { 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0x02 };
 static const uint8_t JBL[6]     = { 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0x03 };
 static const uint8_t STRANGER[6]= { 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0x04 };
+static const uint8_t SONY[6]    = { 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0x05 };
 
 static char dir[256];
 
@@ -576,6 +577,41 @@ TEST(pairing_times_out)
     CHECK(dev(JBL)->link == QUAVER_BT_IDLE);
 }
 
+/* the stack waits for an answer to every question: one left on screen is
+ * refused when its pairing ends another way */
+TEST(an_open_question_is_always_answered)
+{
+    start(NULL);
+    dm_search(true);
+    ev_found(JBL, "JBL", -50);
+    ev_found(SONY, "Sony", -55);
+    dm_pair(JBL, now);
+    ev_confirm_req(JBL, 1482913, false);
+    reset_record();
+    run_for(DM_PAIR_MAX);                       /* nobody answered */
+    CHECK(called("ssp-no", JBL));
+    CHECK(count_posted(QUAVER_BT_EV_FAILED) == 1);
+
+    dm_pair(SONY, now);                         /* one pairing at a time */
+    reset_record();
+    dm_pair(JBL, now);
+    CHECK(!called("connect", JBL));
+    ev_confirm_req(JBL, 1482913, false);        /* so this one's unasked */
+    CHECK(called("ssp-no", JBL));
+    ev_confirm_req(SONY, 0, true);
+    CHECK(called("ssp-yes", SONY));
+    ev(QUAVER_BT_GAP_CONNECTED, SONY, 0);
+
+    dm_pair(JBL, now);
+    ev_confirm_req(JBL, 1482913, false);
+    reset_record();
+    dm_disconnect(JBL);                         /* the user cancels */
+    CHECK(called("ssp-no", JBL));
+    reset_record();
+    dm_confirm(JBL, true);                      /* too late: nothing */
+    CHECK(!called("ssp-yes", JBL));
+}
+
 /* --- the btsnoop log: its format, and that no key reaches it ------------ */
 
 static bool all_zero(const uint8_t *p, int n)
@@ -680,6 +716,7 @@ int main(int argc, char **argv)
         T(list_order),
         T(search_waits_for_the_reconnect),
         T(pairing_times_out),
+        T(an_open_question_is_always_answered),
         T(snoop_hides_link_keys_and_pins),
         T(snoop_format),
     };

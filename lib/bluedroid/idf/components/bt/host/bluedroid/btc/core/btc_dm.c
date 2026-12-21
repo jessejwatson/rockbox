@@ -556,7 +556,7 @@ static void btc_dm_sp_cfm_req_evt(tBTA_DM_SP_CFM_REQ *p_cfm_req)
     msg->pid = BTC_PID_GAP_BT;
     msg->act = BTC_GAP_BT_CFM_REQ_EVT;
     param.cfm_req.num_val = p_cfm_req->num_val;
-    param.cfm_req.just_works = p_cfm_req->just_works;
+    param.cfm_req.just_works = p_cfm_req->just_works; /* quaver (B-T07) */
     memcpy(param.cfm_req.bda, p_cfm_req->bd_addr, ESP_BD_ADDR_LEN);
     memcpy(msg->arg, &param, sizeof(esp_bt_gap_cb_param_t));
 

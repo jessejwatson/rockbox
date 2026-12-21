@@ -362,6 +362,9 @@ the reverse, while the screen shows turning on or off. Turning on at boot stays 
 - **Just Works:** upstream Bluedroid accepts it inside the stack without telling the app. B-T07's patch
   (`lib/bluedroid/patches/0003-just-works-to-app.patch`) forwards it, flagged, so a pairing nobody asked for is refused.
 - **Legacy PIN** (headphones from before Bluetooth 2.1) is answered "0000", for the user's own pairing only.
+- **Every question gets an answer.** Bluedroid waits for one per confirm, PIN or passkey request, and a pairing with
+  none hangs until the controller gives up. So strangers are refused at once, passkey entry is refused, and a
+  comparison left on screen is refused when its pairing times out or is cancelled.
 - **Until B-T08:** A2DP's connect, disconnect and connection-state callback are in `quaver_bt_gap.c` too, in a marked
   section that B-T08's `quaver_bt_a2dp.c` replaces (it defines `QUAVER_BT_A2DP`).
 

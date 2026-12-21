@@ -423,6 +423,17 @@ static void disconnect_dev(int i)
 
 /* --- the UI's calls (core side) ----------------------------------------- */
 
+/* the pairing ends here: a question still on screen is refused, since the
+ * stack waits for an answer to every one and would hang until the
+ * controller gives up */
+static void pair_end(void)
+{
+    if (dm.pair.idx >= 0 && dm.pair.confirming)
+        dm.ops->gap->ssp_reply(dm.dev[dm.pair.idx].addr, false);
+    dm.pair.idx = -1;
+    dm.pair.confirming = false;
+}
+
 static void dm_start(const struct dm_ops *ops, long now)
 {
     dm.ops = ops;
@@ -553,7 +564,7 @@ static void dm_disconnect(const uint8_t *addr)
     if (!dm.on || i < 0)
         return;
     if (i == dm.pair.idx)
-        dm.pair.idx = -1;
+        pair_end();
     if (dm.rc.idx == i && !dm.rc.waiting)
     {
         dm.dev[i].link = QUAVER_BT_IDLE;    /* between tries: just stop */
@@ -811,7 +822,7 @@ static long dm_tick(long now)
     if (dm.pair.idx >= 0 && now - dm.pair.deadline >= 0)
     {
         int i = dm.pair.idx;            /* the stack never answered */
-        dm.pair.idx = -1;
+        pair_end();
         dm.ops->gap->disconnect(dm.dev[i].addr);
         dm.dev[i].link = QUAVER_BT_IDLE;
         post(QUAVER_BT_EV_FAILED, i, 0);
@@ -931,8 +942,19 @@ static int ring_head, ring_count;
 void quaver_bt_devices_event(const struct quaver_bt_gap_event *ev)
 {
     int old = disable_irq_save();
-    if (ring_count == EV_RING)      /* full: the oldest goes */
+    if (ring_count == EV_RING)      /* full: the oldest search result goes,
+                                       else the oldest */
     {
+        int k = 0;
+        while (k < EV_RING &&
+               ring[(ring_head + k) % EV_RING].kind != QUAVER_BT_GAP_FOUND &&
+               ring[(ring_head + k) % EV_RING].kind != QUAVER_BT_GAP_NAME)
+            k++;
+        if (k == EV_RING)
+            k = 0;
+        for (; k > 0; k--)          /* close the gap from the head side */
+            ring[(ring_head + k) % EV_RING] =
+                ring[(ring_head + k - 1) % EV_RING];
         ring_head = (ring_head + 1) % EV_RING;
         ring_count--;
     }
