@@ -539,12 +539,10 @@ static void btc_dm_pin_req_evt(tBTA_DM_PIN_REQ *p_pin_req)
 #if (CLASSIC_BT_INCLUDED == TRUE)
 static void btc_dm_sp_cfm_req_evt(tBTA_DM_SP_CFM_REQ *p_cfm_req)
 {
-    if (p_cfm_req->just_works) {
-        // just work, not show to users.
-        BTA_DmConfirm(p_cfm_req->bd_addr, true);
-        return;
-    }
-
+    /* quaver (B-T07): Just Works goes to the app too, flagged, instead of
+     * being accepted here: the app accepts it only for a pairing its user
+     * started, so a device that knows the address can't pair unasked
+     * while the player is connectable */
     esp_bt_gap_cb_param_t param;
     bt_status_t ret;
     btc_msg_t *msg;
@@ -558,6 +556,7 @@ static void btc_dm_sp_cfm_req_evt(tBTA_DM_SP_CFM_REQ *p_cfm_req)
     msg->pid = BTC_PID_GAP_BT;
     msg->act = BTC_GAP_BT_CFM_REQ_EVT;
     param.cfm_req.num_val = p_cfm_req->num_val;
+    param.cfm_req.just_works = p_cfm_req->just_works;
     memcpy(param.cfm_req.bda, p_cfm_req->bd_addr, ESP_BD_ADDR_LEN);
     memcpy(msg->arg, &param, sizeof(esp_bt_gap_cb_param_t));
 

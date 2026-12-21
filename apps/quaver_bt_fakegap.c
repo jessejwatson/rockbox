@@ -214,7 +214,7 @@ static void g_remove_bond(const uint8_t *a)
 
 static const struct quaver_bt_gap_ops gap = {
     g_connectable, g_discover, g_connect, g_disconnect, g_ssp_reply,
-    g_remove_bond,
+    g_remove_bond, NULL,
 };
 
 /* --- the simulated stack's own thread: what's due ----------------------- */

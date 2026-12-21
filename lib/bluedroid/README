@@ -18,9 +18,11 @@ idf/       ESP-IDF's files, at their paths in ESP-IDF, unmodified but for the
            the headers those read. No BLE, no SMP, no sink, no decoder.
 MANIFEST   every file in idf/. import.sh copies exactly these.
 patches/   our only changes to idf/, applied in order, each marked
-           "quaver (B-T03)" in the file:
+           "quaver (B-T..)" in the file, with its task:
              0001  no osal function table (only BLE profiles use it)
              0002  A2DP source only (no sink, no SBC decoder)
+             0003  Just Works goes to the app, flagged, so it can refuse a
+                   pairing nobody asked for (B-T07)
 port/      ours: ESP-IDF and FreeRTOS onto Rockbox (below), and sdkconfig.h,
            which picks what's built.
 SOURCES    the .c files built: upstream's own list (components/bt's

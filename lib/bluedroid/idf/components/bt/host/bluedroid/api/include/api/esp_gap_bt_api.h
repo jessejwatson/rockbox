@@ -465,6 +465,8 @@ typedef union {
     struct cfm_req_param {
         esp_bd_addr_t bda;                     /*!< remote bluetooth device address*/
         uint32_t num_val;                      /*!< the numeric value for comparison. */
+        bool just_works;                       /*!< quaver (B-T07): Just Works: nothing
+                                                    to compare; answer it all the same */
     } cfm_req;                                 /*!< confirm request parameter struct */
 
     /**

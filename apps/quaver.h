@@ -975,11 +975,9 @@ const char *quaver_bt_menu_text(char *buf, size_t size);
 
 /* B-T07: the real backend, apps/quaver_bt_devices.c (pairing, remembered
  * devices, the reconnect policy), replaces the UI's fake: on the player
- * with the Bluedroid port (B-T03, QUAVER_BT_BLUEDROID), and in the
- * simulator with QUAVER_BT_SIM_STACK (a simulated stack,
- * apps/quaver_bt_fakegap.c). */
-#if (!defined(SIMULATOR) && defined(QUAVER_BT_BLUEDROID)) || \
-    (defined(SIMULATOR) && defined(QUAVER_BT_SIM_STACK))
+ * (over Bluedroid, B-T03: apps/quaver_bt_gap.c), and in the simulator with
+ * QUAVER_BT_SIM_STACK (a simulated stack, apps/quaver_bt_fakegap.c). */
+#if !defined(SIMULATOR) || defined(QUAVER_BT_SIM_STACK)
 #define QUAVER_BT_STACK
 #endif
 
@@ -1020,6 +1018,8 @@ struct quaver_bt_gap_ops {
     void (*disconnect)(const uint8_t *addr);
     void (*ssp_reply)(const uint8_t *addr, bool yes);
     void (*remove_bond)(const uint8_t *addr);
+    void (*tick)(void);         /* may be NULL: the manager's thread, at
+                                   least four times a second */
 };
 /* the GAP side: start registers its callbacks and returns its calls, stop
  * unregisters them (no events after it returns) */
@@ -1027,6 +1027,16 @@ const struct quaver_bt_gap_ops *quaver_bt_gap_start(void);
 void quaver_bt_gap_stop(void);
 /* the GAP side's events, from any thread but an interrupt */
 void quaver_bt_devices_event(const struct quaver_bt_gap_event *ev);
+
+/* Between the device manager's GAP side and A2DP (B-T08). The manager
+ * decides when to connect: A2DP never retries on its own. connect: page
+ * and open A2DP (pairing first if there's no key); disconnect: close it
+ * and the link. a2dp_state(): every A2DP connection's change, incoming
+ * ones too (headphones out of their case), from any thread but an
+ * interrupt. */
+void quaver_bt_a2dp_connect(const uint8_t *addr);
+void quaver_bt_a2dp_disconnect(const uint8_t *addr);
+void quaver_bt_devices_a2dp_state(const uint8_t *addr, bool connected);
 #endif
 
 /* Resume cards (B1-T57, apps/quaver_resume.c; the cards are B1-T58): the

@@ -253,8 +253,8 @@ is the stock `.hcd`.
 - **Imported:** only what Classic audio needs, 327 files: the HCI host, L2CAP, SDP, GAP/BTM, AVDTP and A2DP source, AVCTP
   and AVRCP target, the SBC encoder, BTA/BTC with their GAP, A2DP and AVRCP profiles, and osi. No BLE, SMP, A2DP sink
   or SBC decoder.
-- **Unmodified** except for two marked patches in `lib/bluedroid/patches/`: no osal table (only BLE profiles use it),
-  and A2DP source only.
+- **Unmodified** except for three marked patches in `lib/bluedroid/patches/`: no osal table (only BLE profiles use it),
+  A2DP source only, and Just Works passed to the app (B-T07).
 - **Re-importing:** `lib/bluedroid/import.sh` rebuilds `idf/` exactly from an ESP-IDF checkout. Its README explains how to
   move to a newer release.
 
@@ -337,17 +337,33 @@ B-T02's Settings → Bluetooth API. Built with `QUAVER_BLUETOOTH`; normal builds
 | File | What |
 | --- | --- |
 | `apps/quaver_bt_devices.c` | The device manager: a core state machine and its glue (a thread, the stack's events, the UI's calls under one mutex). Implements `quaver_bt_devices()`, `search()`, `connect()`, `disconnect()`, `forget()`, `pair()` and `confirm()`, and posts the UI's events |
-| `apps/quaver_bt_gap.c` | The GAP side over Bluedroid (B-T03): scan mode, inquiry, SSP replies, bonds, and A2DP connect through B-T08. To come with the port |
+| `apps/quaver_bt_gap.c` | The GAP side over Bluedroid (B-T03), on the player. It owns GAP: the callback, the scan mode, security (SSP, DisplayYesNo), the 10 s page timeout, inquiry with names, the SSP and PIN answers, and the bonds. It connects through A2DP (`quaver_bt_a2dp_connect()`, B-T08's), and turns A2DP's state and GAP's ACL and authentication events into the manager's events |
 | `apps/quaver_bt_fakegap.c` | A simulated stack for the simulator (`QUAVER_BT_SIM_STACK`), so the real manager runs behind the screen |
 | `apps/quaver_bt_snoop.c` | The debug log |
 | `tools/quaver-bt-test/` | The core's tests, on the build machine (`./run.sh`): no Rockbox build, fake time, real files |
 
-`quaver.h` defines `QUAVER_BT_STACK` when the real manager is in: on the player with the Bluedroid port
-(`QUAVER_BT_BLUEDROID`), and in the simulator with `QUAVER_BT_SIM_STACK`. Without it, B-T02's fake stays.
+`quaver.h` defines `QUAVER_BT_STACK` when the real manager is in: always on the player, and in the simulator with
+`QUAVER_BT_SIM_STACK`. Without it (the simulator by default), B-T02's fake stays.
 
-The stack's lifecycle (Pam's `quaver_bt.c`) calls `quaver_bt_devices_start()` once the stack is up, and
+The stack's lifecycle (Pam's `quaver_bt.c`, B-T04) calls `quaver_bt_devices_start()` once the stack is up, and
 `quaver_bt_devices_stop()` before it goes down. Off leaves nothing running: the thread stopped, the found devices
-dropped, and nothing allocated.
+dropped, and nothing allocated. Until `quaver_bt.c` has `quaver_bt_power()`, a marked stopgap section at the end of
+`quaver_bt_devices.c` does it on the player. A short worker thread runs `quaver_bt_stack_on()` and then the manager, or
+the reverse, while the screen shows turning on or off. Turning on at boot stays B-T04's.
+
+**From Bluedroid's events to the manager's:**
+- *Connected* means A2DP open.
+- A failure's or a drop's HCI reason comes from GAP's ACL events. `esp_bt_status_t` keeps an HCI code as
+  `0x100 | code`, so a page timeout (0x04), a supervision timeout (0x08), headphones put away (0x13) and the rest
+  survive.
+- Authentication failing on a bonded device means *key missing*. Bluedroid has already dropped the bond itself.
+- When A2DP goes down, the event waits up to 600 ms for its ACL reason. With none, A2DP dropped alone (reason 0); or,
+  for a connect that never opened, it counts as a page timeout.
+- **Just Works:** upstream Bluedroid accepts it inside the stack without telling the app. B-T07's patch
+  (`lib/bluedroid/patches/0003-just-works-to-app.patch`) forwards it, flagged, so a pairing nobody asked for is refused.
+- **Legacy PIN** (headphones from before Bluetooth 2.1) is answered "0000", for the user's own pairing only.
+- **Until B-T08:** A2DP's connect, disconnect and connection-state callback are in `quaver_bt_gap.c` too, in a marked
+  section that B-T08's `quaver_bt_a2dp.c` replaces (it defines `QUAVER_BT_A2DP`).
 
 **The reconnect policy:**
 - **Bluetooth on:** page the last-connected device. It gets three tries: at once, then 2 s and 5 s after a failure. Each
@@ -415,4 +431,5 @@ log runs, and the manager's thread writes them out once a second, so the transpo
   - Bluetooth off and on reconnected the last device;
   - AirPods, busy with a phone, timed out on try 1 and connected on try 2;
   - their link lost (0x08) 90 s later was reconnected the same way, without the user.
-- **On the player:** not yet. That needs the Bluedroid port (B-T03) and `quaver_bt_gap.c`.
+- **On the player:** builds with `QUAVER_BLUETOOTH` (Bluedroid and `quaver_bt_gap.c` linked, B-T02's fake out), but
+  untested: the user can't test Bluetooth for now.

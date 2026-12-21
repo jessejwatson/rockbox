@@ -26,6 +26,11 @@ CORE_LIBS := $(BLUEDROIDLIB) $(CORE_LIBS) $(TLSFLIB) $(SETJMPLIB)
 
 # every include directory of the import, as ESP-IDF's build gives them
 BLUEDROID_IDF := $(BLUEDROID_DIR)/idf/components/bt
+
+# quaver (B-T07): the device manager's GAP side calls Bluedroid's API, as
+# quaver_bt_stack.c does (apps.make)
+$(BUILDDIR)/apps/quaver_bt_gap.o: \
+    CFLAGS += -I$(BLUEDROID_DIR)/port/include -I$(BLUEDROID_IDF)/host/bluedroid/api/include/api
 BLUEDROID_INC := -I$(BLUEDROID_DIR)/port/include \
     $(addprefix -I,$(shell find $(BLUEDROID_IDF) -type d -name include)) \
     -I$(BLUEDROID_IDF)/host/bluedroid/api/include/api \

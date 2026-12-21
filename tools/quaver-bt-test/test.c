@@ -48,7 +48,7 @@ static long f_time(void) { return 1766000000 + now / HZ; }
 static void f_log(const char *l) { if (getenv("V")) printf("    log: %s\n", l); }
 
 static const struct quaver_bt_gap_ops gap = {
-    f_connectable, f_discover, f_connect, f_disconnect, f_ssp, f_remove,
+    f_connectable, f_discover, f_connect, f_disconnect, f_ssp, f_remove, NULL,
 };
 static const struct dm_ops ops = { &gap, f_post, f_time, f_log };
 
