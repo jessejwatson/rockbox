@@ -15,7 +15,7 @@
  * the time large in its middle with POMODORO under it.
  *
  * Set: the wheel and PREV/NEXT step the time by 5 min, 5 min to the
- * maximum (Settings > Behaviour > Pomodoro maximum, 2 h at first; PT-T06);
+ * maximum (Settings > Behaviour > Pomodoro > Maximum, 2 h at first; PT-T06);
  * the ring shows its place in that range. It opens at the last time started
  * (quaver_pomodoro_mins, 25 min at first). OK starts it.
  * Running: the time left counts down and the ring empties. OK pauses and
@@ -28,7 +28,7 @@
  * empty event to the button queue once the time is up (and through the
  * fade): get_action() returns and the next one runs the update.
  *
- * The end (Settings > Behaviour > Pomodoro end):
+ * The end (Settings > Behaviour > Pomodoro > End):
  * - the chime, a soft two-note bell made here (sines with a slow decay)
  *   on the mixer's beep channel, over the music or on its own;
  * - the fade: what plays (music, a podcast, a Sound) fades out over
@@ -84,7 +84,7 @@
 
 #define MINS_MIN    5
 #define MINS_STEP   5
-/* the dial's last step: Settings > Behaviour > Pomodoro maximum (PT-T06) */
+/* the dial's last step: Settings > Behaviour > Pomodoro > Maximum (PT-T06) */
 #define MINS_MAX    quaver_pomodoro_max_mins()
 #define STEPS       ((MINS_MAX - MINS_MIN) / MINS_STEP + 1)    /* 30 at 2.5 h */
 
@@ -905,7 +905,7 @@ static void header_again(bool force)
     lcd_set_viewport(&sc.vp);
 }
 
-/* PT-T16: Behaviour > Keep screen on during Pomodoro. While a timer runs
+/* PT-T16: Behaviour > Pomodoro > Keep screen on. While a timer runs
  * (not paused, not ended) and this screen is open, the backlight's own
  * timeout is restarted each second, so it never runs out; the user's
  * timeout itself is never changed, so there's nothing to put back: on

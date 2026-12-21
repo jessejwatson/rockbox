@@ -94,52 +94,54 @@ var Items = []Item{
 	{Key: "theme", Name: "appearance theme", Section: "Appearance", Label: "Theme", Quaver: true, Default: "line",
 		Choices: []Choice{{"line", "Line"}, {"orbit", "Orbit"}}},
 
+	// B1-T90: Behaviour in the player's groups (apps/menus/main_menu.c), in its
+	// order, each item named as there ("End" under Pomodoro)
 	// stock "start in screen": On = Now Playing (wps), Off = the menu (root);
 	// other start screens (Advanced) show as Off, as on the player. Off by
 	// default since B1-T74 (it was On)
 	{Key: "resume", Name: "start in screen", Section: "Behaviour", Label: "Resume on Power On", Default: "root",
 		Choices: []Choice{{"root", "Off"}, {"wps", "On"}}, Other: "Off"},
-	// brightness range: firmware/export/config/erosqnative.h
-	{Key: "brightness", Name: "brightness", Section: "Behaviour", Label: "Screen Brightness", Min: 1, Max: 255, Step: 1, Default: "70"},
-	// the stock table (timeout_sec_common), in seconds
-	{Key: "screen-timeout", Name: "backlight timeout", Section: "Behaviour", Label: "Screen Timeout", Default: "15",
-		Choices: []Choice{{"off", "Never"}, {"on", "Always"},
-			{"1", "1 s"}, {"2", "2 s"}, {"3", "3 s"}, {"4", "4 s"}, {"5", "5 s"}, {"6", "6 s"}, {"7", "7 s"}, {"8", "8 s"}, {"9", "9 s"}, {"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"25", "25 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "1 min"}, {"90", "1.5 min"}, {"120", "2 min"}, {"180", "3 min"}, {"240", "4 min"}, {"300", "5 min"}, {"600", "10 min"}, {"900", "15 min"}, {"1200", "20 min"}, {"1500", "25 min"}, {"1800", "30 min"}, {"2700", "45 min"}, {"3600", "1 h"}, {"4500", "1¼ h"}, {"5400", "1½ h"}, {"6300", "1¾ h"}, {"7200", "2 h"}}},
-	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour", Label: "Auto Power Off", Min: 0, Max: 60, Step: 1,
-		Unit: "min", Zero: "Off", Default: "10"},
 	// PT-T01: what happens when the Pomodoro's time is up (apps/quaver_pomodoro.c)
-	{Key: "pomodoro-end", Name: "pomodoro end", Section: "Behaviour", Label: "Pomodoro end", Quaver: true,
+	{Key: "pomodoro-end", Name: "pomodoro end", Section: "Behaviour › Pomodoro", Label: "End", Quaver: true,
 		Default: "chime and fade", Choices: []Choice{{"chime and fade", "Chime and fade music"},
 			{"chime", "Chime only"}, {"fade", "Fade music only"}}},
 	// PT-T06: the longest time the Pomodoro's dial goes to, minutes, shown as
 	// the player shows it ("2h 30min"). Its last time started ("pomodoro
 	// minutes") is the player's state, not a setting, so it isn't here.
 	// 2h by default (PT-T11; 2h 30min before)
-	{Key: "pomodoro-max", Name: "pomodoro maximum", Section: "Behaviour", Label: "Pomodoro maximum", Quaver: true,
+	{Key: "pomodoro-max", Name: "pomodoro maximum", Section: "Behaviour › Pomodoro", Label: "Maximum", Quaver: true,
 		Min: 30, Max: 360, Step: 30, Default: "120", Choices: hoursMins(30, 360, 30)},
 	// PT-T16: keep the screen on while a timer runs on the Pomodoro screen
-	{Key: "pomodoro-screen-on", Name: "pomodoro keep screen on", Section: "Behaviour",
-		Label: "Keep screen on during Pomodoro", Quaver: true,
+	{Key: "pomodoro-screen-on", Name: "pomodoro keep screen on", Section: "Behaviour › Pomodoro",
+		Label: "Keep screen on", Quaver: true,
 		Choices: yesNo, Default: "off"}, // OFFON_SETTING: the player shows No / Yes
-	// USA-T08: "theme" (the default, never offered) followed the theme; since
-	// B1-T76 it is Standard in every theme. Picking a value keeps it
-	{Key: "scrolling", Name: "scrolling", Section: "Behaviour", Label: "Scrolling", Quaver: true, Default: "theme",
-		Choices: []Choice{{"natural", "Natural"}, {"standard", "Standard"}},
-		Hidden:  []Choice{{"theme", "Standard (default)"}}},
-	// B1-T32: stock "list wraparound", Off on Quaver, shown as Off / On
-	{Key: "wraparound", Name: "list wraparound", Section: "Behaviour", Label: "List Wraparound",
-		Choices: []Choice{{"off", "Off"}, {"on", "On"}}, Default: "off"},
-	{Key: "jump-letter", Name: "jump letter", Section: "Behaviour", Label: "Jump Letter", Quaver: true,
-		Choices: yesNo, Default: "on"}, // OFFON_SETTING: the player shows No / Yes
+	// brightness range: firmware/export/config/erosqnative.h
+	{Key: "brightness", Name: "brightness", Section: "Behaviour › Screen", Label: "Brightness", Min: 1, Max: 255, Step: 1, Default: "70"},
+	// the stock table (timeout_sec_common), in seconds
+	{Key: "screen-timeout", Name: "backlight timeout", Section: "Behaviour › Screen", Label: "Timeout", Default: "15",
+		Choices: []Choice{{"off", "Never"}, {"on", "Always"},
+			{"1", "1 s"}, {"2", "2 s"}, {"3", "3 s"}, {"4", "4 s"}, {"5", "5 s"}, {"6", "6 s"}, {"7", "7 s"}, {"8", "8 s"}, {"9", "9 s"}, {"10", "10 s"}, {"15", "15 s"}, {"20", "20 s"}, {"25", "25 s"}, {"30", "30 s"}, {"45", "45 s"}, {"60", "1 min"}, {"90", "1.5 min"}, {"120", "2 min"}, {"180", "3 min"}, {"240", "4 min"}, {"300", "5 min"}, {"600", "10 min"}, {"900", "15 min"}, {"1200", "20 min"}, {"1500", "25 min"}, {"1800", "30 min"}, {"2700", "45 min"}, {"3600", "1 h"}, {"4500", "1¼ h"}, {"5400", "1½ h"}, {"6300", "1¾ h"}, {"7200", "2 h"}}},
+	{Key: "auto-power-off", Name: "idle poweroff", Section: "Behaviour › Power & battery", Label: "Auto Power Off", Min: 0, Max: 60, Step: 1,
+		Unit: "min", Zero: "Off", Default: "10"},
 	// USA-T09: what a short press of the power button does (apps/action.c);
 	// holding it still powers off
-	{Key: "power-button", Name: "power button", Section: "Behaviour", Label: "Power Button", Quaver: true,
+	{Key: "power-button", Name: "power button", Section: "Behaviour › Power & battery", Label: "Power Button", Quaver: true,
 		Default: "screen off and lock", Choices: []Choice{{"lock", "Lock Buttons"}, {"screen off", "Turn Off Screen"},
 			{"screen off and lock", "Screen Off and Lock"}}},
 	// DB-T09: the charge limit while plugged in (apps/quaver_battery.c);
 	// on the player it's Battery Care > Charge Limit
-	{Key: "battery-care", Name: "battery care", Section: "Behaviour", Label: "Battery Care", Quaver: true, Default: "off",
+	{Key: "battery-care", Name: "battery care", Section: "Behaviour › Power & battery", Label: "Battery Care", Quaver: true, Default: "off",
 		Choices: []Choice{{"off", "Off"}, {"60", "60%"}, {"70", "70%"}, {"80", "80%"}, {"90", "90%"}}},
+	// USA-T08: "theme" (the default, never offered) followed the theme; since
+	// B1-T76 it is Standard in every theme. Picking a value keeps it
+	{Key: "scrolling", Name: "scrolling", Section: "Behaviour › Lists & scrolling", Label: "Scrolling", Quaver: true, Default: "theme",
+		Choices: []Choice{{"natural", "Natural"}, {"standard", "Standard"}},
+		Hidden:  []Choice{{"theme", "Standard (default)"}}},
+	// B1-T32: stock "list wraparound", Off on Quaver, shown as Off / On
+	{Key: "wraparound", Name: "list wraparound", Section: "Behaviour › Lists & scrolling", Label: "List Wraparound",
+		Choices: []Choice{{"off", "Off"}, {"on", "On"}}, Default: "off"},
+	{Key: "jump-letter", Name: "jump letter", Section: "Behaviour › Lists & scrolling", Label: "Jump Letter", Quaver: true,
+		Choices: yesNo, Default: "on"}, // OFFON_SETTING: the player shows No / Yes
 
 	// volume units and range: firmware/export/eros_qn_codec.h, audiohw.h
 	{Key: "volume-limit", Name: "volume limit", Section: "Sound", Label: "Volume Limit", Min: -74, Max: -2, Step: 2, Unit: "dB", Default: "-2"},
@@ -282,7 +284,7 @@ func validateItem(it Item, v string) (string, error) {
 		for _, c := range it.Choices {
 			ls = append(ls, c.Label)
 		}
-		return "", fmt.Errorf("%s: %q isn't one of %s", it.Label, v, strings.Join(ls, ", "))
+		return "", fmt.Errorf("%s: %q isn't one of %s", it.Title(), v, strings.Join(ls, ", "))
 	}
 	n, err := parseNumber(it, v)
 	if err != nil {
@@ -290,9 +292,9 @@ func validateItem(it Item, v string) (string, error) {
 	}
 	if n < it.Min || n > it.Max || (n-it.Min)%it.Step != 0 {
 		if it.Time {
-			return "", fmt.Errorf("%s: %s isn't a time on the half hour", it.Label, v)
+			return "", fmt.Errorf("%s: %s isn't a time on the half hour", it.Title(), v)
 		}
-		return "", fmt.Errorf("%s: %d isn't %d to %d in steps of %d", it.Label, n, it.Min, it.Max, it.Step)
+		return "", fmt.Errorf("%s: %d isn't %d to %d in steps of %d", it.Title(), n, it.Min, it.Max, it.Step)
 	}
 	return strconv.Itoa(n), nil
 }
@@ -306,7 +308,7 @@ func parseNumber(it Item, v string) (int, error) {
 			hh, err1 := strconv.Atoi(h)
 			mm, err2 := strconv.Atoi(m)
 			if err1 != nil || err2 != nil || hh < 0 || hh > 23 || mm < 0 || mm > 59 {
-				return 0, fmt.Errorf("%s: %q isn't a time like 07:30", it.Label, v)
+				return 0, fmt.Errorf("%s: %q isn't a time like 07:30", it.Title(), v)
 			}
 			return hh*60 + mm, nil
 		}
@@ -318,11 +320,21 @@ func parseNumber(it Item, v string) (int, error) {
 	n, err := strconv.Atoi(s)
 	if err != nil {
 		if it.Time {
-			return 0, fmt.Errorf("%s: %q isn't a time like 07:30", it.Label, v)
+			return 0, fmt.Errorf("%s: %q isn't a time like 07:30", it.Title(), v)
 		}
-		return 0, fmt.Errorf("%s: %q isn't a whole number", it.Label, v)
+		return 0, fmt.Errorf("%s: %q isn't a whole number", it.Title(), v)
 	}
 	return n, nil
+}
+
+// Title is the label with its group, for where it stands alone (a message,
+// an error): "Pomodoro › Maximum" for Behaviour's Pomodoro group (B1-T90).
+// In a list, under its section's heading, the Label alone.
+func (it Item) Title() string {
+	if _, group, ok := strings.Cut(it.Section, " › "); ok {
+		return group + " › " + it.Label
+	}
+	return it.Label
 }
 
 // Show returns a value the way the player shows it.
