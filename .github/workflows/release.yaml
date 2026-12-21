@@ -49,6 +49,11 @@
 # (tools/quaver-release.sh), then the Homebrew tap is updated (tools/quaver-tap-update.sh,
 # needs secrets.HOMEBREW_TAP_TOKEN) and old betas are pruned (the 10 highest versions are kept).
 #
+# Every firmware build (all but warm-ups) also keeps its link map and ELF, rockbox.map and rockbox.elf, as
+# the workflow artifact quaver-<version>-erosq-map (B1-T84): 90 days for a beta or a stable, 7 otherwise.
+# They map a crash screen's pc to a function (docs/quaver/RELEASING.md, "Mapping a crash address"). They
+# are never release assets.
+#
 # Testing this workflow: on throwaway branches, set BETA_BRANCH and STABLE_BRANCH below to them and
 # DRY_RUN to 1. Releases are then drafts tagged dryrun-v<version> (not in any feed, never pruned), the
 # tap runs --dry-run, and the bump and merge-back go to those branches.
@@ -410,6 +415,19 @@ jobs:
           ccache -z >/dev/null
           tools/quaver-release.sh "$V"
           cd dist && sha256sum -c SHA256SUMS
+
+      - name: Keep the link map and ELF (crash addresses)
+        # B1-T84: this exact build's rockbox.map and rockbox.elf, to map a crash screen's pc. Not a release
+        # asset: a workflow artifact, 90 days for what's published (a beta or a stable), 7 for the rest
+        if: steps.v.outputs.mode != 'warmup'
+        uses: actions/upload-artifact@v4
+        with:
+          name: quaver-${{ steps.v.outputs.version }}-erosq-map
+          path: |
+            build-erosq/rockbox.map
+            build-erosq/rockbox.elf
+          retention-days: ${{ steps.v.outputs.publish == 'true' && 90 || 7 }}
+          if-no-files-found: error
 
       - name: Compiler cache stats
         if: steps.plan.outputs.run == 'true'
