@@ -56,6 +56,7 @@
 #include "statusbar-skinned.h"
 #ifdef HAVE_TAGCACHE
 #include "tagcache.h"
+#include "pcmbuf.h"
 #endif
 
 /* Mode last applied by Appearance: 0 light, 1 dark, -1 unknown */
@@ -313,11 +314,27 @@ static int commit_bar(const struct wait_screen *w)
 }
 #endif
 
+/* B1-T81: room to start playback (quaver.h). Its buffer is still there
+ * (audio_reset_buffer() frees it before taking it again, so it gets it
+ * back), or as much is allocatable as it takes: the PCM buffer, its
+ * scratch and something to buffer into. Less, and stock's
+ * audio_reset_buffer() panics ("OOM!", or "EOM (need > got)"). A database
+ * commit (auto-update at power on after new files; on the H2 it frees
+ * dircache too) takes all it can for seconds but leaves fragments: 200 KB
+ * free is no room. */
+#define PLAYBACK_MARGIN   (1024 * 1024)
+
+bool quaver_playback_room(void)
+{
+    return audio_buffer_size() > 0 ||
+           core_allocatable() >= pcmbuf_size_reqd() + PLAYBACK_MARGIN;
+}
+
 /* The resume that ran out of memory (UTL-T22): see quaver.h. It's tried
- * again once this much is allocatable (a commit leaves nothing), every
- * tenth of a second while "Resuming…" shows, every second in the
- * background, and given up after ten minutes. */
-#define RESUME_MIN_FREE   (64 * 1024)
+ * again once there's room for playback (B1-T81: it was once 64 KB, which
+ * a commit's leftovers pass), every tenth of a second while "Resuming…"
+ * shows, every second in the background, and given up after ten
+ * minutes. */
 #define RESUME_GIVE_UP    (10 * 60 * HZ)
 static bool resume_retrying;   /* a retry's playlist_resume() runs */
 static bool resume_background; /* BACK left "Resuming…": finish it later */
@@ -340,7 +357,7 @@ bool quaver_resume_pending(void)
 static bool resume_try(bool *gone)
 {
     *gone = false;
-    if (core_allocatable() < RESUME_MIN_FREE)
+    if (!quaver_playback_room())
         return false;
     resume_retrying = true;
     int ret = playlist_resume();
@@ -370,7 +387,7 @@ bool quaver_resume_wait(void)
     resume_end = current_tick + RESUME_GIVE_UP;
     while (TIME_BEFORE(current_tick, resume_end))
     {
-        bool room = core_allocatable() >= RESUME_MIN_FREE;
+        bool room = quaver_playback_room();
         if (room && wait_screen_may_end(&w))
         {
             if (resume_try(&gone))
@@ -1556,6 +1573,32 @@ bool quaver_hold_back_take(void)
 
 #ifdef HAVE_TAGCACHE
 /* see quaver.h (UTL-T26, UTL-T28) */
+/* B1-T81: before a play the user asked for (quaver.h): until there's room
+ * for playback, the same steady screen as the resume's wait (UTL-T29):
+ * "Committing database" with its bar, or "Wait…"; BACK: false */
+bool quaver_playback_wait(void)
+{
+    struct wait_screen w;
+
+    wait_screen_init(&w);
+    while (true)
+    {
+        bool room = quaver_playback_room();
+        if (room && wait_screen_may_end(&w))
+            return true;
+#ifdef HAVE_TAGCACHE
+        if (tagcache_get_commit_step() > 0 ||
+            (w.shown && w.text == LANG_TAGCACHE_INIT))
+            wait_screen_update(&w, !room, LANG_TAGCACHE_INIT, commit_bar(&w),
+                               tagcache_get_max_commit_step());
+        else
+#endif
+            wait_screen_update(&w, !room, LANG_WAIT, 0, 1);
+        if (action_userabort(HZ/10))
+            return false;
+    }
+}
+
 bool quaver_db_wait(void)
 {
     struct tagcache_search tcs;

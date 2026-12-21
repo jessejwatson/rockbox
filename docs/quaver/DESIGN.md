@@ -2271,6 +2271,35 @@ boot:
 - `audio_hard_stop()`: only before a reboot into new firmware (`misc.c`, `filetree.c`).
 - USB and charging at boot: USB stops playback (stock), and a charger does nothing to it.
 
+### Starting playback while the commit holds the memory (B1-T81)
+
+On the player: OK or a scroll on Home in the first seconds after power on panicked, every time; waiting a while first
+was fine. The cause is the commit above. With auto-update on, power on after new or changed files runs one, and on the
+H2 it frees dircache and takes all it can with `core_alloc_maximum()` for seconds. It doesn't leave nothing, though:
+fragments between blocks that can't move stay free (200 KB, say). Playback started then has its buffer taken again by
+stock's `audio_reset_buffer()`, which needs the PCM buffer (3 s, 515 KB) and its scratch. With less, it `panicf()`s:
+"audio_reset_buffer(): OOM!", or "audio_reset_buffer_noalloc(): EOM (526848 > 204760)". Two ways in:
+
+- **OK on Player** (`wpsscrn()`): `playlist_resume()` fits in a fragment, so UTL-T22's out-of-memory wait never came,
+  and starting playback panicked.
+- **A scroll** after playback had started at power on: the commit stops it (B1-T78), and the resume in the background
+  retries at each action update, which Home's slide frames send. Its gate was 64 KB allocatable (`RESUME_MIN_FREE`,
+  "a commit leaves nothing"), which the fragments pass.
+
+`quaver_playback_room()` (`apps/quaver.c`) says whether playback can start: its buffer is still there
+(`audio_reset_buffer()` frees it before taking it again), or the PCM buffer plus 1 MB is allocatable. The resumes use it
+in place of 64 KB (`resume_try()`, so the background resume and `quaver_resume_wait()`). Player's resume and Music's
+resume card (`wpsscrn()`, `quaver_resume_music_play()`) check it before `playlist_resume()` and without room go to
+UTL-T22's wait ("Committing database" with its bar; BACK leaves it and the resume finishes in the background). Sounds
+(and mixes) and episodes (Podcasts, the podcast card) wait first with `quaver_playback_wait()`, the same screen.
+Playback started from the stock Files or database browser isn't covered: that would be a core change (stock
+`audio_reset_buffer()` failing instead of panicking).
+
+The simulator has no dircache, so its commit takes no memory. To reproduce it there, a temporary test change (not kept)
+made `commit()` take all memory as the H2's does, leave a 200 KB fragment and hold it for 10 s. OK on Home then
+panicked with EOM, and so did the scroll with the old 64 KB gate. With the fix, OK and scrolling from the first frame
+show the wait, and playback starts or resumes as the commit lets go.
+
 ## Turning off with the screen off (B1-T77)
 
 **The report.** In the simulator, with the screen off (by POWER or by *Screen Timeout*), `kill <pid>` left the main
