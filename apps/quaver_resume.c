@@ -190,6 +190,8 @@ static void music_load(void)
             char *crc = strchr(v, '\t'), *path = crc ? strchr(crc + 1, '\t') : NULL;
             if (!path)
                 continue;
+            if (quaver_is_sound(path + 1))
+                continue;       /* SFS-T11: never one to go on to */
             struct next_track *n = &ms.next[ms.next_count++];
             n->index = num(v);
             n->crc = num(crc + 1);
@@ -197,7 +199,10 @@ static void music_load(void)
         }
     }
     close(fd);
-    ms.has = ms.track[0] && ms.count > 0 && file_exists(MUSIC_CONTROL);
+    /* SFS-T11: a Sound kept as the music (by any version): no card, until
+     * music plays again */
+    ms.has = ms.track[0] && !quaver_is_sound(ms.track) && ms.count > 0 &&
+             file_exists(MUSIC_CONTROL);
 }
 
 /* Caller holds mtx */
@@ -233,7 +238,7 @@ static void music_check_files(void)
     for (int i = 0; i < ms.next_count; i++)
     {
         struct next_track *n = &ms.next[i];
-        if (!file_exists(n->path))
+        if (quaver_is_sound(n->path) || !file_exists(n->path))
             continue;
         ms.display += n->index - ms.index;
         ms.index = n->index;
@@ -259,7 +264,8 @@ static void episode_load(void)
     if (fd < 0)
         return;
     /* DB-T14: not the briefing, which an older version kept here */
-    if (read_line(fd, line, sizeof(line)) > 0 && !quaver_is_briefing(line))
+    if (read_line(fd, line, sizeof(line)) > 0 && !quaver_is_briefing(line) &&
+        !quaver_is_sound(line))     /* SFS-T11 */
         strmemccpy(episode, line, sizeof(episode));
     close(fd);
 }
@@ -505,7 +511,8 @@ static void music_snapshot(void)
     {
         int j = (pl->index + k) % pl->amount;
         if (j == pl->first_index ||
-            playlist_get_track_info(pl, j, &ti) < 0 || !ti.filename[0])
+            playlist_get_track_info(pl, j, &ti) < 0 || !ti.filename[0] ||
+            quaver_is_sound(ti.filename))   /* SFS-T11: not music after it */
             break;
         struct next_track *n = &snap.next[snap.next_count++];
         n->index = j;
@@ -556,13 +563,40 @@ static bool music_copy(const struct mp3entry *id3, bool now)
     return true;
 }
 
+/* SFS-T11: the playlist's current track is the file playing. Not while
+ * one replaces the other: a new playlist (a Sound's, an episode's) is in
+ * place before playback has moved on to it, and the other way round, so
+ * the music playing then and the playlist then aren't each other's.
+ * Looked at again only when the file, the playlist or its place in it
+ * changes (playlist_peek() may read the control file). */
+static bool playlist_is_playing(const char *path)
+{
+    static char cur[MAX_PATH], of[MAX_PATH];
+    static unsigned long created;
+    static int index = -1, amount;
+    static bool same;
+    struct playlist_info *pl = playlist_get_current();
+    if (pl->created_tick != created || pl->index != index ||
+        pl->amount != amount || strcmp(path, of))
+    {
+        const char *p = playlist_peek(0, cur, sizeof(cur));
+        same = p && !strcmp(p, path);
+        created = pl->created_tick;
+        index = pl->index;
+        amount = pl->amount;
+        strmemccpy(of, path, sizeof(of));
+    }
+    return same;
+}
+
 /* now: save at once (an episode is about to replace the playlist) */
 static void music_follow(bool now)
 {
     int status = audio_status();
     struct mp3entry *id3 = status ? audio_current_track() : NULL;
     if (!id3 || !id3->path[0] || quaver_is_episode(id3->path) ||
-        quaver_is_sound(id3->path)) /* SFS-T01: not music */
+        quaver_is_sound(id3->path) || /* SFS-T01: not music */
+        !playlist_is_playing(id3->path)) /* SFS-T11 */
     {
         music_live = false;
         was_playing = false;
@@ -634,6 +668,7 @@ static void played_follow(void)
 
 #ifdef SIMULATOR
 void quaver_resume_test_tick(void);
+bool quaver_sounds_test_play(const char *file);
 #endif
 
 void quaver_resume_tick(void)
@@ -677,7 +712,7 @@ void quaver_resume_track_finish(const struct track_event *ev)
 void quaver_resume_episode_started(const char *path)
 {
     load();
-    if (!strcmp(path, episode))
+    if (!strcmp(path, episode) || quaver_is_sound(path)) /* SFS-T11 */
         return;
     strmemccpy(episode, path, sizeof(episode));
     write_path(LAST_EPISODE_TMP, LAST_EPISODE, episode);
@@ -1030,7 +1065,8 @@ int quaver_resume_podcast_play(void)
 #ifdef SIMULATOR
 /* The simulator's test hook (B1-T57's test steps, docs/quaver/DESIGN.md):
  * write a command into /.quaver/resume-test.cmd ("dump", "music",
- * "podcast"); at the next action update it runs (music, podcast: the play
+ * "podcast", "folder", "playlist", "episode", and SFS-T11's "sound <file
+ * in /Sounds>", "pause", "resume", "stop"); at the next action update it runs (music, podcast: the play
  * call) and appends both get() results to /.quaver/resume-test.out. Never
  * in a device build. */
 #define TEST_CMD QUAVER_DATA_DIR "/resume-test.cmd"
@@ -1102,6 +1138,15 @@ void quaver_resume_test_tick(void)
     }
     else if (!strncmp(cmd, "episode ", 8))
         r = quaver_podcasts_play(cmd + 8) ? GO_TO_WPS : GO_TO_PREVIOUS;
+    /* SFS-T11: a Sound as Sounds plays it, and the transport */
+    else if (!strncmp(cmd, "sound ", 6))
+        r = quaver_sounds_test_play(cmd + 6) ? GO_TO_WPS : GO_TO_PREVIOUS;
+    else if (!strcmp(cmd, "pause"))
+        audio_pause();
+    else if (!strcmp(cmd, "resume"))
+        audio_resume();
+    else if (!strcmp(cmd, "stop"))
+        audio_stop();
     fd = open(TEST_OUT, O_WRONLY | O_CREAT | O_APPEND, 0666);
     if (fd < 0)
         return;
