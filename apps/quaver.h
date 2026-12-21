@@ -832,14 +832,9 @@ struct quaver_mix {
     char name[32];
     int count;
     struct quaver_mix_layer layer[QUAVER_MIX_MAX_LAYERS];
-    /* SM-T05: the mix's volume, 0..100, scaling every layer together
-     * (each plays at level x master); 100 for a new mix, set it */
-    unsigned char master;
 };
 bool quaver_mix_play(const struct quaver_mix *m);
 void quaver_mix_set_level(int i, int level);
-/* SM-T05: the mix playing's volume, live (0..100) */
-void quaver_mix_set_master(int level);
 const struct quaver_mix *quaver_mix_current(void);
 bool quaver_mix_layer_ok(const char *file);
 /* the mix ends, its first layer playing on alone (a Sound picked alone) */
