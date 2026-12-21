@@ -615,6 +615,8 @@ MENUITEM_FUNCTION(quaver_timedate_item, MENU_FUNC_CHECK_RETVAL,
 MENUITEM_SETTING(quaver_pomodoro_end_item, &global_settings.quaver_pomodoro_end, NULL);
 /* quaver: the dial's maximum (PT-T06) */
 MENUITEM_SETTING(quaver_pomodoro_max_item, &global_settings.quaver_pomodoro_max, NULL);
+/* quaver: keep the screen on while a timer runs on its screen (PT-T16) */
+MENUITEM_SETTING(quaver_pomodoro_keep_on_item, &global_settings.quaver_pomodoro_keep_on, NULL);
 /* quaver: List Wraparound (B1-T32), stock's setting, Off by default */
 MENUITEM_SETTING(quaver_wraparound_item, &global_settings.list_wraparound, NULL);
 MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
@@ -625,6 +627,7 @@ MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
           &quaver_backlight_item, &quaver_poweroff_item, &quaver_sleep_item,
           &quaver_pomodoro_end_item /* PT-T01 */,
           &quaver_pomodoro_max_item /* PT-T06 */,
+          &quaver_pomodoro_keep_on_item /* PT-T16 */,
 #if CONFIG_RTC
           &quaver_timedate_item,
 #endif

@@ -231,6 +231,7 @@ var stock = []Spec{
 	{Name: "pomodoro end", Kind: KindChoice, Values: []string{"chime and fade", "chime", "fade"}},
 	{Name: "pomodoro minutes", Kind: KindInt, Min: 5, Max: 360, Step: 5},
 	{Name: "pomodoro maximum", Kind: KindInt, Min: 30, Max: 360, Step: 30},
+	{Name: "pomodoro keep screen on", Kind: KindChoice, Values: []string{"off", "on"}},
 	{Name: "usb mode", Kind: KindChoice, Values: []string{"mass storage", "charge"}},
 	{Name: "headphone lineout select", Kind: KindChoice, Values: []string{"auto", "headphone", "lineout"}},
 	{Name: "play log", Kind: KindChoice, Values: []string{"off", "on"}},
