@@ -1,0 +1,2 @@
+# test/* branch only: defines for tools/quaver-release.sh (B-T01). Never merge.
+-DQUAVER_BLUETOOTH
