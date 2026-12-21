@@ -159,3 +159,88 @@ with Quaver's UI and the reconnect policy above, and test it with the user's Air
   `BCM43430A1.hcd`).
 - [Apache's GPL compatibility page](https://apache.org/licenses/GPL-compatibility.html) and the FSF's licence list;
   BTstack's licence (BlueKitchen).
+
+## B-T01: bring-up (HW4)
+
+The first step, before any host stack: our own transport to the controller, and a test that proves it answers.
+Written from the HCI specification and the X1000's registers. Nothing is copied from the community forks, which have
+no licence.
+
+**Built with `QUAVER_BLUETOOTH`**, an `EXTRA_DEFINES` flag (the team's convention for all the Bluetooth work). Normal
+builds don't have it, so none of this is in them. `tools/quaver-release.sh` adds it when `QUAVER_EXTRA_DEFINES` says so,
+or when the branch has a `tools/quaver-build-defines` file, which only a `test/*` branch carries.
+
+**Transport.** `firmware/export/bt_hci_transport.h` is the seam the host stack (Bluedroid, B-T03) sits on, its shape
+agreed with Jim:
+
+| Call | What |
+| --- | --- |
+| `bt_hci_open(ops)` | Power on, reset, the patch from `/.rockbox/bluetooth/BCM43430A1.hcd`, reset, baud switch. Then whole H4 packets go to `ops->recv` from an RX thread ("bt hci rx", never an interrupt), one per call |
+| `bt_hci_close()` | Power off; the RX thread is stopped, so no callbacks come after it returns |
+| `bt_hci_send(h4, len)` | One whole H4 packet, type byte first; blocks until it's out; safe from any thread |
+| `bt_hci_can_send()` | False only while another send is in flight (`ops->can_send` is called when it's done) |
+| `bt_hci_present()` | A supported controller is fitted |
+
+For bring-up and tests, `bt_hci_open_ex()` takes options, a progress callback and the patch. Opened without `ops`,
+there's no RX thread: `bt_hci_receive()` reads one whole packet and `bt_hci_command()` sends a command and waits for its
+Command Complete or Status. `bt_hci_set_trace()` sees every packet in and out. The simulator gets a fake controller
+behind the same header (Jim, B-T03).
+
+Its implementation for HW4, `firmware/target/mips/ingenic_x1000/erosqnative/bt-erosqnative.c`:
+
+- **UART:** UART0 through the upstream X1000 driver (`uart-x1000.c`: TX by DMA, RX by interrupt, RTS/CTS in hardware).
+  A packet is read as its type byte, its header and then its length. While nobody reads, the chip waits on RTS, so
+  nothing is lost.
+- **Power:** `BT_REG_ON` low, `BT_PWR` high, 20 ms, `BT_REG_ON` high, 200 ms for the ROM to boot.
+- **Patch:** `HCI_Reset`, then the vendor Download_Minidriver (0xFC2E), 50 ms, then the `.hcd`'s records sent as they
+  are. Each record is a vendor command, Write_RAM (0xFC4C), answered with a Command Complete. The last is Launch_RAM
+  (0xFC4E), after which the controller restarts into the patch at 115200 baud, 250 ms.
+- **Baud:** `HCI_Reset` again, then the vendor Update_UART_Baud_Rate (0xFC18) to 3 Mbps, and a read of the local
+  version at the new speed to check it.
+- **Off:** `BT_REG_ON` and `BT_PWR` low, UART0 stopped and its clock gated, and its four pins set as inputs. They're
+  inputs from boot too, so an idle-high TX line never feeds the unpowered chip. Nothing powers the radio until
+  `bt_hci_open()`.
+- **Revision check:** `bt_hci_present()` is true only on HW4 (the AXP2101 PMU).
+
+**The patch** is the Raspberry Pi's `BCM43430A1.hcd`, for the same chip, unmodified, in `bluetooth/` with its Cypress
+licence and a README (source, commit, SHA-256). The licence allows reproducing and distributing it in object code
+"solely for use in connection with Cypress integrated circuit products", which the CYW43438 is. It's installed to
+`/.rockbox/bluetooth/`, only by builds with `QUAVER_BLUETOOTH`: normal zips carry no Bluetooth files. If the Pi's patch doesn't suit this module, the fallback is the stock `.hcd`, extracted from
+the user's own stock image by the companion.
+
+**The test.** *System > Debug (Keep Out) > Bluetooth test*, listed only when `/.rockbox/bluetooth/test` exists, so
+normal builds show nothing.
+- It tries four ways to open the controller, in order, until one works, and says which:
+  1. flow control, `BT_PWR`, 3 Mbps;
+  2. the same at 115200;
+  3. no flow control;
+  4. no `BT_PWR`.
+- It shows the HCI and LMP versions, the manufacturer (Broadcom is 0x000F), the address and the name.
+- It runs a 5 s inquiry listing nearby devices with their signal strength and names.
+- It powers the controller off.
+- Every HCI packet, in and out, is logged in hex to `/.rockbox/bluetooth/test-log.txt`, with each step: on the player
+  that log is the only window into what happened.
+
+### Testing it on the player (HW4)
+
+1. Check the hardware revision: *System > Debug (Keep Out) > Device data* must say "Hardware Revision: 4".
+2. Install the test build: unzip `quaver-…-erosq.zip` from the `test/bt-bringup` branch's CI run (Actions → the run →
+   Artifacts) to the card, as for any update, or with `quaver install --zip`. That branch is this one plus a
+   `tools/quaver-build-defines` file with `-DQUAVER_BLUETOOTH`, so its build has the test; normal builds don't.
+3. On the card, create an empty file `/.rockbox/bluetooth/test` (the folder is already there, with
+   `BCM43430A1.hcd` in it).
+4. On the player: *System > Debug (Keep Out) > Bluetooth test*. It takes about 10–15 s: messages show each step, then
+   a list of results. Put a Bluetooth device (headphones in pairing mode, a phone with its Bluetooth screen open) near
+   the player first, so the inquiry finds something.
+5. Send back a photo of the results list, and the file `/.rockbox/bluetooth/test-log.txt`.
+
+What to expect if it works:
+- "Open (flow, BT_PWR, 3 Mbps): OK";
+- HCI and LMP version 7 or more (4.1 or later);
+- "Manufacturer 0x000f (Broadcom)";
+- an address the same as stock's Bluetooth address;
+- the devices nearby;
+- "Powered off".
+
+If the patch is the problem, the open fails at "patch". The log then shows which record was refused, and the next step
+is the stock `.hcd`.

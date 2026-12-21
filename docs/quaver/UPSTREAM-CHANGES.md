@@ -42,6 +42,8 @@ self-contained.
 | `icons/quaver_*.16x16.bmp` | Monochrome icon strips (from public-domain Tango) |
 | `wps/quaver-{light,dark}.320x240x16.{wps,sbs}`, `wps/quaver-{light,dark}/` | The two themes |
 | `docs/quaver/*` | These docs |
+| `firmware/export/bt_hci_transport.h`, `firmware/target/mips/ingenic_x1000/erosqnative/bt-erosqnative.c` (B-T01) | The Bluetooth controller's HCI transport for the host stack (Bluedroid, B-T03), built with `QUAVER_BLUETOOTH`: whole H4 packets out (`bt_hci_send()`) and in (`ops->recv` from an RX thread), H4 framing over the upstream X1000 UART driver (`uart-x1000.c`), HW4's power sequencing (`BT_PWR`, `BT_REG_ON`), the patch download (Download_Minidriver, the `.hcd`'s records, Launch_RAM), the baud switch, and a clean power-off (pins back to inputs). Off until `bt_hci_open()`. See BLUETOOTH.md |
+| `bluetooth/BCM43430A1.hcd`, `bluetooth/LICENCE.cypress.txt`, `bluetooth/README.txt` (B-T01) | The CYW43438's Bluetooth patch from Raspberry Pi's `bluez-firmware`, unmodified, with its Cypress licence (redistribution in object code for use with Cypress chips) and its source and hash. Not GPL. Installed to `/.rockbox/bluetooth/` only in builds with `QUAVER_BLUETOOTH` |
 
 ## Edited upstream files
 
@@ -269,6 +271,10 @@ self-contained.
 | `firmware/export/mipsregs.h` | B-T06 | **Replaced, in every build, not behind `QUAVER`** (GPLv3 clean-up, `docs/quaver/LICENSING.md`): Linux's GPLv2-only header became a new one written from the MIPS32 manual's CP0 register map, with only what Rockbox uses (21 macros, `set_c0_status()`, `clear_c0_status()`, `tlb_write_indexed()`) under the same names, so no call site changed. The erosqnative build's 1,479 objects that include it compile to the same instructions |
 | `apps/plugins/SUBDIRS`, `apps/plugins/SOURCES` | B-T06 | Under `#ifndef QUAVER`: the `sdl` games (duke3d, quake, wolf3d: Build engine licence, and SDL_mixer's TiMidity, Artistic 1.0, linked into all three), `chessbox` (gnuchess's 1988 licence) and `xrick` (no licence) aren't built, so not shipped. Their `CATEGORIES` and `viewers.config` lines stay; `buildzip.pl` skips viewers that weren't built |
 | `tools/buildzip.pl` | B-T06 | In the Quaver block: `LICENSES/GPL-3.0-or-later.txt` as `.rockbox/docs/COPYING-GPLv3.txt` and `LICENSES/NOTICE.md` as `.rockbox/docs/NOTICE.txt`, next to stock's `COPYING.txt` (GPLv2) and `LICENSES.txt` |
+| `firmware/SOURCES` | B-T01 | `bt-erosqnative.c` built with `QUAVER_BLUETOOTH` (an `EXTRA_DEFINES` flag, set only in Bluetooth test builds for now), not in the bootloader |
+| `firmware/target/mips/ingenic_x1000/erosqnative/power-erosqnative.c` | B-T01 | `gpio_init_hw4()`: the Bluetooth UART's four pins (PC10-13) set as inputs at boot, so UART0's idle-high TX doesn't feed the unpowered chip; `bt-erosqnative.c` gives them back to the UART while Bluetooth is on |
+| `apps/debug_menu.c` | B-T01 | With `QUAVER_BLUETOOTH` (not the sim): *Bluetooth test*, the last debug item, listed only when `/.rockbox/bluetooth/test` exists. It powers the controller, loads the patch, shows its version, address and name and nearby devices, powers it off, and logs every HCI packet to `/.rockbox/bluetooth/test-log.txt` |
+| `tools/buildzip.pl` | B-T01 | erosqnative, in a build with `QUAVER_BLUETOOTH` (from the Makefile's exported `EXTRA_DEFINES`): copies `bluetooth/` (the patch, its licence, its README) to `.rockbox/bluetooth/`. Normal zips carry none of it |
 
 ## Known issues
 
