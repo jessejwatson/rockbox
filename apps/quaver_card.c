@@ -698,7 +698,11 @@ static void sound_title(const struct viewport *vp, const char *path)
     if (w <= 0)
         return;
     quaver_get_look(&l);
-    quaver_sound_name(file ? file + 1 : path, name, sizeof(name));
+    const struct quaver_mix *mix = quaver_mix_current();    /* SM-T03 */
+    if (mix)
+        strmemccpy(name, mix->name, sizeof(name));
+    else
+        quaver_sound_name(file ? file + 1 : path, name, sizeof(name));
     int tw = 0;
     font_getstringsize(name, &tw, NULL, font);
     if (tw > w)

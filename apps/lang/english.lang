@@ -19251,3 +19251,20 @@
     erosqnative: "Pomodoro done"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_MIX_LEVEL
+  desc: quaver: Sounds, a mix's sound's level picker's caption (SM-T03)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Level"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Level"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Level"
+  </voice>
+</phrase>

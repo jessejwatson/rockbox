@@ -484,6 +484,23 @@ item is only on Home when there's at least one sound.
   Home's *Player* opens this screen while a sound plays, and in Line Home's card shows the sound
   (*Brown noise*, *Sounds*).
 
+**Mixes.** A mix plays several sounds at once, each at its own level: rain at 30% over ocean waves at 80%, say. Mixes
+come first in the Sounds list, then *New mix*. They're not in Kids Mode.
+
+- **Make one:** *New mix*, then *Add a sound*. Pick a sound and set its level with the wheel (0 to 100%, on the
+  segmented bar; OK sets it). Add more the same way, up to 6. *Add a sound* on a full mix says so.
+- **Sounds that can only be first:** a mix's second and later sounds must be FLAC or WAV. Once a mix has its first
+  sound, any other sound in the list is marked *(first sound only)*, and picking it says so.
+- **Change it while you make it:** OK on one of its sounds sets its level again; hold OK removes it. *Name* opens the
+  keyboard (a new mix is *Mix 1*, *Mix 2*… until you name it; two mixes can't share a name). *Save* keeps it; BACK
+  with changes asks *Save this mix?*.
+- **Play one:** OK on it. A sound that's gone from the card is skipped, and a message says which.
+- **Edit, rename or delete one:** hold OK on it. *Delete* asks first.
+- **Now Playing, for a mix:** its name, *Playing* or *Paused*, the timer, and its sounds with their levels. PREV and
+  NEXT choose a sound; the wheel turns its level up or down while it plays, and the new level is saved to the mix. The
+  volume buttons still set the volume, and the timer works as for one sound.
+- Home's card shows a mix that's playing, or played last, by its name (*Rainy night*, *Sounds*).
+
 Sounds aren't music: they're not in Music's database (Songs, Albums, Shuffle All), on Music's or Podcasts' resume
 card, or kept as the music to resume. They always play at 1x, can't be liked or added to playlists, and aren't
 resumed at power on: *Player* opens *Sounds* instead. Playing a sound replaces what was playing; Music's resume card

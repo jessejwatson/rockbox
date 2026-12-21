@@ -5037,6 +5037,79 @@ In the simulator, with a temporary boot-time driver (not committed):
   layers, the over-long line skipped, and the future line read without its extras.
 - Boot three, with only `mixes.cfg.tmp` (a power cut): the same four mixes, and the temp file is now `mixes.cfg`.
 
+## Player: Sound Mixes, the UI (SM-T03)
+
+Making, editing, playing and deleting mixes on the player, in Sounds (`apps/quaver_sounds.c`), on SM-T01's engine
+contract (`quaver_mix_play`, `_set_level`, `_current`, `_layer_ok`, `QUAVER_MIX_MAX_LAYERS`) and SM-T02's saved mixes
+(`quaver_mixes_*`). Line only; not in Kids Mode (no mix rows there).
+
+| | Sounds | The editor | Add a sound | Now Playing | Hold OK | Home, playing |
+|---|---|---|---|---|---|---|
+| Dark | ![](screenshots/mixes/dark-list.png) | ![](screenshots/mixes/dark-editor.png) | ![](screenshots/mixes/dark-first-only.png) | ![](screenshots/mixes/dark-np.png) | ![](screenshots/mixes/dark-menu.png) | ![](screenshots/mixes/dark-home-playing.png) |
+| Light | ![](screenshots/mixes/light-list.png) | ![](screenshots/mixes/light-editor.png) | ![](screenshots/mixes/light-first-only.png) | ![](screenshots/mixes/light-np.png) | ![](screenshots/mixes/light-menu.png) | ![](screenshots/mixes/light-home-playing.png) |
+
+More: the cap (![](screenshots/mixes/dark-cap.png)), removing a sound (![](screenshots/mixes/dark-remove.png)), *Save
+this mix?* (![](screenshots/mixes/dark-save-q.png)), *Delete* (![](screenshots/mixes/dark-delete-q.png),
+![](screenshots/mixes/light-delete-q.png)), a missing sound (![](screenshots/mixes/dark-missing.png)), Home's small
+card (![](screenshots/mixes/dark-home-small.png), ![](screenshots/mixes/light-home-small.png)) and the last-played card
+after a restart (![](screenshots/mixes/dark-home-last.png)).
+
+**The list.** The saved mixes in their saved order, then *New mix*, then the sounds, *Timer* and *About* as before
+(`mix_rows()`, `list_base`). There's no group heading: Line's list rows have no section headers, and a detail line
+(`%Qd`) would need `apps/gui/bitmap/list-skinned.c`. OK on a mix plays it (`mix_play()`) and opens Now Playing. Hold OK
+opens a menu titled with the mix's name: *Edit*, *Rename*, *Delete* (a yes/no first). Hold OK on a sound is still Kids
+Mode's menu. Opening Sounds selects the mix that plays, or the one that played last, else the sound, as before.
+
+**The editor** (`mix_edit()`, *New mix* or *Edit*). A list titled *New mix* or the mix's name:
+- Each sound, `Ocean waves · 80%` (`· missing` if its file has gone; SM-T02 keeps it). OK sets the level on the Sleep
+  Timer's picker (`quaver_picker()`, Line's segmented bar, caption *LEVEL*, 0–100% in 5% steps; hold OK there resets it
+  to 50%). Hold OK removes the sound, after a yes/no, and the selection stays on a sound.
+- *Add a sound*: the sounds, and then the level picker for the one picked (a new sound starts at 50%). At
+  `QUAVER_MIX_MAX_LAYERS` it's a toast (*A mix has 6 sounds at most*), the number from the `#define`. Once the mix has a
+  first sound, a sound that `quaver_mix_layer_ok()` refuses is listed as *Brown noise (first sound only)* and picking it
+  says so; a sound already in the mix says that. Any sound can be the first.
+- *Name: Mix 1*: the stock keyboard (`kbd_input()`, as Quaver's *New playlist* uses). A new mix is the first free
+  *Mix N*. Spaces at the ends go; an empty name changes nothing; another mix's name (`quaver_mixes_name_taken()`,
+  case ignored) is a toast.
+- *Save* (*Add a sound first* with no sounds). BACK with changes asks *Save this mix?*; No leaves it as it was.
+- Saving or renaming the mix that's playing: it plays as saved (`replay_if_playing()`): just its levels set live if
+  only they changed, else it starts again (another name or other sounds: the engine's copy has the old ones).
+
+**Playing.** `mix_play()` plays the saved mix without its missing sounds and says which is gone (*Gone is missing from
+Sounds: the rest plays*); with none left, it doesn't play. Layer 0 starts as a sound does (SM-T01's
+`quaver_sounds_play_file()`), so the playlist, the timer, the state and Home's card are the same code as a sound's.
+Picking a sound alone while a mix plays ends the mix first (`quaver_mix_stop()` in `play_sound()`, SM-T01), even if
+it's the mix's first sound.
+
+**Now Playing, for a mix** (`np_draw_mix()`, while `quaver_mix_current()` isn't NULL). The sound tile (48 px) with
+the mix's name beside it, *PLAYING* or *PAUSED* and the timer under the name, then a row per sound: its name (the
+accent for the selected one), its level and a 10-segment bar (each 10%, 8 px, the accent for the selected one, else the
+secondary colour, empty segments the divider). No *SOUNDS* caption: six rows need the room (the first at 70 px under
+the top, 22 px apart). PREV and NEXT choose the sound; the wheel steps its level by 5% (`quaver_mix_set_level()`, at
+once). The wheel and the volume buttons are the same actions on Now Playing (`ACTION_WPS_VOLUP`/`_VOLDOWN`), so
+`from_wheel()` looks at the button (`get_action_statuscode()`): the volume buttons still set the volume. The levels are
+saved back to the mix (`levels_save()`, by file, so an edit since that moved its sounds doesn't matter) two seconds
+after the last turn and on leaving. The timer, its fade and PLAY are a sound's.
+
+**The cards.** While a mix plays, Home's card (`quaver_home.c`) and the main Now Playing's sound title
+(`quaver_card.c`) show its name. For the last-played card, which outlives playback and a restart, `sounds.state` has
+`mix: <name>` while the playlist is a mix's (set in `quaver_sounds_tick()` from `quaver_mix_current()`, emptied when a
+sound plays alone). `quaver_sounds_last_mix()` gives it while the playlist is still a sound's and the mix is still
+saved, and `quaver_resume.c` shows it as the card's title (*Night*, *Sounds*). The card's cache key has the name, so a
+rename or a delete while nothing plays is seen.
+
+Checked in the simulator, dark and light, first with a local stub of the engine (layer 0 only, not committed), then again with SM-T01's engine, and 7 test WAVs:
+- Made *Night*: Ocean waves 80%, Stream 50%, Rain 30%, named with the keyboard. The cap's toast showed at 6, *Brown
+  noise* (MP3) was marked and refused as a second sound, and removing worked.
+- Saved, played: Now Playing as above. NEXT chose Stream, and three wheel steps set it to 65%, saved two seconds
+  later (`mixes.cfg`).
+- Edit (Rain to 40%, BACK, *Save this mix?*, Yes) and Rename (*Nights*, while playing: Now Playing showed the new name).
+  Delete: No kept it, Yes deleted it.
+- The cards: Home's large and small cards while it played, and the last-played card after a restart, show *Night* /
+  *Sounds* with the tile, and OK there opens Sounds on it.
+- A hand-written mix with a missing second sound: the toast, the rest played (an MP3 first), and the editor shows it
+  as missing.
+
 ## CI: test builds (SM-T04)
 
 A branch named `test/<name>` builds exactly as any other branch (the *check* mode of `.github/workflows/release.yaml`,

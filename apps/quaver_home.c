@@ -298,9 +298,14 @@ static bool card_lines(char *l1, char *l2, char *l3, size_t size)
     }
     if (quaver_is_sound(id3->path))
     {
-        /* SFS-T09: its name as Sounds shows it, tagged or not */
+        /* SFS-T09: its name as Sounds shows it, tagged or not; SM-T03:
+         * a mix's name */
+        const struct quaver_mix *mix = quaver_mix_current();
         const char *n = strrchr(id3->path, '/');
-        quaver_sound_name(n ? n + 1 : id3->path, l1, size);
+        if (mix)
+            strmemccpy(l1, mix->name, size);
+        else
+            quaver_sound_name(n ? n + 1 : id3->path, l1, size);
         strmemccpy(l2, QUAVER_SOUNDS_NAME, size);
         return true;
     }
