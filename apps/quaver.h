@@ -1100,10 +1100,9 @@ int  quaver_bt_absvol_from(int v);
  * stream's state, as AVDTP confirms it (ours or the headphones'). close():
  * gone, cleanly (back to the socket) or lost (paused first, B-T04's
  * policy). read(): the media task's PCM, 16-bit stereo, 44.1 kHz; returns
- * the frames there were, the rest is silence. poll(): its 1 s timer. */
-struct quaver_bt_a2dp_ops {     /* the binding's; called from the sink's
-                                 * pacer (an interrupt) or poll(): post to
-                                 * the stack's thread, don't block */
+ * the frames there were, the rest is silence. poll(): the binding's timer,
+ * every 200 ms, in a thread. */
+struct quaver_bt_a2dp_ops {     /* the binding's; called from poll() */
     void (*start)(void);        /* AVDTP START */
     void (*suspend)(void);      /* AVDTP SUSPEND */
 };
@@ -1125,8 +1124,26 @@ int  quaver_bt_a2dp_read(int16_t *out, int frames);
 void quaver_bt_a2dp_poll(void);
 void quaver_bt_a2dp_get_stats(struct quaver_bt_a2dp_stats *out);
 void quaver_bt_a2dp_event(int ev);      /* UI thread, from SYS_QUAVER_BT */
+
+/* B-T08: the binding to the stack, apps/quaver_bt_av.c (ESP-IDF's A2DP and
+ * AVRCP API). up(): after quaver_bt_stack_on() returned 0 (B-T04's power
+ * path); down(): before quaver_bt_stack_off(). connect / disconnect: the
+ * device manager's (B-T07), by address in display order; the result comes
+ * back to it through quaver_bt_devices_a2dp_state(), as every A2DP
+ * connection and disconnection does, the headphones' own included. */
+void quaver_bt_av_up(void);
+void quaver_bt_av_down(void);
+void quaver_bt_a2dp_connect(const uint8_t addr[6]);
+void quaver_bt_a2dp_disconnect(const uint8_t addr[6]);
 #if defined(SIMULATOR) && !defined(QUAVER_BT_STACK)
-void quaver_bt_avrcp_sim_start(void);   /* the stand-in for the stack */
+/* the simulator's stand-in for the stack (apps/quaver_bt_avrcp.c): its
+ * thread, its log; the binding's callbacks driven by "esp ..." lines, its
+ * data callback read as the stack's media task would (apps/quaver_bt_av.c) */
+void quaver_bt_avrcp_sim_start(void);
+void quaver_bt_sim_log(const char *fmt, ...);
+void quaver_bt_av_sim_line(const char *s);
+void quaver_bt_av_sim_tick(void);
+int32_t quaver_bt_av_sim_data(uint8_t *buf, int32_t len);
 #endif
 #endif
 

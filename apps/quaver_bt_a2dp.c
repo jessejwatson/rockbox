@@ -16,8 +16,9 @@
  *  - A2DP opens (the headphones connected): the sink becomes Bluetooth's,
  *    so everything plays to them (quaver_bt_route()).
  *  - Playback starts on the sink (its started(true)): the stream is asked
- *    to start (ops->start); until it has, the ring fills and the sink
- *    holds playback back, so nothing is lost.
+ *    to start (ops->start, from poll(): within 200 ms; again each second
+ *    until it has); meanwhile the ring fills and the sink holds playback
+ *    back, so nothing is lost.
  *  - The stream started: the stack reads (quaver_bt_a2dp_read()), as fast
  *    as the link takes it; the ring's free space is the sink's room, so
  *    the link paces the mixer.
@@ -93,21 +94,11 @@ static void enc_write(const int16_t *frames, int count)
     ring_in = in;       /* after the copy: the reader sees whole frames */
 }
 
+/* from the sink, maybe its interrupt: only flags; poll() acts on them */
 static void enc_started(bool on)
 {
     playing = on;
-    if (on)
-    {
-        quiet_since = 0;
-        if (stream == OPEN && ops && ops->start)
-        {
-            stream = STARTING;
-            stats.starts++;
-            ops->start();
-        }
-    }
-    else
-        quiet_since = current_tick | 1;
+    quiet_since = on ? 0 : (current_tick | 1);
 }
 
 static const struct pcm_bt_encoder encoder = {
@@ -174,15 +165,8 @@ void quaver_bt_a2dp_suspended(void)
 {
     if (stream == CLOSED)
         return;
-    stream = OPEN;
+    stream = OPEN;                      /* playing: poll() asks again */
     quaver_bt_avrcp_streaming(false);
-    if (playing && ops && ops->start)   /* the headphones' suspend while
-                                         * playing: ask again */
-    {
-        stream = STARTING;
-        stats.starts++;
-        ops->start();
-    }
 }
 
 void quaver_bt_a2dp_close(bool lost)
@@ -196,10 +180,20 @@ void quaver_bt_a2dp_close(bool lost)
                               : QUAVER_BT_A2DP_EV_CLOSE);
 }
 
-/* the stack's timer, about once a second: a stream quiet long enough
- * suspends */
+/* the stack's timer, five times a second, in a thread: a stream asked to
+ * start as the sink plays (again, a second later, if the start didn't
+ * come), and a stream quiet long enough suspends */
 void quaver_bt_a2dp_poll(void)
 {
+    static long asked;
+    if (playing && ops && ops->start && (stream == OPEN ||
+        (stream == STARTING && TIME_AFTER(current_tick, asked + HZ))))
+    {
+        stream = STARTING;
+        asked = current_tick;
+        stats.starts++;
+        ops->start();
+    }
     long q = quiet_since;
     if (stream == STARTED && !playing && q &&
         TIME_AFTER(current_tick, q + SUSPEND_AFTER) && ops && ops->suspend)

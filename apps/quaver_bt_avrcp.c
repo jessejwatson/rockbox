@@ -208,12 +208,19 @@ void quaver_bt_on_volume(int vol)
     send_absvol(quaver_bt_absvol_to(vol));
 }
 
+/* B-T04's: the sink at unity while the headphones have the volume. Pam's
+ * bt/sink adds it; until then (weak, absent) the sink asks
+ * quaver_bt_absvol_active() */
+void pcm_bt_set_absvol(bool on) __attribute__((weak));
+
 static void absvol_state(void)
 {
     bool on = peer_absvol && streaming;
     if (on == absvol_on)
         return;
     absvol_on = on;
+    if (pcm_bt_set_absvol)
+        pcm_bt_set_absvol(on);
     absvol_sent = -1;
     if (on)                 /* the headphones start at the player's volume */
         send_absvol(quaver_bt_absvol_to(global_status.volume));
@@ -384,7 +391,8 @@ void quaver_bt_avrcp_poll(void)
 #define SIM_IN  QUAVER_DATA_DIR "/bt-sim-avrcp"
 #define SIM_LOG QUAVER_DATA_DIR "/bt-sim.log"
 
-static void sim_log(const char *fmt, ...)
+#define sim_log quaver_bt_sim_log
+void quaver_bt_sim_log(const char *fmt, ...)
 {
     char line[160];
     va_list ap;
@@ -485,7 +493,7 @@ static void sim_reader(void)
         while (due)
         {
             int n = MIN(due, 2048ULL);
-            quaver_bt_a2dp_read(sim_buf, n);
+            quaver_bt_av_sim_data((uint8_t *)sim_buf, n * 4);
             if (fd >= 0)
                 write(fd, sim_buf, n * 4);
             done += n;
@@ -585,6 +593,11 @@ static void sim_line(char *s)
                 quaver_bt_absvol_active() ? "on" : "off", ev_count,
                 pending ? " pending" : "");
     }
+    else if (!strncmp(s, "esp ", 4))   /* into the binding's callbacks */
+    {
+        sim_log("%s", s);
+        quaver_bt_av_sim_line(s + 4);
+    }
     else if (*s)
         sim_log("? %s", s);
 }
@@ -598,8 +611,9 @@ static void sim_thread(void)
     while (1)
     {
         sleep(HZ / 5);
-        quaver_bt_avrcp_poll();         /* as the stack's 1 s timer would */
+        quaver_bt_avrcp_poll();         /* as the binding's timer would */
         quaver_bt_a2dp_poll();
+        quaver_bt_av_sim_tick();
         long a = sim_start_ack, b = sim_suspend_ack;
         if (a && TIME_AFTER(current_tick, a))
         {
