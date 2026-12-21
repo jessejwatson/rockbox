@@ -29,6 +29,7 @@
 #include "pcm_sampr.h"
 #include "pcm_sink.h"
 #include "pcm_mixer.h"
+#include "dsp-util.h"     /* clip_sample_16() */
 #ifdef SIMULATOR
 #include <time.h>
 #endif
@@ -305,6 +306,21 @@ void pcm_bt_set_encoder(const struct pcm_bt_encoder *enc)
     int irq = disable_irq_save();
     encoder = enc;
     restore_irq(irq);
+}
+
+/* absolute volume (AVRCP, B-T08): the headphones apply the volume, so the
+ * route to Bluetooth applies 0 dB. Any thread; the caller then runs
+ * setvol(), which reapplies the volume */
+static volatile bool absvol;
+
+void pcm_bt_set_absvol(bool on)
+{
+    absvol = on;
+}
+
+bool pcm_bt_absvol(void)
+{
+    return absvol;
 }
 
 void pcm_bt_get_stats(struct pcm_bt_stats *s)

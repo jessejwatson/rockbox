@@ -110,6 +110,10 @@ struct pcm_bt_stats {
 void pcm_bt_set_encoder(const struct pcm_bt_encoder *enc);
 void pcm_bt_get_stats(struct pcm_bt_stats *stats);
 unsigned long long pcm_bt_clock_us(void);
+/* absolute volume (AVRCP): while on, the route to Bluetooth applies 0 dB
+ * and the headphones the volume; call setvol() after a change */
+void pcm_bt_set_absvol(bool on);
+bool pcm_bt_absvol(void);
 /* the target's: the DAC's output (headphone amplifier) on or off, as the
  * Bluetooth sink is left or chosen; called by mixer_switch_sink() */
 void pcm_bt_target_route(bool bt);

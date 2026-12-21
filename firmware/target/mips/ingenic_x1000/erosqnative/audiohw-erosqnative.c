@@ -201,9 +201,11 @@ void audiohw_set_volume(int vol_l, int vol_r)
 #ifdef QUAVER_BLUETOOTH
     /* quaver (B-T04): to Bluetooth, the volume is software's whatever the
      * DAC (the ES9018K2M's own isn't in the path), without the line out's
-     * limit */
+     * limit; with absolute volume the headphones' (0 dB here) */
     if (bt_route)
     {
+        if (pcm_bt_absvol())
+            l = r = 0;
         l = l <= PCM5102A_VOLUME_MIN ? PCM_MUTE_LEVEL : l;
         r = r <= PCM5102A_VOLUME_MIN ? PCM_MUTE_LEVEL : r;
         pcm_set_master_volume(l, r);
