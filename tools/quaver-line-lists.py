@@ -75,15 +75,37 @@ PITCH = 36           # ... and one item further down when the last is in row +1
 
 TOP, BOTTOM = 'Jump to top', 'Jump to bottom'
 
-# PT-T04: the Pomodoro's time left in the header's middle: as wide as its
-# widest text, "4:44:44" (48 px in 13-Inter-MediumCaps; the timer goes to
-# 6 h, and 4 is the widest digit), centred on the screen, so its left edge
-# is where that text starts; the title stops POM_GAP short of it while it
-# shows. Now Playing's header (wps/quaver-line-light.320x240x16.wps) and
-# apps/quaver.c use the same.
+# PT-T04: the Pomodoro's time left in the header's middle: a box as wide as
+# its widest text, "4:44:44" (48 px in 13-Inter-MediumCaps; the timer goes
+# to 6 h, and 4 is the widest digit), centred on the screen, the text
+# centred in it. PT-T10: the title stops POM_GAP short of the widest text
+# of the time's current format, not of "4:44:44" always: under an hour
+# there's more room ("now playing · 3/12" fits beside 24:56). One title
+# viewport per format, chosen by where the time's colon is (pom_choice()),
+# so the title's width changes at 10:00 and 1:00:00 only, never each
+# second. Now Playing's header (wps/quaver-line-light.320x240x16.wps, the
+# same viewports and numbers by hand) and apps/quaver.c's box use the same.
 POM_W = 48
 POM_X = (320 - POM_W) // 2
 POM_GAP = 10
+# (title viewport, widest text, character that is ':' in that format only)
+POM_FORMATS = (('u', '4:44:44', 4), ('w', '44:44', 2), ('k', '4:44', None))
+
+
+def pom_title_w(widest):
+    """The title's width while the time shows in widest's format."""
+    left = POM_X + (POM_W - font_width('13-Inter-MediumCaps', widest)) // 2
+    return left - POM_GAP - X
+
+
+def pom_choice(other):
+    """Shows the title viewport for the time's format; other without it.
+    %if, not %?ss: %QF's value (running, paused) would pass up through
+    %ss and choose the branch."""
+    pick = '%%Vd(%s)' % POM_FORMATS[-1][0]
+    for label, _, colon in reversed(POM_FORMATS[:-1]):
+        pick = '%%?if(%%ss(%d,1,%%QF),=,:)<%%Vd(%s)|%s>' % (colon, label, pick)
+    return '%%?QF<%s|%s|%s>' % (pick, pick, other)
 
 
 def font_width(name, text):
@@ -409,16 +431,15 @@ def sbs(mode):
 # title has scrolled away (always on Home), the clock, the battery.
 # PT-T04: while a Pomodoro timer runs or is paused (%%QF: 1, 2), its time
 # left in the middle, in the clock's font and colour (paused, it stands
-# still), and the title in a narrower viewport (u) that stops short of it;
-# else the whole width (t). One or the other, chosen before either draws:
-# an empty title viewport drawn after the other would clear it.
+# still), and the title in a narrower viewport that stops short of it
+# (PT-T10: u, w, k for h:mm:ss, mm:ss, m:ss, POM_FORMATS); else the whole
+# width (t). One of them, chosen before any draws: an empty title viewport
+# drawn after another would clear it.
 %%V(318,0,1,1,-)%%Vb(%(bg)s)
-%%?QF<%%Vd(u)|%%Vd(u)|%%Vd(t)>
+%(choice)s
 %%Vl(t,16,8,200,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%?or(%%%(big)s,%%%(up)s)<|%%s%%Lt>
-%%Vl(u,16,8,%(tw)d,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
-%%?or(%%%(big)s,%%%(up)s)<|%%s%%Lt>
-%%V(%(px)d,8,%(pw)d,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
+%(titles)s%%V(%(px)d,8,%(pw)d,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%ac%%QF
 %%V(216,8,56,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%ar%%?cc<%%?St(time format)<%%cH|%%cl>:%%cM|>
@@ -436,7 +457,13 @@ def sbs(mode):
 %%V(319,0,1,1,-)%%Vb(%(bg)s)
 %%?%(home)s<%%?if(%%Qh,=,4)<%%?mp<%%?QP(1)<%%Vd(c)|%%Vd(e)>|%%?%(sound)s<|%%Vd(c)>>|%%?and(%%if(%%Qh,>,0),%%if(%%Qh,<,3))<%%?mp<%%Vd(h)|%%?%(sound)s<%%Vd(g)|%%Vd(h)>>>>>
 ''' % dict(home=HOME[1:], sound=SOUND[1:], big=title_big, up=title_up,
-           px=POM_X, pw=POM_W, tw=POM_X - POM_GAP - X, **c))
+           px=POM_X, pw=POM_W,
+           choice=pom_choice('%Vd(t)'),
+           titles=''.join('%%Vl(%s,16,8,%d,17,2)%%Vb(%s)%%Vf(%s)\n'
+                          '%%?or(%%%s,%%%s)<|%%s%%Lt>\n'
+                          % (l, pom_title_w(t), c['bg'], c['mute'],
+                             title_big, title_up)
+                          for l, t, _ in POM_FORMATS), **c))
 
     # Images first: hiding one clears its rectangle. Home's first of all: they
     # are hidden as Home closes, before the next list draws.
