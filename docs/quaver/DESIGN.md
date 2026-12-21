@@ -1859,7 +1859,9 @@ It reads *Bluetooth: Off*, *On*, or *Connected to <name>* (`quaver_bt_menu_text(
 - **Pairing:** numeric comparison asks *Does JBL Flip 5 show 482 913?* on Quaver's yes/no panel (B1-T80), with the
   six digits in two threes as phones show them. Yes pairs and connects; No leaves it unpaired.
 - **Messages:** a toast for *Connected to …* and *Disconnected from …*. *Couldn't connect to …* is a panel, because
-  B1-T79's message styling treats it as an error.
+  B1-T79's message styling treats it as an error. It's only for a connection the user asked for (B-T07): an automatic
+  reconnect that gives up says nothing more, since its *Disconnected* already showed, and the player stays
+  connectable for the headphones to come back.
 - **The selection** stays on its device as rows come and go: from Other devices to My devices after pairing, and back
   after Forget. If its row is gone, it moves to the nearest row that can be selected.
 - **BACK** leaves; hold BACK opens Now Playing; hold MENU goes Home; USB closes it, as in other lists.
@@ -1875,8 +1877,10 @@ It reads *Bluetooth: Off*, *On*, or *Connected to <name>* (`quaver_bt_menu_text(
   simulator. Two remembered devices: *AirPods Pro* connects and *Car Audio*'s connection fails. A 12 s search finds
   *JBL Flip 5*, *Sony WH-1000XM4* and *Bose SoundLink* one after another. Pairing compares 482 913. One device
   connects at a time. Turning on takes 1.2 s.
-- **The real stack side** is proposed for Pam's `apps/quaver_bt.c` (with `quaver_bt_init()`); the PR that adds it
-  defines `QUAVER_BT_STACK`, and the fake drops out.
+- **The real stack side** is B-T07's device manager, `apps/quaver_bt_devices.c` (pairing, remembered devices, the
+  reconnect policy: BLUETOOTH.md, *B-T07*), with on and off in Pam's `apps/quaver_bt.c`. `quaver.h` defines
+  `QUAVER_BT_STACK` with the Bluedroid port on the player, or with `QUAVER_BT_SIM_STACK` in the simulator (a simulated
+  stack behind the real manager), and the fake drops out.
 
 **Follow-ups, with the task that ships the stack:**
 - the companion's settings mirror (`companion/internal/devsettings`) gets `bluetooth` once the setting is in every

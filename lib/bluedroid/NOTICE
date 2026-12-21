@@ -11,9 +11,9 @@ Its files are copyright, as each file's header says:
   The Apache Software Foundation (ASF)
   Blake Felt
 
-Modified by the Quaver project: only the three files the patches in
-lib/bluedroid/patches/ change. Each change is marked "quaver (B-T03)" in the
-file and described in its patch. Every other file in idf/ is unmodified.
+Modified by the Quaver project: only the five files the patches in
+lib/bluedroid/patches/ change. Each change is marked "quaver (B-T..)", with
+its task, in the file and described in its patch. Every other file in idf/ is unmodified.
 
 lib/bluedroid/port/ (the OS layer onto Rockbox) and the build files are
 Quaver's own, under the Rockbox firmware's licence (docs/quaver/LICENSING.md).

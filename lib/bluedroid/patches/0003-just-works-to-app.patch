@@ -1,0 +1,43 @@
+quaver (B-T07): Just Works goes to the app. Upstream accepts it inside
+btc_dm.c and never tells the app, so any device that knows the address
+could pair unasked while the player is connectable. It's forwarded like
+numeric comparison, flagged just_works in cfm_req, and the app accepts it
+only for a pairing its user started (apps/quaver_bt_gap.c).
+--- a/components/bt/host/bluedroid/api/include/api/esp_gap_bt_api.h
++++ b/components/bt/host/bluedroid/api/include/api/esp_gap_bt_api.h
+@@ -465,6 +465,8 @@ typedef union {
+     struct cfm_req_param {
+         esp_bd_addr_t bda;                     /*!< remote bluetooth device address*/
+         uint32_t num_val;                      /*!< the numeric value for comparison. */
++        bool just_works;                       /*!< quaver (B-T07): Just Works: nothing
++                                                    to compare; answer it all the same */
+     } cfm_req;                                 /*!< confirm request parameter struct */
+ 
+     /**
+--- a/components/bt/host/bluedroid/btc/core/btc_dm.c
++++ b/components/bt/host/bluedroid/btc/core/btc_dm.c
+@@ -539,12 +539,10 @@ static void btc_dm_pin_req_evt(tBTA_DM_PIN_REQ *p_pin_req)
+ #if (CLASSIC_BT_INCLUDED == TRUE)
+ static void btc_dm_sp_cfm_req_evt(tBTA_DM_SP_CFM_REQ *p_cfm_req)
+ {
+-    if (p_cfm_req->just_works) {
+-        // just work, not show to users.
+-        BTA_DmConfirm(p_cfm_req->bd_addr, true);
+-        return;
+-    }
+-
++    /* quaver (B-T07): Just Works goes to the app too, flagged, instead of
++     * being accepted here: the app accepts it only for a pairing its user
++     * started, so a device that knows the address can't pair unasked
++     * while the player is connectable */
+     esp_bt_gap_cb_param_t param;
+     bt_status_t ret;
+     btc_msg_t *msg;
+@@ -558,6 +556,7 @@ static void btc_dm_sp_cfm_req_evt(tBTA_DM_SP_CFM_REQ *p_cfm_req)
+     msg->pid = BTC_PID_GAP_BT;
+     msg->act = BTC_GAP_BT_CFM_REQ_EVT;
+     param.cfm_req.num_val = p_cfm_req->num_val;
++    param.cfm_req.just_works = p_cfm_req->just_works; /* quaver (B-T07) */
+     memcpy(param.cfm_req.bda, p_cfm_req->bd_addr, ESP_BD_ADDR_LEN);
+     memcpy(msg->arg, &param, sizeof(esp_bt_gap_cb_param_t));
+ 

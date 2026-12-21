@@ -44,7 +44,8 @@ self-contained.
 | `docs/quaver/*` | These docs |
 | `firmware/export/bt_hci_transport.h`, `firmware/target/mips/ingenic_x1000/erosqnative/bt-erosqnative.c` (B-T01) | The Bluetooth controller's HCI transport for the host stack (Bluedroid, B-T03), built with `QUAVER_BLUETOOTH`: whole H4 packets out (`bt_hci_send()`) and in (`ops->recv` from an RX thread), H4 framing over the upstream X1000 UART driver (`uart-x1000.c`), HW4's power sequencing (`BT_PWR`, `BT_REG_ON`), the patch download (Download_Minidriver, the `.hcd`'s records, Launch_RAM), the baud switch, and a clean power-off (pins back to inputs). Off until `bt_hci_open()`. See BLUETOOTH.md |
 | `bluetooth/BCM43430A1.hcd`, `bluetooth/LICENCE.cypress.txt`, `bluetooth/README.txt` (B-T01) | The CYW43438's Bluetooth patch from Raspberry Pi's `bluez-firmware`, unmodified, with its Cypress licence (redistribution in object code for use with Cypress chips) and its source and hash. Not GPL. Installed to `/.rockbox/bluetooth/` only in builds with `QUAVER_BLUETOOTH` |
-| `lib/bluedroid/` (B-T03) | Bluetooth's host stack: Espressif's Bluedroid from ESP-IDF v6.1.1 (Apache-2.0, `LICENSE`, `NOTICE`), only what Classic audio needs, unmodified but for two marked patches (`patches/`); `port/` maps its FreeRTOS and ESP-IDF calls onto Rockbox's kernel, a pinned buflib allocation and files in `/.quaver/bluetooth/`. Built only with `QUAVER_BLUETOOTH`. See its README and BLUETOOTH.md |
+| `apps/quaver_bt_devices.c`, `apps/quaver_bt_gap.c`, `apps/quaver_bt_snoop.c`, `apps/quaver_bt_fakegap.c`, `tools/quaver-bt-test/` (B-T07) | Bluetooth's devices and reconnect, built with `QUAVER_BLUETOOTH`: the device manager (pairing, remembered devices in `/.quaver/bluetooth/devices.txt`, the reconnect policy), its GAP side over Bluedroid, the btsnoop debug log, the sim's simulated stack, and the manager's tests on the build machine. See BLUETOOTH.md |
+| `lib/bluedroid/` (B-T03) | Bluetooth's host stack: Espressif's Bluedroid from ESP-IDF v6.1.1 (Apache-2.0, `LICENSE`, `NOTICE`), only what Classic audio needs, unmodified but for three marked patches (`patches/`; the third, B-T07's, passes Just Works to the app); `port/` maps its FreeRTOS and ESP-IDF calls onto Rockbox's kernel, a pinned buflib allocation and files in `/.quaver/bluetooth/`. Built only with `QUAVER_BLUETOOTH`. See its README and BLUETOOTH.md |
 
 ## Edited upstream files
 
@@ -280,6 +281,7 @@ self-contained.
 | `apps/SOURCES` | B-T03 | With `QUAVER_BLUETOOTH`: `quaver_bt_stack.c` (Bluedroid on and off), and in the sim `quaver_bt_fakehci.c` (a fake controller behind `bt_hci_transport.h`) and `quaver_bt_test.c` (the sim's test hook) |
 | `apps/apps.make` | B-T03 | With `-DQUAVER_BLUETOOTH` in `EXTRA_DEFINES`: includes `lib/bluedroid/bluedroid.make` (the stack's library, with TLSF and libsetjmp, joins `CORE_LIBS`) and gives every `apps/quaver_bt_*.c` the stack's include paths. Nothing otherwise |
 | `tools/configure` | B-T03 | `--quaver-bluetooth`: adds `-DQUAVER_BLUETOOTH` to `EXTRA_DEFINES`, nothing else |
+| `apps/SOURCES` | B-T07 | With `QUAVER_BLUETOOTH`: `quaver_bt_devices.c`, `quaver_bt_gap.c`, `quaver_bt_snoop.c` and `quaver_bt_fakegap.c` (each builds only where it applies) |
 
 ## Known issues
 
