@@ -129,8 +129,9 @@ in upstream Rockbox.
 - a debug build that logs HCI to a pcap file, as the forks do, since that's how a reconnect problem gets diagnosed.
 
 **Main risks:**
-- **Licence.** Apache-2.0 code makes the firmware GPLv3 in practice. That needs an audit for GPLv2-only files and a
-  decision. Using the forks' code needs their authors' agreement. The stock `.hcd` can't simply be redistributed.
+- **Licence.** Apache-2.0 code makes the firmware GPLv3 in practice. Decided: the firmware is GPLv3 (B-T05,
+  `LICENSING.md`). The audit found three GPLv2-only files in the core to replace first, and four plugins to stop
+  shipping. Using the forks' code needs their authors' agreement. The stock `.hcd` can't simply be redistributed.
 - **The chip.** Vendor quirks in the patch load, baud switch and coexistence. HW4 is proven by the forks; HW1–3 are
   unknown.
 - **No debugger.** Only logs and HCI captures on the card. Each test means a firmware build and a reboot.
