@@ -15,7 +15,7 @@
  * the time large in its middle with POMODORO under it.
  *
  * Set: the wheel and PREV/NEXT step the time by 5 min, 5 min to the
- * maximum (Settings > Behaviour > Pomodoro maximum, 2.5 h at first; PT-T06);
+ * maximum (Settings > Behaviour > Pomodoro maximum, 2 h at first; PT-T06);
  * the ring shows its place in that range. It opens at the last time started
  * (quaver_pomodoro_mins, 25 min at first). OK starts it.
  * Running: the time left counts down and the ring empties. OK pauses and

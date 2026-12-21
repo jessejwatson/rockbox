@@ -60,7 +60,7 @@ func TestSettingsCommand(t *testing.T) {
 	if out := must("get", "pomodoro-end"); out != "Chime and fade music (default)\n" {
 		t.Fatalf("%q", out)
 	}
-	if out := must("get", "pomodoro-max"); out != "2h 30min (default)\n" {
+	if out := must("get", "pomodoro-max"); out != "2h (default)\n" {
 		t.Fatalf("%q", out)
 	}
 	if out := must("set", "pomodoro-max", "1h"); !strings.Contains(out, "Pomodoro maximum: 1h (pending") {

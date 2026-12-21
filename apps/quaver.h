@@ -319,7 +319,7 @@ void quaver_pomodoro_screen(void);   /* opens the screen; returns when the user 
 bool quaver_pomodoro_running(void);  /* a timer is running or paused */
 void quaver_pomodoro_tick(void);     /* call from quaver_action_update(); handles the end */
 /* PT-T06: the dial's maximum in minutes (Settings > Behaviour > Pomodoro
- * maximum, 30..360 in 30s, 150 by default); the dial runs 5 min to it */
+ * maximum, 30..360 in 30s, 120 by default); the dial runs 5 min to it */
 int quaver_pomodoro_max_mins(void);
 /* the setting's formatter ("2h 30min") and callback (the time last started
  * clamped to it) */
