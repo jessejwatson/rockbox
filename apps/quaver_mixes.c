@@ -12,8 +12,11 @@
  * docs/quaver/DESIGN.md, "Sound Mixes: the saved mixes".
  *
  * The file: UTF-8 text, a line a mix,
- *     <name>|<file>:<level>|<file>:<level>...
- * <file> a name in /Sounds, <level> 0..100. In a name or a
+ *     <name>[|volume=<master>]|<file>:<level>|<file>:<level>...
+ * <file> a name in /Sounds, <level> 0..100. <master> the mix's volume,
+ * 0..100 (SM-T05): written only below 100, a line without it reads as
+ * 100 (the lines before SM-T05, and readers before it skip it: a field
+ * with no ':'). In a name or a
  * file, '\' '|' ':' '#' are written "\\" "\|" "\:" "\#", a line break
  * "\n", a carriage return "\r" (any other "\x" reads as x). '#' starts a
  * comment line; blank lines and lines
@@ -55,7 +58,8 @@
 #define MX_NAME_SZ  sizeof(((struct quaver_mix *)0)->name)
 #define MX_FILE_SZ  sizeof(((struct quaver_mix_layer *)0)->file)
 #define MX_LEVEL_MAX 100    /* a layer's level, 0..100 (apps/quaver.h) */
-#define MX_LINE     (2 * MX_NAME_SZ + \
+#define MX_VOLUME   "volume="  /* SM-T05: the mix's volume's field */
+#define MX_LINE     (2 * MX_NAME_SZ + (sizeof(MX_VOLUME) + 4) + \
                      QUAVER_MIX_MAX_LAYERS * (2 * MX_FILE_SZ + 6) + 4)
 
 /* Escapes s onto *p (not past end); false if it didn't fit */
@@ -89,6 +93,13 @@ static bool mx_format(const struct quaver_mix *m, char *buf, size_t size)
         return false;
     if (!mx_put(&p, end, m->name))
         return false;
+    if (m->master < MX_LEVEL_MAX)   /* SM-T05: 100 needs no field */
+    {
+        int n = snprintf(p, end - p, "|" MX_VOLUME "%d", (int)m->master);
+        if (n < 0 || n >= end - p)
+            return false;
+        p += n;
+    }
     for (int i = 0; i < m->count; i++)
     {
         const struct quaver_mix_layer *l = &m->layer[i];
@@ -186,6 +197,7 @@ static bool mx_parse(char *line, struct quaver_mix *m)
     if (!strncmp(s, "\xef\xbb\xbf", 3))
         s += 3;     /* a BOM, from an editor on the computer */
     memset(m, 0, sizeof(*m));
+    m->master = MX_LEVEL_MAX;       /* SM-T05: no volume field, 100 */
     if (*s == '#')
         return false;
     mx_copy(m->name, mx_unescape(mx_field(&s), NULL), MX_NAME_SZ);
@@ -194,6 +206,13 @@ static bool mx_parse(char *line, struct quaver_mix *m)
     while (s)
     {
         char *file = mx_unescape(mx_field(&s), &rest);
+        if (!rest && !strncmp(file, MX_VOLUME, sizeof(MX_VOLUME) - 1))
+        {
+            int master = mx_level(file + sizeof(MX_VOLUME) - 1);
+            if (master >= 0)
+                m->master = master;
+            continue;
+        }
         int level = rest ? mx_level(rest) : -1;
         if (level < 0 || !*file || m->count >= QUAVER_MIX_MAX_LAYERS)
             continue;
@@ -395,6 +414,7 @@ int quaver_mixes_save(int i, const struct quaver_mix *m)
     lock();
     load();
     if (!m->name[0] || m->count < 0 || m->count > QUAVER_MIX_MAX_LAYERS ||
+        m->master > MX_LEVEL_MAX ||
         !memchr(m->name, '\0', MX_NAME_SZ) || name_taken(m->name, i) ||
         (i == -1 ? count >= QUAVER_MIXES_MAX : i < 0 || i >= count))
         goto out;
