@@ -2707,6 +2707,10 @@ const struct settings_list settings[] = {
                 LANG_QUAVER_POMODORO_MAX, 120, "pomodoro maximum", UNIT_MIN,
                 30, 360, 30, quaver_pomodoro_max_format, NULL,
                 quaver_pomodoro_max_changed),
+    /* quaver: Behaviour > Keep screen on during Pomodoro (PT-T16): while a
+     * timer runs and its screen is open; Off by default */
+    OFFON_SETTING(0, quaver_pomodoro_keep_on, LANG_QUAVER_POMODORO_KEEP_ON,
+                  false, "pomodoro keep screen on", NULL),
 #endif /* QUAVER */
 
 #if defined(DX50) || defined(DX90)

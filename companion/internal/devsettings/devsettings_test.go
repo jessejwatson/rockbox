@@ -123,6 +123,9 @@ func TestValidate(t *testing.T) {
 		{"pomodoro maximum", "30min", "30"},
 		{"pomodoro maximum", "6h", "360"},
 		{"pomodoro maximum", "90", "90"},
+		{"pomodoro keep screen on", "Yes", "on"}, // PT-T16: the player's labels, or off/on
+		{"pomodoro keep screen on", "no", "off"},
+		{"pomodoro keep screen on", "on", "on"},
 		{"font", "/.rockbox/fonts/15-Inter.fnt", "/.rockbox/fonts/15-Inter.fnt"},
 	}
 	for _, c := range ok {
@@ -152,6 +155,7 @@ func TestValidate(t *testing.T) {
 		{"pomodoro maximum", "0"},
 		{"pomodoro maximum", "390"},
 		{"pomodoro maximum", "7h"},
+		{"pomodoro keep screen on", "always"},
 		{"foreground color", "red"},
 		{"no such setting", "1"},
 		{"font", "a\nb"},
@@ -491,12 +495,13 @@ func TestPowerButton(t *testing.T) {
 	}
 }
 
-// PT-T01, PT-T06: Behaviour > Pomodoro end and Pomodoro maximum, after
-// Auto Power Off (the player's Sleep Timer between them isn't a .cfg
-// setting) and before Scrolling, with the player's labels and defaults, and
+// PT-T01, PT-T06, PT-T16: Behaviour > Pomodoro end, Pomodoro maximum and
+// Keep screen on during Pomodoro, after Auto Power Off (the player's Sleep
+// Timer between them isn't a .cfg setting) and before Scrolling, with the player's labels and defaults, and
 // the firmware's values queued for the player.
 func TestPomodoro(t *testing.T) {
-	for key, name := range map[string]string{"pomodoro-end": "pomodoro end", "pomodoro-max": "pomodoro maximum"} {
+	for key, name := range map[string]string{"pomodoro-end": "pomodoro end", "pomodoro-max": "pomodoro maximum",
+		"pomodoro-screen-on": "pomodoro keep screen on"} {
 		if got, err := Resolve(key); err != nil || got != name {
 			t.Fatalf("%s: %q %v", key, got, err)
 		}
@@ -509,8 +514,14 @@ func TestPomodoro(t *testing.T) {
 	if !ok || max.Section != "Behaviour" || max.Label != "Pomodoro maximum" || !max.Quaver {
 		t.Fatalf("%+v", max)
 	}
+	on, ok := LookupItem("pomodoro keep screen on")
+	if !ok || on.Section != "Behaviour" || on.Label != "Keep screen on during Pomodoro" || !on.Quaver ||
+		on.Default != "off" || on.Show("off") != "No" || on.Show("on") != "Yes" {
+		t.Fatalf("%+v", on)
+	}
 	i := slices.IndexFunc(Items, func(x Item) bool { return x.Key == "pomodoro-end" })
-	if i < 1 || Items[i-1].Key != "auto-power-off" || Items[i+1].Key != "pomodoro-max" || Items[i+2].Key != "scrolling" {
+	if i < 1 || Items[i-1].Key != "auto-power-off" || Items[i+1].Key != "pomodoro-max" ||
+		Items[i+2].Key != "pomodoro-screen-on" || Items[i+3].Key != "scrolling" {
 		t.Fatalf("order at %d", i)
 	}
 	if end.Default != "chime and fade" || end.Show(end.Default) != "Chime and fade music" ||

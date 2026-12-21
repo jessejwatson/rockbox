@@ -63,6 +63,7 @@
 #include "action.h"
 #include "button.h"
 #include "lcd.h"
+#include "backlight.h"     /* is_backlight_on(), PT-T16 */
 #include "font.h"
 #include "viewport.h"
 #include "settings.h"
@@ -904,6 +905,28 @@ static void header_again(bool force)
     lcd_set_viewport(&sc.vp);
 }
 
+/* PT-T16: Behaviour > Keep screen on during Pomodoro. While a timer runs
+ * (not paused, not ended) and this screen is open, the backlight's own
+ * timeout is restarted each second, so it never runs out; the user's
+ * timeout itself is never changed, so there's nothing to put back: on
+ * leaving, pausing or the end it just runs out from the last restart.
+ * Through quaver_screen_wake() (apps/action.c), not backlight_on() alone:
+ * it also tells the screen-off logic (quaver_screen_was_off()) the screen
+ * is lit, else the next button, 5 s after the last, would be taken as a
+ * wake and eaten. Only while the backlight is on: a screen turned off by
+ * hand (the power button, UTL-T25, which keeps it off and locked) or
+ * opened dark by the 30 s return stays off, and "Never" isn't overridden. */
+static void keep_screen_on(void)
+{
+    static long last;
+    if (!global_settings.quaver_pomodoro_keep_on || pt.state != POM_RUNNING
+        || is_keys_locked()     /* screen off and lock: kept dark */
+        || !is_backlight_on(true) || !TIME_AFTER(current_tick, last + HZ))
+        return;
+    last = current_tick;
+    quaver_screen_wake();
+}
+
 void quaver_pomodoro_screen(void)
 {
     struct viewport *last;
@@ -949,6 +972,7 @@ void quaver_pomodoro_screen(void)
         }
         lcd_was_on = lcd_on;
 #endif
+        keep_screen_on();
         long now = pt.state == POM_IDLE ? idx : (ticks_left() + HZ - 1) / HZ;
         if (redraw || now != shown || pt.state != shown_state)
         {

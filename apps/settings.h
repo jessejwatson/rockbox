@@ -986,6 +986,8 @@ struct user_settings
     int quaver_pomodoro_mins;
     /* quaver: the Pomodoro's maximum, minutes (30..360 in 30s, PT-T06) */
     int quaver_pomodoro_max;
+    /* quaver: keep the screen on while a timer runs on its screen (PT-T16) */
+    bool quaver_pomodoro_keep_on;
 #endif
 };
 

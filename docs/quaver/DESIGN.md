@@ -5079,6 +5079,41 @@ screen off with POWER on a list, the return after 30 s (the window black), then 
 list's frozen time (*24:49* over a ring at 24:10); now the clock and battery. *Stop the timer?* Yes: the clock and
 battery.
 
+## Player: keep the screen on during a Pomodoro (PT-T16)
+
+User: *"allow the user to configure no display sleep while a pomodoro is running and while on the pomodoro screen - off
+by default."* Settings → Behaviour → *Keep screen on during Pomodoro*, after *Pomodoro maximum*: No (the default) or
+Yes (`OFFON_SETTING quaver_pomodoro_keep_on`, `"pomodoro keep screen on"` in `config.cfg`; the companion's
+`pomodoro-screen-on`).
+
+**When.** Only while both: a timer runs (not paused, not stopped, not ended) and the Pomodoro screen is open.
+`keep_screen_on()` (`apps/quaver_pomodoro.c`), in the screen's loop, restarts the backlight's timeout once a second.
+The user's *Screen Timeout* itself is never changed, so nothing needs putting back: leave the screen, pause, stop, or
+let the timer end, and the timeout runs from the last restart, at most a second earlier. The end still lights the
+screen as before (PT-T07).
+
+**Through `quaver_screen_wake()`, not `backlight_on()` alone.** UTL-T25's screen-off logic (`quaver_screen_was_off()`
+in `apps/action.c`) takes the screen as off once the timeout has passed since the last button or the last
+`quaver_screen_wake()`, so that first press only wakes it. With `backlight_on()` alone, OK 5 s after the last button
+was eaten as a wake (seen in the simulator: the timer didn't pause). `quaver_screen_wake()` records the wake as well.
+
+**Not against the user.** It does nothing if the backlight is off (`is_backlight_on(true)`): a screen turned off with
+POWER (*Screen Off*), the screen opened dark by the 30 s return (PT-T02), or *Screen Timeout* Never. It also does
+nothing while the keys are locked (*Screen Off and Lock*, `is_keys_locked()`), where `quaver_screen_wake()` would light
+the screen through the lock. Without that check, the screen lit again within seconds of POWER in the simulator.
+
+**Checked** in the simulator, *Screen Timeout* 5 s:
+- Off (the default): a running timer's screen goes dark after 5 s.
+- On:
+  - Running: still lit at 12 and 22 s, and OK then pauses at once.
+  - Paused: dark within 8 s.
+  - Resumed: lit at 12 s.
+  - BACK to Home: dark within 8 s.
+  - POWER with *Screen Off and Lock*: dark, and still dark 15 s later. POWER again: lit, kept on again, and OK pauses.
+  - POWER with *Screen Off*: dark, and still dark 15 s later.
+  - A 5 min timer: lit 4 min in. After the end, the timer is idle (5:00) and the screen dark, on the usual timeout.
+- The menu row, its No / Yes (No by default). The companion: `go test ./...` (the setting's labels, values, order).
+
 ## Player: Mixes, several Sounds at once (SM-T01)
 
 A mix plays any number of Sounds at once (up to `QUAVER_MIX_MAX_LAYERS`), each at its own level (0–100), mixed live
