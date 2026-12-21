@@ -40,6 +40,9 @@
 #include "gpio-ingenic.h"
 #include "uart-x1000.h"
 #include "power-erosqnative.h"
+#include "thread.h"
+#include "file.h"
+#include "core_alloc.h"
 #include "bt_hci_transport.h"
 
 #define PORT            PORT_UART0
@@ -58,9 +61,17 @@ static bool uart_on;
 static int cur_baud;
 static bt_hci_trace_fn trace;
 
-/* What goes out, for the UART's DMA: a type byte, then at most an ACL
- * header and 1021 bytes (a command is at most 3 + 255) */
-static uint8_t txbuf[1 + 4 + 1021] __attribute__((aligned(32)));
+/* What goes out, for the UART's DMA: a whole H4 packet */
+static uint8_t txbuf[BT_HCI_MAX_PACKET] __attribute__((aligned(32)));
+static struct mutex tx_mtx;
+static bool tx_busy, tx_wanted;     /* a send in flight; can_send said no */
+
+/* The RX thread, while opened with ops */
+static const struct bt_hci_ops *rx_ops;
+static volatile bool rx_run;
+static unsigned int rx_thread_id;
+static long rx_stack[DEFAULT_STACK_SIZE / sizeof(long)];
+static uint8_t rxbuf[BT_HCI_MAX_PACKET];
 
 void bt_hci_default_options(struct bt_hci_options *o)
 {
@@ -281,10 +292,37 @@ static int load_patch(const uint8_t *p, size_t len, bt_hci_step_fn step)
     return BT_ERR_PATCH;        /* no Launch_RAM at the end */
 }
 
+/* --- the RX thread ---------------------------------------------------- */
+
+static void rx_thread(void)
+{
+    while (rx_run)
+    {
+        uint8_t t;
+        /* a short timeout, so a close is noticed */
+        int n = receive_raw(&t, rxbuf + 1, sizeof(rxbuf) - 1, HZ / 10);
+        if (n > 0 && rx_ops && rx_ops->recv)
+        {
+            rxbuf[0] = t;
+            rx_ops->recv(rxbuf, n + 1);
+        }
+    }
+    thread_exit();
+}
+
+static void rx_stop(void)
+{
+    if (!rx_ops)
+        return;
+    rx_run = false;
+    thread_wait(rx_thread_id);
+    rx_ops = NULL;
+}
+
 /* --- open, close -------------------------------------------------------- */
 
-int bt_hci_open(const uint8_t *patch, size_t patch_len,
-                const struct bt_hci_options *opt, bt_hci_step_fn step)
+int bt_hci_open_ex(const struct bt_hci_ops *ops, const struct bt_hci_options *opt,
+                   const uint8_t *patch, size_t patch_len, bt_hci_step_fn step)
 {
     struct bt_hci_options defaults;
     uint8_t ret[16];
@@ -299,6 +337,8 @@ int bt_hci_open(const uint8_t *patch, size_t patch_len,
         bt_hci_default_options(&defaults);
         opt = &defaults;
     }
+    mutex_init(&tx_mtx);
+    tx_busy = tx_wanted = false;
 
     if (step)
         step("power on");
@@ -354,6 +394,20 @@ int bt_hci_open(const uint8_t *patch, size_t patch_len,
             goto fail;
     }
 
+    if (ops)
+    {
+        rx_ops = ops;
+        rx_run = true;
+        rx_thread_id = create_thread(rx_thread, rx_stack, sizeof(rx_stack), 0,
+                                     "bt hci rx" IF_PRIO(, PRIORITY_PLAYBACK)
+                                     IF_COP(, CPU));
+        if (!rx_thread_id)
+        {
+            rx_ops = NULL;
+            r = BT_ERR_NO_MEM;
+            goto fail;
+        }
+    }
     is_open = true;
     return BT_OK;
 
@@ -362,23 +416,78 @@ fail:
     return r;
 }
 
+/* the patch from the card, into memory taken only while it loads; no file:
+ * the controller's ROM only */
+int bt_hci_open(const struct bt_hci_ops *ops)
+{
+    if (is_open)
+        return BT_ERR_STATE;
+    int fd = open(BT_HCI_PATCH_FILE, O_RDONLY);
+    if (fd < 0)
+        return bt_hci_open_ex(ops, NULL, NULL, 0, NULL);
+
+    off_t size = lseek(fd, 0, SEEK_END);
+    lseek(fd, 0, SEEK_SET);
+    if (size <= 0 || size > 256 * 1024)
+    {
+        close(fd);
+        return BT_ERR_PATCH;
+    }
+    int h = core_alloc(size);
+    if (h <= 0)
+    {
+        close(fd);
+        return BT_ERR_NO_MEM;
+    }
+    uint8_t *patch = core_get_data_pinned(h);
+    ssize_t len = read(fd, patch, size);
+    close(fd);
+    int r = len == size ? bt_hci_open_ex(ops, NULL, patch, len, NULL)
+                        : BT_ERR_PATCH;
+    core_put_data_pinned(patch);
+    core_free(h);
+    return r;
+}
+
 void bt_hci_close(void)
 {
+    rx_stop();
     power_down();
 }
 
 /* --- the API ------------------------------------------------------------ */
 
-int bt_hci_send(uint8_t type, const uint8_t *data, size_t len, int timeout)
+bool bt_hci_can_send(void)
+{
+    if (tx_busy)
+    {
+        tx_wanted = true;
+        return false;
+    }
+    return true;
+}
+
+int bt_hci_send(const uint8_t *h4, size_t len)
 {
     if (!is_open)
         return BT_ERR_STATE;
-    return send_raw(type, data, len, timeout);
+    if (len < 1)
+        return BT_ERR_FORMAT;
+    mutex_lock(&tx_mtx);
+    tx_busy = true;
+    int r = send_raw(h4[0], h4 + 1, len - 1, HZ);
+    tx_busy = false;
+    bool wanted = tx_wanted;
+    tx_wanted = false;
+    mutex_unlock(&tx_mtx);
+    if (wanted && rx_ops && rx_ops->can_send)
+        rx_ops->can_send();
+    return r;
 }
 
 int bt_hci_receive(uint8_t *type, uint8_t *buf, size_t size, int timeout)
 {
-    if (!is_open)
+    if (!is_open || rx_ops)
         return BT_ERR_STATE;
     return receive_raw(type, buf, size, timeout);
 }
@@ -386,7 +495,7 @@ int bt_hci_receive(uint8_t *type, uint8_t *buf, size_t size, int timeout)
 int bt_hci_command(uint16_t opcode, const uint8_t *params, uint8_t plen,
                    uint8_t *ret, size_t retsize, int timeout)
 {
-    if (!is_open)
+    if (!is_open || rx_ops)
         return BT_ERR_STATE;
     return command_raw(opcode, params, plen, ret, retsize, timeout);
 }

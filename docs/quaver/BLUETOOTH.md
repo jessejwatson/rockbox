@@ -165,16 +165,25 @@ The first step, before any host stack: our own transport to the controller, and 
 Written from the HCI specification and the X1000's registers. Nothing is copied from the community forks, which have
 no licence.
 
-**Transport.** `firmware/export/bt_hci_transport.h` is a small API a host stack will sit on later:
+**Built with `QUAVER_BLUETOOTH`**, an `EXTRA_DEFINES` flag (the team's convention for all the Bluetooth work). Normal
+builds don't have it, so none of this is in them. `tools/quaver-release.sh` adds it when `QUAVER_EXTRA_DEFINES` says so,
+or when the branch has a `tools/quaver-build-defines` file, which only a `test/*` branch carries.
+
+**Transport.** `firmware/export/bt_hci_transport.h` is the seam the host stack (Bluedroid, B-T03) sits on, its shape
+agreed with Jim:
 
 | Call | What |
 | --- | --- |
-| `bt_hci_open()` | Power on, reset, patch, reset, baud switch |
-| `bt_hci_close()` | Power off |
-| `bt_hci_send()` | Send one H4 packet |
-| `bt_hci_receive()` | Read one whole H4 packet, with a timeout |
-| `bt_hci_command()` | Send a command and wait for its Command Complete or Command Status |
-| `bt_hci_set_trace()` | Every packet in and out, for a log |
+| `bt_hci_open(ops)` | Power on, reset, the patch from `/.rockbox/bluetooth/BCM43430A1.hcd`, reset, baud switch. Then whole H4 packets go to `ops->recv` from an RX thread ("bt hci rx", never an interrupt), one per call |
+| `bt_hci_close()` | Power off; the RX thread is stopped, so no callbacks come after it returns |
+| `bt_hci_send(h4, len)` | One whole H4 packet, type byte first; blocks until it's out; safe from any thread |
+| `bt_hci_can_send()` | False only while another send is in flight (`ops->can_send` is called when it's done) |
+| `bt_hci_present()` | A supported controller is fitted |
+
+For bring-up and tests, `bt_hci_open_ex()` takes options, a progress callback and the patch. Opened without `ops`,
+there's no RX thread: `bt_hci_receive()` reads one whole packet and `bt_hci_command()` sends a command and waits for its
+Command Complete or Status. `bt_hci_set_trace()` sees every packet in and out. The simulator gets a fake controller
+behind the same header (Jim, B-T03).
 
 Its implementation for HW4, `firmware/target/mips/ingenic_x1000/erosqnative/bt-erosqnative.c`:
 
@@ -215,7 +224,8 @@ normal builds show nothing.
 
 1. Check the hardware revision: *System > Debug (Keep Out) > Device data* must say "Hardware Revision: 4".
 2. Install the test build: unzip `quaver-…-erosq.zip` from the `test/bt-bringup` branch's CI run (Actions → the run →
-   Artifacts) to the card, as for any update, or with `quaver install --zip`.
+   Artifacts) to the card, as for any update, or with `quaver install --zip`. That branch is this one plus a
+   `tools/quaver-build-defines` file with `-DQUAVER_BLUETOOTH`, so its build has the test; normal builds don't.
 3. On the card, create an empty file `/.rockbox/bluetooth/test` (the folder is already there, with
    `BCM43430A1.hcd` in it).
 4. On the player: *System > Debug (Keep Out) > Bluetooth test*. It takes about 10–15 s: messages show each step, then

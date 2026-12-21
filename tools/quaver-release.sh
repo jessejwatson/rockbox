@@ -51,6 +51,20 @@ if [ ! -f Makefile ]; then
     "$ROOT/tools/configure" --target=erosqnative --type=n >/dev/null
 fi
 grep -q 'erosqnative' Makefile || { echo "$BUILD is not an erosqnative build" >&2; exit 1; }
+# Extra defines for a feature still in development (B-T01), e.g.
+# -DQUAVER_BLUETOOTH: from QUAVER_EXTRA_DEFINES, or the file
+# tools/quaver-build-defines, which only a test/* branch carries. Added to
+# the build directory's EXTRA_DEFINES once.
+EXTRA=${QUAVER_EXTRA_DEFINES:-}
+if [ -z "$EXTRA" ] && [ -f "$ROOT/tools/quaver-build-defines" ]; then
+    EXTRA=$(grep -v '^#' "$ROOT/tools/quaver-build-defines" | tr '\n' ' ')
+fi
+for d in $EXTRA; do
+    case "$d" in -D[A-Za-z_]*) ;; *) echo "bad define '$d'" >&2; exit 1 ;; esac
+    grep -q -- "^export EXTRA_DEFINES=.*$d\( \|\$\)" Makefile \
+        || sed -i.bak "s/^export EXTRA_DEFINES=\(.*\)\$/export EXTRA_DEFINES=\1 $d/" Makefile
+    echo "extra define: $d"
+done
 start=$(date +%s)
 make -j"$JOBS"
 echo "firmware compiled in $(( $(date +%s) - start )) s"
