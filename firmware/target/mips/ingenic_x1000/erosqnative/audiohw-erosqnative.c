@@ -158,6 +158,37 @@ void audiohw_set_frequency(int fsel)
     aic_enable_i2s_bit_clock(true);
 }
 
+#ifdef QUAVER_BLUETOOTH
+/* quaver (B-T04): Bluetooth is the sink (firmware/pcm_sink_bt.c) */
+static bool bt_route = false;
+
+/* The headphone amplifier off while Bluetooth is the sink, on again after:
+ * muted first and unmuted last, in audiohw_close()'s and audiohw_init()'s
+ * order, so neither clicks. Then the volume for the new route. */
+void pcm_bt_target_route(bool bt)
+{
+    if (bt == bt_route)
+        return;
+    if (bt)
+    {
+        gpio_set_level(GPIO_STEREOSW_MUTE, 1);
+        mdelay(10);
+        gpio_set_level(GPIO_HPAMP_SHDN, 0);
+        gpio_set_level(GPIO_HPAMP_POWER, 0);
+    }
+    else
+    {
+        gpio_set_level(GPIO_HPAMP_POWER, 1);
+        mdelay(10);
+        gpio_set_level(GPIO_HPAMP_SHDN, 1);
+        mdelay(10);
+        gpio_set_level(GPIO_STEREOSW_MUTE, 0);
+    }
+    bt_route = bt;
+    eros_qn_set_outputs();
+}
+#endif
+
 void audiohw_set_volume(int vol_l, int vol_r)
 {
     int l, r;
@@ -166,6 +197,19 @@ void audiohw_set_volume(int vol_l, int vol_r)
 
     l = vol_l;
     r = vol_r;
+
+#ifdef QUAVER_BLUETOOTH
+    /* quaver (B-T04): to Bluetooth, the volume is software's whatever the
+     * DAC (the ES9018K2M's own isn't in the path), without the line out's
+     * limit */
+    if (bt_route)
+    {
+        l = l <= PCM5102A_VOLUME_MIN ? PCM_MUTE_LEVEL : l;
+        r = r <= PCM5102A_VOLUME_MIN ? PCM_MUTE_LEVEL : r;
+        pcm_set_master_volume(l, r);
+        return;
+    }
+#endif
 
 #if (defined(HAVE_HEADPHONE_DETECTION) && defined(HAVE_LINEOUT_DETECTION))
     /* Due to the hardware's detection method, make the Line-Out

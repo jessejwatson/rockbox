@@ -819,6 +819,9 @@ void quaver_init(void)
     /* the USB status block: there, and no old sync shown (UTL-T13) */
     quaver_usb_status_reset();
     quaver_battery_check(); /* DB-T09 */
+#ifdef QUAVER_BLUETOOTH
+    quaver_bt_init();       /* B-T04: Bluetooth's sink, its stub encoder */
+#endif
     /* The Sleep Timer setting (Behaviour, the Now Playing menu) shows the
      * timer, which doesn't survive a restart: Off, or the startup timer if
      * one was started */

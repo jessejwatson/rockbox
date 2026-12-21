@@ -547,6 +547,9 @@ sound.c
 pcm_sampr.c
 pcm.c
 pcm_mixer.c
+#ifdef QUAVER_BLUETOOTH
+pcm_sink_bt.c   /* quaver (B-T04): the Bluetooth sink */
+#endif
 #ifdef WANT_SWVOL
 pcm_sw_volume.c
 #endif /* WANT_SWVOL */

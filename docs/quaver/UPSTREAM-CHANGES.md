@@ -40,6 +40,7 @@ self-contained.
 | `icons/quaver_*.16x16.bmp` | Monochrome icon strips (from public-domain Tango) |
 | `wps/quaver-{light,dark}.320x240x16.{wps,sbs}`, `wps/quaver-{light,dark}/` | The two themes |
 | `docs/quaver/*` | These docs |
+| `firmware/pcm_sink_bt.c`, `apps/quaver_bt.c` | B-T04: the Bluetooth sink and its app side (route, disconnect policy, stub encoder and test). Built only with `QUAVER_BLUETOOTH` (an extra define at build time, `EXTRA_DEFINES`; no config file sets it) |
 
 ## Edited upstream files
 
@@ -260,6 +261,13 @@ self-contained.
 | `apps/bookmark.c` | B1-T83 | Under `#ifdef QUAVER`: `#include "quaver.h"`, and one line in `select_bookmark()` after `gui_synclist_init()`: `quaver_list_options_bind(&list, quaver_options_every, NULL)` |
 | `apps/shortcuts.c` | B1-T83 | Under `#ifdef QUAVER`, one line in `do_shortcut_menu()` after the action callback is set: `quaver_list_options_bind(NULL, quaver_options_every, (const void *)shortcut_menu_get_action)` (a simplelist: bound by its callback) |
 | `apps/gui/bitmap/list-skinned.c` | B1-T86 | **Upstreamable bug fix, not behind `QUAVER`**: `skinlist_set_cfg()` kept the list's cfg (`listcfg[]`) as a raw pointer into its skin's buffer, which is a plain `core_alloc()` and so movable. A buflib compaction (a database commit's `core_alloc_maximum()` at power on) moved the buffer before the skin rendered again, and the next list draw loaded through the stale pointer: an Address Error in `skinlist_draw()` on the Eros Q. The cfg is now kept as its skin's `wps_data` (static) and an offset into that skin's buffer (`OFFSETTYPE`, `PTRTOSKINOFFSET()`), and found again at each use (`get_listcfg()`, `SKINOFFSETTOPTR(get_skin_buffer(...))`), as the rest of the skin engine keeps things in that buffer. Includes `skin_buffer.h` for `INVALID_OFFSET`. See DESIGN.md, *The list's skin settings after a commit* |
+| `firmware/export/pcm_sink.h` | B-T04 | Under `#ifdef QUAVER_BLUETOOTH`: `PCM_SINK_BT` in `enum pcm_sink_ids` (after the iAP sink, before `PCM_SINK_NUM`), `bt_pcm_sink`'s extern, and the Bluetooth sink's interface (`struct pcm_bt_encoder`, `struct pcm_bt_stats`, `pcm_bt_set_encoder()`, `pcm_bt_get_stats()`, `pcm_bt_clock_us()`, `pcm_bt_target_route()`). Also `#include <stdbool.h>` for them |
+| `firmware/pcm.c` | B-T04 | Under `#ifdef QUAVER_BLUETOOTH`: `[PCM_SINK_BT] = &bt_pcm_sink` in `sinks[]`, as the iAP sink is registered |
+| `firmware/pcm_mixer.c` | B-T04 | Under `#ifdef QUAVER_BLUETOOTH`, in `mixer_switch_sink()`: the old sink locked while `pcm_switch_sink()` swaps it; the mixer told its prepared frame has started when the new sink has software volume (else that frame played twice, 23 ms, at each switch: stock's switch path, the iAP sink's too); the channels' buffers remade only when the rate changes; and `pcm_bt_target_route()` (the headphone amplifier off for Bluetooth, on again before the DAC plays). Without the define, unchanged |
+| `firmware/SOURCES` | B-T04 | `pcm_sink_bt.c` under `#ifdef QUAVER_BLUETOOTH` |
+| `firmware/target/mips/ingenic_x1000/erosqnative/audiohw-erosqnative.c` | B-T04 | Under `#ifdef QUAVER_BLUETOOTH`: `pcm_bt_target_route()`, the headphone amplifier muted and powered down while Bluetooth is the sink, powered and unmuted after, in `audiohw_close()`'s and `audiohw_init()`'s order; and in `audiohw_set_volume()`, while it's Bluetooth, the volume through software volume (`pcm_set_master_volume()`) whichever DAC, without the line out's limit |
+| `apps/SOURCES` | B-T04 | `quaver_bt.c` under `#ifdef QUAVER_BLUETOOTH` |
+| `apps/quaver.c` | B-T04 | Under `#ifdef QUAVER_BLUETOOTH`, one line in `quaver_init()`: `quaver_bt_init()` |
 
 ## Known issues
 

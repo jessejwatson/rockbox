@@ -447,10 +447,51 @@ bool mixer_switch_sink(enum pcm_sink_ids sink)
     if(pcm_current_sink() == sink)
         return true;
 
+#ifdef QUAVER_BLUETOOTH
+    /* quaver (B-T04): the DAC's output on before it plays again */
+    if(sink != PCM_SINK_BT)
+        pcm_bt_target_route(false);
+
+    /* Playing, stock's pcm_switch_sink() starts the new sink with a frame
+       it asks the mixer for, without telling the mixer it started; with
+       software volume, pcm.c then asks again and gets the same frame: 23 ms
+       played twice, and the one after skipped, at every switch (the iAP
+       sink's too). Instead: stopped, switched, and started again from the
+       frame the mixer has prepared, as mixer_start_pcm() starts it. What
+       the old sink hadn't played yet is the gap (a frame or two). */
+    unsigned int was = pcm_get_frequency();
+    bool playing = pcm_is_playing();
+    if(playing)
+        pcm_play_stop();
+    if(!pcm_switch_sink(sink))
+        return false;
+    if(playing)
+    {
+        pcm_play_lock();
+        void *start = downmix_buf[downmix_index];
+        size_t size = next_size;
+        if(size)
+        {
+            mixer_buffer_callback(PCM_DMAST_STARTED);   /* the one after */
+            pcm_play_data(mixer_pcm_callback, mixer_buffer_callback,
+                          start, size);
+        }
+        pcm_play_unlock();
+    }
+
+    /* the channels' buffers remade only for another rate: the same rate,
+       they carry on where they were */
+    if(pcm_get_frequency() != was)
+        mixer_handle_sampr_change(SAMPR_NUM(pcm_get_frequency()));
+
+    if(sink == PCM_SINK_BT)
+        pcm_bt_target_route(true);  /* the headphone amplifier off */
+#else
     if(!pcm_switch_sink(sink))
         return false;
 
     mixer_handle_sampr_change(SAMPR_NUM(pcm_get_frequency()));
+#endif
     return true;
 }
 

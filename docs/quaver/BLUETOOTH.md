@@ -144,6 +144,69 @@ in upstream Rockbox.
 Rockbox) about the Bluedroid port's status and licence. Decide the GPLv3 question. Then build phase 1 on that port
 with Quaver's UI and the reconnect policy above, and test it with the user's AirPods Pro before going further.
 
+## 5. The Bluetooth sink (B-T04)
+
+The first piece of phase 1, and the only one without the radio: the route from Rockbox's mixer to an encoder. It
+builds only with `QUAVER_BLUETOOTH`, an extra define given at build time (`EXTRA_DEFINES`, as `tools/configure`
+writes it in the build's `Makefile`). No config file sets it, so a normal build is unchanged. The A2DP side will
+register SBC and the link; until then a stub stands in.
+
+**Where it sits.** Rockbox already has sinks (`firmware/export/pcm_sink.h`): the DAC's (`builtin_pcm_sink`) and,
+upstream, the iAP USB one. `mixer_switch_sink()` moves the mixer's output from one to another. Bluetooth is a third,
+`PCM_SINK_BT` (`firmware/pcm_sink_bt.c`). Everything above the sink is unchanged, so all of it follows the sink:
+playback, a mix's layers (`PCM_MIXER_CHAN_QUAVER`), the Pomodoro's chime and beeps (`PCM_MIXER_CHAN_BEEP`), and
+their levels.
+
+**The encoder hook** (`pcm_bt_set_encoder()`):
+
+| | |
+| --- | --- |
+| `write(frames, count)` | 16-bit interleaved stereo at 44.1 kHz, after software volume. Called in the pacer's interrupt, so it should queue the frames, not block |
+| `room()` | How many frames it can take now: the link's credits. Leave it `NULL` to take everything that's due |
+| `started(playing)` | Optional. Playback to it started, or stopped (a gap follows) |
+
+`pcm_bt_get_stats()` counts the frames sent, the silent ones, underruns, ticks held back and clock restarts.
+
+**Paced by the link, not the I2S clock.** The DAC's sink is pulled by its DMA at the I2S clock; this one has no clock
+of its own. A tick task (every 10 ms) works out from a microsecond clock (the X1000's OST; the simulator's monotonic
+clock) how many frames are due since playback started. It sends that many, or as many as `room()` allows. The count
+is exact (a whole second's frames move the start on), so there's no drift over any length of time, and tick jitter
+only changes how many go in one tick.
+
+- **Overrun** (the link takes less): what's held back stays due and goes on the next ticks. The mixer's own frame is
+  the only buffer, so a short stall costs nothing. If the link falls more than 100 ms behind
+  (`PCM_BT_MAX_DEBT`), the clock starts again from there instead of bursting. Nothing is dropped; playback was
+  simply that much slower.
+- **Underrun** (the mixer has nothing: playback stopped within a tick): the rest of the tick is silence, so the
+  encoder always gets whole ticks, and the sink stops.
+- **Format.** With the Eros Q's 24-bit software volume the buffers hold 32-bit samples. They're shifted and clipped
+  to 16 bits for the encoder.
+
+**Switching** (`quaver_bt_route(true/false)`, `apps/quaver_bt.c`, any thread). Playing, the switch stops the old
+sink, swaps, and starts the new one from the frame the mixer has prepared. What the old sink hadn't played yet is the
+gap, a frame or so (about 25 ms), and playback carries on from there. Stock's `pcm_switch_sink()` played one mixer
+frame (23 ms) twice and skipped the next when the sink used software volume (pcm.c's start asks the mixer for the
+same frame again). That's stock's switch path, and the iAP sink's too; `mixer_switch_sink()` now avoids it, but only
+in `QUAVER_BLUETOOTH` builds. The channels' buffers are remade only when the rate changes. Bluetooth is 44.1 kHz
+only for now, so a 48 kHz DAC rate means one remake.
+
+**On disconnect** (`quaver_bt_disconnected()`, for the A2DP side): by default it pauses first, waits for the pause's
+fade, then switches to the socket. `quaver_bt_set_disconnect_policy()` replaces the policy, for a setting later.
+
+**The headphone amplifier** (Eros Q, `audiohw-erosqnative.c`): with Bluetooth as the sink it's muted (the stereo
+switch), shut down, then powered off. Going back to the DAC, it's powered, unshut, then unmuted. That's
+`audiohw_close()`'s and `audiohw_init()`'s order, so neither clicks. Back on the DAC, the amplifier is on before the
+first frame plays.
+
+**Volume.** The sink uses software volume, so the volume buttons work as they do now. On HW2 and later the ES9018K2M
+DAC sets the volume itself (a hardware volume sink), and that isn't in the Bluetooth path. So while Bluetooth is the
+sink, `audiohw_set_volume()` sends the volume to software volume whichever DAC is fitted, and without the line out's
+fixed level. Back on the DAC it's set the usual way again. Absolute volume (AVRCP) can take over the buttons later.
+
+### Tested in the simulator
+
+RESULTS
+
 ## Sources
 
 - This repository: `firmware/target/mips/ingenic_x1000/erosqnative/gpio-target.h`, `power-erosqnative.c`,
