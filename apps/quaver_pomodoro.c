@@ -76,6 +76,7 @@
 #include "pcmbuf.h"
 #include "fixedpoint.h"
 #include "gui/yesno.h"
+#include "statusbar-skinned.h"
 #include "splash.h"
 #include "quaver.h"
 #include "bitmaps/quaver_usb_art.h"
@@ -889,11 +890,28 @@ static void draw(int idx, bool all)
         lcd_update_rect(0, sc.top, LCD_WIDTH, LCD_HEIGHT - sc.top);
 }
 
+/* PT-T15: the status bar drawn into the frame buffer now, then off again
+ * (it's off while this screen shows, and the next full draw pushes the
+ * whole frame buffer, PT-T09). undo(true) alone only queues its redraw,
+ * which is never done once it's off again. With quaver_pomodoro_open()'s
+ * enable(true) under this screen's enable(false), the undo is "on"
+ * whatever opened it. (Angela's diagnosis and fix, SFS-T12.) */
+static void header_again(bool force)
+{
+    viewportmanager_theme_undo(SCREEN_MAIN, force);
+    sb_skin_update(SCREEN_MAIN, true);
+    viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
+    lcd_set_viewport(&sc.vp);
+}
+
 void quaver_pomodoro_screen(void)
 {
     struct viewport *last;
     int idx = mins_idx(global_settings.quaver_pomodoro_mins);
     bool done = false, redraw = true, all = true;
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    bool lcd_was_on = lcd_active();
+#endif
     long shown = -1;
     int shown_state = -1;
 
@@ -919,6 +937,18 @@ void quaver_pomodoro_screen(void)
 
     while (!done)
     {
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+        /* PT-T15: the status bar draws nothing while the display is off
+         * (sb_skin_update()), as when the 30 s return opens this screen in
+         * the dark: drawn as it wakes, then all of it */
+        bool lcd_on = lcd_active();
+        if (lcd_on && !lcd_was_on)
+        {
+            header_again(false);
+            redraw = all = true;
+        }
+        lcd_was_on = lcd_on;
+#endif
         long now = pt.state == POM_IDLE ? idx : (ticks_left() + HZ - 1) / HZ;
         if (redraw || now != shown || pt.state != shown_state)
         {
@@ -974,9 +1004,7 @@ void quaver_pomodoro_screen(void)
                         pt.state = POM_IDLE;
                     /* the question's dimmed the status bar too: drawn
                      * again, then off again */
-                    viewportmanager_theme_undo(SCREEN_MAIN, true);
-                    viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
-                    lcd_set_viewport(&sc.vp);
+                    header_again(true);
                     redraw = all = true;
                 }
                 break;
