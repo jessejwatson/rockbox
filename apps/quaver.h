@@ -911,6 +911,66 @@ bool quaver_yesno_result(const char **lines, int n);
  * (hold OK), -1 cancelled (BACK with the text empty, or POWER). */
 int quaver_kbd_input(char *text, int buflen);
 
+#ifdef QUAVER_BLUETOOTH
+/* B-T02: Bluetooth, Settings → Bluetooth (docs/quaver/DESIGN.md,
+ * "Settings → Bluetooth"). Only built with QUAVER_BLUETOOTH, off in normal
+ * builds. The stack (docs/quaver/BLUETOOTH.md) implements the stack's side;
+ * until it exists (QUAVER_BT_STACK undefined) apps/quaver_bt_ui.c has a
+ * fake one for the simulator. UI thread unless it says. */
+#define QUAVER_BT_NAME_MAX    40
+#define QUAVER_BT_DEVICES_MAX 16
+enum quaver_bt_power {
+    QUAVER_BT_OFF, QUAVER_BT_TURNING_ON, QUAVER_BT_ON, QUAVER_BT_TURNING_OFF
+};
+enum quaver_bt_link {           /* a device's connection */
+    QUAVER_BT_IDLE, QUAVER_BT_CONNECTING, QUAVER_BT_CONNECTED,
+    QUAVER_BT_DISCONNECTING, QUAVER_BT_PAIRING
+};
+struct quaver_bt_device {
+    uint8_t addr[6];
+    char name[QUAVER_BT_NAME_MAX];  /* UTF-8, as the device gives it */
+    bool paired;                    /* remembered (My devices); else found */
+    uint8_t link;                   /* enum quaver_bt_link */
+};
+enum quaver_bt_event_kind {
+    QUAVER_BT_EV_CHANGED,       /* on/off or the list changed: redraw */
+    QUAVER_BT_EV_CONNECTED,     /* a toast each */
+    QUAVER_BT_EV_DISCONNECTED,
+    QUAVER_BT_EV_FAILED,        /* a connection gave up */
+    QUAVER_BT_EV_CONFIRM,       /* numeric comparison: answer it with
+                                 * quaver_bt_confirm() */
+};
+struct quaver_bt_event {
+    uint8_t kind;               /* enum quaver_bt_event_kind */
+    uint8_t addr[6];
+    char name[QUAVER_BT_NAME_MAX];
+    uint32_t passkey;           /* CONFIRM: the six digits both show */
+};
+/* the stack's side. power(): also sets and saves the "bluetooth" setting
+ * (off by default; the stack turns it on at boot when it's on). devices():
+ * the remembered ones first, then those the search found; none while off.
+ * search(): looks for others while the screen shows (true), stops (false).
+ * connect / disconnect / forget / pair / confirm: by address, answered
+ * later with events and the devices' links. */
+void quaver_bt_power(bool on);
+int  quaver_bt_power_state(void);           /* enum quaver_bt_power */
+int  quaver_bt_devices(struct quaver_bt_device *out, int max);
+void quaver_bt_search(bool on);
+bool quaver_bt_searching(void);
+void quaver_bt_connect(const uint8_t *addr);
+void quaver_bt_disconnect(const uint8_t *addr);
+void quaver_bt_forget(const uint8_t *addr);
+void quaver_bt_pair(const uint8_t *addr);
+void quaver_bt_confirm(const uint8_t *addr, bool yes);
+/* the UI's side, apps/quaver_bt_ui.c. post(): an event for the screen, from
+ * any thread (eight queued; the oldest goes). screen(): Settings →
+ * Bluetooth, a menu function's result. menu_text(): Settings' row,
+ * "Bluetooth: Off", "On" or "Connected to <name>". */
+void quaver_bt_post(const struct quaver_bt_event *ev);
+int  quaver_bt_screen(void);
+const char *quaver_bt_menu_text(char *buf, size_t size);
+#endif
+
 /* Resume cards (B1-T57, apps/quaver_resume.c; the cards are B1-T58): the
  * player remembers the last music and the last podcast episode apart, across
  * power off, whatever played since. Home → Player still resumes whatever

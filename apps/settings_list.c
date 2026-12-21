@@ -2659,6 +2659,12 @@ const struct settings_list settings[] = {
     /* quaver: controls (docs/quaver/USING.md, "Controls") */
     OFFON_SETTING(0, quaver_jump_letter, LANG_QUAVER_JUMP_LETTER, true,
                   "jump letter", NULL),
+#ifdef QUAVER_BLUETOOTH
+    /* quaver: Settings → Bluetooth (B-T02), off by default: it uses more
+     * battery. apps/quaver_bt_ui.c sets it with the switch */
+    OFFON_SETTING(0, quaver_bluetooth, LANG_QUAVER_BLUETOOTH, false,
+                  "bluetooth", NULL),
+#endif
     /* quaver: Behaviour > Scrolling (USA-T08); the menu shows it with
      * quaver_scrolling_screen(), Natural / Standard only */
     CHOICE_SETTING(0, quaver_scrolling, LANG_QUAVER_SCROLLING, QUAVER_SCROLL_THEME,
