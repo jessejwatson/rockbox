@@ -3833,6 +3833,23 @@ so the timeout still turns the screen off, and button presses still don't light 
 unlocks, as before. The wake counts as the screen having been lit for the next press. A press within the timeout then
 acts instead of only lighting the screen (UTL-T25), and POWER turns the screen off instead of just lighting it.
 
+**"Pomodoro done"** (PT-T13): a visible sign of the end even when the screen is already on. It's Quaver's info toast
+from the bottom (B1-T79, `splashf()` → `quaver_splash()`), not a new one, on whatever screen is open: Line's and
+Sounds' Now Playing, Home, a list (any screen waiting in `get_action()`). On the Pomodoro screen too, which has no done state of its
+own (it shows the ring emptied at *0:00*, then goes back to the time set), so the toast is the sign there as well.
+`quaver_pomodoro_tick()` shows it (`toast_step()`) once `end_begin()` has started the rest: wake, chime, duck and
+fade setup. The toast runs on the UI thread for its usual 2 s, because B1-T79's toast slides in and sleeps there.
+Keys pressed meanwhile wait in the queue and are handled after it, and nothing is lost. The chime and the duck play
+on their own. The default mode's fade starts 3.2 s after the end, after the toast. *Fade only*'s fade begins with the
+end, so its clock (`end_since`) is moved on by the toast's time: it goes on from where it was, smoothly, instead of
+jumping 2 s ahead. From screen off the wake may light the LCD a moment later (`lcd_active()`), so the toast waits
+up to a second for it, with the tick task keeping the UI thread awake; in the simulator it was 0.19 s. Dwight's
+status-bar time (PT-T04) still reads *0:00* under the toast and goes once it's gone.
+
+| Now Playing | Home | Sounds' Now Playing | The Pomodoro screen |
+| --- | --- | --- | --- |
+| ![](screenshots/pomodoro/done-toast-now-playing.png) | ![](screenshots/pomodoro/done-toast-home.png) | ![](screenshots/pomodoro/done-toast-sounds.png) | ![](screenshots/pomodoro/done-toast-pomodoro.png) |
+
 `apps/quaver.h` has the contract for Home's row and the way back to the screen (POM-T02): `quaver_pomodoro_screen()`,
 `quaver_pomodoro_running()`, `quaver_pomodoro_tick()`. PT-T02 put it on Home and
 removed the temporary *Settings → Behaviour → Pomodoro* row; *Pomodoro end* stays there.
