@@ -4898,7 +4898,7 @@ so a later companion sync reads it and writes it back the same way.
 
 ```
 # Quaver mixes: name|file:level|file:level... (docs/quaver/DESIGN.md)
-Rainy Cabin|01 Fire.flac:60|Gone rain.mp3:80
+Rainy Cabin|01 Fire.flac:60|Gone rain.flac:80
 a\|b\:c\\d \#1 Café|01 Fire.flac:100
 ```
 
@@ -4952,7 +4952,7 @@ In the simulator, with a temporary boot-time driver (not committed):
 - Boot one, from no file: three mixes added (one with a file not in `/Sounds`, one named `a|b:c\d #1 Café`, one named
   `#To delete`). Adding *RAINY CABIN* is refused, editing the first (its level, and its name to *Rainy Cabin*) works,
   and deleting the third works. Deleting index 9 and saving a nameless mix are refused. The file reads as above, and
-  *Gone rain.mp3* is reported missing.
+  *Gone rain.mp3* is reported missing. Again after rebasing on SM-T01: a second layer in MP3 is refused, *Gone rain.flac* is saved and reported missing, and it reloads after a reboot.
 - Boot two, after adding by hand a garbage line, a nameless line, an over-long line and a line with future fields: the
   same two mixes and levels, the missing layer still there and still reported, the garbage line as a mix with no
   layers, the over-long line skipped, and the future line read without its extras.
