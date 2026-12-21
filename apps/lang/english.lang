@@ -19234,3 +19234,20 @@
     erosqnative: "Pomodoro maximum"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_POMODORO_DONE
+  desc: quaver: the toast when the Pomodoro timer ends (PT-T13)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Pomodoro done"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Pomodoro done"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Pomodoro done"
+  </voice>
+</phrase>

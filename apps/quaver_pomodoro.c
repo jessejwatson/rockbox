@@ -76,6 +76,7 @@
 #include "pcmbuf.h"
 #include "fixedpoint.h"
 #include "gui/yesno.h"
+#include "splash.h"
 #include "quaver.h"
 #include "bitmaps/quaver_usb_art.h"
 
@@ -131,6 +132,8 @@ static struct {
     long next_wake;
     bool task;          /* the tick task is in */
     bool ducked;        /* PT-T12: what plays is under the chime */
+    bool toast;         /* PT-T13: "Pomodoro done" to show */
+    long toast_since;
 } pt;
 
 static long ticks_left(void)
@@ -159,7 +162,7 @@ static void wake_task(void)
 {
     bool due = (pt.state == POM_RUNNING &&
                 !TIME_BEFORE(current_tick, pt.deadline)) ||
-               pt.end != END_NONE;
+               pt.end != END_NONE || pt.toast;
     if (due && !TIME_BEFORE(current_tick, pt.next_wake))
     {
         pt.next_wake = current_tick + WAKE_EVERY;
@@ -388,6 +391,8 @@ static void end_begin(void)
     duck(false);
     pt.end = END_NONE;
     quaver_screen_wake();       /* PT-T07: in every end mode */
+    pt.toast = true;            /* PT-T13: once the rest has started */
+    pt.toast_since = current_tick;
     if (how != QUAVER_POMODORO_END_FADE)
         chime_play();
     if (!playing())
@@ -511,6 +516,27 @@ static void paused_check(void)
         pt.paused_by_fade = false;
 }
 
+/* PT-T13: "Pomodoro done", Quaver's info toast from the bottom (B1-T79),
+ * on whatever screen is open, the Pomodoro screen too (it shows nothing
+ * else for the end: it's back at the time set). After the chime, the
+ * duck and the fade have started, so they aren't held up; the toast takes
+ * its time on this thread (keys pressed meanwhile wait in the queue), and
+ * the fade, by the clock, carries on after it. From screen off the wake
+ * may light the LCD a moment later: up to a second for it, then none. */
+static void toast_step(void)
+{
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+    if (!lcd_active())
+    {
+        if (TIME_AFTER(current_tick, pt.toast_since + HZ))
+            pt.toast = false;
+        return;
+    }
+#endif
+    pt.toast = false;
+    splashf(HZ * 2, "%s", str(LANG_QUAVER_POMODORO_DONE));
+}
+
 void quaver_pomodoro_tick(void)
 {
     paused_check();
@@ -518,6 +544,8 @@ void quaver_pomodoro_tick(void)
         end_begin();
     if (pt.end != END_NONE)
         end_step();
+    if (pt.toast)
+        toast_step();
 }
 
 /* --- the screen --------------------------------------------------------- */
