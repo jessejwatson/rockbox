@@ -326,3 +326,93 @@ during streaming are to be measured on the player once a headphone connects.
 The fake controller (`apps/quaver_bt_fakehci.c`) answers Bluedroid's init as a BCM4343A1 would (34 commands). It never
 connects, so the sim tests init, GAP, AVRCP and A2DP registration, and on and off. Pairing and streaming need the
 player.
+
+## B-T07: devices and reconnect
+
+The part that makes Bluetooth reliable: pairing, the remembered devices, and the reconnect policy (§4), behind
+B-T02's Settings → Bluetooth API. Built with `QUAVER_BLUETOOTH`; normal builds have none of it.
+
+**The pieces:**
+
+| File | What |
+| --- | --- |
+| `apps/quaver_bt_devices.c` | The device manager: a core state machine and its glue (a thread, the stack's events, the UI's calls under one mutex). Implements `quaver_bt_devices()`, `search()`, `connect()`, `disconnect()`, `forget()`, `pair()` and `confirm()`, and posts the UI's events |
+| `apps/quaver_bt_gap.c` | The GAP side over Bluedroid (B-T03): scan mode, inquiry, SSP replies, bonds, and A2DP connect through B-T08. To come with the port |
+| `apps/quaver_bt_fakegap.c` | A simulated stack for the simulator (`QUAVER_BT_SIM_STACK`), so the real manager runs behind the screen |
+| `apps/quaver_bt_snoop.c` | The debug log |
+| `tools/quaver-bt-test/` | The core's tests, on the build machine (`./run.sh`): no Rockbox build, fake time, real files |
+
+`quaver.h` defines `QUAVER_BT_STACK` when the real manager is in: on the player with the Bluedroid port
+(`QUAVER_BT_BLUEDROID`), and in the simulator with `QUAVER_BT_SIM_STACK`. Without it, B-T02's fake stays.
+
+The stack's lifecycle (Pam's `quaver_bt.c`) calls `quaver_bt_devices_start()` once the stack is up, and
+`quaver_bt_devices_stop()` before it goes down. Off leaves nothing running: the thread stopped, the found devices
+dropped, and nothing allocated.
+
+**The reconnect policy:**
+- **Bluetooth on:** page the last-connected device. It gets three tries: at once, then 2 s and 5 s after a failure. Each
+  page lasts up to 10 s. A try with no answer in 15 s counts as failed and is cancelled. Then the player stays
+  connectable (page scan on, inquiry scan off), so headphones taken out of their case connect in themselves.
+- **A link lost:** a supervision or LMP timeout, or A2DP dropped with the link still up. Then the same three tries, from
+  1 s. Not when the other side ended it on purpose (0x13, put in the case or switched to a phone; 0x15, powered off),
+  and not when we did.
+- **Incoming:** a remembered device that connects in is accepted. If it connects during a reconnect to another device,
+  it wins and the reconnect stops.
+- **One device at a time:** connecting one disconnects the other.
+- **Keys:** never dropped on a timeout. Only when the device says it has lost ours (*key missing*, or an
+  authentication failure with a key) are the tries stopped. The device is then marked to pair again (`rekey`), and the
+  next Connect pairs it, with no Forget needed.
+- **Strangers:** a pairing nobody asked for here is refused, even from a remembered device. A connection from a device
+  that isn't remembered is ended.
+- **Toasts:** *Connected* and *Disconnected* always; *Couldn't connect* only for a connect the user asked for.
+- **The search waits for a reconnect:** an inquiry slows paging down. While a connect is being tried, a search is held
+  back (the screen still says searching), and it starts when the connect is done. Pairing stops a search.
+- **AirPods:** nothing Apple-specific. They pair with Just Works, and they connect in when taken out of the case,
+  because the player stays connectable and keeps the key. Role switch and sniff are left to the stack's link policy:
+  both must be allowed (B-T03).
+
+**Pairing:** Secure Simple Pairing with the IO capability DisplayYesNo:
+- **Numeric comparison** (a device with a screen) asks *Does … show 482 913?*. Yes pairs and connects.
+- **Just Works** (headphones) is accepted without a question, but only for a pairing the user started here.
+- A pairing that never finishes gives up after 60 s.
+
+**Remembered devices:** `/.quaver/bluetooth/devices.txt`. The format is `v1`, then one line a device:
+`address|profiles|order|time|name`. The profiles are `a2dp,avrcp,`, plus `rekey,` when the device must pair again. The
+order is the last connection (the highest connected last) and the time is when that was. The file is written safely:
+a temporary file, then a rename. If a save is cut short, the temporary file is read instead. It holds no keys: the link
+keys are the stack's (Bluedroid's config, beside it in `/.quaver/bluetooth/`). The companion copies nothing from
+`/.quaver/bluetooth/`, and the logs never show a key.
+
+**The debug log**, for a reconnect problem on the user's player. Create an empty file `/.rockbox/bluetooth/debug`.
+Then each time Bluetooth turns on:
+- `/.rockbox/bluetooth/hci.btsnoop` gets every HCI packet. It's btsnoop format, so Wireshark opens it; the previous
+  one is kept as `hci-old.btsnoop`, and the cap is 8 MB.
+- `/.rockbox/bluetooth/devices-log.txt` gets the manager's own lines ("connect …: try 2", "disconnected … (0x08)"),
+  with the time, up to 256 KB.
+
+Link keys and PINs are zeroed in the copy that's logged: Link Key Request Reply, PIN Code Request Reply, Write Stored
+Link Key, Link Key Notification and Return Link Keys. Packets go into a 64 KB ring buffer, allocated only while the
+log runs, and the manager's thread writes them out once a second, so the transport's RX thread never waits on the card.
+
+**Tested:**
+- **`tools/quaver-bt-test/run.sh`**, 24 tests, built with AddressSanitizer and UBSan:
+  - power-on paging with the back-off, and giving up quietly while staying connectable;
+  - link loss (supervision and LMP timeouts, a profile drop) and the reasons that mustn't page;
+  - an incoming device winning a reconnect;
+  - key missing and pairing again;
+  - numeric comparison, Just Works, refusals and the pairing timeout;
+  - one device at a time; disconnect and forget;
+  - the file: round trip, odd names, the temporary-file fallback;
+  - the table filling up; the list's order; the search held for a reconnect;
+  - the btsnoop format and its redaction.
+
+  Each test was checked to fail on a broken core.
+- **In the simulator** (`-DQUAVER_BLUETOOTH -DQUAVER_BT_SIM_STACK`), with the real manager behind the screen and the
+  simulated stack:
+  - the search found five devices;
+  - JBL Flip 5 paired with numeric comparison, then connected and was saved;
+  - Sony WH-1000XM4 paired with Just Works without a question, after JBL was disconnected first;
+  - Bluetooth off and on reconnected the last device;
+  - AirPods, busy with a phone, timed out on try 1 and connected on try 2;
+  - their link lost (0x08) 90 s later was reconnected the same way, without the user.
+- **On the player:** not yet. That needs the Bluedroid port (B-T03) and `quaver_bt_gap.c`.
