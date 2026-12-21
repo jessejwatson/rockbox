@@ -79,7 +79,9 @@ A run has four jobs: **build**, then **publish**, then **tap** and (stable only)
 4. **build** restores the compiler cache, then runs `tools/quaver-release.sh <version>`, which builds `erosqnative`
    through ccache, checks the zip contents and writes `dist/`, then checks `SHA256SUMS`. The run summary shows the
    cache's hits and misses. The compiler cache is then saved for this firmware tree. On `quaver-beta` and `quaver`,
-   `dist/` is kept as a run artifact for the next job. If anything in steps 1–4 fails, or the build is cancelled,
+   `dist/` is kept as a run artifact for the next job. Every run also keeps the build's `rockbox.map` and `rockbox.elf` as the
+   artifact `quaver-<version>-erosq-map` (90 days for a beta or a stable, 7 days otherwise), for
+   [Mapping a crash address](#mapping-a-crash-address). If anything in steps 1–4 fails, or the build is cancelled,
    nothing is published.
 5. **publish** creates the GitHub release:
    - **A beta** is a prerelease targeting the pushed commit. Its notes give the branch, the short SHA and the commit
@@ -167,6 +169,35 @@ old betas.
   `brew uninstall quaver` and then `brew install jessejwatson/tap/quaver-beta`, or the other way round. To change only
   which firmware updates the companion offers, set `channel: stable` or `channel: beta` in
   `~/.config/quaver/config.yaml`.
+
+## Mapping a crash address
+
+A crash screen on the player gives addresses (for example `pc 0x80059568`). They only mean something with that exact
+build's link map, which every CI run keeps for you (B1-T84), so no rebuild is needed.
+
+1. **The version:** the card's `.rockbox/quaver.version` says it, e.g. `0.2.0-beta.513+1a2b3c4` (the part after `+`
+   is the commit). The player's boot screen shows it too.
+2. **The run:** the number after `beta.` (or `ci.`) is the run number. Open the repository's *Actions* tab, workflow
+   *release*, and find run #513, or search the runs for the commit. A stable `X.Y.Z` is the run on `quaver` for that
+   commit: the release's tag points at it.
+3. **The map:** on the run's summary page, under *Artifacts*, download `quaver-<version>-erosq-map` and unzip it:
+   `rockbox.map` and `rockbox.elf`. Or from a terminal:
+   `gh run download <run id> -R jessejwatson/rockbox -n quaver-<version>-erosq-map`.
+   Kept 90 days for a beta or a stable and 7 days for any other branch.
+4. **The function:**
+   - With the ELF, `nm -n rockbox.elf` lists every symbol, static functions included, in address order: the pc is in
+     the last one at or below it. macOS's `nm` (LLVM) reads the MIPS ELF as it is; on Linux use `llvm-nm` or the
+     toolchain's `mipsel-elf-nm`.
+   - From the map alone (global symbols only, so a static function shows as the global before it plus an offset):
+     ```sh
+     python3 -c "import re,sys;pc=int(sys.argv[2],16);best=max(((int(a,16),n) for a,n in re.findall(r'^\s+0x([0-9a-f]+)\s+([A-Za-z_]\w*)\s*$',open(sys.argv[1]).read(),re.M) if int(a,16)<=pc),default=None);print(best and '%s+0x%x'%(best[1],pc-best[0]))" rockbox.map 0x80059568
+     ```
+     It prints the function and the offset into it, e.g. `quaver_mix_stop+0x10`.
+   - A file and line needs debug info: `mipsel-elf-addr2line -f -e rockbox.elf 0x80059568` gives them only if the
+     build had `-g`; otherwise it prints `??`, and the function from `nm` is what you have.
+
+A pc in a codec or a plugin (they're loaded at run time) isn't in `rockbox.map`; the crash screen's address then falls
+in the codec or plugin buffer.
 
 ## Versions
 
