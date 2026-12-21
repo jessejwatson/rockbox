@@ -4771,10 +4771,21 @@ end) or plays another file (playback's track change event: music, another Sound,
 Playing), or a Sound is picked alone, even the mix's first (`quaver_mix_stop()`: it plays on alone, at its full
 level). `quaver_mix_current()` is then NULL.
 
+**The Pomodoro's chime** (PT-T12) ducks what plays 12 dB with pcmbuf's soft mode, which lowers only the playback
+channel. The same `duck()` in `apps/quaver_pomodoro.c` lowers the mix's channel by as much (`quaver_mix_duck()`, its
+mixer level; the pause ramp is its amplitude), and lets both go on every path that ends the duck.
+
 **Memory.** Static, about 62 KB a layer (the decoder's two 4608-sample channels, a 24 KB read buffer) and 32 KB
 shared: about 340 KB at 6 layers. Not `core_alloc()`: that takes from playback's buffer while it plays.
 
 **Core changes:** one mixer channel, the mixer level, one build line (`UPSTREAM-CHANGES.md`).
+
+**The cap** is `QUAVER_MIX_MAX_LAYERS`, 6 until it's measured on the player. A test build (`QUAVER_MIX_TEST`, never a
+release) raises it to 12: with `/.quaver/mix-test.txt` on the card (empty is fine), a Sound picked in the list plays a
+test mix of it and the card's other layer files, repeated to 12 layers. It mixes 2 layers for a minute, then 3, up to
+12 (11 minutes), and appends a line for each to `/.quaver/mix-stats.txt`: the thread's time per second of audio (its
+CPU share), the part in `read()`, the slowest chunk against a chunk's length (46 ms), and the underruns. The cap is
+the most layers with no underrun and under 25% CPU, halved for a margin, and at least 4.
 
 Tested in the simulator (SDL's disk audio driver, the output analysed): four layers (FLAC stereo 16 bit, WAV 16 bit,
 FLAC mono 24 bit, WAV 24 bit; test tones whose loops are a whole number of cycles) play at their levels (measured:
