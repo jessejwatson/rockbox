@@ -1659,7 +1659,8 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0,scroll_paginated,LANG_SCROLL_PAGINATED,
                   false,"scroll paginated",NULL),
 #ifdef QUAVER
-    /* quaver: Off by default, and shown as Off / On in Behaviour (B1-T32);
+    /* quaver: Off by default, and shown as Off / On in Behaviour > Lists &
+     * scrolling (B1-T32, B1-T90);
      * saved as "off,on" like OFFON_SETTING */
     BOOL_SETTING(0,list_wraparound,LANG_LIST_WRAPAROUND,false,"list wraparound",
                  off_on,LANG_ON,LANG_OFF,NULL),
@@ -2665,8 +2666,8 @@ const struct settings_list settings[] = {
     OFFON_SETTING(0, quaver_bluetooth, LANG_QUAVER_BLUETOOTH, false,
                   "bluetooth", NULL),
 #endif
-    /* quaver: Behaviour > Scrolling (USA-T08); the menu shows it with
-     * quaver_scrolling_screen(), Natural / Standard only */
+    /* quaver: Behaviour > Lists & scrolling > Scrolling (USA-T08); the menu
+     * shows it with quaver_scrolling_screen(), Natural / Standard only */
     CHOICE_SETTING(0, quaver_scrolling, LANG_QUAVER_SCROLLING, QUAVER_SCROLL_THEME,
                    "scrolling", QUAVER_SCROLLINGS, NULL, QUAVER_SCROLL_COUNT,
                    ID2P(LANG_QUAVER_THEME), ID2P(LANG_QUAVER_SCROLL_NATURAL),
@@ -2684,20 +2685,20 @@ const struct settings_list settings[] = {
                    QUAVER_EQ_COUNT,
                    ID2P(LANG_QUAVER_EQ_FLAT), ID2P(LANG_BASS), ID2P(LANG_TREBLE),
                    ID2P(LANG_QUAVER_EQ_VOCAL), ID2P(LANG_QUAVER_EQ_CUSTOM)),
-    /* quaver: power button (USA-T09): Behaviour > Power button, what a
-     * short press of POWER does (apps/action.c) */
+    /* quaver: power button (USA-T09): Behaviour > Power & battery > Power
+     * Button, what a short press of POWER does (apps/action.c) */
     CHOICE_SETTING(0, quaver_power_button, LANG_QUAVER_POWER_BUTTON,
                    QUAVER_POWER_SCREEN_OFF_LOCK, "power button",
                    "lock,screen off,screen off and lock", NULL, QUAVER_POWER_COUNT,
                    ID2P(LANG_QUAVER_POWER_LOCK), ID2P(LANG_QUAVER_POWER_SCREEN_OFF),
                    ID2P(LANG_QUAVER_POWER_SCREEN_OFF_LOCK)),
-    /* quaver: Battery Care (DB-T09): Behaviour, the charge limit while
-     * plugged in (apps/quaver_battery.c) */
+    /* quaver: Battery Care (DB-T09): Behaviour > Power & battery, the charge
+     * limit while plugged in (apps/quaver_battery.c) */
     TABLE_SETTING(0, quaver_battery_care, LANG_QUAVER_CHARGE_LIMIT, 0,
                   "battery care", "off", UNIT_PERCENT, quaver_battery_format,
                   getlang_unit_0_is_off, NULL, 5, 0, 60, 70, 80, 90),
     /* quaver: the Pomodoro (PT-T01, apps/quaver_pomodoro.c): Behaviour >
-     * Pomodoro end, what happens when it's up; and the time last started,
+     * Pomodoro > End, what happens when it's up; and the time last started,
      * where its screen opens */
     CHOICE_SETTING(0, quaver_pomodoro_end, LANG_QUAVER_POMODORO_END,
                    QUAVER_POMODORO_END_CHIME_FADE, "pomodoro end",
@@ -2707,13 +2708,13 @@ const struct settings_list settings[] = {
                    ID2P(LANG_QUAVER_POMODORO_FADE)),
     INT_SETTING(0, quaver_pomodoro_mins, LANG_QUAVER_POMODORO, 25,
                 "pomodoro minutes", UNIT_MIN, 5, 360, 5, NULL, NULL, NULL),
-    /* quaver: Behaviour > Pomodoro maximum (PT-T06): the dial's last step,
+    /* quaver: Behaviour > Pomodoro > Maximum (PT-T06): the dial's last step,
      * minutes, 2 h by default (PT-T11; 2.5 h before); chosen lower than the time last started, that's lowered */
     INT_SETTING(F_CB_ON_SELECT_ONLY, quaver_pomodoro_max,
                 LANG_QUAVER_POMODORO_MAX, 120, "pomodoro maximum", UNIT_MIN,
                 30, 360, 30, quaver_pomodoro_max_format, NULL,
                 quaver_pomodoro_max_changed),
-    /* quaver: Behaviour > Keep screen on during Pomodoro (PT-T16): while a
+    /* quaver: Behaviour > Pomodoro > Keep screen on (PT-T16): while a
      * timer runs and its screen is open; Off by default */
     OFFON_SETTING(0, quaver_pomodoro_keep_on, LANG_QUAVER_POMODORO_KEEP_ON,
                   false, "pomodoro keep screen on", NULL),
