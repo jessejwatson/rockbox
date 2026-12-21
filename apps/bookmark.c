@@ -44,6 +44,9 @@
 #include "pathfuncs.h"
 #include "playlist_menu.h"
 #include "iap-usb.h"
+#ifdef QUAVER
+#include "quaver.h" /* quaver (B1-T83): hold OK's mark */
+#endif
 
 /*#define LOGF_ENABLE*/
 #include "logf.h"
@@ -994,6 +997,9 @@ static int select_bookmark(const char* bookmark_file_name,
 
     gui_synclist_init(&list, &get_bookmark_info,
                       (void*) bookmarks, false, 2, NULL);
+#ifdef QUAVER
+    quaver_list_options_bind(&list, quaver_options_every, NULL); /* quaver (B1-T83): hold OK's mark */
+#endif
 
     if(global_settings.talk_menu)
         gui_synclist_set_voice_callback(&list, bookmark_list_voice_cb);

@@ -179,7 +179,7 @@ The same in every theme, from the designs:
 |---------|--------------------|----------------|
 | Wheel | Moves through the list, in the direction set by *Scrolling* (below). Spin fast in a long list and the first letter of the item you're on shows large in the middle of the screen, so you can see where you are in A–Z. It goes about half a second after you stop. | **Sets the volume** |
 | OK | Opens the item | Play / pause |
-| Hold OK | **Context menu** for the item (*Playing Next…*, *Add to Playlist…*, *Show Track Info*, …) | The **Now Playing menu** |
+| Hold OK | **Context menu** for the item (*Playing Next…*, *Add to Playlist…*, *Show Track Info*, …). Hold OK on an item for its options (a faint ⋮ at the right of the selected item marks them, in Line) | The **Now Playing menu** |
 | MENU | The **[Now Playing menu](#now-playing-menu)** | The Now Playing menu |
 | Hold MENU | **Home** | Home |
 | BACK | Up one level, to the item you opened | Back to the screen you opened it from (see [BACK](#back)) |

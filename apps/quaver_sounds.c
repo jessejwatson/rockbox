@@ -1175,6 +1175,14 @@ static int ed_row_action(int action, struct gui_synclist *l)
     return home_again() ? ACTION_STD_CANCEL : ACTION_REDRAW;
 }
 
+/* B1-T83: ed_row_action()'s: hold OK removes one of its sounds */
+static bool ed_has_options(const struct gui_synclist *l, int item,
+                           const void *data)
+{
+    (void)l; (void)data;
+    return item >= 0 && item < ed.count;
+}
+
 /* Add a sound: the sounds; one that can't be layered says so while the
  * mix has a first sound */
 static bool first_only(int i)
@@ -1258,6 +1266,7 @@ static int mix_edit(int index, bool *out)
         simplelist_info_init(&info, index < 0 ? "New mix" : ed.name, ED_ROWS, NULL);
         info.get_name = ed_row_name;
         info.action_callback = ed_row_action;
+        quaver_list_options_bind(NULL, ed_has_options, (const void *)ed_row_action);
         info.selection = MIN(sel, ED_ROWS - 1);
         if (simplelist_show_list(&info) || home_again())
         {
@@ -1512,6 +1521,22 @@ static int row_action(int action, struct gui_synclist *l)
 #endif
 }
 
+/* B1-T83: row_action()'s: a mix's menu, or a sound's Kids Mode menu
+ * (with the database, while Kids Mode is off) */
+static bool row_has_options(const struct gui_synclist *l, int item,
+                            const void *data)
+{
+    (void)l; (void)data;
+    if (item >= 0 && item < list_base - 1)
+        return true;
+#ifdef HAVE_TAGCACHE
+    item -= list_base;
+    return item >= 0 && item < count && !quaver_kids_active();
+#else
+    return false;
+#endif
+}
+
 int quaver_sounds_screen(void)
 {
     struct simplelist_info info;
@@ -1553,6 +1578,7 @@ int quaver_sounds_screen(void)
         info.get_name = row_name;
         info.get_icon = row_icon;
         info.action_callback = row_action;
+        quaver_list_options_bind(NULL, row_has_options, (const void *)row_action);
         info.selection = sel;
         bool usb = simplelist_show_list(&info);
         if (usb || quaver_home_take())

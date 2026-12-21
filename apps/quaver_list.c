@@ -57,6 +57,15 @@
 #include "lang.h"
 #include "language.h"
 #include "quaver.h"
+#include "screen_access.h"
+#include "tree.h"
+#include "menu.h"
+#include "onplay.h"
+#ifdef HAVE_TAGCACHE
+#include "tagtree.h"
+#endif
+#include "viewport.h"
+#include "lcd.h"
 #include <stdio.h>
 #ifdef SIMULATOR
 #include <SDL.h>   /* the frames' time (KM-T07) */
@@ -499,6 +508,209 @@ bool quaver_list_home_shown(void)
 int quaver_list_jump(void)
 {
     return shown_jump;
+}
+
+/* --- hold OK's options (B1-T83) ------------------------------------------ */
+
+/* Line's selected row: its text box runs from x 48 to 304 (the skin's
+ * TEXT_X and X + W, tools/quaver-line-lists.py) and is where it scrolls;
+ * the 16 px right margin is never drawn in. The mark goes there, centred
+ * on the selected row, which stays at the middle of the list (MID_Y 108,
+ * a 23 px line; the selected resume card is centred there too). */
+#define OPT_X       311     /* the dots' left edge, in the margin */
+#define OPT_CY      120     /* the selected row's middle */
+#define OPT_DOT     2       /* px, square */
+#define OPT_GAP     2       /* px between them */
+#define OPT_KEYS    8       /* simplelists' action callbacks */
+#define OPT_LISTS   8       /* lists bound: they nest a few deep */
+
+static struct { const void *key; quaver_list_has_options has; } opt_keys[OPT_KEYS];
+static struct {
+    const struct gui_synclist *l;
+    quaver_list_has_options has;
+    const void *data;
+    unsigned age;           /* when bound: a closed list keeps its slot */
+} opt_lists[OPT_LISTS];
+static unsigned opt_age;
+
+static void bind_list(const struct gui_synclist *l, quaver_list_has_options has,
+                      const void *data)
+{
+    int slot = -1;
+    for (int i = 0; i < OPT_LISTS; i++)
+        if (opt_lists[i].l == l)
+            slot = i;
+    if (slot < 0 && !has)
+        return;
+    if (slot < 0)   /* a free one, else the one bound longest ago */
+    {
+        slot = 0;
+        for (int i = 0; i < OPT_LISTS && opt_lists[slot].l; i++)
+            if (!opt_lists[i].l || opt_lists[i].age < opt_lists[slot].age)
+                slot = i;
+    }
+    opt_lists[slot].l = has ? l : NULL;
+    opt_lists[slot].has = has;
+    opt_lists[slot].data = data;
+    opt_lists[slot].age = ++opt_age;
+}
+
+void quaver_list_options_bind(const struct gui_synclist *l,
+                              quaver_list_has_options has, const void *data)
+{
+    if (l)
+    {
+        bind_list(l, has, data);
+        return;
+    }
+    int free = -1;  /* data: a simplelist's action callback */
+    for (int i = 0; i < OPT_KEYS; i++)
+    {
+        if (opt_keys[i].key == data)
+        {
+            opt_keys[i].has = has;
+            return;
+        }
+        if (!opt_keys[i].key && free < 0)
+            free = i;
+    }
+    if (free >= 0)
+    {
+        opt_keys[free].key = data;
+        opt_keys[free].has = has;
+    }
+}
+
+void quaver_list_options_simplelist(const struct gui_synclist *l,
+                                    const void *action_callback)
+{
+    for (int i = 0; action_callback && i < OPT_KEYS; i++)
+        if (opt_keys[i].key == action_callback)
+            bind_list(l, opt_keys[i].has, NULL);
+}
+
+/* The stock screens' hold OK, as they handle it */
+
+/* apps/tree.c (ACTION_STD_CONTEXT): Files and Music. None in a browser
+ * without context menus; in Music, not Playlists / Favourites, a
+ * playlist's songs there, the resume card, nor "Shuffle songs" (hold OK
+ * shuffles, as OK does). The custom action is the item's: tagtree reads
+ * tc->selected_item, which follows the list after the draw. */
+bool quaver_options_tree(const struct gui_synclist *l, int item,
+                         const void *data)
+{
+    (void)l; (void)data;
+    struct tree_context *tc = tree_get_context();
+    if (!tc || (tc->browse && (tc->browse->flags & BROWSE_NO_CONTEXT_MENU)))
+        return false;
+#ifdef HAVE_TAGCACHE
+    if (tc->dirfilter && *tc->dirfilter == SHOW_ID3DB)
+    {
+        int was = tc->selected_item;
+        tc->selected_item = item;
+        int ca = tagtree_get_custom_action(tc);
+        tc->selected_item = was;
+        return ca != QUAVER_CUSTOMACTION_PLAYLISTS &&
+               ca != QUAVER_CUSTOMACTION_PLAYLIST &&
+               ca != QUAVER_CUSTOMACTION_RESUME &&
+               ca != ONPLAY_CUSTOMACTION_SHUFFLE_SONGS;
+    }
+#endif
+    return true;
+}
+
+/* apps/menu.c (do_menu(), ACTION_STD_CONTEXT): a setting in a menu opens
+ * its menu (Reset setting, the shortcuts). Not Home's (its own rows), not
+ * a list of strings. The list's data is the menu; its rows are the items
+ * its callbacks don't hide, counted here as init_menu_lists() does (its
+ * own map is shared by every menu open, so a nested one leaves it wrong
+ * for the menu under it). */
+static menu_callback_type item_callback(const struct menu_item_ex *m)
+{
+    menu_callback_type cb = (m->flags & (MENU_HAS_DESC | MENU_DYNAMIC_DESC))
+                            ? m->callback_and_desc->menu_callback
+                            : m->menu_callback;
+    return cb;
+}
+
+bool quaver_options_menu(const struct gui_synclist *l, int item,
+                         const void *data)
+{
+    (void)data;
+    const struct menu_item_ex *menu = l->data;
+    if (!menu || (menu->flags & MENU_TYPE_MASK) != MT_MENU || item < 0)
+        return false;
+    int count = MENU_GET_COUNT(menu->flags), row = 0;
+    for (int i = 0; i < count; i++)
+    {
+        const struct menu_item_ex *it = menu->submenus[i];
+        menu_callback_type cb = item_callback(it);
+        if (cb && cb(ACTION_REQUEST_MENUITEM, it,
+                     (struct gui_synclist *)l) == ACTION_EXIT_MENUITEM)
+            continue;   /* hidden: not a row */
+        if (row++ < item)
+            continue;
+        int type = it->flags & MENU_TYPE_MASK;
+        return (type == MT_SETTING || type == MT_SETTING_W_TEXT) &&
+               find_setting(it->variable) != NULL;
+    }
+    return false;
+}
+
+/* apps/playlist_viewer.c: a track's menu, not in Kids Mode (KM-T01) */
+bool quaver_options_playlist(const struct gui_synclist *l, int item,
+                             const void *data)
+{
+    (void)l; (void)item; (void)data;
+    return !quaver_kids_active();
+}
+
+/* apps/bookmark.c, apps/shortcuts.c: every item */
+bool quaver_options_every(const struct gui_synclist *l, int item,
+                          const void *data)
+{
+    (void)l; (void)item; (void)data;
+    return true;
+}
+
+static const void *opt_data;   /* options_of()'s list's */
+
+static quaver_list_has_options options_of(const struct gui_synclist *l)
+{
+    for (int i = 0; i < OPT_LISTS; i++)
+        if (opt_lists[i].l == l)
+        {
+            opt_data = opt_lists[i].data;
+            return opt_lists[i].has;
+        }
+    return NULL;
+}
+
+void quaver_list_options_mark(const struct gui_synclist *l,
+                              struct screen *display)
+{
+    static struct viewport vp;
+    quaver_list_has_options has = options_of(l);
+    if (!has || display->screen_type != SCREEN_MAIN ||
+        global_settings.quaver_theme != QUAVER_THEME_LINE ||
+        l->quaver_jump != QUAVER_JUMP_NONE || quaver_home_list(l) ||
+        l->nb_items <= 0 || !has(l, l->selected_item, opt_data))
+        return;
+    struct quaver_look look;
+    quaver_get_look(&look);
+    /* fainter than the muted text (9A9A94 dark, 66665F light) */
+    unsigned colour = look.dark ? LCD_RGBPACK(0x5E, 0x5E, 0x5A)
+                                : LCD_RGBPACK(0xB2, 0xB2, 0xAC);
+    viewport_set_fullscreen(&vp, SCREEN_MAIN);
+    struct viewport *last = display->set_viewport(&vp);
+    unsigned fg = display->get_foreground();
+    display->set_drawmode(DRMODE_SOLID);
+    display->set_foreground(colour);
+    int top = OPT_CY - (3 * OPT_DOT + 2 * OPT_GAP) / 2;
+    for (int d = 0; d < 3; d++)
+        display->fillrect(OPT_X, top + d * (OPT_DOT + OPT_GAP), OPT_DOT, OPT_DOT);
+    display->set_foreground(fg);
+    display->set_viewport(last);
 }
 
 /* --- track numbers ---------------------------------------------------- */
