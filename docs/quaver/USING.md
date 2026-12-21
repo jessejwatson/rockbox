@@ -510,9 +510,10 @@ come first in the Sounds list, then *New mix*. They're not in Kids Mode.
 - **Play one:** OK on it. A sound that's gone from the card is skipped, and a message says which.
 - **Edit, rename or delete one:** hold OK on it. *Delete* asks first.
 - **Now Playing, for a mix:** its name, *Playing* or *Paused*, the timer, the player's *Volume* (in dB, as on Now
-  Playing for music), and its sounds with their levels. PREV and NEXT choose a sound; the wheel turns its level up or
-  down while it plays, and the new level is saved to the mix. The volume buttons set the volume, and *Volume* follows
-  them. The timer works as for one sound.
+  Playing for music), and its sounds with their levels. It opens on *Volume*: the wheel turns the player's volume up
+  or down, as the volume buttons do (Sounds' own volume, remembered). NEXT and PREV choose a sound; the wheel then
+  turns its level, and the new level is saved to the mix. The volume buttons set the volume whichever row is chosen.
+  The timer works as for one sound.
 - Home's card shows a mix that's playing, or played last, by its name (*Rainy night*, *Sounds*).
 
 Sounds aren't music: they're not in Music's database (Songs, Albums, Shuffle All), on Music's or Podcasts' resume

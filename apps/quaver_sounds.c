@@ -684,7 +684,9 @@ static const char *np_timer(char *line, size_t size, bool paused)
 #define FONT_BODY_LINE  FONT_DIR "/17-Inter.fnt"    /* Line .wps */
 #define FONT_SMALL_LINE FONT_DIR "/15-Inter.fnt"    /* Line .wps, SM-T07 */
 
-static int np_layer;                /* the sound the wheel sets */
+#define MIX_SEL_VOL     (-1)        /* np_layer: the Volume row (SM-T08) */
+static int np_layer = MIX_SEL_VOL;  /* the row the wheel sets: Volume, or
+                                     * a sound */
 static bool levels_dirty;           /* changed live, not saved yet */
 static long levels_changed;
 
@@ -722,8 +724,8 @@ static void mix_row(const char *label, const char *value, int level, int y,
 
 /* SM-T07: the player's volume (the volume buttons', Sounds' remembered one,
  * B1-T75), as Line's Now Playing shows it: in dB, the bar over the
- * volume's range as %pv fills it (skin_display.c). An indicator, in the
- * secondary colour: the wheel never chooses it. */
+ * volume's range as %pv fills it (skin_display.c). SM-T08: a row as the
+ * sounds' are, the first, in the accent when the wheel sets it. */
 static void np_volume(const struct quaver_look *l, int y, int caps, int body)
 {
     char db[16], value[24];
@@ -739,8 +741,9 @@ static void np_volume(const struct quaver_look *l, int y, int caps, int body)
     /* "dB" needs a lowercase b: Line's 15 px Inter (its album's), not the
      * caps font the sounds' "80%" are in */
     int small = quaver_loaded_font(FONT_SMALL_LINE);
-    mix_row(str(LANG_VOLUME), value, level, y, l->muted, l->muted, l,
-            small == FONT_UI ? caps : small, body);
+    bool sel = np_layer == MIX_SEL_VOL;
+    mix_row(str(LANG_VOLUME), value, level, y, sel ? l->acc : l->fg,
+            sel ? l->acc : l->muted, l, small == FONT_UI ? caps : small, body);
 }
 
 /* the tile and the mix's name beside it, playing and the timer under the
@@ -810,7 +813,15 @@ static void levels_save(void)
 static void level_step(const struct quaver_mix *m, int dir)
 {
     if (np_layer >= m->count)
-        np_layer = 0;
+        np_layer = MIX_SEL_VOL;
+    if (np_layer == MIX_SEL_VOL)
+    {
+        /* SM-T08: the player's volume, as the volume buttons set it (its
+         * step, limits and Sounds' remembered volume, B1-T75); not the
+         * mix's, nothing saved to it */
+        adjust_volume(dir);
+        return;
+    }
     int level = m->layer[np_layer].level + dir * MIX_LEVEL_STEP;
     level = MAX(0, MIN(100, level));
     if (level == m->layer[np_layer].level)
@@ -916,6 +927,7 @@ static int now_playing(void)
     vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     last = lcd_set_viewport(&vp);
     quaver_hold_back_eat(); /* SFS-T12: a hold BACK that opened it */
+    np_layer = MIX_SEL_VOL; /* SM-T08: a mix's page opens on Volume */
 
     while (!done)
     {
@@ -933,14 +945,17 @@ static int now_playing(void)
         if (mix && mix->count > 0)
         {
             if (np_layer >= mix->count)
-                np_layer = 0;
+                np_layer = MIX_SEL_VOL;
+            /* the rows: Volume (MIX_SEL_VOL), then each sound */
             switch (action)
             {
                 case ACTION_WPS_SKIPNEXT:
-                    np_layer = (np_layer + 1) % mix->count;
+                    np_layer = np_layer + 1 >= mix->count ? MIX_SEL_VOL
+                                                          : np_layer + 1;
                     continue;
                 case ACTION_WPS_SKIPPREV:
-                    np_layer = (np_layer + mix->count - 1) % mix->count;
+                    np_layer = np_layer <= MIX_SEL_VOL ? mix->count - 1
+                                                       : np_layer - 1;
                     continue;
                 case ACTION_WPS_VOLUP:
                 case ACTION_WPS_VOLDOWN:
@@ -1144,7 +1159,7 @@ static void replay_if_playing(const char *was, const struct quaver_mix *now)
     if (!same)
     {
         quaver_mix_play(now);
-        np_layer = 0;
+        np_layer = MIX_SEL_VOL;
         return;
     }
     for (int i = 0; i < now->count; i++)
@@ -1440,7 +1455,7 @@ static bool mix_play(int i)
         splash(HZ * 2, "Couldn't play the mix");
         return false;
     }
-    np_layer = 0;
+    np_layer = MIX_SEL_VOL;
     return true;
 }
 

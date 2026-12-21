@@ -5298,8 +5298,8 @@ while a sound plays (B1-T75). It shows as Line's Now Playing shows it:
 - the bar filled over the volume's range, as `%pv`'s bar fills (`skin_display.c`: `to_normalized_volume()` with
   perceptual volume, else `(vol - min) / (max - min)`).
 
-It's an indicator, not a row. It's all in the secondary colour, and PREV, NEXT and the wheel never choose it: the
-selection starts on the first sound, as in SM-T03. The volume buttons set the volume as before (`adjust_volume()`), and
+It was an indicator, not a row: all in the secondary colour, and PREV, NEXT and the wheel never chose it (SM-T08
+made it a row, below). The volume buttons set the volume as before (`adjust_volume()`), and
 Now Playing draws each time round its loop, so the bar moves as they're pressed.
 
 **Not in the editor.** The player's volume isn't part of a mix. The editor's rows are SM-T03's again.
@@ -5318,6 +5318,33 @@ a file called `volume=….flac` is still a layer.
 - A six-sound mix: *Volume* and the six rows fit.
 - The editor: the sounds, *Add a sound*, the name, *Save*; no volume row.
 - The host test: all passed.
+
+## Player: Sound Mixes, the Volume row turned by the wheel (SM-T08)
+
+User, on SM-T07 (#208): *"The mix volume should be adjustable via the scroll, not just volume buttons. Have it as the
+first selected item to adjust."* SM-T07's *Volume* indicator is now a row like the sounds': the first, chosen when the
+page opens, and turned by the wheel.
+
+| | Volume chosen (as it opens) | A sound chosen |
+|---|---|---|
+| Dark | ![](screenshots/mixes/dark-np-volume-row.png) | ![](screenshots/mixes/dark-np-sound-row.png) |
+| Light | ![](screenshots/mixes/light-np-volume-row.png) | ![](screenshots/mixes/light-np-sound-row.png) |
+
+- **Chosen** (`np_layer`, `MIX_SEL_VOL` = -1 for Volume, else a sound): Volume each time a mix's Now Playing opens,
+  and when a mix starts. PREV and NEXT go round Volume and the sounds. Chosen, it's in the accent, its label, value and
+  bar, as a chosen sound is; otherwise its label is the text colour and its bar the secondary, as the sounds'.
+- **The wheel on Volume** calls `adjust_volume(±1)`, what the volume buttons call on this page: the same step (2 dB
+  in the sim, a notch a press), the same limits, and B1-T75's remembered volume, which `quaver_volume_tick()` takes
+  from `global_status.volume` whichever changed it. It's the player's volume, not the mix's: nothing is saved to
+  `mixes.cfg`. On a sound, the wheel sets its level as before (`from_wheel()` tells the wheel from the volume buttons,
+  which are the same actions).
+- **The volume buttons** still set the volume on any row; *Volume* shows it each time the page draws.
+- **Not in the editor**, as SM-T07.
+
+**Checked** in the simulator, dark and light. Night's page opens on Volume (-8 dB). Five turns down: -18 dB. Two
+presses of volume down: -22 dB, Volume still chosen. NEXT: Ocean waves; the wheel took it to 90% (saved), the volume
+unchanged. BACK and OK on Night again: Volume chosen. After a restart, Sounds' volume was still -22 dB. Light: three
+turns up, -22 to -16 dB.
 
 ## CI: test builds (SM-T04)
 
