@@ -102,6 +102,18 @@ type checkCache struct {
 	Channel string    `json:"channel"`
 	Release *Release  `json:"release,omitempty"`
 	Err     string    `json:"error,omitempty"`
+	// RetryAt is GitHub's rate-limit reset when it refused (BRA-T12): not
+	// asked again before it, if that's later than RetryAfter
+	RetryAt time.Time `json:"retry_at,omitzero"`
+}
+
+// next is when a failed check may be asked again.
+func (c *checkCache) next() time.Time {
+	t := c.Checked.Add(RetryAfter)
+	if c.RetryAt.After(t) {
+		t = c.RetryAt
+	}
+	return t
 }
 
 func (a *Auto) log() *slog.Logger {
@@ -120,9 +132,9 @@ func (a *Auto) latest(ctx context.Context) (rel *Release, failed *checkCache, er
 	if a.Cache != "" {
 		var c checkCache
 		if b, rerr := os.ReadFile(a.Cache); rerr == nil && json.Unmarshal(b, &c) == nil && c.Err != "" &&
-			c.Feed == a.Feed && c.Channel == a.Channel && !now.Before(c.Checked) && now.Sub(c.Checked) < RetryAfter {
+			c.Feed == a.Feed && c.Channel == a.Channel && !now.Before(c.Checked) && now.Before(c.next()) {
 			a.log().Info("firmware: the last check failed; not asking the feed again yet",
-				"checked", c.Checked, "err", c.Err, "next", c.Checked.Add(RetryAfter))
+				"checked", c.Checked, "err", c.Err, "next", c.next())
 			return nil, &c, nil
 		}
 	}
@@ -133,7 +145,7 @@ func (a *Auto) latest(ctx context.Context) (rel *Release, failed *checkCache, er
 	if a.Cache != "" {
 		c := checkCache{Checked: now, Feed: a.Feed, Channel: a.Channel, Release: rel}
 		if err != nil {
-			c.Release, c.Err = nil, err.Error()
+			c.Release, c.Err, c.RetryAt = nil, err.Error(), RetryAt(err)
 		}
 		if b, merr := json.Marshal(c); merr == nil {
 			if werr := config.WriteAtomic(a.Cache, b, 0o644); werr != nil {
@@ -160,7 +172,7 @@ func (a *Auto) Run(ctx context.Context, mount string) (*Update, error) {
 	if failed != nil {
 		up.Cached = true
 		up.Skipped = "the check for new firmware at " + failed.Checked.Local().Format("15:04") + " failed (" +
-			failed.Err + "); Quaver asks again at a sync from " + failed.Checked.Add(RetryAfter).Local().Format("15:04")
+			failed.Err + "); Quaver asks again at a sync from " + failed.next().Local().Format("15:04")
 		return up, nil
 	}
 	if err != nil {

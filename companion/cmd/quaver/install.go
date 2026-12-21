@@ -40,7 +40,7 @@ func (r installReport) print(w io.Writer) {
 func installCmd(args []string) (err error) {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	zipPath := fs.String("zip", "", "install from a local quaver-*-erosq.zip instead of the update feed")
-	sums := fs.String("sums", "", "SHA256SUMS file for --zip (default: next to the zip)")
+	sums := fs.String("sums", "", "SHA256SUMS file for --zip (default: one next to the zip that lists it, else the release's)")
 	version := fs.String("version", "", "version to record if the zip has no quaver.version")
 	force := fs.Bool("force", false, "install even if the card already has this release or a newer one")
 	forceStop := fs.Bool("force-stop-sync", false, "end the sync using the card if it doesn't pause (its progress is saved)")
@@ -146,7 +146,22 @@ func installCmd(args []string) (err error) {
 		}
 	}
 	if *sums == "" {
-		*sums = filepath.Join(filepath.Dir(*zipPath), "SHA256SUMS")
+		// BRA-T12: a SHA256SUMS* next to the zip that lists it (an old one
+		// or a browser's "SHA256SUMS (1)" may be there too), else the
+		// release's own, from its download URL
+		feed := config.DefaultUpdateFeed
+		if cfg, err := config.Load(); err == nil {
+			feed = cfg.UpdateFeed
+		}
+		dir, err := os.MkdirTemp("", "quaver-sums")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		hc := &http.Client{Timeout: time.Minute}
+		if *sums, err = firmware.LocalSums(ctx, hc, feed, *zipPath, dir); err != nil {
+			return err
+		}
 	}
 	if *zipPath != "" && device.ReadLock(mount) == nil {
 		openUSB()

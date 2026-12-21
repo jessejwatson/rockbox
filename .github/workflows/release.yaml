@@ -27,6 +27,7 @@
 #
 # Jobs: build (cancelled by a newer push to the same branch, so of quick merges only the newest builds)
 #   -> publish (the GitHub release and pruning; one per channel at a time, never cancelled once running)
+#   -> feed (BRA-T12: the companion's static update feeds on the "feed" release, rebuilt from every release)
 #   -> tap (the Homebrew formula, one per channel at a time, never cancelled) and, for a stable, bump
 #   (QUAVER_VERSION, never cancelled). Nothing is published until the build has finished, so a cancelled
 #   run leaves nothing half-made. The tap script and the pruning go by version, so the tap and the feed
@@ -592,6 +593,51 @@ jobs:
               gh release delete "$t" --cleanup-tag --yes
             fi
           done
+
+  feed:
+    # BRA-T12: the companion's static update feeds (tools/quaver-feed.sh), feed-beta.json and
+    # feed-stable.json, uploaded to the fixed prerelease "feed", so the companion reads them from GitHub's
+    # CDN (.../releases/download/feed/feed-<channel>.json) and not from the REST API, whose 60 requests an
+    # hour per address a school or an office network used up. Rebuilt from every release after each publish
+    # and pruning, so they never go back to an older version. One group for both channels (both files
+    # are rewritten); never cancelled, and GitHub keeps only the newest waiting run, which sees everything.
+    # The "feed" release is a prerelease that is never "latest", with a tag that isn't a version: the
+    # stable channel's /releases/latest, the companion's API fallback and the pruning all skip it.
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: quaver-feed
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+
+      - name: Feed script self-test
+        run: tools/quaver-feed.sh --self-test
+
+      - name: Publish the static feeds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" > /tmp/releases.json
+          tools/quaver-feed.sh /tmp/releases.json feed
+          for f in feed/feed-beta.json feed/feed-stable.json; do
+            echo "== $f"; cat "$f"
+          done
+          if [ "$DRY_RUN" = 1 ]; then
+            echo "::notice::Dry run: the feeds were made, not uploaded."
+            exit 0
+          fi
+          if ! gh release view feed >/dev/null 2>&1; then
+            gh release create feed --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Update feed (read by quaver; don't delete)" \
+              --notes "The companion's update feeds, rewritten by CI after every release (tools/quaver-feed.sh). Not a firmware release."
+          fi
+          gh release upload feed feed/feed-beta.json feed/feed-stable.json --clobber
 
   tap:
     # Homebrew tap update, one push per channel at a time across all runs, and never cancelled

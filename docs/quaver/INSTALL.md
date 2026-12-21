@@ -42,6 +42,17 @@ need to copy a `config.cfg`.
 Alternatively, `quaver install /path/to/card` from the companion downloads, checks and installs the latest release
 for you.
 
+To install a zip you downloaded yourself: `quaver install /path/to/card --zip ~/Downloads/quaver-<version>-erosq.zip`.
+It checks the zip against a `SHA256SUMS` next to it that lists it (an older one, or a browser's `SHA256SUMS (1)`, can
+be there too). If none does, it downloads that release's own `SHA256SUMS`. If that fails as well, the error gives the
+exact URL to download it from.
+
+**"GitHub is limiting update checks from this network".** The companion reads its update feed from GitHub's download
+servers, which don't limit it. Only if those can't be reached does it ask GitHub's API, which allows 60 requests an
+hour per network address, shared by everyone behind it (a school, an office). Then it says when to try again. Meanwhile
+use the zip as above, or give the companion a GitHub token: it uses `GITHUB_TOKEN` (or `QUAVER_GITHUB_TOKEN`) if set,
+else the GitHub CLI's login (`gh auth token`), for 5,000 requests an hour. It's never stored or logged.
+
 ## 4. Music
 
 Quaver's database only scans **`/Music`** and **`/Playlists`**, the folders the companion fills. Let the companion
