@@ -797,6 +797,24 @@ void quaver_mix_stop(void);
  * first (the Pomodoro's chime, PT-T12) */
 void quaver_mix_duck(bool on);
 
+/* SM-T02, apps/quaver_mixes.c: the saved mixes, QUAVER_DATA_DIR
+ * "/mixes.cfg" (the file in docs/quaver/DESIGN.md, "Sound Mixes: the saved
+ * mixes"). Read at first use and again after USB (forget); each change is
+ * written at once, through a temp file. Up to QUAVER_MIXES_MAX, all static.
+ * save: i = -1 adds; returns its index, -1 if refused (no name, a name
+ * taken, a bad layer, full) or not written (then nothing changed).
+ * name_taken: by another mix than except (-1: any), ignoring ASCII case.
+ * layer_missing: its file isn't in /Sounds (the layer is kept, so the mix
+ * plays the rest and the file may come back). Any thread. */
+#define QUAVER_MIXES_MAX 32
+int  quaver_mixes_count(void);
+bool quaver_mixes_get(int i, struct quaver_mix *out);
+int  quaver_mixes_save(int i, const struct quaver_mix *m);
+bool quaver_mixes_delete(int i);
+bool quaver_mixes_name_taken(const char *name, int except);
+bool quaver_mixes_layer_missing(const struct quaver_mix *m, int layer);
+void quaver_mixes_forget(void);
+
 /* B1-T62, apps/quaver_chapters.c: the playing episode's chapters (the
  * companion's "<file>.chapters", ".chapters" in place of the audio
  * extension: "<start_ms>\t<title>" lines), read once per episode in the
