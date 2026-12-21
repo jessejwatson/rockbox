@@ -35,14 +35,19 @@
 # title has scrolled away (always on Home), the clock, the battery.
 # PT-T04: while a Pomodoro timer runs or is paused (%QF: 1, 2), its time
 # left in the middle, in the clock's font and colour (paused, it stands
-# still), and the title in a narrower viewport (u) that stops short of it;
-# else the whole width (t). One or the other, chosen before either draws:
-# an empty title viewport drawn after the other would clear it.
+# still), and the title in a narrower viewport that stops short of it
+# (PT-T10: u, w, k for h:mm:ss, mm:ss, m:ss, POM_FORMATS); else the whole
+# width (t). One of them, chosen before any draws: an empty title viewport
+# drawn after another would clear it.
 %V(318,0,1,1,-)%Vb(0F0F10)
-%?QF<%Vd(u)|%Vd(u)|%Vd(t)>
+%?QF<%?if(%ss(4,1,%QF),=,:)<%Vd(u)|%?if(%ss(2,1,%QF),=,:)<%Vd(w)|%Vd(k)>>|%?if(%ss(4,1,%QF),=,:)<%Vd(u)|%?if(%ss(2,1,%QF),=,:)<%Vd(w)|%Vd(k)>>|%Vd(t)>
 %Vl(t,16,8,200,17,2)%Vb(0F0F10)%Vf(9A9A94)
 %?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1),%if(%Qi,<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1),%if(%Qi,<,1)))<|%s%Lt>
 %Vl(u,16,8,110,17,2)%Vb(0F0F10)%Vf(9A9A94)
+%?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1),%if(%Qi,<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1),%if(%Qi,<,1)))<|%s%Lt>
+%Vl(w,16,8,116,17,2)%Vb(0F0F10)%Vf(9A9A94)
+%?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1),%if(%Qi,<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1),%if(%Qi,<,1)))<|%s%Lt>
+%Vl(k,16,8,120,17,2)%Vb(0F0F10)%Vf(9A9A94)
 %?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1),%if(%Qi,<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1),%if(%Qi,<,1)))<|%s%Lt>
 %V(136,8,48,17,2)%Vb(0F0F10)%Vf(9A9A94)
 %ac%QF

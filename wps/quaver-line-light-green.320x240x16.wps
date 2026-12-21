@@ -37,15 +37,22 @@
 #
 # Header: NOW PLAYING · position, battery right. PT-T04: while a Pomodoro
 # timer runs or is paused (%QF), its time left in the middle, as in the
-# status bar (tools/quaver-line-lists.py, POM_*: 136, 48 wide, 10 px gap; the clock's
-# font and colour), and the header stops short of it (u), scrolling if
-# long; else the whole width (t). Chosen before either draws: an empty one
-# drawn after the other would clear it.
+# status bar (tools/quaver-line-lists.py, POM_*: a box at 136, 48 wide; the
+# clock's font and colour), and the header stops 10 px short of the widest
+# text of the time's format (PT-T10: u, w, k for h:mm:ss, mm:ss, m:ss, 110,
+# 116, 120 wide; pom_title_w()), scrolling if longer; else the whole width
+# (t). The format is where the colon is: %if, as %QF's value would pass up
+# through a bare %?ss. Chosen before any draws: an empty one drawn after
+# another would clear it.
 %V(318,0,1,1,-)%Vb(F4F4F1)
-%?QF<%Vd(u)|%Vd(u)|%Vd(t)>
+%?QF<%?if(%ss(4,1,%QF),=,:)<%Vd(u)|%?if(%ss(2,1,%QF),=,:)<%Vd(w)|%Vd(k)>>|%?if(%ss(4,1,%QF),=,:)<%Vd(u)|%?if(%ss(2,1,%QF),=,:)<%Vd(w)|%Vd(k)>>|%Vd(t)>
 %Vl(t,16,8,240,17,2)%Vb(F4F4F1)%Vf(66665F)
 now playing · %pp/%pe
 %Vl(u,16,8,110,17,2)%Vb(F4F4F1)%Vf(66665F)
+%snow playing · %pp/%pe
+%Vl(w,16,8,116,17,2)%Vb(F4F4F1)%Vf(66665F)
+%snow playing · %pp/%pe
+%Vl(k,16,8,120,17,2)%Vb(F4F4F1)%Vf(66665F)
 %snow playing · %pp/%pe
 %V(136,8,48,17,2)%Vb(F4F4F1)%Vf(66665F)
 %ac%QF
