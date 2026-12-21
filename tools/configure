@@ -1572,6 +1572,9 @@ help() {
                       Enable -fstack-protector-MODE option. With no MODE,
                       enables the normal -fstack-protector option.
     --32-bit          Force a 32-bit simulator (use with --sdl-threads for duke3d)
+    --quaver-bluetooth
+                      Quaver: add -DQUAVER_BLUETOOTH to EXTRA_DEFINES, which
+                      builds in Bluetooth (docs/quaver/BLUETOOTH.md)
     --prefix          Target installation directory
     --compiler-prefix Override compiler prefix (inherently dangerous)
     --help            Shows this message (must not be used with other options)
@@ -1624,6 +1627,7 @@ for arg in "$@"; do
                       ARG_THREAD_SUPPORT=0;;
         --with-address-sanitizer) ARG_ADDR_SAN=1;;
         --with-ubsan) ARG_UBSAN=1;;
+        --quaver-bluetooth) ARG_QUAVER_BLUETOOTH=1;;
         --with-stack-protector=*) ARG_STACK_PROTECTOR=`echo "$arg" | cut -d = -f 2`;;
         --with-stack-protector) ARG_STACK_PROTECTOR=default;;
         --prefix=*)   ARG_PREFIX=`echo "$arg" | cut -d = -f 2`;;
@@ -4834,6 +4838,12 @@ if [ "$ARG_STACK_PROTECTOR" != "" ]; then
     else
         GCCOPTS="$GCCOPTS -fstack-protector-${ARG_STACK_PROTECTOR}"
     fi
+fi
+
+# quaver (B-T03): Bluetooth's flag, the same one EXTRA_DEFINES can carry.
+# Nothing else: what it builds is decided by the flag (apps.make, SOURCES)
+if [ "$ARG_QUAVER_BLUETOOTH" = "1" ]; then
+    extradefines="$extradefines -DQUAVER_BLUETOOTH"
 fi
 
 # We generally want utf8proc.  Exceptions are:
