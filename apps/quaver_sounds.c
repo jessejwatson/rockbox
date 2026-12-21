@@ -745,12 +745,14 @@ static int now_playing(void)
     return to;
 }
 
-/* Home's Player while a sound plays; BACK goes to the Sounds list */
+/* Now Playing (root_menu.c, quaver_open_now_playing()) while a sound
+ * plays. SFS-T12: BACK, or it stopped, goes where it was opened from, as
+ * Line's Now Playing does (GO_TO_PREVIOUS_BROWSER), not to the list */
 int quaver_sounds_now_playing(void)
 {
     load_sounds();  /* PREV / NEXT: in Kids Mode, the allowed ones only */
     int to = now_playing();
-    return to ? to : GO_TO_QUAVER_SOUNDS;
+    return to ? to : GO_TO_PREVIOUS_BROWSER;
 }
 
 /* --- the Sounds screen ---------------------------------------------------- */

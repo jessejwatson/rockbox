@@ -3689,7 +3689,7 @@ playlist `play_sound()` is replacing gets no copy of the old sound. The timer's 
   `short_play_track_finish()` skips paths under `/Sounds`.
 - **Not resumed at power on:** with `active: 1`, Home's *Player* opens *Sounds* instead of resuming (`wpsscrn()`).
   While a sound plays, *Player* (and hold BACK) open Sounds' own Now Playing (`quaver_sounds_now_playing()`), not the
-  theme's.
+  theme's: every way into Now Playing, see [Sounds' Now Playing from everywhere](#player-sounds-now-playing-from-everywhere-sfs-t12).
 
 **The timer** is the stock sleep timer, so what happens at 0 is stock's (`handle_sleep_timer()`: off on battery;
 with a charger or USB, pause and backlight off). `quaver_sleep_set()` (`apps/quaver_sleep.c`) sets it as the Now
@@ -3709,7 +3709,8 @@ start (`quaver_sounds_init()`). Measured: about 1 dB a second from -20 dB, silen
 **Sounds' Now Playing** is drawn by `quaver_sounds.c` in the theme's look (`quaver_get_look()`, the skin fonts
 already loaded, as the picker): *SOUNDS*, the name, the timer, *Playing* / *Paused*. The WPS context's actions: play,
 PREV / NEXT change sound (a new playlist), the wheel and volume buttons the volume, seeks ignored, BACK and MENU back
-to the list, hold MENU Home.
+to the list, hold MENU Home. Opened from elsewhere (Home's card, hold BACK), BACK and MENU go back there instead
+(SFS-T12).
 
 **Not music.** Paths under `/Sounds` (`quaver_is_sound()`):
 
@@ -4901,3 +4902,44 @@ unzip it, and install the zip inside with the companion, the `SHA256SUMS` next t
 needed. Back to the beta afterwards: `quaver install <card> --force`. A `-ci` version sorts after the same version's
 betas (*ci* after *beta*), so without `--force` the companion says the card already has a newer one, and an
 automatic update doesn't replace it either.
+## Player: Sounds' Now Playing from everywhere (SFS-T12)
+
+The user's request: while a Sound plays, "the player should just point to the playing sound page instead of the
+player". Every way into Now Playing already reached one function, `wpsscrn()` in `apps/root_menu.c` (`GO_TO_WPS`,
+and `GO_TO_PREVIOUS_MUSIC`, which is `GO_TO_WPS` here). SFS-T01 had made it open Sounds' Now Playing for a Sound,
+and nothing else calls `gui_wps_show()`. What didn't match Line's Now Playing was BACK: it went to the Sounds list
+from wherever Sounds' Now Playing had been opened.
+
+- `quaver_open_now_playing()` (`root_menu.c`) is the one choice: Sounds' Now Playing for a Sound
+  (`sounds_now_playing()`: a Sound plays, and in Kids Mode only with sounds on the kids Home, SFS-T05), the WPS
+  otherwise. A mix (the SM board) will be a second test there, `quaver_mix_current()`, once the engine is in.
+  `wpsscrn()` calls it for a Sound, and in the B1-T74 / B1-T78 return after a database commit took playback's
+  memory, so a Sound that comes back there gets its own screen. The early return keeps a Sound's screen out of
+  `ACTIVITY_WPS`, which the Pomodoro return (PT-T02) and the skins look for.
+- `quaver_sounds_now_playing()` returns `GO_TO_PREVIOUS_BROWSER` on BACK, MENU, stop and the timer's end, as the WPS
+  does, so `wps_from` (USA-T07) takes it back where it was opened from: Home, Settings, a Music list, a podcast list,
+  Sounds. hold MENU is still Home. From the Sounds list's own rows (OK on a sound, hold BACK in it) Sounds' Now
+  Playing is opened inside the list, and BACK there is the list, as before.
+
+The paths, checked in the simulator with *Fire* playing, then with music playing (the WPS, as before):
+
+| Way in | A Sound | Music |
+|---|---|---|
+| OK on Home's card | Sounds' NP, BACK → Home | WPS, BACK → Home |
+| hold BACK on Home | Sounds' NP, BACK → Home | WPS (not checked again) |
+| hold BACK in a Music list (*Artists*) | Sounds' NP, BACK → the list | WPS, BACK → the list |
+| hold BACK in Settings and in a submenu (*Appearance*) | Sounds' NP, BACK → Settings | WPS, BACK → Settings |
+| hold BACK in a setting's values (*Resume on Power On*) | Sounds' NP, BACK → Settings | (the same code) |
+| MENU (the Now Playing menu) in Settings, then hold BACK | Sounds' NP, BACK → Settings | (the same code) |
+| MENU in a Music list (*Recently Added*), then hold BACK (`tree.c`) | Sounds' NP, BACK → the list | (the same code) |
+| USB in and out | Home: USB stops it, *Resume after unplug* is off | the same |
+
+Not changed, found on the way:
+- With *Resume after unplug* on, a stopped Sound's playlist isn't resumed (SFS-T01): Sounds opens, not Now Playing.
+- At power on a Sound isn't resumed (SFS-T01); *Player* opens Sounds.
+- The Pomodoro return (PT-T02) opens over a list or the WPS only, not over Sounds' Now Playing, as before.
+- Kids Mode uses the same path: with sounds on the kids Home, a Sound's Now Playing now goes back to the kids Home on
+  BACK, not the Sounds list.
+- hold BACK in the parents' *Kids Mode* menu (Home → *Kids Mode*) goes Home, with music too: `quaver_kids_screen()`
+  turns the menu's `GO_TO_PREVIOUS_MUSIC` into 0 and `kids_screen()` returns `GO_TO_ROOT`.
+

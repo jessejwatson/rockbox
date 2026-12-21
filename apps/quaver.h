@@ -743,8 +743,10 @@ const char *quaver_split_sidecar(char *buf, const char **l1, const char **l2);
 
 /* Sleep & Focus Sounds (SFS-T01), apps/quaver_sounds.c: /Sounds on the
  * card, a Home item (hidden without sounds: available, read once and
- * again after USB or forget), its screen, and Sounds' Now Playing (Home's
- * Player while a sound plays). tick: each action update (the loop's
+ * again after USB or forget), its screen, and Sounds' Now Playing (any
+ * way into Now Playing while a sound plays, root_menu.c's
+ * quaver_open_now_playing(); BACK returns where it was opened from as the
+ * WPS does, GO_TO_PREVIOUS_BROWSER, SFS-T12). tick: each action update (the loop's
  * copies, the timer's fade); was_last: the playlist is a sound's (not
  * resumed at power on). */
 bool quaver_is_sound(const char *path);
