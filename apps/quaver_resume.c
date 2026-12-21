@@ -910,15 +910,23 @@ static void last_build(void)
         i->has = true;
         strmemccpy(i->path, path, sizeof(i->path));
         strmemccpy(last_tags_of, path, sizeof(last_tags_of));
-        if (quaver_is_sound(path))      /* no tags: its name, no progress */
+        if (!quaver_is_sound(path))
+            read_tags(i);
+    }
+    if (quaver_is_sound(path))      /* no tags: its name, no progress */
+    {
+        /* SM-T03: a mix's name, if a mix played last (each time: the
+         * same first sound may be a mix's or not) */
+        const char *mix = quaver_sounds_last_mix();
+        char name[MAX_PATH];
+        if (mix)
+            strmemccpy(i->title, mix, sizeof(i->title));
+        else
         {
-            char name[MAX_PATH];
             quaver_sound_name(strrchr(path, '/') + 1, name, sizeof(name));
             strmemccpy(i->title, name, sizeof(i->title));
-            strmemccpy(i->artist, QUAVER_SOUNDS_NAME, sizeof(i->artist));
         }
-        else
-            read_tags(i);
+        strmemccpy(i->artist, QUAVER_SOUNDS_NAME, sizeof(i->artist));
     }
     i->elapsed = elapsed;
     if (quaver_is_episode(path) && quaver_podcasts_episode(path, &ep))
@@ -944,6 +952,7 @@ const struct quaver_resume_info *quaver_resume_last(void)
         uint32_t crc, elapsed;
         int index;
         bool kids, sound, valid;
+        char mix[32];       /* SM-T03: the mix's name, renamed or deleted */
     } key;
 
     if (audio_status())
@@ -951,7 +960,11 @@ const struct quaver_resume_info *quaver_resume_last(void)
     load();
     bool kids = quaver_kids_active(), sound = quaver_sounds_was_last();
     unsigned int kids_gen = kids ? quaver_kids_generation() : 0;
-    if (!key.valid || key.gen != generation || key.kids_gen != kids_gen ||
+    const char *mix = sound ? quaver_sounds_last_mix() : NULL;
+    if (!mix)
+        mix = "";
+    if (strcmp(key.mix, mix) ||
+        !key.valid || key.gen != generation || key.kids_gen != kids_gen ||
         key.crc != global_status.resume_crc32 ||
         key.elapsed != global_status.resume_elapsed ||
         key.index != global_status.resume_index ||
@@ -967,6 +980,7 @@ const struct quaver_resume_info *quaver_resume_last(void)
         key.index = global_status.resume_index;
         key.kids = kids;
         key.sound = sound;
+        strmemccpy(key.mix, mix, sizeof(key.mix));
     }
     return last_info.has ? &last_info : NULL;
 }

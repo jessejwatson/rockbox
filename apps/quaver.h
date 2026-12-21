@@ -756,6 +756,10 @@ int quaver_sounds_screen(void);
 int quaver_sounds_now_playing(void);
 bool quaver_sounds_playing(void);
 bool quaver_sounds_was_last(void);
+/* SM-T03: the name of the mix that played last (the playlist still a
+ * sound's, the mix still saved), else NULL: the cards show it in place of
+ * its first sound's name */
+const char *quaver_sounds_last_mix(void);
 /* SFS-T05: a file in /Sounds by the name the list shows ("01 Brown
  * noise.flac" is "Brown noise"; the companion's sounds.DisplayName()) */
 const char *quaver_sound_name(const char *file, char *buf, size_t size);
