@@ -3044,7 +3044,7 @@ static bool dbg_quaver_home(void)
 #endif
 
 
-#ifdef HAVE_BT_HCI_TRANSPORT
+#if defined(QUAVER_BLUETOOTH) && !defined(SIMULATOR)
 /* quaver (B-T01): the Bluetooth bring-up test. Shown only with
  * /.rockbox/bluetooth/test on the card (debug_menu() hides it otherwise).
  * Powers the controller, loads the patch, reads its version, address and
@@ -3059,7 +3059,7 @@ static bool dbg_quaver_home(void)
 #define BT_DIR        ROCKBOX_DIR "/bluetooth"
 #define BT_TEST_FLAG  BT_DIR "/test"
 #define BT_TEST_LOG   BT_DIR "/test-log.txt"
-#define BT_PATCH      BT_DIR "/BCM43430A1.hcd"
+#define BT_PATCH      BT_HCI_PATCH_FILE
 #define BT_LINES      48
 #define BT_LINE_LEN   64
 
@@ -3226,7 +3226,7 @@ static void bt_run_test(void)
     {
         struct bt_hci_options o = { tries[i].flow, tries[i].pwr, tries[i].baud };
         long t0 = current_tick;
-        r = bt_hci_open(patch, plen > 0 ? (size_t)plen : 0, &o, bt_step);
+        r = bt_hci_open_ex(NULL, &o, patch, plen > 0 ? (size_t)plen : 0, bt_step);
         bt_line("Open (%s): %s, %ld ms", tries[i].what,
                 r == BT_OK ? "OK" : bt_err(r), (current_tick - t0) * 1000 / HZ);
         if (r == BT_OK)
@@ -3291,7 +3291,7 @@ static bool dbg_bluetooth_test(void)
     info.get_name = bt_getname;
     return simplelist_show_list(&info);
 }
-#endif /* HAVE_BT_HCI_TRANSPORT */
+#endif /* QUAVER_BLUETOOTH */
 
 static const struct {
     unsigned char *desc; /* string or ID */
@@ -3429,7 +3429,7 @@ static const struct {
         {"Dump bootflash to file", dbg_bootflash_dump },
 #endif
         {"Shutdown", dbg_shutdown },
-#ifdef HAVE_BT_HCI_TRANSPORT
+#if defined(QUAVER_BLUETOOTH) && !defined(SIMULATOR)
         /* quaver (B-T01): last, so debug_menu() can leave it out */
         {"Bluetooth test", dbg_bluetooth_test },
 #endif
@@ -3488,7 +3488,7 @@ int debug_menu(void)
     struct simplelist_info info;
 
     int count = ARRAYLEN(menuitems);
-#ifdef HAVE_BT_HCI_TRANSPORT
+#if defined(QUAVER_BLUETOOTH) && !defined(SIMULATOR)
     if (!bt_test_enabled())     /* quaver (B-T01): not until it's ready */
         count--;
 #endif
