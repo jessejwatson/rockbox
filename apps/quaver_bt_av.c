@@ -378,7 +378,7 @@ void quaver_bt_av_up(void)
                                        ESP_AVRC_RN_TRACK_CHANGE);
     esp_avrc_tg_set_rn_evt_cap(&evts);
 
-    /* the controller role, for absolute volume, if the stack started it */
+    /* the controller role, for absolute volume (on() started it) */
     esp_avrc_ct_register_callback(ct_cb);
 
     if (!timer)

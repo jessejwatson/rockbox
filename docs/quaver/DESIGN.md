@@ -2034,8 +2034,8 @@ B-T03).
 - **Up and down:** `quaver_bt_av_up()` after `quaver_bt_stack_on()` (ESP-IDF refuses the callbacks before Bluedroid is
   enabled) registers them, sets the target's filter and its notification capabilities, and starts a 200 ms timer
   (the glue's and the target's polls). `quaver_bt_av_down()` before `quaver_bt_stack_off()`.
-- **Absolute volume** needs the AVRCP controller role (`esp_avrc_ct_init()`, in B-T03's `quaver_bt_stack_on()`).
-  Without it, the headphones' volume buttons still work as passthrough (software volume).
+- **Absolute volume** uses the AVRCP controller role, which B-T03's `quaver_bt_stack_on()` starts (`esp_avrc_ct_init()`
+  before the target and A2DP). Headphones without it send volume up and down as passthrough (software volume).
 - **Threads:** the callbacks run on Bluedroid's BTC thread and only call Quaver's any-thread functions, which queue.
 
 **Checked in the simulator.** Nothing connects there (the fake controller answers init only), so the stand-in drives
