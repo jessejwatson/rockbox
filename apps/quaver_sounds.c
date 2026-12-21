@@ -340,12 +340,12 @@ bool quaver_sounds_playing(void)
     return playing_sound() != NULL;
 }
 
-/* Sound i plays, from the start, as COPIES copies of its file; the timer
- * starts if it's set and isn't running */
-static bool play_sound(int i)
+/* A file in /Sounds plays, from the start, as COPIES copies; the timer
+ * starts if it's set and isn't running. SM-T01: by name, for a mix's
+ * first layer too (apps/quaver_mix.c) */
+bool quaver_sounds_play_file(const char *file)
 {
     char path[MAX_PATH];
-    const char *file = pool + sounds[i];
 
     snprintf(path, sizeof(path), SOUNDS_DIR "/%s", file);
     const struct mp3entry *id3 = playing_sound();
@@ -380,6 +380,13 @@ static bool play_sound(int i)
     if (timer_choice && !get_sleep_timer_active())
         timer_start();
     return true;
+}
+
+/* sound i alone: a mix playing ends (SM-T01), even if it starts with it */
+static bool play_sound(int i)
+{
+    quaver_mix_stop();
+    return quaver_sounds_play_file(pool + sounds[i]);
 }
 
 /* the sound playing (or paused) in the list, -1 if none */
