@@ -368,22 +368,51 @@ static int recscrn(void* param)
     return GO_TO_ROOT;
 }
 #endif
+#ifdef QUAVER
+/* quaver (SFS-T01, SFS-T12): a Sound has its own Now Playing. In Kids
+ * Mode only with sounds on the kids Home (SFS-T05; one playing is
+ * allowed). A mix (SM board) will have it too: quaver_mix_current(). */
+static bool sounds_now_playing(void)
+{
+    return (!quaver_kids_active() || quaver_sounds_available()) &&
+           quaver_sounds_playing();
+}
+
+/* quaver (SFS-T12): Now Playing, whichever it is: Sounds' for a Sound,
+ * Line's (the WPS) otherwise. Every way in reaches it through wpsscrn()
+ * (GO_TO_WPS, GO_TO_PREVIOUS_MUSIC): Home's card, hold BACK anywhere,
+ * the Now Playing menu, after USB, the resume waits. Both end the same
+ * way: BACK is GO_TO_PREVIOUS_BROWSER, where it was opened from
+ * (wps_from). */
+static int quaver_open_now_playing(void)
+{
+    if (sounds_now_playing())
+        return quaver_sounds_now_playing();
+    return gui_wps_show();
+}
+#endif
+
 static int wpsscrn(void* param)
 {
     int ret_val = GO_TO_PREVIOUS;
     int audstatus = audio_status();
     (void)param;
 #ifdef QUAVER
-    /* quaver (SFS-T01): a sound has its own Now Playing; a sound's
-     * playlist isn't resumed here, Sounds opens instead. In Kids Mode
-     * only with sounds on the kids Home (SFS-T05; one playing is allowed) */
-    if (!quaver_kids_active() || quaver_sounds_available())
+    /* quaver (SFS-T01): a Sound's Now Playing isn't the WPS activity (the
+     * Pomodoro return and the skins look for that). B1-T74, B1-T78: if it
+     * closed as playback's memory was taken, back in it after the wait. */
+    if (sounds_now_playing())
     {
-        if (quaver_sounds_playing())
-            return quaver_sounds_now_playing();
-        if (!audstatus && quaver_sounds_was_last())
-            return GO_TO_QUAVER_SOUNDS;
+        do
+            ret_val = quaver_open_now_playing();
+        while (ret_val == GO_TO_PREVIOUS_BROWSER &&
+               quaver_resume_after_commit() && sounds_now_playing());
+        return ret_val;
     }
+    /* a sound's playlist isn't resumed here: Sounds opens instead */
+    if ((!quaver_kids_active() || quaver_sounds_available()) &&
+        !audstatus && quaver_sounds_was_last())
+        return GO_TO_QUAVER_SOUNDS;
 #endif
     push_current_activity(ACTIVITY_WPS);
 
@@ -456,7 +485,7 @@ static int wpsscrn(void* param)
      * not Home. Not after BACK in UTL-T22's wait (GO_TO_ROOT). */
     while ((ret_val == GO_TO_PREVIOUS || ret_val == GO_TO_PREVIOUS_BROWSER)
            && quaver_resume_after_commit())
-        ret_val = gui_wps_show();
+        ret_val = quaver_open_now_playing(); /* SFS-T12: a Sound's, if so */
 #endif
 
     if (ret_val == GO_TO_PLAYLIST_VIEWER
@@ -510,7 +539,9 @@ static int briefing_screen(void *param)
 static int kids_screen(void *param)
 {
     (void)param;
-    quaver_kids_screen();
+    /* SFS-T12: hold BACK in its menu: Now Playing, as from other menus */
+    if (quaver_kids_screen() == GO_TO_PREVIOUS_MUSIC)
+        return GO_TO_WPS;
     return GO_TO_ROOT;
 }
 
@@ -519,7 +550,8 @@ static int pomodoro_screen(void *param)
 {
     (void)param;
     quaver_pomodoro_open();
-    return GO_TO_ROOT;
+    /* SFS-T12: hold BACK there: the player page (BACK on it comes back) */
+    return quaver_pomodoro_np_take() ? GO_TO_WPS : GO_TO_ROOT;
 }
 
 #ifdef HAVE_TAGCACHE
@@ -1475,6 +1507,8 @@ void root_menu(void)
                         case GO_TO_QUAVER_KIDS_MUSIC: /* quaver (KM-T02) */
 #endif
                         case GO_TO_QUAVER_SOUNDS:   /* quaver (SFS-T01) */
+                        case GO_TO_QUAVER_POMODORO: /* quaver (SFS-T12) */
+                        case GO_TO_QUAVER_KIDS:     /* quaver (SFS-T12) */
                             next_screen = wps_from;
                             break;
                         case GO_TO_QUAVER_BRIEFING:

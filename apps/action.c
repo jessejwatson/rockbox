@@ -1363,6 +1363,13 @@ static inline int do_backlight(action_last_t *last, action_cur_t *cur, int actio
 static int get_action_worker(action_last_t *last, action_cur_t *cur)
 {
     send_event(GUI_EVENT_ACTIONUPDATE, NULL);
+#ifdef QUAVER
+    /* quaver (SFS-T12): the Pomodoro screen, opened over this list in the
+     * action update, closed with hold BACK: the list gets hold BACK (on to
+     * Now Playing) */
+    if (quaver_tree_wps_take())
+        return ACTION_TREE_WPS;
+#endif
 
     /*if button = none/special; returns immediately*/
     if (action_poll_button(last, cur))

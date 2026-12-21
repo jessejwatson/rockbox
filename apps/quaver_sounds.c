@@ -670,6 +670,7 @@ static int now_playing(void)
     viewport_set_fullscreen(&vp, SCREEN_MAIN);
     vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     last = lcd_set_viewport(&vp);
+    quaver_hold_back_eat(); /* SFS-T12: a hold BACK that opened it */
 
     while (!done)
     {
@@ -732,6 +733,15 @@ static int now_playing(void)
             case ACTION_WPS_STOPSEEK:
                 break;
             default:
+                /* SFS-T12: hold BACK with a Pomodoro timer: its screen
+                 * over this one (hold BACK there comes back); then all of
+                 * this one again, as after PT-T15's return (ACTION_REDRAW) */
+                if (quaver_pomodoro_wanted(action))
+                {
+                    quaver_pomodoro_over_player();
+                    button_queue_post(BUTTON_REDRAW, 0);
+                    break;
+                }
                 if (default_event_handler(action) == SYS_USB_CONNECTED)
                 {
                     to = GO_TO_ROOT;
@@ -745,12 +755,14 @@ static int now_playing(void)
     return to;
 }
 
-/* Home's Player while a sound plays; BACK goes to the Sounds list */
+/* Now Playing (root_menu.c, quaver_open_now_playing()) while a sound
+ * plays. SFS-T12: BACK, or it stopped, goes where it was opened from, as
+ * Line's Now Playing does (GO_TO_PREVIOUS_BROWSER), not to the list */
 int quaver_sounds_now_playing(void)
 {
     load_sounds();  /* PREV / NEXT: in Kids Mode, the allowed ones only */
     int to = now_playing();
-    return to ? to : GO_TO_QUAVER_SOUNDS;
+    return to ? to : GO_TO_PREVIOUS_BROWSER;
 }
 
 /* --- the Sounds screen ---------------------------------------------------- */

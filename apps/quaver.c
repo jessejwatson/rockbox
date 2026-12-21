@@ -534,11 +534,22 @@ static bool pomodoro_shown;
 /* a list is about to wait for a button (quaver_jump_letter_timeout()) */
 static bool list_waiting;
 
-void quaver_pomodoro_open(void)
+/* SFS-T12: the screen is open over a player page (hold BACK there, or
+ * pomodoro_tick() over the WPS): hold BACK in it just closes it. Else hold
+ * BACK in it asks for the player page (pomodoro_np), which whoever opened
+ * it opens: Home's row (root_menu.c, quaver_pomodoro_np_take()) or the
+ * list under pomodoro_tick() (ACTION_TREE_WPS, quaver_tree_wps_take()). */
+static bool pomodoro_over_player;
+static bool pomodoro_np;
+static bool tree_wps;
+
+static void pomodoro_open(bool over_player)
 {
     if (pomodoro_shown)
         return;
     pomodoro_shown = true;
+    pomodoro_over_player = over_player;
+    pomodoro_np = false;
     /* PT-T15: the status bar on first, whatever the screen under it had:
      * Line's Now Playing has its own header (no status bar), and Sounds'
      * Now Playing and the pickers turn the theme off. The screen keeps the
@@ -554,10 +565,86 @@ void quaver_pomodoro_open(void)
     pomodoro_shown = false;
 }
 
+/* SFS-T12: the list waiting is Sounds' Now Playing, a player page */
+static bool player_waiting;
+
 /* PT-T15: Sounds' Now Playing waits as a list does (quaver.h) */
 void quaver_pomodoro_may_return(void)
 {
     list_waiting = true;
+    player_waiting = true;
+}
+
+void quaver_pomodoro_open(void)
+{
+    pomodoro_open(false);
+}
+
+/* SFS-T12: hold BACK on a player page while a timer exists (the page's
+ * own loop asks, with the action it got), then the screen over it: the
+ * page has left its theme as for any screen over it (the WPS:
+ * gwps_leave_wps()), and draws itself again after */
+bool quaver_pomodoro_wanted(int action)
+{
+    return !pomodoro_shown && quaver_pomodoro_running() &&
+           !quaver_kids_active() && quaver_hold_back_held(action);
+}
+
+void quaver_pomodoro_over_player(void)
+{
+    pomodoro_open(true);
+}
+
+/* SFS-T12: hold BACK in the Pomodoro screen, which then closes */
+void quaver_pomodoro_hold_back(void)
+{
+    pomodoro_np = !pomodoro_over_player;
+}
+
+bool quaver_pomodoro_np_take(void)
+{
+    bool np = pomodoro_np;
+    pomodoro_np = false;
+    return np;
+}
+
+bool quaver_tree_wps_take(void)
+{
+    bool t = tree_wps;
+    tree_wps = false;
+    return t;
+}
+
+/* SFS-T12: hold BACK where the context maps nothing to it (the WPS, Sounds'
+ * Now Playing, the Pomodoro screen: an ACTION_UNKNOWN for BACK's first
+ * repeat). True once a hold: the rest of it is eaten, so the screen it
+ * opens doesn't take it as well (quaver_hold_back_eat()). */
+bool quaver_hold_back_held(int action)
+{
+#ifdef BUTTON_BACK
+    int button;
+    if (action != ACTION_UNKNOWN)
+        return false;
+    get_action_statuscode(&button);
+    if (button != (BUTTON_BACK | BUTTON_REPEAT))
+        return false;
+    action_wait_for_release();
+    return true;
+#else
+    (void)action;
+    return false;
+#endif
+}
+
+/* SFS-T12: a screen opened by a hold BACK (Now Playing from a list, the
+ * Pomodoro screen, the player page from it) ignores the rest of the hold,
+ * or its repeats would toggle again there */
+void quaver_hold_back_eat(void)
+{
+#ifdef BUTTON_BACK
+    if (button_status() & BUTTON_BACK)
+        action_wait_for_release();
+#endif
 }
 
 /* PT-T02: while a timer runs, back to its screen after QUAVER_POMODORO_RETURN
@@ -569,8 +656,8 @@ void quaver_pomodoro_may_return(void)
  * again after. With the backlight off as well: waking shows the timer. */
 static void pomodoro_tick(void)
 {
-    bool list = list_waiting;
-    list_waiting = false;
+    bool list = list_waiting, player = player_waiting;
+    list_waiting = player_waiting = false;
     if (pomodoro_shown || !quaver_pomodoro_running() || quaver_kids_active())
         return;
     if (!TIME_AFTER(current_tick, quaver_action_last_tick() +
@@ -580,7 +667,12 @@ static void pomodoro_tick(void)
     if (!(list || activity == ACTIVITY_WPS) || activity == ACTIVITY_PLUGIN ||
         activity == ACTIVITY_USBSCREEN || activity == ACTIVITY_QUICKSCREEN)
         return;
-    quaver_pomodoro_open();
+    /* SFS-T12: over Now Playing (the WPS, or Sounds' since PT-T15), hold
+     * BACK in it just closes it; over a list, it closes and the list gets
+     * hold BACK (Now Playing) */
+    pomodoro_open(player || (activity == ACTIVITY_WPS && !list));
+    if (quaver_pomodoro_np_take())
+        tree_wps = true;
     /* the screen under it doesn't know (as quaver_kids_event()): all of it
      * again at its next action, the theme's parts too */
     lcd_clear_display();
