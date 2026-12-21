@@ -790,6 +790,9 @@ const char *quaver_split_sidecar(char *buf, const char **l1, const char **l2);
  * copies, the timer's fade); was_last: the playlist is a sound's (not
  * resumed at power on). */
 bool quaver_is_sound(const char *path);
+/* SM-T09: path past a volume's prefix ("/<microSD0>/Sounds/x" is
+ * "/Sounds/x"): dircache's spelling of the playlist's tracks */
+const char *quaver_path_unvolumed(const char *path);
 bool quaver_sounds_available(void);
 void quaver_sounds_forget(void);
 int quaver_sounds_screen(void);
