@@ -1036,7 +1036,8 @@ bool quaver_kids_leave(void);
  * first, with how much is allowed, and has a PIN set if there's none) and
  * change or set the PIN (KM-T05); while on it is quaver_kids_leave(). Goes
  * Home after turning it on or off. MENU_ATTACHED_USB if USB was plugged in
- * at the list or the question, else 0. */
+ * at the list or the question, GO_TO_PREVIOUS_MUSIC for hold BACK in its
+ * menu (SFS-T12: Now Playing), else 0. */
 int quaver_kids_screen(void);
 
 /* The PIN dial, full screen: the wheel moves round the digits, OK enters
@@ -1157,6 +1158,25 @@ void quaver_pomodoro_open(void);
  * way back may open over, as a list (Sounds' Now Playing); call it just
  * before its get_action(). It redraws all of itself on ACTION_REDRAW. */
 void quaver_pomodoro_may_return(void);
+
+/* SFS-T12: hold BACK toggles between the Pomodoro screen and the player
+ * page (the WPS, or Sounds' Now Playing for a Sound), never stacking.
+ * wanted: on a player page, with the action it got: that was hold BACK
+ * and a timer exists; over_player: then the screen, over the page (which
+ * leaves its theme first and draws everything again after). hold_back: the Pomodoro screen's hold BACK, then it
+ * closes: over a player page that's all, else the player page is wanted:
+ * np_take for Home's row (GO_TO_WPS), tree_wps_take in get_action() for
+ * the list pomodoro_tick() opened it over (ACTION_TREE_WPS).
+ * hold_back_held: a context with nothing for hold BACK returned it
+ * (ACTION_UNKNOWN), once a hold; hold_back_eat: the rest of a hold that's
+ * still down is ignored. */
+bool quaver_pomodoro_wanted(int action);
+void quaver_pomodoro_over_player(void);
+void quaver_pomodoro_hold_back(void);
+bool quaver_pomodoro_np_take(void);
+bool quaver_tree_wps_take(void);
+bool quaver_hold_back_held(int action);
+void quaver_hold_back_eat(void);
 
 /* PT-T04: the Pomodoro's time left at the top centre of every other
  * screen, in the clock's style. remaining: seconds (rounded up), -1 with no

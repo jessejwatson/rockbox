@@ -539,7 +539,9 @@ static int briefing_screen(void *param)
 static int kids_screen(void *param)
 {
     (void)param;
-    quaver_kids_screen();
+    /* SFS-T12: hold BACK in its menu: Now Playing, as from other menus */
+    if (quaver_kids_screen() == GO_TO_PREVIOUS_MUSIC)
+        return GO_TO_WPS;
     return GO_TO_ROOT;
 }
 
@@ -548,7 +550,8 @@ static int pomodoro_screen(void *param)
 {
     (void)param;
     quaver_pomodoro_open();
-    return GO_TO_ROOT;
+    /* SFS-T12: hold BACK there: the player page (BACK on it comes back) */
+    return quaver_pomodoro_np_take() ? GO_TO_WPS : GO_TO_ROOT;
 }
 
 #ifdef HAVE_TAGCACHE
@@ -1504,6 +1507,8 @@ void root_menu(void)
                         case GO_TO_QUAVER_KIDS_MUSIC: /* quaver (KM-T02) */
 #endif
                         case GO_TO_QUAVER_SOUNDS:   /* quaver (SFS-T01) */
+                        case GO_TO_QUAVER_POMODORO: /* quaver (SFS-T12) */
+                        case GO_TO_QUAVER_KIDS:     /* quaver (SFS-T12) */
                             next_screen = wps_from;
                             break;
                         case GO_TO_QUAVER_BRIEFING:

@@ -46,6 +46,7 @@
 #include "lang.h"
 #include "misc.h"
 #include "menu.h"
+#include "root_menu.h" /* SFS-T12: GO_TO_PREVIOUS_MUSIC */
 #include "gui/splash.h"
 #include "gui/yesno.h"
 #include "string-extra.h"
@@ -1129,6 +1130,8 @@ int quaver_kids_screen(void)
         int sel = do_menu(cfg.has_pin ? &change : &first, &at, NULL, false);
         if (sel == MENU_ATTACHED_USB)
             return MENU_ATTACHED_USB;
+        if (sel == GO_TO_PREVIOUS_MUSIC)    /* SFS-T12: hold BACK */
+            return GO_TO_PREVIOUS_MUSIC;
         if (sel < 0)
             return 0;
         if (reload)

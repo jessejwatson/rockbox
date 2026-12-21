@@ -1020,7 +1020,14 @@ void quaver_pomodoro_screen(void)
                 redraw = all = true;
                 break;
             default:
-                if (default_event_handler(action) == SYS_USB_CONNECTED)
+                /* SFS-T12: hold BACK, the player page: back to it if
+                 * opened over it, else it opens after (apps/quaver.c) */
+                if (quaver_hold_back_held(action))
+                {
+                    quaver_pomodoro_hold_back();
+                    done = true;
+                }
+                else if (default_event_handler(action) == SYS_USB_CONNECTED)
                     done = true;
                 break;
         }

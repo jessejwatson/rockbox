@@ -4933,13 +4933,46 @@ The paths, checked in the simulator with *Fire* playing, then with music playing
 | MENU (the Now Playing menu) in Settings, then hold BACK | Sounds' NP, BACK → Settings | (the same code) |
 | MENU in a Music list (*Recently Added*), then hold BACK (`tree.c`) | Sounds' NP, BACK → the list | (the same code) |
 | USB in and out | Home: USB stops it, *Resume after unplug* is off | the same |
+| hold BACK in the parents' *Kids Mode* menu | (the same code) | WPS, BACK → the *Kids Mode* menu |
+| hold BACK on the Pomodoro screen (below) | Sounds' NP | WPS |
 
-Not changed, found on the way:
+**Pomodoro and the player page: hold BACK toggles** (the user's addition). On the Pomodoro screen hold BACK opens the
+player page (`quaver_open_now_playing()`'s choice); on either player page, while a timer exists (running or paused,
+`quaver_pomodoro_running()`), hold BACK opens the Pomodoro screen; with no timer hold BACK there does nothing, as
+before. BACK (short) is as it was everywhere.
+
+- Neither page's context maps hold BACK (the WPS's and the Pomodoro screen's `CONTEXT_SETTINGS` have nothing for
+  `BUTTON_BACK|BUTTON_REPEAT`), so `get_action()` returns `ACTION_UNKNOWN` for its first repeat and
+  `quaver_hold_back_held()` (`apps/quaver.c`) checks the button (`get_action_statuscode()`). It eats the rest of the
+  hold (`action_wait_for_release()`), and a page opened by a hold eats what's left of it on entry
+  (`quaver_hold_back_eat()`: `gui_wps_show()`, Sounds' Now Playing), so one hold is one toggle however long.
+- Never stacked: from a player page (`quaver_pomodoro_wanted()`, then `quaver_pomodoro_over_player()`) the Pomodoro
+  screen opens over it, and hold BACK there just closes it, back to the page under it; BACK closes it too. The WPS
+  leaves its theme first (`gwps_leave_wps()`) and enters it again after, as for its other screens; Sounds' Now Playing
+  has the status bar off, so it's on while the screen is open over it (else the screen would size itself with no
+  header). The PT-T02 return over Now Playing is the same case.
+- From Home's *Pomodoro* row, hold BACK closes it and `pomodoro_screen()` returns `GO_TO_WPS`: the player page, as
+  a root screen, and BACK on it returns to the Pomodoro screen (`GO_TO_QUAVER_POMODORO` in `wps_from`'s list), whose
+  BACK is Home.
+- Opened by the PT-T02 return over a list, hold BACK closes it and that list gets `ACTION_TREE_WPS` from the same
+  `get_action()` (`quaver_tree_wps_take()`, in `apps/action.c`), its own hold BACK: Now Playing, BACK back to the
+  list.
+
+Checked in the simulator, with music, then with *Fire*: Pomodoro → hold → player page → hold → Pomodoro → hold →
+player page → hold → Pomodoro, one step a hold, a 3 s hold one step; BACK on a player page opened from Pomodoro →
+Pomodoro → Home; BACK on the Pomodoro screen opened over a player page → that page; the PT-T02 return over a Music
+list → hold → WPS → BACK → the list; with the timer stopped, hold BACK on the WPS and on Sounds' Now Playing does
+nothing.
+
+Found on the way:
 - With *Resume after unplug* on, a stopped Sound's playlist isn't resumed (SFS-T01): Sounds opens, not Now Playing.
 - At power on a Sound isn't resumed (SFS-T01); *Player* opens Sounds.
 - The Pomodoro return (PT-T02) opens over a list or the WPS only, not over Sounds' Now Playing, as before.
 - Kids Mode uses the same path: with sounds on the kids Home, a Sound's Now Playing now goes back to the kids Home on
   BACK, not the Sounds list.
-- hold BACK in the parents' *Kids Mode* menu (Home → *Kids Mode*) goes Home, with music too: `quaver_kids_screen()`
-  turns the menu's `GO_TO_PREVIOUS_MUSIC` into 0 and `kids_screen()` returns `GO_TO_ROOT`.
+- hold BACK in the parents' *Kids Mode* menu (Home → *Kids Mode*) went Home, with music too:
+  `quaver_kids_screen()` turned the menu's `GO_TO_PREVIOUS_MUSIC` into 0 and `kids_screen()` returned
+  `GO_TO_ROOT`. Now it's passed on and `kids_screen()` returns `GO_TO_WPS`; BACK on Now Playing returns to the menu
+  (`GO_TO_QUAVER_KIDS` in `wps_from`'s list).
+- Over a player page the Pomodoro screen's header has no *QUAVER* title: the WPS sets the status bar's title to none.
 

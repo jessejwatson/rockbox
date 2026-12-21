@@ -670,6 +670,7 @@ static int now_playing(void)
     viewport_set_fullscreen(&vp, SCREEN_MAIN);
     vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     last = lcd_set_viewport(&vp);
+    quaver_hold_back_eat(); /* SFS-T12: a hold BACK that opened it */
 
     while (!done)
     {
@@ -732,6 +733,14 @@ static int now_playing(void)
             case ACTION_WPS_STOPSEEK:
                 break;
             default:
+                /* SFS-T12: hold BACK with a Pomodoro timer: its screen
+                 * over this one (hold BACK there comes back); then this
+                 * one again, the status bar off as before */
+                if (quaver_pomodoro_wanted(action))
+                {
+                    quaver_pomodoro_over_player();
+                    break;
+                }
                 if (default_event_handler(action) == SYS_USB_CONNECTED)
                 {
                     to = GO_TO_ROOT;

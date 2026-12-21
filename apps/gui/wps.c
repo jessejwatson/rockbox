@@ -720,6 +720,7 @@ long gui_wps_show(void)
 {
 #ifdef QUAVER
     quaver_hold_back_take(); /* quaver: a hold BACK that got here is done */
+    quaver_hold_back_eat();  /* SFS-T12: and the rest of it isn't for here */
 #endif
 /* NOTE: if USBAudio ever gets its own DSP channel, this block can go away! */
 #if defined(USB_ENABLE_AUDIO) || defined(HAVE_HOST_USB_AUDIO)
@@ -1120,6 +1121,17 @@ long gui_wps_show(void)
                 return GO_TO_PLAYLIST_VIEWER;
                 break;
             default:
+#ifdef QUAVER
+                /* quaver (SFS-T12): hold BACK with a Pomodoro timer: its
+                 * screen over this one; hold BACK there comes back */
+                if (quaver_pomodoro_wanted(button))
+                {
+                    gwps_leave_wps(true);
+                    quaver_pomodoro_over_player();
+                    restore = true;
+                    break;
+                }
+#endif
                 switch(default_event_handler(button))
                 {   /* music has been stopped by the default handler */
                     case SYS_USB_CONNECTED:
