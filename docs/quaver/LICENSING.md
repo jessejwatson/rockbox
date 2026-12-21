@@ -40,10 +40,16 @@ collect the `.d` files' paths, then read the headers.
 | `firmware/libc/strtol.c`, `strtoul.c` | the C library's `strtol()` / `strtoul()`, used across the firmware | dietlibc 0.31: "GPL version 2" | Replace with a permissive implementation (newlib's BSD, musl's MIT): about 60 lines, same behaviour |
 | `firmware/export/mipsregs.h` | MIPS CP0 register macros, included by the x1000 target | Linux kernel: GPLv2 only | Replace with a header written from the MIPS32 manual, or FreeBSD's BSD-licensed `cpuregs.h`, keeping only the macros used |
 
-Leaving them out of a `QUAVER_BLUETOOTH` build isn't possible: they're core. **Decided (B-T06):** replace them in every
-build, with no behaviour change, before any Apache-2.0 code ships: `strtol`/`strtoul` with musl's MIT-licensed versions
-(their licence header kept), and `mipsregs.h` with FreeBSD's BSD-licensed `cpuregs.h`, trimmed to the macros used (or a
-header written from the MIPS32 manual if that's cleaner). Both go in `UPSTREAM-CHANGES.md`.
+Leaving them out of a `QUAVER_BLUETOOTH` build isn't possible: they're core. **Done (B-T06), in every build:**
+- `strtol()` / `strtoul()` were rewritten from the C standard (GPL-2.0-or-later, `firmware/libc/strtox.h`, the scanner
+  both share). `tools/quaver-strtol-test/run.sh` checks them against the C library (value, `errno`, `endptr`) at 32 bits
+  (the players' `long`) and 64. The same test showed dietlibc's were wrong at the edges:
+  - exact `LONG_MAX` / `LONG_MIN` set `ERANGE`;
+  - some negative values came back positive (`-2147483647` in base 2);
+  - no digits set `EINVAL`, which C doesn't ask for. The only callers that read `errno` after them, the track-number
+    parsers, skip empty strings first, so nothing else changes.
+- `mipsregs.h` was written anew from the MIPS32 manual's CP0 register map, with only what Rockbox uses, under the same
+  names. The erosqnative objects that include it compile to the same instructions.
 
 **Not GPL-compatible under any version: shipped plugins.** These were already a problem under GPLv2, not caused by the
 move:
@@ -55,8 +61,9 @@ move:
 | `xrick.rock` | `apps/plugins/xrick` | none: "in the spirit of the GNU GPL" | game data is Core Design's |
 | `chessbox.rock` | `apps/plugins/chessbox/gnuchess.c` | 1988 "CHESS General Public License" | pre-GPL FSF licence; GPLv3 compatibility unclear |
 
-**Decided (B-T06):** stop shipping them in Quaver's zip (duke3d, the SDL plugins that link TiMidity, xrick, chessbox),
-excluded at packaging or build time. They're upstream Rockbox games, not Quaver features.
+**Done (B-T06):** not built for Quaver (`#ifndef QUAVER` in `apps/plugins/SUBDIRS` and `SOURCES`), so not in the zip:
+`sdl` (duke3d, quake and wolf3d, which all three link TiMidity), `chessbox` and `xrick`. They're upstream Rockbox games,
+not Quaver features. Quake and Wolf3D themselves are GPL-2.0-or-later; they go only because of TiMidity.
 
 ## 3. Everything else: fine for GPLv3
 
@@ -76,5 +83,9 @@ excluded at packaging or build time. They're upstream Rockbox games, not Quaver 
 ## 4. What ships with the zip
 
 `make zip` puts `docs/COPYING` (GPLv2's text) in `.rockbox/docs/COPYING.txt`, and `docs/LICENSES` in
-`.rockbox/docs/LICENSES.txt`. Once Apache-2.0 code ships, the zip must carry GPLv3's text and the Apache parts' NOTICE
-as well (Apache-2.0 section 4(d)).
+`.rockbox/docs/LICENSES.txt`. Since B-T06, Quaver's zip also carries GPLv3's text, `.rockbox/docs/COPYING-GPLv3.txt`
+(GPLv3 sections 4 and 6), and `NOTICE.md` as `.rockbox/docs/NOTICE.txt`, the Apache-2.0 parts' notices once there are
+any (Apache-2.0 section 4(d)).
+
+**Audit after B-T06** (the same script, a clean erosqnative build, 2,279 files): no GPLv2-only or GPL-incompatible
+file. The files with no notice or an unusual one are all among those reviewed above.
