@@ -714,6 +714,11 @@ long default_event_handler_ex(long event, void (*callback)(void *), void *parame
             quaver_kids_event();
             break;
 #endif
+#ifdef QUAVER_BLUETOOTH
+        case SYS_QUAVER_BT: /* quaver: the headphones' buttons (B-T08) */
+            quaver_bt_avrcp_event();
+            break;
+#endif
 
         case SYS_POWEROFF:
         case SYS_REBOOT:
@@ -923,6 +928,9 @@ void setvol(void)
 {
     sound_set_volume(global_status.volume);
     iap_on_volume(global_status.volume);
+#ifdef QUAVER_BLUETOOTH
+    quaver_bt_on_volume(global_status.volume); /* quaver: absolute volume (B-T08) */
+#endif
     global_status.last_volume_change = current_tick;
     status_save(false);
 }

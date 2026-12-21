@@ -1044,8 +1044,7 @@ void quaver_bt_devices_a2dp_state(const uint8_t *addr, bool connected);
  * (default_event_handler(), apps/misc.c): Play (resumes; nothing while
  * playing), Pause and Stop (pause), Next and Prev (as Now Playing's,
  * chapters first), FFWD and REW (10 s), volume up and down (headphones
- * without absolute volume). */
-#define SYS_QUAVER_BT         MAKE_SYS_EVENT(SYS_EVENT_CLS_MISC, 0x52)
+ * without absolute volume). SYS_QUAVER_BT: beside SYS_QUAVER_KIDS. */
 enum quaver_bt_key {
     QUAVER_BT_KEY_PLAY, QUAVER_BT_KEY_PAUSE, QUAVER_BT_KEY_STOP,
     QUAVER_BT_KEY_NEXT, QUAVER_BT_KEY_PREV, QUAVER_BT_KEY_FFWD,
@@ -1289,6 +1288,9 @@ bool quaver_podcasts_card(const struct gui_synclist *l);
 /* posted to the button queue when a limit stops playback; every screen
  * hands it to default_event_handler() (apps/misc.c), which shows why */
 #define SYS_QUAVER_KIDS       MAKE_SYS_EVENT(SYS_EVENT_CLS_MISC, 0x51)
+/* B-T08: the headphones' buttons and A2DP's route changes, queued for the
+ * UI thread (apps/quaver_bt_avrcp.c); only posted with QUAVER_BLUETOOTH */
+#define SYS_QUAVER_BT         MAKE_SYS_EVENT(SYS_EVENT_CLS_MISC, 0x52)
 
 enum quaver_kids_kind {
     QUAVER_KIDS_PLAYLIST = 0,   /* name: "/Playlists/Bedtime.m3u8" */
