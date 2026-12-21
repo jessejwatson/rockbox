@@ -229,6 +229,7 @@ static struct {
     int32_t env[PARTIALS];          /* Q30 */
     int start[PARTIALS];            /* frame it starts at */
     int attack;                     /* frames */
+    int gain;                       /* Q8: louder over music (PT-T12) */
     int pos, len;                   /* frames */
 } ch;
 
@@ -271,12 +272,15 @@ static void chime_more(const void **start, size_t *size)
             ch.phase[i] += ch.step[i];
             ch.env[i] -= ch.env[i] >> partials[i].decay;
         }
-        chime_buf[2 * f] = chime_buf[2 * f + 1] = s;
+        s = s * ch.gain >> 8;
+        chime_buf[2 * f] = chime_buf[2 * f + 1] = MAX(-32767, MIN(32767, s));
     }
     ch.pos += n;
     *start = chime_buf;
     *size = n * 2 * sizeof(int16_t);
 }
+
+static bool playing(void);
 
 static void chime_play(void)
 {
@@ -297,6 +301,10 @@ static void chime_play(void)
         ch.env[i] = 1 << 30;
     }
     ch.pos = 0;
+    /* PT-T12: over music (mastered hot: about -9 dBFS RMS, so even ducked
+     * 12 dB it buried the chime) 8 dB louder, peaks about -9 dBFS; on its
+     * own as gentle as ever, about -17 */
+    ch.gain = playing() ? 640 : 256;
     mixer_channel_set_amplitude(PCM_MIXER_CHAN_BEEP, MIX_AMP_UNITY);
     mixer_channel_play_data(PCM_MIXER_CHAN_BEEP, &cbs, NULL, 0);
 }

@@ -3805,7 +3805,7 @@ is *Settings → Behaviour → Pomodoro end* (`pomodoro end`):
 - **Fade music only**: the fade, at once.
 
 The **chime** is made in code: A5 then E5 450 ms later, each a sine with a quieter octave over it, a 6 ms rise and
-an exponential fall (about 0.75 s time constant), peaks around −17 dBFS. It plays on the mixer's beep channel
+an exponential fall (about 0.75 s time constant), peaks around −17 dBFS on its own (−9 over music, see below). It plays on the mixer's beep channel
 (`PCM_MIXER_CHAN_BEEP`), a 512-frame block at a time from a 1024-entry sine table, so it's heard over the music or on
 its own.
 
@@ -3816,8 +3816,12 @@ plays, and the chime (then peaking around −20 dBFS) sat about 9 dB under music
 starts after the chime, so the music was at full volume all the while it rang. With loud test audio its notes
 were 18–23 dB over the music in their own bands for about a second, then gone in it. Now what plays is
 **ducked 12 dB** while the chime rings, with stock's soft mode (`pcmbuf_soft_mode()`, as for seeking), which lowers
-only the playback channel and lives with pcmbuf's own fades. The chime is also 3 dB louder. Its notes now stand
-31–39 dB over the music for about 2.5 s. With *Chime only* the music comes back up after the chime. With *Chime and
+only the playback channel and lives with pcmbuf's own fades. The chime is also louder, but only over music:
++3 dB in its table, and ×2.5 (+8 dB) more while something plays (`ch.gain`), so it peaks around −9 dBFS. On its own
+it stays at about −17. The user's track was AAC (M4A) and its fade did run. In the simulator, AAC at 44.1 kHz and at
+48 kHz (the mixer switching rate; the chime follows `sampr_changed`) chimed on time at the right pitch. Over a hot
+AAC track (about −11 dBFS RMS, as commercial music is mastered) its notes now stand 32–38 dB over the ducked music,
+and they carry the overall level for about 2 s. With *Chime only* the music comes back up after the chime. With *Chime and
 fade* the fade starts from the ducked level, and the duck is let go with the fade's hold (`fade_done()`), on every
 way out. The screen wake (PT-T07) was already happening; with the player open and lit there's just nothing for it
 to change. The **fade** applies to whatever plays (music, a podcast, a Sound) and is Sounds' timer fade
