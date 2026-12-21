@@ -4793,3 +4793,18 @@ FLAC mono 24 bit, WAV 24 bit; test tones whose loops are a whole number of cycle
 without a click, layers 2–4 loop with no discontinuity, pause and resume act on all of them, the volume buttons
 scale all of them alike, PREV in Now Playing, STOP and the first layer picked alone end the mix, and no chunk was
 late.
+
+## CI: test builds (SM-T04)
+
+A branch named `test/<name>` builds exactly as any other branch (the *check* mode of `.github/workflows/release.yaml`,
+version `<QUAVER_VERSION>-ci.<run number>`), and its run keeps the firmware zip and its `SHA256SUMS` as a workflow
+artifact, `quaver-<version>-erosq`, for 7 days. Nothing is published: no release, tag, feed entry, tap or bump, so a
+test build never reaches a beta or a stable, and test-only code stays on its branch. It's for builds a person puts on
+the player by hand, such as the mix measurement (SM-T01).
+
+To install one: download the artifact from the run's page (Summary, *Artifacts*; GitHub hands it out as a zip),
+unzip it, and install the zip inside with the companion, the `SHA256SUMS` next to it:
+`quaver install <card> --zip quaver-<version>-erosq.zip`. The check is the same as for a release, so no flag is
+needed. Back to the beta afterwards: `quaver install <card> --force`. A `-ci` version sorts after the same version's
+betas (*ci* after *beta*), so without `--force` the companion says the card already has a newer one, and an
+automatic update doesn't replace it either.
