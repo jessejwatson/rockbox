@@ -3704,6 +3704,18 @@ to the list, hold MENU Home.
 
 - Music's resume card and the music to resume (`apps/quaver_resume.c`) ignore them, as episodes; playing a sound
   saves the music it replaces first (`quaver_resume_music_save()`).
+- SFS-T11: kept apart whatever the path, in `apps/quaver_resume.c`:
+  - The music is followed only while the playlist's current track is the file playing (`playlist_is_playing()`).
+    This closes the moment when a new playlist (a Sound's, an episode's) is in place but playback hasn't moved to it
+    yet, or the other way round. The check is cached, and looked at again only when the file, the playlist or its
+    place changes, because `playlist_peek()` may read the control file.
+  - The next tracks kept with the song stop at a Sound, and a deleted song never gives way to one.
+  - At boot, a Sound kept as the music (`track:`) means no Music card until music plays again, and a Sound in
+    `next:` or in `last-episode` is dropped. A Sound is never recorded as the last episode.
+  - Mixes (SM board): layer 0 plays through playback as a `/Sounds` file, so these checks cover it, as long as
+    `quaver_mix_play()` calls `quaver_resume_music_save()` before it replaces the playlist, as `play_sound()` does.
+  - The simulator's resume test hook can play a Sound and drive the transport: `sound <file>`, `pause`, `resume`,
+    `stop`.
 - Speed: a fourth kind, `QUAVER_SPEED_SOUND`, always 1x, never saved (`quaver_speed_kind_of()`); the Now Playing
   menu has no *Speed*, *Like* or *Add to playlist* for it.
 - Scrobbles: Rockbox's core writes every track to `playback.log`, so the companion drops `/Sounds` as it drops

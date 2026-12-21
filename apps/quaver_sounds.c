@@ -398,6 +398,17 @@ static int sound_index(const char *file)
     return -1;
 }
 
+#ifdef SIMULATOR
+/* The resume test hook's "sound <file>" (apps/quaver_resume.c, SFS-T11):
+ * that file of /Sounds plays as Sounds' list plays it. Never on a device. */
+bool quaver_sounds_test_play(const char *file)
+{
+    load_sounds();
+    int i = sound_index(file);
+    return i >= 0 && play_sound(i);
+}
+#endif
+
 /* --- the loop: each track change (SFS-T07) -------------------------------- */
 
 /* As a copy starts, copies are added at the end until COPIES - 1 follow it.

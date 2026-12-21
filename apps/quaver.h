@@ -922,7 +922,10 @@ unsigned int quaver_resume_generation(void);
  * (a song's position as it stops; audio thread), after USB, and
  * apps/quaver_podcasts.c: an episode starts (_episode_started), is about
  * to replace the playlist (_music_save: the music kept first), or its
- * position is saved (_changed) */
+ * position is saved (_changed). Whatever replaces the playlist with a Sound
+ * (apps/quaver_sounds.c, and a mix's layer 0, SM board) calls _music_save
+ * first too; Sounds (/Sounds) are never kept as the music or the episode
+ * (SFS-T11). */
 void quaver_resume_init(void);
 void quaver_resume_tick(void);
 void quaver_resume_track_finish(const struct track_event *ev);
