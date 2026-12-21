@@ -5346,6 +5346,45 @@ presses of volume down: -22 dB, Volume still chosen. NEXT: Ocean waves; the whee
 unchanged. BACK and OK on Night again: Volume chosen. After a restart, Sounds' volume was still -22 dB. Light: three
 turns up, -22 to -16 dB.
 
+## Player: a mix left with one sound (SM-T06)
+
+**The report.** A mix of four built-in sounds, Light rain first, screen off, no timer: after 10 minutes or more only
+Light rain played, and Sounds showed Light rain's own page, not the mix's. So the mix had ended (`quaver_mix_current()`
+was `NULL`), while the first layer, which is ordinary playback, carried on.
+
+**The cause.** The engine ended a mix whenever playback stopped, since that is how STOP and the sleep timer end
+one. A database commit also stops playback. With *auto-update*, the commit runs after a scan finds
+new or changed files: at power on after a sync or an update (one that adds the built-in sounds counts), or after
+USB. It takes all the memory it can, and playback gives up its buffer (B1-T78). Quaver then resumes playback in the
+background once there is room again (B1-T78, B1-T81). That resume brings back the playlist only, which is the first
+layer: so one sound, on its own page. A big library's commit can run for minutes, so a mix started soon after power
+on loses its layers part way through.
+
+**Reproduced** in the simulator with a temporary hook (not committed) in the engine's thread that takes all
+free memory for 3 s as the commit does (`core_alloc_maximum()`), 12 s into a four-tone mix. Playback stopped,
+`audio_buffer_size()` went to 0, the mix ended, and when the memory came back only the first tone played again.
+
+**The fix** (`apps/quaver_mix.c`):
+- A stop that took playback's buffer (`audio_buffer_size()` 0, as B1-T78 tells it) doesn't end the mix. The extra
+  layers go quiet and wait as long as the background resume tries (10 minutes), then carry on when playback plays
+  again. Any other stop still ends the mix, a second later.
+- The mixer channel, if anything else stops it, is started again.
+- A layer's decode that fails (a read error, a damaged frame, bytes after the last frame) no longer ends that layer:
+  the next frame is looked for, and after 20 failures in a row the file is opened again from its start. A file that
+  can't be opened is tried again.
+- The first layer's track change matches its file case aside and after a volume's prefix, so a copy change isn't
+  taken for another track.
+
+**Checked** in the simulator, with SDL's disk audio driver and the output analysed per second at each tone's
+frequency. The mix was four test tones: a 150 s WAV first, so its copy changes came often, then 2 s and 1 s
+loops in FLAC and WAV, 16 and 24 bit. It ran for 66 minutes of audio (100 minutes of the simulator's clock),
+with a key pressed every 2.5 minutes, to turn the
+screen off and on. The temporary hook took all free memory for 3 s every 5 minutes,
+20 times in all. Each time, all four tones stopped together and came back together 2 to 3 s later. Between
+those times all four played at full level throughout, across about 26 of the first layer's copy changes and
+thousands of the others' loops. Without the fix, the same hook left the first tone alone and ended the mix. An
+ordinary stop (`audio_stop()`) still ends the mix: all four tones go silent and Sounds goes back to its list.
+
 ## CI: test builds (SM-T04)
 
 A branch named `test/<name>` builds exactly as any other branch (the *check* mode of `.github/workflows/release.yaml`,
