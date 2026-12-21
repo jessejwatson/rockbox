@@ -46,6 +46,11 @@ struct mixer_channel
     const struct mixer_play_cbs* play_cbs;  /* Registered callbacks */
     enum channel_status status;             /* Playback status */
     uint32_t amplitude;                     /* Amp. factor: 0x0000 = mute, 0x10000 = unity */
+#ifdef QUAVER
+    uint32_t amp_set;                       /* quaver: the amplitude as set */
+    uint32_t level_cut;                     /* quaver: unity - the level (0, as
+                                               zeroed, is unity) */
+#endif
     const struct mixer_buffer_cbs* buf_cbs; /* Callback for new buffer */
 };
 
@@ -449,11 +454,35 @@ bool mixer_switch_sink(enum pcm_sink_ids sink)
     return true;
 }
 
+#ifdef QUAVER
+/* quaver (SM-T01): the amplitude mixed is the one set times the level */
+static void mixer_channel_update_amplitude(struct mixer_channel *chan)
+{
+    chan->amplitude = (uint32_t)(((uint64_t)chan->amp_set *
+                                  (MIX_AMP_UNITY - chan->level_cut)) >> 16);
+}
+
+/* quaver (SM-T01): Set channel's level, a second factor to its amplitude,
+   kept apart from it: whoever sets the amplitude (pcmbuf's fades on the
+   playback channel) doesn't undo the level, nor the level the fades */
+void mixer_channel_set_level(enum pcm_mixer_channel channel,
+                             unsigned int level)
+{
+    channels[channel].level_cut = MIX_AMP_UNITY - MIN(level, MIX_AMP_UNITY);
+    mixer_channel_update_amplitude(&channels[channel]);
+}
+#endif
+
 /* Set channel's amplitude factor */
 void mixer_channel_set_amplitude(enum pcm_mixer_channel channel,
                                  unsigned int amplitude)
 {
+#ifdef QUAVER /* quaver (SM-T01): times the level */
+    channels[channel].amp_set = MIN(amplitude, MIX_AMP_UNITY);
+    mixer_channel_update_amplitude(&channels[channel]);
+#else
     channels[channel].amplitude = MIN(amplitude, MIX_AMP_UNITY);
+#endif
 }
 
 /* Return channel's playback status */

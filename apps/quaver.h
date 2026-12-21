@@ -762,6 +762,40 @@ const char *quaver_sound_name(const char *file, char *buf, size_t size);
 bool quaver_sounds_kids_remove(const char *name);
 void quaver_sounds_init(void);
 void quaver_sounds_tick(void);
+/* SM-T01: play a file in /Sounds by name, as OK on it in the list does
+ * (its loop, the timer); a mix's first layer */
+bool quaver_sounds_play_file(const char *file);
+
+/* Mixes (SM-T01), apps/quaver_mix.c: several Sounds at once, each at its
+ * own level. Layer 0 plays through playback as a Sound does (its loop,
+ * Now Playing, the volume, the timers); layers 1.. are decoded here and
+ * played on one more mixer channel that follows playback's pause and
+ * stop. file: a name in /Sounds; level 0..100. play: replaces whatever
+ * plays, as playing a Sound does; current: NULL if no mix plays;
+ * layer_ok: the file's format can be a layer after the first (FLAC or
+ * WAV, 44.1 kHz, 1-2 channels), any Sound can be the first. SM-T02
+ * (storage) and SM-T03 (UI) build on this. */
+#ifdef QUAVER_MIX_TEST     /* the cap's measurement: test builds only */
+#define QUAVER_MIX_MAX_LAYERS  12
+void quaver_mix_test(const char *file);
+#else
+#define QUAVER_MIX_MAX_LAYERS  6    /* provisional until measured (SM-T01) */
+#endif
+struct quaver_mix_layer { char file[64]; unsigned char level; };
+struct quaver_mix {
+    char name[32];
+    int count;
+    struct quaver_mix_layer layer[QUAVER_MIX_MAX_LAYERS];
+};
+bool quaver_mix_play(const struct quaver_mix *m);
+void quaver_mix_set_level(int i, int level);
+const struct quaver_mix *quaver_mix_current(void);
+bool quaver_mix_layer_ok(const char *file);
+/* the mix ends, its first layer playing on alone (a Sound picked alone) */
+void quaver_mix_stop(void);
+/* the layers after the first ducked 12 dB, as pcmbuf's soft mode does the
+ * first (the Pomodoro's chime, PT-T12) */
+void quaver_mix_duck(bool on);
 
 /* B1-T62, apps/quaver_chapters.c: the playing episode's chapters (the
  * companion's "<file>.chapters", ".chapters" in place of the audio

@@ -337,7 +337,8 @@ static int track_kind(void)
 /* PT-T12: what plays ducked 12 dB under the chime, so it's heard over
  * music (it was under it: at the player, with music on, it went unheard).
  * Stock's soft mode (pcmbuf, as for seeking) lowers only the playback
- * channel, not the chime's, and lives with pcmbuf's own fades. Let go
+ * channel, not the chime's, and lives with pcmbuf's own fades; a mix's
+ * other layers (their own channel) by as much (SM-T01). Let go
  * after the chime (Chime only) or with the fade's hold (fade_done()). */
 static void duck(bool on)
 {
@@ -345,6 +346,7 @@ static void duck(bool on)
         return;
     pt.ducked = on;
     pcmbuf_soft_mode(on);
+    quaver_mix_duck(on);    /* SM-T01: a mix's other layers too */
 }
 
 /* the fade's hold let go: the kind's own volume back (quaver_volume.c),

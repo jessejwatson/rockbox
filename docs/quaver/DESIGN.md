@@ -4740,3 +4740,56 @@ PT-T09, in the simulator: the Pomodoro screen shows no time in its header set, r
 while running or paused, at the stop question and after it, at the end (back to the setting), and woken from the screen
 off while paused; Home still shows it.
 
+
+## Player: Mixes, several Sounds at once (SM-T01)
+
+A mix plays any number of Sounds at once (up to `QUAVER_MIX_MAX_LAYERS`), each at its own level (0–100), mixed live
+on the player (not pre-rendered by the companion). The engine is `apps/quaver_mix.c`; storage (SM-T02) and the UI
+(SM-T03) build on its contract in `apps/quaver.h`.
+
+**The first layer is a Sound.** It plays through playback exactly as a Sound does (`quaver_sounds_play_file()`): its
+looping playlist, Sounds' Now Playing, the volume, pause, the timer and its fade, the per-kind volume (a mix is Sounds'
+kind). Everything that works for a Sound works for a mix. Its level is the playback channel's mixer level
+(`mixer_channel_set_level()`), a factor kept apart from the amplitude that pcmbuf sets for its fades.
+
+**The other layers are the engine's.** One thread (*quaver mix*, at the codec's priority) streams each from disk
+(24 KB reads), decodes it (FLAC with the stock libffmpegFLAC decoder, built in unchanged; WAV, 16 or 24 bit), scales it
+by its level (gain = (level/100)², ramped over a chunk so a live change doesn't click), sums them in 32 bits, clips and
+fills a ring of 4 chunks of 2048 frames (about 190 ms). `PCM_MIXER_CHAN_QUAVER`'s callback only hands out the next
+chunk: nothing decodes in interrupt context; a chunk not ready is silence (counted as an underrun). Each layer loops
+on its own: at its end the read goes on from its first frame (FLAC) or the start of its data (WAV) into the same
+buffer, so a file made to loop decodes across its end without a gap. Mono is played on both channels. They must be
+44.1 kHz (there's no resampler; the packs are) with 1 or 2 channels: `quaver_mix_layer_ok()` reads the header, and
+the UI offers only those after the first. While playback's own rate isn't 44.1 kHz they're silent.
+
+**It follows playback.** Every 10 ms while a mix plays (asleep otherwise) the thread reads `audio_status()`: paused,
+the channel ramps down over 100 ms and pauses; playing, it resumes and ramps up. So PLAY, the timer's fade and its
+pause, the Pomodoro's fade, its pause and its fade-in's resume act on the whole mix. The volume is applied after the
+mixer (software volume), so every volume change, fade and hold covers all layers with no code here. The mix ends,
+its channel stopped and the first layer's level back to full, when playback stops (STOP, the stock sleep timer's
+end) or plays another file (playback's track change event: music, another Sound, PREV / NEXT in Sounds' Now
+Playing), or a Sound is picked alone, even the mix's first (`quaver_mix_stop()`: it plays on alone, at its full
+level). `quaver_mix_current()` is then NULL.
+
+**The Pomodoro's chime** (PT-T12) ducks what plays 12 dB with pcmbuf's soft mode, which lowers only the playback
+channel. The same `duck()` in `apps/quaver_pomodoro.c` lowers the mix's channel by as much (`quaver_mix_duck()`, its
+mixer level; the pause ramp is its amplitude), and lets both go on every path that ends the duck.
+
+**Memory.** Static, about 62 KB a layer (the decoder's two 4608-sample channels, a 24 KB read buffer) and 32 KB
+shared: about 340 KB at 6 layers. Not `core_alloc()`: that takes from playback's buffer while it plays.
+
+**Core changes:** one mixer channel, the mixer level, one build line (`UPSTREAM-CHANGES.md`).
+
+**The cap** is `QUAVER_MIX_MAX_LAYERS`, 6 until it's measured on the player. A test build (`QUAVER_MIX_TEST`, never a
+release) raises it to 12: with `/.quaver/mix-test.txt` on the card (empty is fine), a Sound picked in the list plays a
+test mix of it and the card's other layer files, repeated to 12 layers. It mixes 2 layers for a minute, then 3, up to
+12 (11 minutes), and appends a line for each to `/.quaver/mix-stats.txt`: the thread's time per second of audio (its
+CPU share), the part in `read()`, the slowest chunk against a chunk's length (46 ms), and the underruns. The cap is
+the most layers with no underrun and under 25% CPU, halved for a margin, and at least 4.
+
+Tested in the simulator (SDL's disk audio driver, the output analysed): four layers (FLAC stereo 16 bit, WAV 16 bit,
+FLAC mono 24 bit, WAV 24 bit; test tones whose loops are a whole number of cycles) play at their levels (measured:
+1, 1, 0.25, 0.49 for 100, 100, 50, 70), a level changed live (to 0, and the first layer to 30: 0.09) takes effect
+without a click, layers 2–4 loop with no discontinuity, pause and resume act on all of them, the volume buttons
+scale all of them alike, PREV in Now Playing, STOP and the first layer picked alone end the mix, and no chunk was
+late.

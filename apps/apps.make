@@ -34,3 +34,7 @@ $(BUILDDIR)/apps/genlang-features:  $(BUILDDIR)/apps/features
 	$(call PRINTS,GEN $(subst $(BUILDDIR)/,,$@))tr \\n : < $< > $@
 
 ASMDEFS_SRC += $(APPSDIR)/core_asmdefs.c
+
+# quaver (SM-T01): apps/quaver_mix.c builds the stock FLAC decoder in (it
+# includes libffmpegFLAC/decoder.c, which wants codecs/lib), at the codec's -O2
+$(BUILDDIR)/apps/quaver_mix.o: CFLAGS += -I$(ROOTDIR)/lib/rbcodec/codecs/lib -O2
