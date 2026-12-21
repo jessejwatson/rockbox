@@ -5140,11 +5140,7 @@ so a later companion sync reads it and writes it back the same way.
 # Quaver mixes: name|file:level|file:level... (docs/quaver/DESIGN.md)
 Rainy Cabin|01 Fire.flac:60|Gone rain.flac:80
 a\|b\:c\\d \#1 Café|01 Fire.flac:100
-Night|volume=70|02 Ocean waves.flac:80|03 Rain.flac:30
 ```
-
-- `volume=<n>` (SM-T05) is the mix's volume, 0 to 100. It's written only below 100, after the name; a line without it
-  (every line before SM-T05) reads as 100. It has no `:`, so a player before SM-T05 skips it, as below.
 
 - `<file>` is a name in `/Sounds`, not a path. `<level>` is a number from 0 to 100. A level above
   that reads as the most.
@@ -5159,6 +5155,8 @@ Night|volume=70|02 Ocean waves.flac:80|03 Rain.flac:30
 - For later (the companion's sync, more per-layer values): a layer field may have more `:` parts after the level, and a
   line may have more `|` fields without a `:`. This player ignores both and drops them when it writes the file, so a
   new field must be safe to lose on an older player.
+- One such: `volume=<n>` after the name, the mix's own volume of SM-T05 (#202), which SM-T07 took out. A line with it
+  loads as any other (the field skipped), and it isn't written again.
 - Too long, as written by hand: a name or file longer than its field is cut on a whole UTF-8 character (a cut file then
   shows as missing). A line longer than the longest one the player can write is skipped whole.
 
@@ -5249,8 +5247,8 @@ it's the mix's first sound.
 **Now Playing, for a mix** (`np_draw_mix()`, while `quaver_mix_current()` isn't NULL). The sound tile (48 px) with
 the mix's name beside it, *PLAYING* or *PAUSED* and the timer under the name, then a row per sound: its name (the
 accent for the selected one), its level and a 10-segment bar (each 10%, 8 px, the accent for the selected one, else the
-secondary colour, empty segments the divider). No *SOUNDS* caption: six rows need the room (since SM-T05, *Mix volume* first
-at 60 px under the top, then a rule and the sounds, 20 px apart). PREV and NEXT choose the sound; the wheel steps its level by 5% (`quaver_mix_set_level()`, at
+secondary colour, empty segments the divider). No *SOUNDS* caption: six rows need the room (since SM-T07, the player's
+*Volume* first at 60 px under the top, then a rule and the sounds, 20 px apart). PREV and NEXT choose the sound; the wheel steps its level by 5% (`quaver_mix_set_level()`, at
 once). The wheel and the volume buttons are the same actions on Now Playing (`ACTION_WPS_VOLUP`/`_VOLDOWN`), so
 `from_wheel()` looks at the button (`get_action_statuscode()`): the volume buttons still set the volume. The levels are
 saved back to the mix (`levels_save()`, by file, so an edit since that moved its sounds doesn't matter) two seconds
@@ -5275,56 +5273,46 @@ Checked in the simulator, dark and light, first with a local stub of the engine 
 - A hand-written mix with a missing second sound: the toast, the rest played (an MP3 first), and the editor shows it
   as missing.
 
-## Player: Sound Mixes, the mix's volume (SM-T05)
+## Player: Sound Mixes, the player's volume on a mix's Now Playing (SM-T07)
 
-User: *"The mixing is good. Add a master volume option on the mix too."* Each mix has a volume, 0 to 100% (100 for a
-new mix and for every mix saved before), that turns all its sounds up or down together and keeps their balance. It's
-saved with the mix.
+User, after SM-T05 (#202): *"The sound mix master volume isn't as I wanted. Replace it with an indicator of the
+player's volume."* So SM-T05 is gone: there's no volume of a mix's own, no *Mix volume* row on Now Playing or in the
+editor, and no `quaver_mix_set_master()`. Each sound plays at its own level alone again (`gain_of(level)`, as SM-T01).
+In its place, at the top of a mix's Now Playing, is the player's volume.
 
-| | Now Playing | Six sounds | The editor | Its picker |
-|---|---|---|---|---|
-| Dark | ![](screenshots/mixes/dark-np-volume.png) | ![](screenshots/mixes/dark-np-full.png) | ![](screenshots/mixes/dark-editor-volume.png) | ![](screenshots/mixes/dark-volume-pick.png) |
-| Light | ![](screenshots/mixes/light-np-volume.png) | ![](screenshots/mixes/light-np-full.png) | ![](screenshots/mixes/light-editor-volume.png) | ![](screenshots/mixes/light-volume-pick.png) |
+| | Now Playing | Six sounds | The editor (no volume) |
+|---|---|---|---|
+| Dark | ![](screenshots/mixes/dark-np-indicator.png) | ![](screenshots/mixes/dark-np-six.png) | ![](screenshots/mixes/dark-editor-sounds.png) |
+| Light | ![](screenshots/mixes/light-np-indicator.png) | ![](screenshots/mixes/light-np-six.png) | ![](screenshots/mixes/light-editor-sounds.png) |
 
-**The engine** (`apps/quaver_mix.c`). `struct quaver_mix` has `master` (0..100). Each sound plays at
-`gain_of(level) × gain_of(master)` (`layer_gain()`), which is `gain_of(level × master)`: every sound scaled by the
-same factor, so their ratios don't change. It goes through the two level paths the mix already had: sound 1's is the
-playback channel's level (`mixer_channel_set_level(PCM_MIXER_CHAN_PLAYBACK, …)`), and the others' are their gains in
-the mix's sum (`target`, ramped over a chunk, so a change doesn't click). `quaver_mix_set_master(level)` sets it live.
-No core change.
+**The indicator** (`np_volume()`, `apps/quaver_sounds.c`). *Volume*, the value and Line's segmented bar, then a rule,
+then the sounds. It's the volume the volume buttons set: `global_status.volume`, which is Sounds' remembered volume
+while a sound plays (B1-T75). It shows as Line's Now Playing shows it:
+- the value in dB, formatted as the skin's `%pv` (`format_sound_value_ex(…, true)`, then " dB"). It's drawn in Line's
+  15 px Inter (the album's font), because the caps font the sounds' *80%* use has no lowercase *b*;
+- the bar filled over the volume's range, as `%pv`'s bar fills (`skin_display.c`: `to_normalized_volume()` with
+  perceptual volume, else `(vol - min) / (max - min)`).
 
-It's apart from the player's volume and the per-kind volume (B1-T75), which still apply on top as before. The timer's
-and the Pomodoro's fades, the 5 s fade-in and the chime's duck act on the whole mix as before (the volume, pcmbuf's
-soft mode, the mix channel's level), so they're unchanged.
+It's an indicator, not a row. It's all in the secondary colour, and PREV, NEXT and the wheel never choose it: the
+selection starts on the first sound, as in SM-T03. The volume buttons set the volume as before (`adjust_volume()`), and
+Now Playing draws each time round its loop, so the bar moves as they're pressed.
 
-**Saved** (`apps/quaver_mixes.c`, SM-T02's file): an optional `|volume=<n>` field after the name, written only below
-100. A line without it reads as 100, so `mixes.cfg` from before SM-T05 loads unchanged, and a mix at 100 is written
-exactly as before. It's a field with no `:`, which SM-T02 said players skip, so a player before SM-T05 reads such a line
-as the mix at 100. `save` refuses a volume over 100. `mx_parse()` sets 100 before reading, and the editor sets it for
-a new mix.
+**Not in the editor.** The player's volume isn't part of a mix. The editor's rows are SM-T03's again.
 
-**The UI** (`apps/quaver_sounds.c`), Line, as the sounds' levels:
-- **Now Playing:** a *Mix volume* row at the top of the list, then a rule, then the sounds, with the same segmented bar
-  and the same choose-then-turn: PREV and NEXT go through *Mix volume* and the sounds (`np_layer`, `MIX_SEL_VOL` for
-  the volume), and the wheel steps the chosen one by 5% while it plays. It's chosen when a mix starts. Saved back with
-  the sounds' levels (`levels_save()`, 2 s after the last turn and on leaving). Seven rows fit: *Mix volume* at 60 px
-  under the top, then the sounds 20 px apart after a 6 px rule.
-- **The editor** (New mix, Edit): *Mix volume · 70%* as the first row. OK opens the level picker (*Mix volume*);
-  hold OK there sets 100. It opens on the first sound as before (*Add a sound* for a new mix). Saving a mix that plays
-  sets its volume live (`replay_if_playing()`).
+**Saved mixes.** `mixes.cfg` lines that SM-T05 wrote with `|volume=<n>` load as any other: a field with no `:`, which
+SM-T02's parser skips, so SM-T07 needed no parser change. The next save writes the whole file without it.
+`tools/quaver-mixes-test`: `old_volume()` checks such a line loads with its layers, is written without the field, and
+a file called `volume=….flac` is still a layer.
 
-**Checked** in the simulator, with 7 test WAVs and a temporary print of each sound's gain (`target`, and layer 0's
-channel level), removed before committing:
-- An old `mixes.cfg` line (no field) reads as 100%.
-- The wheel on *Mix volume*, 100% down to 50% (live): every sound's gain went down by the same factor. Ocean 80%, Stream 50%, Rain 30% went
-  from 41943, 16384, 5898 to 10485, 4096, 1474 (a quarter each, 65536 being unity). 2 s later the line was
-  `Night|volume=50|…`, with the rest the same.
-- At 50%, Stream to 60%: its gain 5898 (`gain_of(60)` × ¼), the others unchanged.
-- The editor: the row, its picker; 70% and Save while it played: all three gains changed at once, `volume=70` saved.
-- After a restart, Night plays at 70%. A six-sound mix at 35% shows all seven rows. Dark and light.
-- `tools/quaver-mixes-test/run.sh`: new `volume()` checks (100 writes no field, round trips at 0, 55 and 60, old lines,
-  the field anywhere after the name, bad values ignored, past 100 clamped, a name or a file called `volume=…` stays a
-  name or a file, the longest line with the field fits): all passed.
+**Checked** in the simulator, dark and light:
+- A `mixes.cfg` with two of #202's lines (`volume=70`, `volume=35`): both mixes load and play.
+- Turning a sound's level saved the file, and both lines were written without `volume=`.
+- Night's Now Playing shows *Volume -2 dB*. Six presses of volume down took it to -14 dB, and three of volume up to
+  -8 dB, with the bar following each step. After a restart it's still -14 dB, Sounds' volume remembered.
+- The selection starts on Ocean waves; the wheel set its level only; NEXT went to Stream.
+- A six-sound mix: *Volume* and the six rows fit.
+- The editor: the sounds, *Add a sound*, the name, *Save*; no volume row.
+- The host test: all passed.
 
 ## CI: test builds (SM-T04)
 

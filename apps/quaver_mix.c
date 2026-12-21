@@ -362,14 +362,6 @@ static int32_t gain_of(int level)
     return level * level * MIX_AMP_UNITY / (100 * 100);
 }
 
-/* SM-T05: layer i's gain with the mix's volume: gain_of(level x master),
- * so the layers keep their balance */
-static int32_t layer_gain(int i)
-{
-    return (int32_t)((int64_t)gain_of(cur.layer[i].level) *
-                     gain_of(cur.master) / MIX_AMP_UNITY);
-}
-
 /* One chunk: each layer added at its gain (ramped to its target over the
  * chunk, so a level changed live doesn't click), clipped */
 static void mix_chunk(int16_t *out)
@@ -461,7 +453,7 @@ static void layers_open(void)
         l->fd = hdr_open(&l->h, cur.layer[k + 1].file);
         l->pos = l->h.start;
         l->in_pos = l->in_len = l->out_pos = l->out_len = 0;
-        l->gain = l->target = layer_gain(k + 1);
+        l->gain = l->target = gain_of(cur.layer[k + 1].level);
     }
     produced = consumed = 0;
 }
@@ -489,7 +481,7 @@ static void thread(void)
                 channel_stop();
                 layers_open();
                 mixer_channel_set_level(PCM_MIXER_CHAN_PLAYBACK,
-                                        layer_gain(0));
+                                        gain_of(cur.layer[0].level));
                 running = playing = seen = false;
                 ramp = 0;
                 since = current_tick;
@@ -667,7 +659,6 @@ void quaver_mix_test(const char *file)
     strmemccpy(m.layer[0].file, file, sizeof(m.layer[0].file));
     m.layer[0].level = 50;
     m.count = 1;
-    m.master = 100;
     while (m.count < QUAVER_MIX_MAX_LAYERS)
     {
         int found = 0;
@@ -728,7 +719,6 @@ bool quaver_mix_play(const struct quaver_mix *m)
         cur.layer[i].file[sizeof(cur.layer[i].file) - 1] = '\0';
         cur.layer[i].level = MIN(cur.layer[i].level, 100);
     }
-    cur.master = MIN(cur.master, 100);
     on = true;
     queue_post(&q, Q_START, 0);
     return true;
@@ -757,20 +747,9 @@ void quaver_mix_set_level(int i, int level)
     level = MAX(0, MIN(100, level));
     cur.layer[i].level = level;
     if (i == 0)
-        mixer_channel_set_level(PCM_MIXER_CHAN_PLAYBACK, layer_gain(0));
+        mixer_channel_set_level(PCM_MIXER_CHAN_PLAYBACK, gain_of(level));
     else
-        layers[i - 1].target = layer_gain(i);   /* the next chunk's */
-}
-
-/* SM-T05: every layer's level again, through the same two paths */
-void quaver_mix_set_master(int level)
-{
-    if (!on)
-        return;
-    cur.master = MAX(0, MIN(100, level));
-    mixer_channel_set_level(PCM_MIXER_CHAN_PLAYBACK, layer_gain(0));
-    for (int i = 1; i < cur.count; i++)
-        layers[i - 1].target = layer_gain(i);
+        layers[i - 1].target = gain_of(level);  /* the next chunk's */
 }
 
 const struct quaver_mix *quaver_mix_current(void)

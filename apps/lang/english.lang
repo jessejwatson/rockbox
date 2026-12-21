@@ -19285,20 +19285,3 @@
     erosqnative: "Hold OK for done"
   </voice>
 </phrase>
-<phrase>
-  id: LANG_QUAVER_MIX_VOLUME
-  desc: quaver: Sounds, a mix's volume, its row and its picker's caption (SM-T05)
-  user: core
-  <source>
-    *: none
-    erosqnative: "Mix volume"
-  </source>
-  <dest>
-    *: none
-    erosqnative: "Mix volume"
-  </dest>
-  <voice>
-    *: none
-    erosqnative: "Mix volume"
-  </voice>
-</phrase>

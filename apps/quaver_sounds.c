@@ -670,12 +670,11 @@ static const char *np_timer(char *line, size_t size, bool paused)
 #define MIX_LEVEL_NEW   50          /* a sound just added */
 #define MIX_SAVE_AFTER  (2 * HZ)    /* live levels saved once still this long */
 #define MIX_TILE        48
-#define MIX_ROW_Y       60          /* the Mix volume row, from the top */
+#define MIX_ROW_Y       60          /* the Volume row, from the top (SM-T07) */
 #define MIX_ROW_H       20
 #define MIX_VOL_GAP     6           /* between it and the sounds: a rule */
-/* the sounds' rows: under Mix volume; six fit above the bottom (SM-T05) */
+/* the sounds' rows: under Volume; six fit above the bottom */
 #define MIX_SOUND_Y(i)  (MIX_ROW_Y + MIX_ROW_H + MIX_VOL_GAP + (i) * MIX_ROW_H)
-#define MIX_SEL_VOL     (-1)        /* np_layer: the Mix volume row */
 #define MIX_SEGS        10          /* each 10 % */
 #define MIX_SEG         8
 #define MIX_SEG_GAP     3
@@ -683,9 +682,9 @@ static const char *np_timer(char *line, size_t size, bool paused)
 #define MIX_BAR_W       (MIX_SEGS * MIX_SEG + (MIX_SEGS - 1) * MIX_SEG_GAP)
 #define MIX_BAR_X       (LCD_WIDTH - 16 - MIX_BAR_W)
 #define FONT_BODY_LINE  FONT_DIR "/17-Inter.fnt"    /* Line .wps */
+#define FONT_SMALL_LINE FONT_DIR "/15-Inter.fnt"    /* Line .wps, SM-T07 */
 
-static int np_layer = MIX_SEL_VOL;  /* the row the wheel sets: a sound,
-                                     * or MIX_SEL_VOL (SM-T05) */
+static int np_layer;                /* the sound the wheel sets */
 static bool levels_dirty;           /* changed live, not saved yet */
 static long levels_changed;
 
@@ -704,21 +703,44 @@ static void level_bar(int x, int y, int level, unsigned on, unsigned off)
     }
 }
 
-/* a row of the mix: its name, level and bar, in the accent if the wheel
- * sets it (a sound, or the mix's volume, SM-T05) */
-static void mix_row(const char *label, int level, int y, bool sel,
-                    const struct quaver_look *l, int caps, int body)
+/* a row of the mix: its label, its value and a bar filled to level (0..100) */
+static void mix_row(const char *label, const char *value, int level, int y,
+                    unsigned label_col, unsigned col,
+                    const struct quaver_look *l, int vfont, int body)
 {
-    char name[MAX_PATH], pct[8];
+    char name[MAX_PATH];
     int fh = font_get(body)->height;
+    int vh = vfont == FONT_UI ? 13 : font_get(vfont)->height;
     strmemccpy(name, label, sizeof(name));
     fit(name, sizeof(name), MIX_BAR_X - 16 - 52, body);
-    put_at(name, 16, y, body, sel ? l->acc : l->fg);
-    snprintf(pct, sizeof(pct), "%d%%", level);
-    put_at(pct, MIX_BAR_X - 10 - text_width(pct, caps), y + (fh - 13) / 2 + 1,
-           caps, sel ? l->acc : l->muted);
-    level_bar(MIX_BAR_X, y + (fh - MIX_SEG) / 2, level,
-              sel ? l->acc : l->muted, QUAVER_LINE_DIVIDER(l->dark));
+    put_at(name, 16, y, body, label_col);
+    put_at(value, MIX_BAR_X - 10 - text_width(value, vfont),
+           y + (fh - vh) / 2 + 1, vfont, col);
+    level_bar(MIX_BAR_X, y + (fh - MIX_SEG) / 2, level, col,
+              QUAVER_LINE_DIVIDER(l->dark));
+}
+
+/* SM-T07: the player's volume (the volume buttons', Sounds' remembered one,
+ * B1-T75), as Line's Now Playing shows it: in dB, the bar over the
+ * volume's range as %pv fills it (skin_display.c). An indicator, in the
+ * secondary colour: the wheel never chooses it. */
+static void np_volume(const struct quaver_look *l, int y, int caps, int body)
+{
+    char db[16], value[24];
+    int minvol = sound_min(SOUND_VOLUME), maxvol = sound_max(SOUND_VOLUME);
+    int vol = global_status.volume;
+#if defined(HAVE_PERCEPTUAL_VOLUME) || defined(HAVE_TOUCHSCREEN)
+    int level = to_normalized_volume(vol, minvol, maxvol, 100);
+#else
+    int level = maxvol > minvol ? (vol - minvol) * 100 / (maxvol - minvol) : 0;
+#endif
+    format_sound_value_ex(db, sizeof(db), SOUND_VOLUME, vol, true);
+    snprintf(value, sizeof(value), "%s dB", db);
+    /* "dB" needs a lowercase b: Line's 15 px Inter (its album's), not the
+     * caps font the sounds' "80%" are in */
+    int small = quaver_loaded_font(FONT_SMALL_LINE);
+    mix_row(str(LANG_VOLUME), value, level, y, l->muted, l->muted, l,
+            small == FONT_UI ? caps : small, body);
 }
 
 /* the tile and the mix's name beside it, playing and the timer under the
@@ -730,7 +752,6 @@ static void np_draw_mix(const struct quaver_mix *m, const struct quaver_look *l,
     char name[MAX_PATH], line[48];
     bool paused = audio_status() & AUDIO_STATUS_PAUSE;
     int x = 16 + MIX_TILE + 14;
-    unsigned divider = QUAVER_LINE_DIVIDER(l->dark);
 
     quaver_sound_tile(l->bg, 16, top + 6, MIX_TILE, 5 * 8);
     strmemccpy(name, m->name, sizeof(name));
@@ -742,17 +763,19 @@ static void np_draw_mix(const struct quaver_mix *m, const struct quaver_look *l,
              np_timer(name, sizeof(name), paused));
     put_at(line, x + text_width(state, caps), top + 38, caps, l->muted);
 
-    /* SM-T05: Mix volume first, a rule, then each sound */
-    mix_row(str(LANG_QUAVER_MIX_VOLUME), m->master, top + MIX_ROW_Y,
-            np_layer == MIX_SEL_VOL, l, caps, body);
-    lcd_set_foreground(divider);
+    /* SM-T07: the player's volume first, a rule, then each sound */
+    np_volume(l, top + MIX_ROW_Y, caps, body);
+    lcd_set_foreground(QUAVER_LINE_DIVIDER(l->dark));
     lcd_hline(16, LCD_WIDTH - 16,
               top + MIX_ROW_Y + MIX_ROW_H + MIX_VOL_GAP / 2 - 1);
     for (int i = 0; i < m->count; i++)
     {
+        char pct[8];
+        bool sel = i == np_layer;
         quaver_sound_name(m->layer[i].file, name, sizeof(name));
-        mix_row(name, m->layer[i].level, top + MIX_SOUND_Y(i),
-                i == np_layer, l, caps, body);
+        snprintf(pct, sizeof(pct), "%d%%", m->layer[i].level);
+        mix_row(name, pct, m->layer[i].level, top + MIX_SOUND_Y(i),
+                sel ? l->acc : l->fg, sel ? l->acc : l->muted, l, caps, body);
     }
 }
 
@@ -781,22 +804,18 @@ static void levels_save(void)
         for (int b = 0; b < m->count; b++)
             if (!strcmp(saved.layer[a].file, m->layer[b].file))
                 saved.layer[a].level = m->layer[b].level;
-    saved.master = m->master;       /* SM-T05 */
     quaver_mixes_save(i, &saved);
 }
 
 static void level_step(const struct quaver_mix *m, int dir)
 {
     if (np_layer >= m->count)
-        np_layer = MIX_SEL_VOL;
-    int was = np_layer == MIX_SEL_VOL ? m->master : m->layer[np_layer].level;
-    int level = MAX(0, MIN(100, was + dir * MIX_LEVEL_STEP));
-    if (level == was)
+        np_layer = 0;
+    int level = m->layer[np_layer].level + dir * MIX_LEVEL_STEP;
+    level = MAX(0, MIN(100, level));
+    if (level == m->layer[np_layer].level)
         return;
-    if (np_layer == MIX_SEL_VOL)
-        quaver_mix_set_master(level);   /* SM-T05: all of them */
-    else
-        quaver_mix_set_level(np_layer, level);
+    quaver_mix_set_level(np_layer, level);
     levels_dirty = true;
     levels_changed = current_tick;
 }
@@ -914,17 +933,14 @@ static int now_playing(void)
         if (mix && mix->count > 0)
         {
             if (np_layer >= mix->count)
-                np_layer = MIX_SEL_VOL;
-            /* the rows: Mix volume (MIX_SEL_VOL), then each sound */
+                np_layer = 0;
             switch (action)
             {
                 case ACTION_WPS_SKIPNEXT:
-                    np_layer = np_layer + 1 >= mix->count ? MIX_SEL_VOL
-                                                          : np_layer + 1;
+                    np_layer = (np_layer + 1) % mix->count;
                     continue;
                 case ACTION_WPS_SKIPPREV:
-                    np_layer = np_layer <= MIX_SEL_VOL ? mix->count - 1
-                                                       : np_layer - 1;
+                    np_layer = (np_layer + mix->count - 1) % mix->count;
                     continue;
                 case ACTION_WPS_VOLUP:
                 case ACTION_WPS_VOLDOWN:
@@ -1051,25 +1067,24 @@ static const char *level_format(int idx, char *buf, size_t size)
     return buf;
 }
 
-/* the picker for a sound's level or the mix's volume (SM-T05), Line's
- * segmented bar; hold OK: reset (true: USB) */
-static bool pick(unsigned char *level, int lang, int reset)
+/* the picker for a sound's level, Line's segmented bar (true: USB) */
+static bool level_pick(struct quaver_mix_layer *ly)
 {
     struct quaver_picker p = {
-        .lang = lang,
+        .lang = LANG_QUAVER_MIX_LEVEL,
         .count = 100 / MIX_LEVEL_STEP + 1,
-        .idx = *level / MIX_LEVEL_STEP,
+        .idx = ly->level / MIX_LEVEL_STEP,
         .zero_off = true,
         .format = level_format,
     };
     switch (quaver_picker(&p))
     {
         case QUAVER_PICK_SET:
-            *level = p.idx * MIX_LEVEL_STEP;
+            ly->level = p.idx * MIX_LEVEL_STEP;
             ed_dirty = true;
             break;
-        case QUAVER_PICK_RESET:
-            *level = reset;
+        case QUAVER_PICK_RESET:     /* hold OK: as a sound's when added */
+            ly->level = MIX_LEVEL_NEW;
             ed_dirty = true;
             break;
         case QUAVER_PICK_USB:
@@ -1078,12 +1093,6 @@ static bool pick(unsigned char *level, int lang, int reset)
             break;
     }
     return false;
-}
-
-/* a sound's level; hold OK: as a sound's when added */
-static bool level_pick(struct quaver_mix_layer *ly)
-{
-    return pick(&ly->level, LANG_QUAVER_MIX_LEVEL, MIX_LEVEL_NEW);
 }
 
 /* "Mix 1", "Mix 2"…: the first not taken */
@@ -1135,14 +1144,12 @@ static void replay_if_playing(const char *was, const struct quaver_mix *now)
     if (!same)
     {
         quaver_mix_play(now);
-        np_layer = MIX_SEL_VOL;
+        np_layer = 0;
         return;
     }
     for (int i = 0; i < now->count; i++)
         if (cur->layer[i].level != now->layer[i].level)
             quaver_mix_set_level(i, now->layer[i].level);
-    if (cur->master != now->master)
-        quaver_mix_set_master(now->master);     /* SM-T05 */
 }
 
 static int ed_save(void)
@@ -1160,27 +1167,17 @@ static int ed_save(void)
     return r;
 }
 
-/* the editor's rows: Mix volume (SM-T05), its sounds, Add a sound, the
- * name, Save */
-#define ED_VOL   0
-#define ED_SOUND 1              /* the first sound's row */
-#define ED_ADD   (ED_SOUND + ed.count)
-#define ED_NAME  (ED_ADD + 1)
-#define ED_SAVE  (ED_ADD + 2)
-#define ED_ROWS  (ED_ADD + 3)
+/* the editor's rows: its sounds, Add a sound, the name, Save */
+#define ED_ADD   (ed.count)
+#define ED_NAME  (ed.count + 1)
+#define ED_SAVE  (ed.count + 2)
+#define ED_ROWS  (ed.count + 3)
 
 static const char *ed_row_name(int i, void *data, char *buf, size_t size)
 {
     char name[MAX_PATH];
     (void)data;
-    if (i == ED_VOL)
-    {
-        snprintf(buf, size, "%s \xc2\xb7 %d%%", str(LANG_QUAVER_MIX_VOLUME),
-                 ed.master);
-        return buf;
-    }
-    i -= ED_SOUND;
-    if (i >= 0 && i < ed.count)
+    if (i < ed.count)
     {
         quaver_sound_name(ed.layer[i].file, name, sizeof(name));
         if (quaver_mixes_layer_missing(&ed, i))
@@ -1189,7 +1186,6 @@ static const char *ed_row_name(int i, void *data, char *buf, size_t size)
             snprintf(buf, size, "%s \xc2\xb7 %d%%", name, ed.layer[i].level);
         return buf;
     }
-    i += ED_SOUND;
     if (i == ED_ADD)
         return "Add a sound";
     if (i == ED_NAME)
@@ -1206,7 +1202,7 @@ static int ed_row_action(int action, struct gui_synclist *l)
     char name[MAX_PATH], q[MAX_PATH + 16];
     if (action != ACTION_STD_CONTEXT)
         return action;
-    int i = gui_synclist_get_sel_pos(l) - ED_SOUND;
+    int i = gui_synclist_get_sel_pos(l);
     if (i < 0 || i >= ed.count)
         return ACTION_REDRAW;
     quaver_sound_name(ed.layer[i].file, name, sizeof(name));
@@ -1219,8 +1215,7 @@ static int ed_row_action(int action, struct gui_synclist *l)
         ed_dirty = true;
         gui_synclist_set_nb_items(l, ED_ROWS);
         /* on a sound still: the one after it, else the one before */
-        gui_synclist_select_item(l, ed.count ? ED_SOUND + MIN(i, ed.count - 1)
-                                             : ED_ADD);
+        gui_synclist_select_item(l, ed.count ? MIN(i, ed.count - 1) : ED_ADD);
     }
     return home_again() ? ACTION_STD_CANCEL : ACTION_REDRAW;
 }
@@ -1303,7 +1298,6 @@ static int mix_edit(int index, bool *out)
     struct simplelist_info info;
     *out = false;
     memset(&ed, 0, sizeof(ed));
-    ed.master = 100;                /* SM-T05: a new mix's volume */
     if (index >= 0 && !quaver_mixes_get(index, &ed))
         return -1;
     if (index < 0)
@@ -1311,7 +1305,7 @@ static int mix_edit(int index, bool *out)
     ed_index = index;
     strmemccpy(ed_was, ed.name, sizeof(ed_was));
     ed_dirty = false;
-    int sel = ed.count ? ED_SOUND : ED_ADD;    /* as before Mix volume */
+    int sel = 0;
     while (1)
     {
         simplelist_info_init(&info, index < 0 ? "New mix" : ed.name, ED_ROWS, NULL);
@@ -1338,16 +1332,12 @@ static int mix_edit(int index, bool *out)
         }
         sel = info.selection;
         bool leave = false;
-        if (sel == ED_VOL)          /* hold OK: 100 */
-            leave = pick(&ed.master, LANG_QUAVER_MIX_VOLUME, 100) ||
-                    home_again();
-        else if (sel < ED_ADD)
-            leave = level_pick(&ed.layer[sel - ED_SOUND]) || home_again();
+        if (sel < ed.count)
+            leave = level_pick(&ed.layer[sel]) || home_again();
         else if (sel == ED_ADD)
         {
             leave = ed_add();
-            /* on the sound added */
-            sel = ed.count ? ED_SOUND + ed.count - 1 : ED_ADD;
+            sel = ed.count ? ed.count - 1 : 0;   /* on the sound added */
         }
         else if (sel == ED_NAME)
             ed_dirty |= name_edit(ed.name, sizeof(ed.name), ed_index);
@@ -1450,7 +1440,7 @@ static bool mix_play(int i)
         splash(HZ * 2, "Couldn't play the mix");
         return false;
     }
-    np_layer = MIX_SEL_VOL;
+    np_layer = 0;
     return true;
 }
 
