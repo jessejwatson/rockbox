@@ -1039,7 +1039,9 @@ int quaver_resume_music_play(void)
     global_status.resume_offset = ms.offset;
     mutex_unlock(&mtx);
     generation++;
-    if (playlist_resume() != -1)
+    /* B1-T81: not without room for playback, as Player's resume */
+    bool room = quaver_playback_room();
+    if (room && playlist_resume() != -1)
     {
         playlist_resume_track(global_status.resume_index,
                               global_status.resume_crc32,
@@ -1049,7 +1051,7 @@ int quaver_resume_music_play(void)
     }
     /* (UTL-T22) no memory while a database commit holds it: the wait;
      * BACK leaves it and the resume finishes in the background */
-    if (quaver_playlist_resume_oom() && quaver_resume_wait())
+    if ((!room || quaver_playlist_resume_oom()) && quaver_resume_wait())
         return GO_TO_WPS;
     if (!quaver_resume_pending())
     {

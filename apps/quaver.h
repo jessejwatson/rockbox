@@ -613,6 +613,15 @@ int quaver_open_root_screen(int screen);
  * its failure is logged to quaver-oom.txt). */
 bool quaver_playlist_resume_oom(void);
 bool quaver_resume_wait(void);
+/* B1-T81: room to start playback: its buffer is still there, or as much is
+ * allocatable as it takes. Starting it without (stock's
+ * audio_reset_buffer()) panics: a database commit holds memory at power on
+ * after new files, leaving only fragments. playback_wait(): before a play
+ * the user asked for, the wait above until there's room; false: BACK. The
+ * resumes (Player, the resume cards, in the background) wait as UTL-T22's
+ * does. */
+bool quaver_playback_room(void);
+bool quaver_playback_wait(void);
 bool quaver_resume_retrying(void);
 /* B1-T74, B1-T78: Now Playing closed because playback's memory was taken
  * (a database commit after new files: stopped, and its buffer freed): the

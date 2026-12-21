@@ -1130,6 +1130,9 @@ static bool play_episode(const char *path)
         start = st.pos;
     if (!warn_on_pl_erase())
         return false;
+    /* B1-T81: room for playback first (a commit at power on holds it) */
+    if (!quaver_playback_wait())
+        return false;
     /* B1-T57: the music this replaces, kept for its resume card */
     quaver_resume_music_save();
     if (playlist_create(NULL, NULL) < 0 ||

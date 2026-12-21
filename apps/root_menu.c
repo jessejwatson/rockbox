@@ -435,7 +435,14 @@ static int wpsscrn(void* param)
                global_status.resume_index,
                (unsigned long)global_status.resume_crc32,
                (unsigned long)global_status.resume_offset);
+#ifdef QUAVER
+        /* quaver (B1-T81): not without room for playback (a commit's
+         * leftovers would let the playlist resume, then playback panics) */
+        bool room = quaver_playback_room();
+        if (room && playlist_resume() != -1)
+#else
         if (playlist_resume() != -1)
+#endif
         {
             playlist_resume_track(global_status.resume_index,
                 global_status.resume_crc32,
@@ -453,7 +460,7 @@ static int wpsscrn(void* param)
         /* quaver (UTL-T22): no memory for it, as while a database commit
          * holds it all after a sync: "Resuming…" until there is; BACK
          * browses meanwhile, and it then resumes in the background */
-        else if (quaver_playlist_resume_oom() && quaver_resume_wait())
+        else if ((!room || quaver_playlist_resume_oom()) && quaver_resume_wait())
             ret_val = quaver_kids_active() && !audio_status() ? /* KM-T01 */
                       GO_TO_ROOT : gui_wps_show();
         else if (quaver_resume_pending()) /* (UTL-T29) BACK: Home */

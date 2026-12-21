@@ -378,6 +378,9 @@ bool quaver_sounds_play_file(const char *file)
     /* a sound's playlist is nothing to lose: no "Erase current playlist?" */
     if (!id3 && !active && !warn_on_pl_erase())
         return false;
+    /* B1-T81: room for playback first (a commit at power on holds it) */
+    if (!quaver_playback_wait())
+        return false;
     /* the music this replaces, kept for Music's resume card (B1-T57) */
     quaver_resume_music_save();
     if (playlist_create(NULL, NULL) < 0)
