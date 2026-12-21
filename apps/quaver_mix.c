@@ -62,6 +62,12 @@
 /* The stock FLAC decoder (lib/rbcodec/codecs/libffmpegFLAC), built in
  * here: apps/apps.make gives this file codecs/lib's include path */
 #include "libffmpegFLAC/decoder.c"
+/* codeclib.h's names for the codecs' own (not built in) undone */
+#undef strlen
+#undef malloc
+#undef calloc
+#undef realloc
+#undef free
 
 /* the one thing it takes from codeclib.c (not built in): floor(log2(n)) */
 const uint8_t bs_log2_tab[256] ICONST_ATTR = {
@@ -117,8 +123,16 @@ static volatile unsigned underruns;
 #ifdef QUAVER_MIX_TEST
 /* The cap's measurement (test builds only): the thread's own time and the
  * time in read(), per step of the test mix */
-#if CONFIG_CPU == X1000
+#if CONFIG_CPU == X1000 && !defined(SIMULATOR)
 #define NOW_US()   ((uint32_t)(__ost_read64() / OST_TICKS_PER_US))
+#elif defined(SIMULATOR)
+#include <time.h>
+static uint32_t NOW_US(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000000u + t.tv_nsec / 1000;
+}
 #else
 #define NOW_US()   ((uint32_t)current_tick * (1000000 / HZ))
 #endif
