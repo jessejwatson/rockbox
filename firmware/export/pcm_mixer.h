@@ -78,6 +78,9 @@ enum pcm_mixer_channel
 #ifndef HAVE_HARDWARE_BEEP
     PCM_MIXER_CHAN_BEEP,
 #endif
+#ifdef QUAVER
+    PCM_MIXER_CHAN_QUAVER,  /* quaver (SM-T01): a mix's layers after the first */
+#endif
     /* Add new channel indexes above this line */
     PCM_MIXER_NUM_CHANNELS,
 };
@@ -118,6 +121,13 @@ bool mixer_switch_sink(enum pcm_sink_ids sink);
 /* Set channel's amplitude factor */
 void mixer_channel_set_amplitude(enum pcm_mixer_channel channel,
                                  unsigned int amplitude);
+
+#ifdef QUAVER
+/* quaver (SM-T01): Set channel's level, a factor on top of its amplitude
+   (MIX_AMP_UNITY, the default, to MIX_AMP_MUTE) */
+void mixer_channel_set_level(enum pcm_mixer_channel channel,
+                             unsigned int level);
+#endif
 
 /* Return channel's playback status */
 enum channel_status mixer_channel_status(enum pcm_mixer_channel channel);
