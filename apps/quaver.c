@@ -539,11 +539,25 @@ void quaver_pomodoro_open(void)
     if (pomodoro_shown)
         return;
     pomodoro_shown = true;
+    /* PT-T15: the status bar on first, whatever the screen under it had:
+     * Line's Now Playing has its own header (no status bar), and Sounds'
+     * Now Playing and the pickers turn the theme off. The screen keeps the
+     * status bar's pixels and takes its top from under it, so opened over
+     * those it was the whole screen, no clock or battery. The caller's
+     * state again after (its own redraw follows: pomodoro_tick(), Home). */
+    viewportmanager_theme_enable(SCREEN_MAIN, true, NULL);
     /* PT-T04: its header without the time (%QF is empty now): the screen
      * keeps the status bar's pixels but turns it off */
     sb_skin_update(SCREEN_MAIN, true);
     quaver_pomodoro_screen();
+    viewportmanager_theme_undo(SCREEN_MAIN, false);
     pomodoro_shown = false;
+}
+
+/* PT-T15: Sounds' Now Playing waits as a list does (quaver.h) */
+void quaver_pomodoro_may_return(void)
+{
+    list_waiting = true;
 }
 
 /* PT-T02: while a timer runs, back to its screen after QUAVER_POMODORO_RETURN

@@ -1148,6 +1148,10 @@ int quaver_kids_menu(const char *title);
  * there. quaver_action_last_tick(): the last button's tick (apps/action.c). */
 #define QUAVER_POMODORO_RETURN 30
 void quaver_pomodoro_open(void);
+/* PT-T15: a screen of Quaver's own about to wait for a button that the
+ * way back may open over, as a list (Sounds' Now Playing); call it just
+ * before its get_action(). It redraws all of itself on ACTION_REDRAW. */
+void quaver_pomodoro_may_return(void);
 
 /* PT-T04: the Pomodoro's time left at the top centre of every other
  * screen, in the clock's style. remaining: seconds (rounded up), -1 with no
