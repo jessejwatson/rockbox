@@ -73,6 +73,7 @@
 #include "string-extra.h"
 #include "sound.h"
 #include "pcm_mixer.h"
+#include "pcmbuf.h"
 #include "fixedpoint.h"
 #include "gui/yesno.h"
 #include "quaver.h"
@@ -129,6 +130,7 @@ static struct {
     char paused_path[MAX_PATH];
     long next_wake;
     bool task;          /* the tick task is in */
+    bool ducked;        /* PT-T12: what plays is under the chime */
 } pt;
 
 static long ticks_left(void)
@@ -213,10 +215,10 @@ struct partial {
     int start_ms;
 };
 static const struct partial partials[] = {
-    { 880,  2600, 15, 0 },          /* A5 */
-    { 1760,  700, 12, 0 },
-    { 659,  2600, 15, NOTE2_MS },   /* E5 */
-    { 1318,  700, 12, NOTE2_MS },
+    { 880,  3700, 15, 0 },          /* A5 (PT-T12: 3 dB up) */
+    { 1760, 1000, 12, 0 },
+    { 659,  3700, 15, NOTE2_MS },   /* E5 */
+    { 1318, 1000, 12, NOTE2_MS },
 };
 #define PARTIALS ARRAYLEN(partials)
 
@@ -321,10 +323,24 @@ static int track_kind(void)
     return path ? quaver_speed_kind_of(path) : -1;
 }
 
+/* PT-T12: what plays ducked 12 dB under the chime, so it's heard over
+ * music (it was under it: at the player, with music on, it went unheard).
+ * Stock's soft mode (pcmbuf, as for seeking) lowers only the playback
+ * channel, not the chime's, and lives with pcmbuf's own fades. Let go
+ * after the chime (Chime only) or with the fade's hold (fade_done()). */
+static void duck(bool on)
+{
+    if (on == pt.ducked)
+        return;
+    pt.ducked = on;
+    pcmbuf_soft_mode(on);
+}
+
 /* the fade's hold let go: the kind's own volume back (quaver_volume.c),
  * whichever kind it is now */
 static void fade_done(void)
 {
+    duck(false);
     quaver_volume_hold_by(QUAVER_VOLUME_BY_POMODORO, false);
     pt.end = END_NONE;
 }
@@ -369,17 +385,19 @@ static void end_begin(void)
     pt.state = POM_IDLE;
     if (pt.end != END_NONE && pt.end != END_CHIME)
         fade_done();    /* the last end's hold, still on: let go first */
+    duck(false);
     pt.end = END_NONE;
     quaver_screen_wake();       /* PT-T07: in every end mode */
     if (how != QUAVER_POMODORO_END_FADE)
         chime_play();
-    if (how == QUAVER_POMODORO_END_CHIME || !playing())
+    if (!playing())
         return;
     if (how == QUAVER_POMODORO_END_FADE)
         fade_begin();
     else
     {
-        pt.end = END_CHIME;     /* the fade once it has rung */
+        duck(true);             /* PT-T12: the chime over what plays */
+        pt.end = END_CHIME;     /* then the fade, or back up, once it's rung */
         pt.end_since = current_tick;
     }
 }
@@ -399,10 +417,17 @@ static void end_step(void)
     switch (pt.end)
     {
         case END_CHIME:
-            if (!playing())
-                pt.end = END_NONE;
-            else if (since >= CHIME_MS * HZ / 1000)
-                fade_begin();
+            if (!playing() || since >= CHIME_MS * HZ / 1000)
+            {
+                if (playing() && global_settings.quaver_pomodoro_end ==
+                                 QUAVER_POMODORO_END_CHIME_FADE)
+                    fade_begin();       /* from the ducked level */
+                else
+                {
+                    duck(false);
+                    pt.end = END_NONE;
+                }
+            }
             break;
         case END_FADE:
         {
