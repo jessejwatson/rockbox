@@ -9,9 +9,10 @@
  * quaver (B-T03): Bluetooth on and off, on Espressif's Bluedroid
  * (lib/bluedroid). On: one buflib allocation for everything Bluetooth uses,
  * the OS layer's timer thread, the controller (bt_hci_transport.h),
- * Bluedroid's threads and init over HCI, then GAP, AVRCP target and A2DP
- * source. Off: the same, undone, and the allocation freed. Nothing is
- * allocated while it's off. Only in QUAVER_BLUETOOTH builds. Started and
+ * Bluedroid's threads and init over HCI, then GAP (our name), AVRCP target
+ * and A2DP source, with no callbacks: those are their owners' (below).
+ * Off: the same, undone, and the allocation freed. Nothing is allocated
+ * while it's off. Only in QUAVER_BLUETOOTH builds. Started and
  * stopped by the Bluetooth API (apps/quaver_bt.c, quaver_bt_power()).
  * See docs/quaver/BLUETOOTH.md.
  *
@@ -27,7 +28,6 @@
 #include "logf.h"
 #include "tagcache.h"
 #include <stdio.h>
-#include <string.h>
 #include "quaver.h"
 #include "qbt_port.h"
 #include "esp_bt_main.h"
@@ -46,44 +46,12 @@
 static enum quaver_bt_stack_state state = QUAVER_BT_STACK_OFF;
 static size_t peak_after_init;
 
-/* --- callbacks: Bluedroid's BTC thread ---------------------------------- */
-
-static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
-{
-    switch (event)
-    {
-        case ESP_BT_GAP_AUTH_CMPL_EVT:
-            logf("bt: auth %s %d", param->auth_cmpl.device_name,
-                 param->auth_cmpl.stat);
-            break;
-        case ESP_BT_GAP_CFM_REQ_EVT:
-            /* numeric comparison needs the UI; until then, not without it */
-            esp_bt_gap_ssp_confirm_reply(param->cfm_req.bda, false);
-            break;
-        default:
-            break;
-    }
-}
-
-static void a2d_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
-{
-    (void)event; (void)param;
-    logf("bt: a2dp event %d", (int)event);
-}
-
-static int32_t a2d_data_cb(uint8_t *buf, int32_t len)
-{
-    /* the Bluetooth sink fills this (a later task): silence till then */
-    if (buf && len > 0)
-        memset(buf, 0, len);
-    return len;
-}
-
-static void avrc_tg_cb(esp_avrc_tg_cb_event_t event, esp_avrc_tg_cb_param_t *param)
-{
-    (void)event; (void)param;
-    logf("bt: avrc tg event %d", (int)event);
-}
+/* No callbacks here: ESP-IDF keeps one per profile, and each belongs to its
+ * owner, who registers it once on() has returned (they're called on
+ * Bluedroid's BTC thread): GAP to B-T07 (apps/quaver_bt_devices.c, which
+ * also sets the scan mode and the security), A2DP and AVRCP to B-T08.
+ * Until then nothing can connect (not connectable), and a missing callback
+ * is skipped (btc_profile_cb_get(), NULL-checked). */
 
 /* --- on and off -------------------------------------------------------- */
 
@@ -127,23 +95,16 @@ int quaver_bt_stack_on(void)
     if (esp_bluedroid_enable() != ESP_OK)
         return fail(QUAVER_BT_STACK_ERR_STACK, "enable");
 
-    /* GAP: our name, connectable (bonded headphones can come back by
-     * themselves) but not discoverable until pairing is asked for */
-    esp_bt_gap_register_callback(gap_cb);
-    esp_bt_gap_set_device_name(DEVICE_NAME);
-    esp_bt_sp_param_t param = ESP_BT_SP_IOCAP_MODE;
-    esp_bt_io_cap_t iocap = ESP_BT_IO_CAP_NONE;
-    esp_bt_gap_set_security_param(param, &iocap, sizeof iocap);
-    if (esp_bt_gap_set_scan_mode(ESP_BT_CONNECTABLE, ESP_BT_NON_DISCOVERABLE) != ESP_OK)
+    /* GAP is up with enable(): our name. Its scan mode and security are
+     * B-T07's (it starts not connectable, not discoverable) */
+    if (esp_bt_gap_set_device_name(DEVICE_NAME) != ESP_OK)
         return fail(QUAVER_BT_STACK_ERR_STACK, "gap");
 
-    /* AVRCP target before A2DP, as ESP-IDF's examples do */
-    if (esp_avrc_tg_init() != ESP_OK ||
-        esp_avrc_tg_register_callback(avrc_tg_cb) != ESP_OK)
+    /* AVRCP target before A2DP source, as ESP-IDF's examples do; their
+     * callbacks and the source's data callback are B-T08's */
+    if (esp_avrc_tg_init() != ESP_OK)
         return fail(QUAVER_BT_STACK_ERR_STACK, "avrcp");
-    if (esp_a2d_register_callback(a2d_cb) != ESP_OK ||
-        esp_a2d_source_register_data_callback(a2d_data_cb) != ESP_OK ||
-        esp_a2d_source_init() != ESP_OK)
+    if (esp_a2d_source_init() != ESP_OK)
         return fail(QUAVER_BT_STACK_ERR_STACK, "a2dp");
 
     struct qbt_heap_stats s;

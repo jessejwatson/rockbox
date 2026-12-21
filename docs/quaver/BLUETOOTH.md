@@ -274,8 +274,11 @@ is the stock `.hcd`.
 **On and off** (`apps/quaver_bt_stack.c`, called by the Bluetooth API's `quaver_bt_power()` in `apps/quaver_bt.c`).
 - `quaver_bt_stack_on()` makes one buflib allocation (the pool) and starts the timer. It then opens the controller
   (B-T01 loads the patch inside `bt_hci_open()`). Then Bluedroid's threads and init run over HCI. Finally GAP starts as
-  "Quaver", connectable but not discoverable (bonded headphones can reconnect by themselves), then AVRCP target, then
-  A2DP source.
+  "Quaver", then AVRCP target, then A2DP source.
+- **No callbacks.** ESP-IDF keeps one callback per profile, and each owner registers its own once `on()` has returned:
+  GAP is B-T07's, which also sets the scan mode and security; A2DP, AVRCP and the source's data callback are B-T08's.
+  Until B-T07 makes the player connectable, nothing can connect. Callbacks run on Bluedroid's BTC thread. The default link
+  policy (BTA's) allows role switch, hold, sniff and park.
 - `quaver_bt_stack_off()` undoes it all, waits for every thread to end, and frees the pool. **Nothing is allocated
   while Bluetooth is off.** If a thread doesn't end, the pool stays allocated rather than be freed under it.
 - `on` refuses (BUSY) while a database commit holds the memory (B1-T81/T86).
@@ -320,6 +323,6 @@ during streaming are to be measured on the player once a headphone connects.
 3. Read the result in `simdisk/.quaver/bt-stack-test.out`: the return code, the pool's used and peak bytes, and each thread's
    stack use.
 
-The fake controller (`apps/quaver_bt_fakehci.c`) answers Bluedroid's init as a BCM4343A1 would (36 commands). It never
+The fake controller (`apps/quaver_bt_fakehci.c`) answers Bluedroid's init as a BCM4343A1 would (34 commands). It never
 connects, so the sim tests init, GAP, AVRCP and A2DP registration, and on and off. Pairing and streaming need the
 player.
