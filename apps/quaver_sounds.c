@@ -89,6 +89,7 @@
 #include "splash.h"
 #include "gui/wps.h"
 #include "gui/skin_engine/skin_engine.h"
+#include "statusbar-skinned.h"
 #include "quaver.h"
 
 #define SOUNDS_DIR      "/Sounds"
@@ -676,6 +677,7 @@ static int now_playing(void)
             break;      /* stopped: the timer, or stopped elsewhere */
         lcd_set_viewport(&vp);
         np_draw(&l, ui.y, title, caps);
+        quaver_pomodoro_may_return();   /* PT-T15: as a list */
         int action = get_action(CONTEXT_WPS, HZ / 2);
         const struct mp3entry *id3 = playing_sound();
         int i = id3 ? sound_index(path_file(id3->path)) : -1;
@@ -712,6 +714,17 @@ static int now_playing(void)
             case ACTION_WPS_STOP:
                 audio_stop();
                 done = true;
+                break;
+            case ACTION_REDRAW:
+                /* PT-T15: back from the Pomodoro screen, which opened over
+                 * this one and cleared it: the status bar's pixels again
+                 * (it's off here), then all of this screen */
+                viewportmanager_theme_undo(SCREEN_MAIN, false);
+                sb_skin_update(SCREEN_MAIN, true);
+                viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
+                lcd_set_viewport(&vp);
+                np_draw(&l, ui.y, title, caps);
+                lcd_update();
                 break;
             case ACTION_NONE:
             case ACTION_WPS_SEEKBACK:       /* no seeking in a loop */

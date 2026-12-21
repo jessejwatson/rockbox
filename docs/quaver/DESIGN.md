@@ -4786,6 +4786,54 @@ while running or paused, at the stop question and after it, at the end (back to 
 off while paused; Home still shows it.
 
 
+## Player: the Pomodoro screen's status bar, however it opens (PT-T15)
+
+User testing: opened by PT-T02's 30 s return, the Pomodoro screen had no status bar, no clock or battery; from Home's
+row it had them. Now every way in draws the same: Home's row, the return over a list, Line's Now Playing or Sounds' Now
+Playing, and SFS-T12's hold-Back (all `quaver_pomodoro_open()`).
+
+| | Home's row | Return over a list | Return over Now Playing | Back to Now Playing | Return over Sounds' NP | Back to Sounds' NP |
+|---|---|---|---|---|---|---|
+| Dark | ![](screenshots/pomodoro/return-dark-home.png) | ![](screenshots/pomodoro/return-dark-list.png) | ![](screenshots/pomodoro/return-dark-now-playing.png) | ![](screenshots/pomodoro/return-dark-now-playing-back.png) | ![](screenshots/pomodoro/return-dark-sounds.png) | ![](screenshots/pomodoro/return-dark-sounds-back.png) |
+
+| | Woken after the return in the dark, before | After | *Stop the timer?* Yes |
+|---|---|---|---|
+| Dark | ![](screenshots/pomodoro/return-dark-wake-before.png) | ![](screenshots/pomodoro/return-dark-wake-after.png) | ![](screenshots/pomodoro/return-dark-stopped.png) |
+
+The screen turns the theme off and keeps the status bar's pixels (PT-T01), and since PT-T09 a full draw pushes the
+whole frame buffer, header included. So the header is right only if the status bar was drawn into the frame buffer
+while the screen is open. Three ways it wasn't:
+- **Over a screen without the status bar.** Line's Now Playing has its own header (the `.wps`'s `%wd`), and Sounds'
+  Now Playing and the pickers turn the theme off. The screen took its top from `viewport_set_defaults()` (0 there) and
+  `sb_skin_update()` drew nothing: the whole screen, no clock or battery. `quaver_pomodoro_open()` now turns the theme
+  on (`viewportmanager_theme_enable(SCREEN_MAIN, true, NULL)`) before the screen and puts the caller's state back after
+  (`theme_undo(SCREEN_MAIN, false)`); the caller redraws itself, as before.
+- **In the dark.** The return opens the screen with the backlight off too (PT-T02), and `sb_skin_update()` draws
+  nothing while the display is off: on waking, the header was what the screen under it left (a stale time, or blank).
+  The screen's loop now watches `lcd_active()`, and when it comes on it draws the status bar (`header_again()`) and
+  then all of the screen.
+- **After *Stop the timer?*.** `theme_undo(…, true)` only queues the status bar's redraw, and the `theme_enable(false)`
+  straight after meant it was never done: a blank header. `header_again()` draws it in between. (Angela found the last
+  two, with SFS-T12.)
+
+`header_again()`: `theme_undo`, `sb_skin_update(SCREEN_MAIN, true)`, `theme_enable(false)`. With
+`quaver_pomodoro_open()`'s wrap under the screen's own `enable(false)`, the undo is "on" whoever opened it.
+
+**Sounds' Now Playing takes part.** It isn't a list or `ACTIVITY_WPS`, so the return never opened over it.
+`quaver_pomodoro_may_return()` (`apps/quaver.c`), called just before its `get_action()`, sets the flag lists set. As
+it runs with the theme off, on the `ACTION_REDRAW` the return posts after it, it draws the status bar the same way and
+then all of itself (`lcd_update()`).
+
+The header's title: none on this screen (no list), so it's the clock and battery however it opens. From Home's row it
+showed *QUAVER*, Home's pixels left there, until the first full draw.
+
+Checked in the simulator (dark), with a 25 min timer: Home's row; the return over Settings, over Line's Now Playing
+(the user's case: no status bar before, the clock and battery now) and over Sounds' Now Playing; BACK from each gives
+the screen under it whole (Now Playing, the list, Sounds' Now Playing with its header and the time). In the dark: the
+screen off with POWER on a list, the return after 30 s (the window black), then woken: before, the header showed the
+list's frozen time (*24:49* over a ring at 24:10); now the clock and battery. *Stop the timer?* Yes: the clock and
+battery.
+
 ## Player: Mixes, several Sounds at once (SM-T01)
 
 A mix plays any number of Sounds at once (up to `QUAVER_MIX_MAX_LAYERS`), each at its own level (0–100), mixed live
