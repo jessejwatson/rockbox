@@ -169,6 +169,7 @@ void gui_synclist_init(struct gui_synclist * gui_list,
     gui_list->quaver_jump = 0;
     gui_list->quaver_step_tick = current_tick - HZ;
     quaver_list_reset(gui_list);
+    quaver_list_options_bind(gui_list, NULL, NULL); /* quaver (B1-T83): none yet */
 #endif
 #ifdef HAVE_TOUCHSCREEN
     gui_list->y_pos = 0;
@@ -258,6 +259,10 @@ void gui_synclist_draw(struct gui_synclist *gui_list)
     {
         if (!skinlist_draw(&screens[i], gui_list))
             list_draw(&screens[i], gui_list);
+#ifdef QUAVER
+        else    /* quaver (B1-T83): Line's mark for hold OK's options */
+            quaver_list_options_mark(gui_list, &screens[i]);
+#endif
         skin_mark_dirty(i);
     }
 }
@@ -971,6 +976,10 @@ bool simplelist_show_list(struct simplelist_info *info)
 
     gui_synclist_init(&lists, getname,  info->callback_data,
                       info->scroll_all, info->selection_size, NULL);
+#ifdef QUAVER
+    /* quaver (B1-T83): the screen's hold OK options, by its action callback */
+    quaver_list_options_simplelist(&lists, (const void *)info->action_callback);
+#endif
 
     if (info->title)
         gui_synclist_set_title(&lists, info->title, info->title_icon);

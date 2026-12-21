@@ -763,6 +763,49 @@ Firmware for Line's list skin (B1-T34). Code in `apps/quaver_list.c`, hooks in `
   with it off they're empty past the first/last item and the skin can tell an end of the list is in view. An explicit
   `wrap` / `nowrap` behaves as stock (Orbit uses `nowrap`).
 
+## Line lists: hold OK's options (B1-T83)
+
+A faint mark shows that hold OK opens options for the selected item, so they can be found without being pushed at the
+user. Code and tests in `apps/quaver_list.c` and the Quaver screens; hooks in `apps/gui/list.c` and one line each in
+`apps/tree.c`, `menu.c`, `playlist_viewer.c`, `bookmark.c` and `shortcuts.c` (see UPSTREAM-CHANGES.md). Line only.
+
+**The mark.** Three 2 px dots, one above the other, 2 px apart, at x 311–312, centred on y 120. Colour `5E5E5A` on dark
+and `B2B2AC` on light, fainter than the muted text (`9A9A94` / `66665F`). They sit in the selected row's right margin.
+The row's text box runs from x 48 to 304 and scrolls inside it, so the margin is never drawn in: the mark can't push
+the text or make it scroll. The selection always sits in the middle of the list (`MID_Y` 108 with a 23 px line, and
+the selected resume card is centred there too). There's no mark on a jump button, on Home (its rows are
+`apps/quaver_home.c`'s), or where hold OK does nothing. No toast, text or motion.
+
+The brief suggested a horizontal ⋯ at the row's right edge. That would need about 12 px of the text box: a name that
+fits now would then scroll, or the dots would sit on scrolling text. The vertical ⋮ is the same convention ("more")
+and fits in the margin.
+
+**Which items.** A list is bound to a test, `has(list, item, data)`, true when hold OK on that item opens something.
+The test mirrors that screen's own hold-OK handler, and every test is in Quaver's files.
+`quaver_list_options_bind(list, has, data)` binds a list. With no list, `data` is a simplelist's action callback, and
+`simplelist_show_list()` binds the list it sets up with that callback. `gui_synclist_init()` unbinds every list first,
+because list structs on the stack are reused at the same address. After `skinlist_draw()` has drawn on the main
+screen, `gui_synclist_draw()` calls `quaver_list_options_mark()`. The list area is cleared on each draw, so a
+selection without options leaves no mark behind.
+
+| Screen | Marked | Not marked | Test |
+|--------|--------|------------|------|
+| Files, Music (`apps/tree.c`) | Every file and folder; Music's levels and entries | Music's resume card, *Shuffle All* / *Shuffle songs* (hold OK shuffles, as OK does), *Playlists*, *Favourites* and a playlist's songs there (Quaver opens them in place); a browser without context menus | `quaver_options_tree()` |
+| Menus (`apps/menu.c`) | A setting (*Reset Setting*, the shortcuts) | Submenus and screens (hold OK opens nothing); a list of choices; Home | `quaver_options_menu()` |
+| Playing Next (`apps/playlist_viewer.c`) | Every track | Everything in Kids Mode | `quaver_options_playlist()` |
+| Recent Bookmarks (`apps/bookmark.c`), Shortcuts (`apps/shortcuts.c`) | Every item | | `quaver_options_every()` |
+| Sounds | A mix (its menu), a sound (*Add to Kids Mode*, Kids Mode off) | *New mix*, *Timer* | `row_has_options()` |
+| A mix's sounds | Every sound (*Remove*) | | `ed_has_options()` |
+| Podcasts | A show (Kids Mode off), an episode | The resume card, a show's description | `show_has_options()`, `ep_has_options()` |
+
+There's no mark where hold OK does something other than open options: a setting's list of values (it moves to the
+default), the Pomodoro and Sleep Timer pickers, Now Playing. Home's rows are drawn by `apps/quaver_home.c`, not by the
+list, so its hold OK (a menu for some items) has no mark.
+
+`quaver_options_menu()` counts the menu's rows itself, skipping the items its callbacks hide, as `init_menu_lists()`
+does. `menu.c`'s own row map is shared by every menu open, so after a setting's context menu it describes that menu,
+not the one under it.
+
 ## Podcasts (B1-T43)
 
 Podcasts, the firmware half of podcasts (the companion fills `/Podcasts`, B1-T40). Code in

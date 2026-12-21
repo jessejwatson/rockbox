@@ -740,6 +740,9 @@ int do_shortcut_menu(void *ignored)
     simplelist_info_init(&list, P2STR(ID2P(LANG_SHORTCUTS)), shortcut_count, NULL);
     list.get_name = shortcut_menu_get_name;
     list.action_callback = shortcut_menu_get_action;
+#ifdef QUAVER
+    quaver_list_options_bind(NULL, quaver_options_every, (const void *)shortcut_menu_get_action); /* quaver (B1-T83): hold OK's mark */
+#endif
     list.title_icon = Icon_Bookmark;
 
     if (shortcut_count == 0)

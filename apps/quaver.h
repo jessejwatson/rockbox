@@ -468,6 +468,37 @@ void quaver_list_reset(struct gui_synclist *l);
 void quaver_list_drawing(const struct gui_synclist *l);
 /* B1-T38: the list drawn last is Home's own (quaver_home_list()) */
 bool quaver_list_home_shown(void);
+
+/* Hold OK's options (B1-T83), apps/quaver_list.c. Line draws a faint mark
+ * (three dots, one above the other) in the selected row's right margin
+ * when hold OK on the selected item opens something, and nowhere else.
+ * has(l, item, data) says whether it does; it mirrors the screen's own
+ * hold OK handling, and lives here or in the screen's Quaver file.
+ * quaver_list_options_bind(l, has, data): l's items are tested by has,
+ * with data (l NULL: data is a simplelist's action callback, and the list
+ * simplelist_show_list() sets up with it is bound to has). Has NULL: none.
+ * The stock screens' tests are below; each stock screen binds its list
+ * with one call (apps/tree.c, menu.c, playlist_viewer.c, bookmark.c,
+ * shortcuts.c). gui_synclist_init() unbinds a list. UI thread. */
+typedef bool (*quaver_list_has_options)(const struct gui_synclist *l,
+                                        int item, const void *data);
+void quaver_list_options_bind(const struct gui_synclist *l,
+                              quaver_list_has_options has, const void *data);
+bool quaver_options_tree(const struct gui_synclist *l, int item,
+                         const void *data);
+bool quaver_options_menu(const struct gui_synclist *l, int item,
+                         const void *data);
+bool quaver_options_playlist(const struct gui_synclist *l, int item,
+                             const void *data);
+bool quaver_options_every(const struct gui_synclist *l, int item,
+                          const void *data);
+/* apps/gui/list.c: simplelist_show_list() binds its list by its action
+ * callback; gui_synclist_draw() draws the mark after a skinned list */
+void quaver_list_options_simplelist(const struct gui_synclist *l,
+                                    const void *action_callback);
+struct screen;
+void quaver_list_options_mark(const struct gui_synclist *l,
+                              struct screen *display);
 /* Line's Home (B1-T51, DB-T14, KM-T02, KM-T07; apps/quaver_list.c): the
  * card and Music and Podcasts fill the page; the hidden part (Daily
  * Briefing, Pomodoro, Sounds, Kids Mode, Settings; or Leave Kids Mode) is

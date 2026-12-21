@@ -431,6 +431,9 @@ static int update_dir(void)
 
     /* Ensure that list is initialized before update_dir returns */
     gui_synclist_init(list, &tree_get_filename, &tc, false, 1, NULL);
+#ifdef QUAVER
+    quaver_list_options_bind(list, quaver_options_tree, NULL); /* quaver (B1-T83): hold OK's mark */
+#endif
 
 #ifdef HAVE_TAGCACHE
     /* Checks for changes */

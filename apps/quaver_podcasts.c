@@ -1227,6 +1227,14 @@ static int ep_action(int action, struct gui_synclist *l)
     return action;
 }
 
+/* B1-T83: ep_action()'s: an episode's menu, not the description's */
+static bool ep_has_options(const struct gui_synclist *l, int item,
+                           const void *data)
+{
+    (void)l; (void)data;
+    return item - hdr >= 0 && item - hdr < ep_count;
+}
+
 /* a list closed: where to (GO_TO_*), or 0 to go on */
 static int list_exit(struct simplelist_info *info, bool usb)
 {
@@ -1266,6 +1274,7 @@ static int episodes_screen(int show)
         info.get_name = ep_get_name;
         info.get_icon = ep_get_icon;
         info.action_callback = ep_action;
+        quaver_list_options_bind(NULL, ep_has_options, (const void *)ep_action);
         info.selection = sel;
         bool usb = simplelist_show_list(&info);
         to = list_exit(&info, usb);
@@ -1309,6 +1318,16 @@ static int show_action(int action, struct gui_synclist *l)
     return quaver_kids_menu(pool + shows[show]);
 }
 
+/* B1-T83: show_action()'s: a show's Kids Mode menu, while Kids Mode is off;
+ * not the resume card */
+static bool show_has_options(const struct gui_synclist *l, int item,
+                             const void *data)
+{
+    (void)l; (void)data;
+    int show = item - show_card;
+    return show >= 0 && show < show_count && !quaver_kids_active();
+}
+
 /* the show the list was last left on (B1-T51): Podcasts opens there again,
  * as after BACK on Now Playing. By name: a sync can add or remove shows */
 static char last_show[MAX_PATH];
@@ -1340,6 +1359,7 @@ int quaver_podcasts_screen(void)
         info.get_name = show_get_name;
         info.get_icon = show_get_icon;
         info.action_callback = show_action;
+        quaver_list_options_bind(NULL, show_has_options, (const void *)show_action);
         info.selection = sel;
         bool usb = simplelist_show_list(&info);
         if (info.selection >= show_card)

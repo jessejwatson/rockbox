@@ -883,6 +883,9 @@ static void update_gui(struct gui_synclist * playlist_lists, bool init)
     if (init)
         gui_synclist_init(playlist_lists, playlist_callback_name,
                           &viewer, false, 1, NULL);
+#ifdef QUAVER
+    quaver_list_options_bind(playlist_lists, quaver_options_playlist, NULL); /* quaver (B1-T83): hold OK's mark */
+#endif
     gui_synclist_set_nb_items(playlist_lists, viewer.num_tracks);
     gui_synclist_set_voice_callback(playlist_lists,
                                     global_settings.talk_file?
