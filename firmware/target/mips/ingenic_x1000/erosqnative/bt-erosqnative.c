@@ -70,7 +70,11 @@ static bool tx_busy, tx_wanted;     /* a send in flight; can_send said no */
 static const struct bt_hci_ops *rx_ops;
 static volatile bool rx_run;
 static unsigned int rx_thread_id;
-static long rx_stack[DEFAULT_STACK_SIZE / sizeof(long)];
+/* ops->recv runs on it: the host stack's own receive path (Bluedroid
+ * allocates and queues there), so far more than DEFAULT_STACK_SIZE (1 KB
+ * on MIPS) */
+#define RX_STACK_SIZE (8 * 1024)
+static long rx_stack[RX_STACK_SIZE / sizeof(long)];
 static uint8_t rxbuf[BT_HCI_MAX_PACKET];
 
 void bt_hci_default_options(struct bt_hci_options *o)
