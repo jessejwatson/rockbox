@@ -763,6 +763,27 @@ bool quaver_sounds_kids_remove(const char *name);
 void quaver_sounds_init(void);
 void quaver_sounds_tick(void);
 
+/* Mixes (SM-T01), apps/quaver_mix.c: several Sounds at once, each at its
+ * own level. Layer 0 plays through playback as a Sound does (its loop,
+ * Now Playing, the volume, the timers); layers 1.. are decoded here and
+ * played on one more mixer channel that follows playback's pause and
+ * stop. file: a name in /Sounds; level 0..100. play: replaces whatever
+ * plays, as playing a Sound does; current: NULL if no mix plays;
+ * layer_ok: the file's format can be a layer after the first (FLAC,
+ * WAV), any Sound can be the first. MIX-T02 (storage) and MIX-T03 (UI)
+ * build on this. */
+#define QUAVER_MIX_MAX_LAYERS  6    /* provisional until measured (SM-T01) */
+struct quaver_mix_layer { char file[64]; unsigned char level; };
+struct quaver_mix {
+    char name[32];
+    int count;
+    struct quaver_mix_layer layer[QUAVER_MIX_MAX_LAYERS];
+};
+bool quaver_mix_play(const struct quaver_mix *m);
+void quaver_mix_set_level(int i, int level);
+const struct quaver_mix *quaver_mix_current(void);
+bool quaver_mix_layer_ok(const char *file);
+
 /* B1-T62, apps/quaver_chapters.c: the playing episode's chapters (the
  * companion's "<file>.chapters", ".chapters" in place of the audio
  * extension: "<start_ms>\t<title>" lines), read once per episode in the
