@@ -3840,8 +3840,9 @@ own (it shows the ring emptied at *0:00*, then goes back to the time set), so th
 `quaver_pomodoro_tick()` shows it (`toast_step()`) once `end_begin()` has started the rest: wake, chime, duck and
 fade setup. The toast runs on the UI thread for its usual 2 s, because B1-T79's toast slides in and sleeps there.
 Keys pressed meanwhile wait in the queue and are handled after it, and nothing is lost. The chime and the duck play
-on their own. The default mode's fade starts 3.2 s after the end, after the toast. *Fade only*'s fade goes by the
-clock and catches up. From screen off the wake may light the LCD a moment later (`lcd_active()`), so the toast waits
+on their own. The default mode's fade starts 3.2 s after the end, after the toast. *Fade only*'s fade begins with the
+end, so its clock (`end_since`) is moved on by the toast's time: it goes on from where it was, smoothly, instead of
+jumping 2 s ahead. From screen off the wake may light the LCD a moment later (`lcd_active()`), so the toast waits
 up to a second for it, with the tick task keeping the UI thread awake; in the simulator it was 0.19 s. Dwight's
 status-bar time (PT-T04) still reads *0:00* under the toast and goes once it's gone.
 

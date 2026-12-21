@@ -520,8 +520,9 @@ static void paused_check(void)
  * on whatever screen is open, the Pomodoro screen too (it shows nothing
  * else for the end: it's back at the time set). After the chime, the
  * duck and the fade have started, so they aren't held up; the toast takes
- * its time on this thread (keys pressed meanwhile wait in the queue), and
- * the fade, by the clock, carries on after it. From screen off the wake
+ * its time on this thread (keys pressed meanwhile wait in the queue);
+ * Fade only's fade, which began with the end, has its clock moved on by
+ * the toast's time, so it's smooth. From screen off the wake
  * may light the LCD a moment later: up to a second for it, then none. */
 static void toast_step(void)
 {
@@ -534,7 +535,13 @@ static void toast_step(void)
     }
 #endif
     pt.toast = false;
+    long t0 = current_tick;
     splashf(HZ * 2, "%s", str(LANG_QUAVER_POMODORO_DONE));
+    /* Fade only: its fade began with the end, and no step ran while the
+     * toast had the thread. Its clock starts again from here, so it goes
+     * on smoothly from where it was instead of jumping 2 s ahead. */
+    if (pt.end == END_FADE)
+        pt.end_since += current_tick - t0;
 }
 
 void quaver_pomodoro_tick(void)
