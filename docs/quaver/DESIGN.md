@@ -1942,8 +1942,9 @@ them, the player's volume is theirs.
   `iap_on_volume()`).
 - **The headphones' own buttons** set the player's volume, and Now Playing shows it. A change heard from the
   headphones isn't sent back to them.
-- **The Bluetooth sink** plays at unity while `quaver_bt_absvol_active()`, so the sound isn't turned down twice. It
-  picks this up in `setvol()`, which runs again on each change.
+- **The Bluetooth sink** plays at unity while the headphones have the volume, so the sound isn't turned down twice.
+  It's told with B-T04's `pcm_bt_set_absvol()` (firmware can't call into apps), then `setvol()` runs again.
+  `quaver_bt_absvol_active()` says the same for apps.
 - **When the stream starts,** the headphones take the player's volume. When it stops, or the headphones go, it's the
   sink's software volume again.
 - **Without absolute volume,** it's the software volume, as now.
