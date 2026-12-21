@@ -19286,6 +19286,23 @@
   </voice>
 </phrase>
 <phrase>
+  id: LANG_QUAVER_POMODORO_KEEP_ON
+  desc: quaver: Behaviour, keep the screen on while a Pomodoro runs on its screen (PT-T16)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Keep screen on during Pomodoro"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Keep screen on during Pomodoro"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Keep screen on during Pomodoro"
+  </voice>
+</phrase>
+<phrase>
   id: LANG_QUAVER_BLUETOOTH
   desc: quaver: Settings → Bluetooth, its row and title (B-T02)
   user: core

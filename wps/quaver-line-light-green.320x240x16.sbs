@@ -53,9 +53,9 @@
 %ac%QF
 %V(216,8,56,17,2)%Vb(F4F4F1)%Vf(66665F)
 %ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
-%V(278,10,26,13,-)%Vb(F4F4F1)
+%V(278,8,26,13,-)%Vb(F4F4F1)
 %xd(B)
-%V(281,13,16,7,-)%Vb(F4F4F1)%Vf(66665F)
+%V(281,11,16,7,-)%Vb(F4F4F1)%Vf(66665F)
 %bl(0,0,16,7,-,noborder)
 #
 # Home (B1-T35): its viewports, the whole card's text or (KM-T07) the

@@ -117,6 +117,10 @@ var Items = []Item{
 	// 2h by default (PT-T11; 2h 30min before)
 	{Key: "pomodoro-max", Name: "pomodoro maximum", Section: "Behaviour", Label: "Pomodoro maximum", Quaver: true,
 		Min: 30, Max: 360, Step: 30, Default: "120", Choices: hoursMins(30, 360, 30)},
+	// PT-T16: keep the screen on while a timer runs on the Pomodoro screen
+	{Key: "pomodoro-screen-on", Name: "pomodoro keep screen on", Section: "Behaviour",
+		Label: "Keep screen on during Pomodoro", Quaver: true,
+		Choices: yesNo, Default: "off"}, // OFFON_SETTING: the player shows No / Yes
 	// USA-T08: "theme" (the default, never offered) followed the theme; since
 	// B1-T76 it is Standard in every theme. Picking a value keeps it
 	{Key: "scrolling", Name: "scrolling", Section: "Behaviour", Label: "Scrolling", Quaver: true, Default: "theme",
