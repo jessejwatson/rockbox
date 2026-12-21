@@ -61,7 +61,7 @@
 
 /* --- from the binding's thread to the UI thread ------------------------ */
 
-enum ev_kind { EV_KEY, EV_ABSVOL, EV_ABSVOL_STATE };
+enum ev_kind { EV_KEY, EV_ABSVOL, EV_ABSVOL_STATE, EV_A2DP };
 struct ev { uint8_t kind; int8_t value; };
 
 #define EVENTS 16
@@ -156,6 +156,12 @@ void quaver_bt_avrcp_streaming(bool on)
 {
     streaming = on;
     ev_put(EV_ABSVOL_STATE, 0);
+}
+
+/* A2DP's route changes, for the UI thread (apps/quaver_bt_a2dp.c) */
+void quaver_bt_avrcp_a2dp(int ev)
+{
+    ev_put(EV_A2DP, ev);
 }
 
 bool quaver_bt_absvol_active(void)
@@ -318,6 +324,7 @@ void quaver_bt_avrcp_event(void)
             case EV_KEY:          key(e.value);        break;
             case EV_ABSVOL:       absvol_heard(e.value); break;
             case EV_ABSVOL_STATE: absvol_state();      break;
+            case EV_A2DP:         quaver_bt_a2dp_event(e.value); break;
         }
     }
 }
@@ -372,6 +379,7 @@ void quaver_bt_avrcp_poll(void)
 /* --- the simulator's stand-in for the stack ---------------------------- */
 #if defined(SIMULATOR) && !defined(QUAVER_BT_STACK)
 #include "file.h"
+#include "pcm_sink.h"
 
 #define SIM_IN  QUAVER_DATA_DIR "/bt-sim-avrcp"
 #define SIM_LOG QUAVER_DATA_DIR "/bt-sim.log"
@@ -415,6 +423,90 @@ static const struct quaver_bt_avrcp_ops sim_ops = {
     .notify = sim_notify,
 };
 
+/* A2DP: the headphones accept a start or a suspend 100 ms after it's asked
+ * (the binding's calls come from the sink's pacer: only flags here) */
+static volatile long sim_start_ack, sim_suspend_ack;
+
+static void sim_a2dp_start(void)
+{
+    sim_start_ack = current_tick + HZ / 10;
+}
+
+static void sim_a2dp_suspend(void)
+{
+    sim_suspend_ack = current_tick + HZ / 10;
+}
+
+static const struct quaver_bt_a2dp_ops sim_a2dp_ops = {
+    .start = sim_a2dp_start,
+    .suspend = sim_a2dp_suspend,
+};
+
+/* the media task's stand-in: reads what's due at 44.1 kHz, 10 ms at a
+ * time, by the microsecond clock, as Bluedroid's would for SBC frames;
+ * with "a2dp file on", into SIM_PCM */
+#define SIM_PCM QUAVER_DATA_DIR "/bt-a2dp.raw"
+static volatile bool sim_reading, sim_to_file;
+static int16_t sim_buf[2048 * 2];
+static long sim_rd_stack[DEFAULT_STACK_SIZE / sizeof(long)];
+
+static void sim_reader(void)
+{
+    unsigned long long t0 = 0, done = 0, t_line = 0, f_line = 0;
+    unsigned long short_line = 0;
+    int fd = -1;
+    while (1)
+    {
+        sleep(HZ / 100);
+        struct quaver_bt_a2dp_stats st;
+        quaver_bt_a2dp_get_stats(&st);
+        if (st.stream != 3)             /* not started */
+        {
+            t0 = 0;
+            if (fd >= 0 && !sim_to_file)
+            {
+                close(fd);
+                fd = -1;
+            }
+            continue;
+        }
+        unsigned long long now = pcm_bt_clock_us();
+        if (!t0)
+        {
+            t0 = t_line = now;
+            done = 0;
+            f_line = st.frames;
+            short_line = st.short_reads;
+            sim_log("a2dp reading");
+        }
+        if (sim_to_file && fd < 0)
+            fd = open(SIM_PCM, O_WRONLY | O_CREAT | O_APPEND, 0666);
+        unsigned long long due = (now - t0) * 44100 / 1000000 - done;
+        while (due)
+        {
+            int n = MIN(due, 2048ULL);
+            quaver_bt_a2dp_read(sim_buf, n);
+            if (fd >= 0)
+                write(fd, sim_buf, n * 4);
+            done += n;
+            due -= n;
+        }
+        if (now - t_line >= 5000000)    /* a line every 5 s */
+        {
+            quaver_bt_a2dp_get_stats(&st);
+            unsigned long long f = st.frames - f_line;
+            unsigned long long c = f * 100000000ULL / (now - t_line);
+            sim_log("a2dp %llu frames in %llu ms = %llu.%02llu Hz, short %lu,"
+                    " queued %lu, routed %d", f, (now - t_line) / 1000,
+                    c / 100, c % 100, st.short_reads - short_line, st.queued,
+                    quaver_bt_routed());
+            t_line = now;
+            f_line = st.frames;
+            short_line = st.short_reads;
+        }
+    }
+}
+
 static const char *const sim_keys[] = {
     [QUAVER_BT_KEY_PLAY] = "play", [QUAVER_BT_KEY_PAUSE] = "pause",
     [QUAVER_BT_KEY_STOP] = "stop", [QUAVER_BT_KEY_NEXT] = "next",
@@ -449,6 +541,39 @@ static void sim_line(char *s)
         sim_log("%s", s);
         quaver_bt_avrcp_streaming(s[8] == 'n');
     }
+    else if (!strcmp(s, "a2dp open"))
+    {
+        sim_log("a2dp open");
+        quaver_bt_a2dp_open(&sim_a2dp_ops);
+    }
+    else if (!strcmp(s, "a2dp close") || !strcmp(s, "a2dp lost"))
+    {
+        sim_log("%s", s);
+        quaver_bt_a2dp_close(s[5] == 'l');
+    }
+    else if (!strcmp(s, "a2dp suspend"))    /* the headphones' own */
+    {
+        sim_log("%s", s);
+        quaver_bt_a2dp_suspended();
+    }
+    else if (!strcmp(s, "a2dp file on") || !strcmp(s, "a2dp file off"))
+    {
+        sim_log("%s", s);
+        sim_to_file = s[11] == 'n';
+    }
+    else if (!strcmp(s, "a2dp stats"))
+    {
+        struct quaver_bt_a2dp_stats st;
+        quaver_bt_a2dp_get_stats(&st);
+        struct pcm_bt_stats sk;
+        pcm_bt_get_stats(&sk);
+        sim_log("a2dp stream %d queued %lu frames %llu short %lu opens %lu"
+                " starts %lu suspends %lu routed %d; sink frames %llu silent"
+                " %llu underruns %lu held %lu late %lu resyncs %lu",
+                st.stream, st.queued, st.frames, st.short_reads, st.opens,
+                st.starts, st.suspends, quaver_bt_routed(), sk.frames,
+                sk.silent, sk.underruns, sk.held, sk.late, sk.resyncs);
+    }
     else if (!strcmp(s, "now"))
     {
         struct quaver_bt_now n;
@@ -468,10 +593,26 @@ static void sim_thread(void)
 {
     quaver_bt_avrcp_bind(&sim_ops);
     sim_log("bound");
+    create_thread(sim_reader, sim_rd_stack, sizeof(sim_rd_stack), 0,
+                  "bt sim a2dp" IF_PRIO(, PRIORITY_PLAYBACK) IF_COP(, CPU));
     while (1)
     {
         sleep(HZ / 5);
         quaver_bt_avrcp_poll();         /* as the stack's 1 s timer would */
+        quaver_bt_a2dp_poll();
+        long a = sim_start_ack, b = sim_suspend_ack;
+        if (a && TIME_AFTER(current_tick, a))
+        {
+            sim_start_ack = 0;
+            sim_log("a2dp started");
+            quaver_bt_a2dp_started();
+        }
+        if (b && TIME_AFTER(current_tick, b))
+        {
+            sim_suspend_ack = 0;
+            sim_log("a2dp suspended");
+            quaver_bt_a2dp_suspended();
+        }
         int fd = open(SIM_IN, O_RDONLY);
         if (fd < 0)
             continue;

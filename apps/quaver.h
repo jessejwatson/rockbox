@@ -1078,8 +1078,10 @@ void quaver_bt_avrcp_absvol_peer(bool supported);
 void quaver_bt_avrcp_absvol(int v);
 void quaver_bt_avrcp_now(struct quaver_bt_now *out);
 void quaver_bt_avrcp_poll(void);
-/* A2DP (any thread): the stream to the headphones started or stopped */
+/* A2DP (any thread): the stream to the headphones started or stopped;
+ * a route change for the UI thread (enum quaver_bt_a2dp_ev) */
 void quaver_bt_avrcp_streaming(bool on);
+void quaver_bt_avrcp_a2dp(int ev);
 /* the Bluetooth sink (any context): true, play at unity; the headphones
  * have the volume. Changes call setvol(). */
 bool quaver_bt_absvol_active(void);
@@ -1089,6 +1091,41 @@ void quaver_bt_on_volume(int vol);
 /* the player's volume (sound units) <-> AVRCP's 0-127, linear in steps */
 int  quaver_bt_absvol_to(int vol);
 int  quaver_bt_absvol_from(int v);
+
+/* B-T08: A2DP source, the glue, apps/quaver_bt_a2dp.c (docs/quaver/
+ * DESIGN.md, "Bluetooth: A2DP audio"): a ring between the Bluetooth sink
+ * (B-T04) and the stack's A2DP data path, and where the sound goes as the
+ * stream opens, starts, suspends, closes or is lost. The stack's binding
+ * calls these from any thread. open(): A2DP connected (44.1 kHz SBC
+ * configured); the sink becomes Bluetooth's. started() / suspended(): the
+ * stream's state, as AVDTP confirms it (ours or the headphones'). close():
+ * gone, cleanly (back to the socket) or lost (paused first, B-T04's
+ * policy). read(): the media task's PCM, 16-bit stereo, 44.1 kHz; returns
+ * the frames there were, the rest is silence. poll(): its 1 s timer. */
+struct quaver_bt_a2dp_ops {     /* the binding's; called from the sink's
+                                 * pacer (an interrupt) or poll(): post to
+                                 * the stack's thread, don't block */
+    void (*start)(void);        /* AVDTP START */
+    void (*suspend)(void);      /* AVDTP SUSPEND */
+};
+struct quaver_bt_a2dp_stats {
+    int stream;                 /* 0 closed, 1 open, 2 starting, 3 started */
+    unsigned long queued;       /* frames in the ring */
+    unsigned long long frames;  /* read by the stack */
+    unsigned long short_reads;  /* reads the ring couldn't fill while playing */
+    unsigned long opens, starts, suspends;
+};
+enum quaver_bt_a2dp_ev {
+    QUAVER_BT_A2DP_EV_OPEN, QUAVER_BT_A2DP_EV_CLOSE, QUAVER_BT_A2DP_EV_LOST
+};
+void quaver_bt_a2dp_open(const struct quaver_bt_a2dp_ops *ops);
+void quaver_bt_a2dp_started(void);
+void quaver_bt_a2dp_suspended(void);
+void quaver_bt_a2dp_close(bool lost);
+int  quaver_bt_a2dp_read(int16_t *out, int frames);
+void quaver_bt_a2dp_poll(void);
+void quaver_bt_a2dp_get_stats(struct quaver_bt_a2dp_stats *out);
+void quaver_bt_a2dp_event(int ev);      /* UI thread, from SYS_QUAVER_BT */
 #if defined(SIMULATOR) && !defined(QUAVER_BT_STACK)
 void quaver_bt_avrcp_sim_start(void);   /* the stand-in for the stack */
 #endif
