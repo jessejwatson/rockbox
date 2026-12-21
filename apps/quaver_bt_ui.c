@@ -73,6 +73,13 @@ static bool event_take(struct quaver_bt_event *ev)
     return got;
 }
 
+#ifndef QUAVER_BT_STACK
+/* --- the fake backend: until the stack, every state on a timer ---------
+ * Two remembered devices (AirPods Pro connects; Car Audio's connection
+ * fails), three found one after another while searching (12 s). Pairing
+ * asks to compare 482 913, then connects. Times are ticks from now. */
+
+/* an event from the fake, as the stack would post one */
 static void post(int kind, const struct quaver_bt_device *d, uint32_t passkey)
 {
     struct quaver_bt_event ev;
@@ -86,12 +93,6 @@ static void post(int kind, const struct quaver_bt_device *d, uint32_t passkey)
     ev.passkey = passkey;
     quaver_bt_post(&ev);
 }
-
-#ifndef QUAVER_BT_STACK
-/* --- the fake backend: until the stack, every state on a timer ---------
- * Two remembered devices (AirPods Pro connects; Car Audio's connection
- * fails), three found one after another while searching (12 s). Pairing
- * asks to compare 482 913, then connects. Times are ticks from now. */
 
 static struct fake_dev {
     struct quaver_bt_device d;
