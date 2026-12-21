@@ -9,6 +9,10 @@
 #                                             to the next patch on quaver and merged back into quaver-beta
 #   push to any other branch               -> build and test only (companion checks, firmware, release
 #                                             zip): nothing is published
+#   push to test/<name> (SM-T04)           -> the same, plus the firmware zip and its SHA256SUMS kept as a
+#                                             workflow artifact for 7 days: a test build to put on the player
+#                                             by hand (quaver install PATH --zip). Version <QUAVER_VERSION>-ci.
+#                                             <run number>; no release, tag, feed or bump
 #   a push that only changes docs or *.md  -> no run, on any branch (quaver-beta and quaver included: a
 #                                             docs-only merge publishes nothing, the next one carries it)
 #   manual run with publish=true           -> on quaver-beta a beta, on quaver a stable, like a push
@@ -447,6 +451,19 @@ jobs:
         with:
           name: dist-${{ steps.v.outputs.version }}
           path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Keep a test build (test/* branches)
+        # SM-T04: the firmware zip and SHA256SUMS (quaver install --zip checks the zip against it), for a
+        # test build put on the player by hand. Nothing is published
+        if: steps.v.outputs.mode == 'check' && startsWith(github.ref_name, 'test/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: quaver-${{ steps.v.outputs.version }}-erosq
+          path: |
+            dist/quaver-${{ steps.v.outputs.version }}-erosq.zip
+            dist/SHA256SUMS
           retention-days: 7
           if-no-files-found: error
 
