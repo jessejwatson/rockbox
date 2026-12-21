@@ -3775,6 +3775,11 @@ cleared before it was drawn, which cut into the next dash's soft edge. It's now 
   screenshots).
 - **Room for the digits.** The radius is as large as the space allows, 3 px from its top and bottom: 102 px to the
   outside on the 320 × 240 screen, 94 px inside, against 89 px before.
+- **The time and caption centred as one** on the ring's centre: from the big digits' visible top to the caption's
+  baseline (capitals, so its visible bottom), not the fonts' line boxes. The digits' ink starts some rows below their
+  line box's top. `ink_top()` finds how many by drawing a "0" as the screen opens, before the first update, and
+  reading it back. In the simulator the ink runs from row 105 to 164, centred on 135.0, the ring's centre. Before,
+  the time alone was centred and the caption hung below it, so the group sat 13 px low.
 - No partly lit dash at the leading edge. While running, a dash goes out once its whole share of the time has gone,
   which reads cleaner than a dash half in each colour.
 

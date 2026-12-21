@@ -529,6 +529,7 @@ static struct {
     int32_t sinb, cosb;     /* a dash's half angle, Q14 */
     int lit;                /* segments drawn lit, -1 none drawn */
     int tx, ty, tw, th;     /* where the time and caption were drawn */
+    int ink;                /* the big digits' visible top, below the line box's */
     struct viewport vp;
 } sc;
 
@@ -701,13 +702,42 @@ static int put_time(long secs, int base, bool draw)
     return w;
 }
 
+/* Rows from the top of a font's line box to the first one with ink in
+ * "0", found by drawing it and reading it back (the screen isn't updated
+ * until the first draw, which clears it) */
+static int ink_top(int font)
+{
+    struct font *pf = font_get(font);
+    int w = text_w("0", font), y0 = sc.top;
+    lcd_set_foreground(sc.l.bg);
+    lcd_fillrect(0, y0, w, pf->height);
+    fb_data bg = *FBADDR(0, y0);
+    lcd_set_drawmode(DRMODE_FG);
+    lcd_set_foreground(sc.l.fg);
+    sc.vp.font = font;
+    lcd_putsxy(0, y0, "0");
+    lcd_set_drawmode(DRMODE_SOLID);
+    for (int y = 0; y < pf->ascent; y++)
+        for (int x = 0; x < w; x++)
+            if (*FBADDR(x, y0 + y) != bg)
+                return y;
+    return 0;
+}
+
+#define CAPTION_GAP 12  /* px from the digits' baseline to the caption's box */
+
 /* the inside of the ring: the time and the caption, what was there before
- * cleared */
+ * cleared. They're centred as one on the ring's centre (PT-T03): from the
+ * digits' visible top to the caption's baseline (capitals: its visible
+ * bottom), not the fonts' line boxes. */
 static void draw_centre(long secs, int caption, bool accent_caption)
 {
     int asc = font_get(sc.big)->ascent;
-    int base = sc.cy + asc / 2 - 4;
-    int cap_y = base + 12;
+    int h = asc - sc.ink;                       /* the digits' visible height */
+    int cap_asc = font_get(sc.caps)->ascent;
+    /* (ink top + caption baseline) / 2 = the centre, in half pixels */
+    int base = (sc.cy8 * 2 / 256 + h - CAPTION_GAP - cap_asc + 1) / 2;
+    int cap_y = base + CAPTION_GAP;
 
     lcd_set_foreground(sc.l.bg);
     if (sc.tw)
@@ -806,6 +836,7 @@ void quaver_pomodoro_screen(void)
     viewport_set_fullscreen(&sc.vp, SCREEN_MAIN);
     sc.vp.flags &= ~VP_FLAG_ALIGNMENT_MASK;
     last = lcd_set_viewport(&sc.vp);
+    sc.ink = ink_top(sc.big);
 
     while (!done)
     {
