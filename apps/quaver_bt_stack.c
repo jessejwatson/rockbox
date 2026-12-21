@@ -9,8 +9,8 @@
  * quaver (B-T03): Bluetooth on and off, on Espressif's Bluedroid
  * (lib/bluedroid). On: one buflib allocation for everything Bluetooth uses,
  * the OS layer's timer thread, the controller (bt_hci_transport.h),
- * Bluedroid's threads and init over HCI, then GAP (our name), AVRCP target
- * and A2DP source, with no callbacks: those are their owners' (below).
+ * Bluedroid's threads and init over HCI, then GAP (our name), AVRCP controller
+ * and target and A2DP source, with no callbacks: those are their owners' (below).
  * Off: the same, undone, and the allocation freed. Nothing is allocated
  * while it's off. Only in QUAVER_BLUETOOTH builds. Started and
  * stopped by the Bluetooth API (apps/quaver_bt.c, quaver_bt_power()).
@@ -57,6 +57,7 @@ static size_t peak_after_init;
 
 static int fail(int code, const char *what)
 {
+    (void)what;                 /* logf() compiles out in most builds */
     logf("bt: on failed at %s", what);
 #ifdef SIMULATOR
     printf("bt: on failed at %s\n", what);
@@ -100,9 +101,10 @@ int quaver_bt_stack_on(void)
     if (esp_bt_gap_set_device_name(DEVICE_NAME) != ESP_OK)
         return fail(QUAVER_BT_STACK_ERR_STACK, "gap");
 
-    /* AVRCP target before A2DP source, as ESP-IDF's examples do; their
-     * callbacks and the source's data callback are B-T08's */
-    if (esp_avrc_tg_init() != ESP_OK)
+    /* AVRCP controller (absolute volume) and target (the buttons) before
+     * A2DP source, as ESP-IDF's a2dp_source example does; their callbacks
+     * and the source's data callback are B-T08's */
+    if (esp_avrc_ct_init() != ESP_OK || esp_avrc_tg_init() != ESP_OK)
         return fail(QUAVER_BT_STACK_ERR_STACK, "avrcp");
     if (esp_a2d_source_init() != ESP_OK)
         return fail(QUAVER_BT_STACK_ERR_STACK, "a2dp");
@@ -122,6 +124,7 @@ void quaver_bt_stack_off(void)
     if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_ENABLED)
     {
         esp_avrc_tg_deinit();      /* before A2DP, as Bluedroid asks */
+        esp_avrc_ct_deinit();
         esp_a2d_source_deinit();
         esp_bluedroid_disable();
     }

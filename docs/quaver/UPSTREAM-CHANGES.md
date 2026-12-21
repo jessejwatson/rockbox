@@ -278,7 +278,7 @@ self-contained.
 | `tools/buildzip.pl` | B-T01 | erosqnative, in a build with `QUAVER_BLUETOOTH` (from the Makefile's exported `EXTRA_DEFINES`): copies `bluetooth/` (the patch, its licence, its README) to `.rockbox/bluetooth/`. Normal zips carry none of it |
 | `apps/menus/main_menu.c` | B1-T90 | *Settings → Behaviour* grouped: Resume on Power On, Sleep Timer, *Pomodoro* (End, Maximum, Keep screen on), *Screen* (Brightness, Timeout), *Power & battery* (Auto Power Off, Power Button, Battery Care), *Lists & scrolling* (Scrolling, List Wraparound, Jump Letter), Date & Time: four new `MAKE_MENU`s, the items unchanged |
 | `apps/SOURCES` | B-T03 | With `QUAVER_BLUETOOTH`: `quaver_bt_stack.c` (Bluedroid on and off), and in the sim `quaver_bt_fakehci.c` (a fake controller behind `bt_hci_transport.h`) and `quaver_bt_test.c` (the sim's test hook) |
-| `apps/apps.make` | B-T03 | With `-DQUAVER_BLUETOOTH` in `EXTRA_DEFINES`: includes `lib/bluedroid/bluedroid.make` (the stack's library, with TLSF and libsetjmp, joins `CORE_LIBS`) and gives the three Bluetooth files the stack's include paths. Nothing otherwise |
+| `apps/apps.make` | B-T03 | With `-DQUAVER_BLUETOOTH` in `EXTRA_DEFINES`: includes `lib/bluedroid/bluedroid.make` (the stack's library, with TLSF and libsetjmp, joins `CORE_LIBS`) and gives every `apps/quaver_bt_*.c` the stack's include paths. Nothing otherwise |
 | `tools/configure` | B-T03 | `--quaver-bluetooth`: adds `-DQUAVER_BLUETOOTH` to `EXTRA_DEFINES`, nothing else |
 
 ## Known issues

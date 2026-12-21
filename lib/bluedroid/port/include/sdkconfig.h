@@ -21,6 +21,11 @@
  * are under SMP_INCLUDED. SMP itself is LE's and isn't built (no BLE):
  * port/smp.c answers the two LE-only calls BTM and BTC make. */
 #define CONFIG_BT_SMP_ENABLE                    1
+/* BLE-only, off; defined so the API headers (esp_bt_defs.h tests them with
+ * #if) don't trip Rockbox's -Wundef in the apps files that include them.
+ * bluedroid_user_config.h's #ifdef passes the 0 through: still FALSE */
+#define CONFIG_BT_BLE_50_FEATURES_SUPPORTED     0
+#define CONFIG_BT_BLE_HIGH_DUTY_ADV_INTERVAL    0
 
 /* threads: see lib/bluedroid/port/freertos.c for the Rockbox priorities */
 #define CONFIG_FREERTOS_NUMBER_OF_CORES         1

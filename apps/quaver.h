@@ -1327,8 +1327,9 @@ long quaver_action_last_tick(void);
  * API above (quaver_bt_power() and the rest, apps/quaver_bt.c), which
  * starts and stops it. on(): one allocation for all of it, the controller
  * up (bt_hci_transport.h), Bluedroid's threads and init, then GAP (the
- * name; scan mode and security are B-T07's), AVRCP target and A2DP source,
- * with no callbacks (their owners register them after on()); blocks
+ * name; scan mode and security are B-T07's), AVRCP controller and target
+ * and A2DP source, with no callbacks (their owners register them after
+ * on()); blocks
  * until done (a second or so with the patch download). 0, or a
  * QUAVER_BT_STACK_ERR_ (BUSY: a database commit holds the memory;
  * CONTROLLER: the transport's BT_ERR_ is logged). off(): all of it undone

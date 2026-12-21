@@ -39,8 +39,8 @@ ASMDEFS_SRC += $(APPSDIR)/core_asmdefs.c
 # (-DQUAVER_BLUETOOTH in EXTRA_DEFINES, as configure --quaver-bluetooth adds)
 ifneq (,$(filter -DQUAVER_BLUETOOTH,$(EXTRA_DEFINES)))
 include $(ROOTDIR)/lib/bluedroid/bluedroid.make
-$(BUILDDIR)/apps/quaver_bt_stack.o $(BUILDDIR)/apps/quaver_bt_fakehci.o \
-$(BUILDDIR)/apps/quaver_bt_test.o: \
+# every Bluetooth file on the stack (apps/quaver_bt_*.c) gets its headers
+$(BUILDDIR)/apps/quaver_bt_%.o: \
     CFLAGS += -I$(BLUEDROID_DIR)/port/include -I$(BLUEDROID_IDF)/host/bluedroid/api/include/api
 endif
 

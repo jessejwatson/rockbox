@@ -274,7 +274,7 @@ is the stock `.hcd`.
 **On and off** (`apps/quaver_bt_stack.c`, called by the Bluetooth API's `quaver_bt_power()` in `apps/quaver_bt.c`).
 - `quaver_bt_stack_on()` makes one buflib allocation (the pool) and starts the timer. It then opens the controller
   (B-T01 loads the patch inside `bt_hci_open()`). Then Bluedroid's threads and init run over HCI. Finally GAP starts as
-  "Quaver", then AVRCP target, then A2DP source.
+  "Quaver", then AVRCP controller (absolute volume) and target (the buttons), then A2DP source.
 - **No callbacks.** ESP-IDF keeps one callback per profile, and each owner registers its own once `on()` has returned:
   GAP is B-T07's, which also sets the scan mode and security; A2DP, AVRCP and the source's data callback are B-T08's.
   Until B-T07 makes the player connectable, nothing can connect. Callbacks run on Bluedroid's BTC thread. The default link
