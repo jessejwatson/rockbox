@@ -40,8 +40,10 @@ collect the `.d` files' paths, then read the headers.
 | `firmware/libc/strtol.c`, `strtoul.c` | the C library's `strtol()` / `strtoul()`, used across the firmware | dietlibc 0.31: "GPL version 2" | Replace with a permissive implementation (newlib's BSD, musl's MIT): about 60 lines, same behaviour |
 | `firmware/export/mipsregs.h` | MIPS CP0 register macros, included by the x1000 target | Linux kernel: GPLv2 only | Replace with a header written from the MIPS32 manual, or FreeBSD's BSD-licensed `cpuregs.h`, keeping only the macros used |
 
-Leaving them out of a `QUAVER_BLUETOOTH` build isn't possible: they're core. Replacing them is the fix, and it's needed
-before any Apache-2.0 code ships.
+Leaving them out of a `QUAVER_BLUETOOTH` build isn't possible: they're core. **Decided (B-T06):** replace them in every
+build, with no behaviour change, before any Apache-2.0 code ships: `strtol`/`strtoul` with musl's MIT-licensed versions
+(their licence header kept), and `mipsregs.h` with FreeBSD's BSD-licensed `cpuregs.h`, trimmed to the macros used (or a
+header written from the MIPS32 manual if that's cleaner). Both go in `UPSTREAM-CHANGES.md`.
 
 **Not GPL-compatible under any version: shipped plugins.** These were already a problem under GPLv2, not caused by the
 move:
@@ -53,7 +55,8 @@ move:
 | `xrick.rock` | `apps/plugins/xrick` | none: "in the spirit of the GNU GPL" | game data is Core Design's |
 | `chessbox.rock` | `apps/plugins/chessbox/gnuchess.c` | 1988 "CHESS General Public License" | pre-GPL FSF licence; GPLv3 compatibility unclear |
 
-The option: leave these four out of Quaver's zip. They're upstream Rockbox games, not part of Quaver.
+**Decided (B-T06):** stop shipping them in Quaver's zip (duke3d, the SDL plugins that link TiMidity, xrick, chessbox),
+excluded at packaging or build time. They're upstream Rockbox games, not Quaver features.
 
 ## 3. Everything else: fine for GPLv3
 
