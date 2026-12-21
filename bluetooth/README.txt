@@ -26,4 +26,5 @@ LICENCE.cypress.txt
     in object code form, solely for use in connection with Cypress
     integrated circuit products, which the CYW43438 is.
 
-Installed to /.rockbox/bluetooth/ by tools/buildzip.pl (erosqnative).
+Installed to /.rockbox/bluetooth/ by tools/buildzip.pl (erosqnative), only in
+builds with QUAVER_BLUETOOTH.
