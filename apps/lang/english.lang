@@ -19268,3 +19268,20 @@
     erosqnative: "Level"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_KBD_HINT
+  desc: quaver: the ring keyboard, under the text (B1-T82)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Hold OK for done"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Hold OK for done"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Hold OK for done"
+  </voice>
+</phrase>

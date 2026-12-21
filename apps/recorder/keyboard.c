@@ -451,6 +451,13 @@ static void kbd_move_picker_vertical(struct keyboard_parameters *pm,
 
 int kbd_input(char* text, int buflen, ucschar_t *kbd)
 {
+#ifdef QUAVER
+    /* quaver (B1-T82): the ring keyboard, apps/quaver_keyboard.c, unless
+     * the caller brings its own layout */
+    extern int quaver_kbd_input(char *text, int buflen);
+    if (!kbd)
+        return quaver_kbd_input(text, buflen);
+#endif
     bool done = false;
     struct keyboard_parameters * const param = kbd_param;
     struct edit_state state;

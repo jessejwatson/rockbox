@@ -865,6 +865,11 @@ bool quaver_splash(int ticks, int current, int total, const char *fmt, va_list a
  * the stock drawing. */
 bool quaver_yesno(const char **lines, int n, int tmo_default, long end_tick);
 bool quaver_yesno_result(const char **lines, int n);
+/* B1-T82, apps/quaver_keyboard.c: the ring keyboard, from kbd_input()
+ * (apps/recorder/keyboard.c) when the caller has no layout of its own.
+ * text is UTF-8, edited in place, at most buflen - 1 bytes; 0 accepted
+ * (hold OK), -1 cancelled (BACK with the text empty, or POWER). */
+int quaver_kbd_input(char *text, int buflen);
 
 /* Resume cards (B1-T57, apps/quaver_resume.c; the cards are B1-T58): the
  * player remembers the last music and the last podcast episode apart, across

@@ -350,9 +350,20 @@ Now Playing.
 | Context menu (hold OK in a list) | Closes it | Now Playing |
 | *Pitch*, or a plugin opened from the context menu | Now Playing (the context menu closes when you pick an item) | Now Playing |
 | USB (connected) | Nothing; unplug to leave. You return to Home | Nothing |
-| Keyboard (naming a playlist, for example) | Deletes a character. POWER cancels | Deletes characters while held |
+| Keyboard (naming a playlist, for example) | Deletes a character; with nothing typed, cancels. POWER cancels too | Deletes characters while held (it doesn't cancel) |
 
 Now Playing opened from *Settings* returns to the top of *Settings*, not to the menu you were in.
+
+### Typing
+
+Wherever you type (a mix's name, a new playlist, a search), the letters sit round a ring with a space at the top.
+
+- **Wheel:** moves round the ring (clockwise goes forward). **OK** types the highlighted character.
+- **MENU:** switches between lower case (*abc*), capitals (*ABC*), digits (*123*) and symbols (*#+=*). The mode shows
+  above the text. An empty box starts with a capital for the first letter.
+- **BACK:** deletes the last character; hold it to delete more. With nothing typed, BACK cancels.
+- **Hold OK:** done.
+- **Volume buttons:** move the cursor, to type or delete in the middle.
 
 ### Favourites
 
