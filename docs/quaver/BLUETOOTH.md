@@ -205,7 +205,7 @@ Its implementation for HW4, `firmware/target/mips/ingenic_x1000/erosqnative/bt-e
 **The patch** is the Raspberry Pi's `BCM43430A1.hcd`, for the same chip, unmodified, in `bluetooth/` with its Cypress
 licence and a README (source, commit, SHA-256). The licence allows reproducing and distributing it in object code
 "solely for use in connection with Cypress integrated circuit products", which the CYW43438 is. It's installed to
-`/.rockbox/bluetooth/`. If the Pi's patch doesn't suit this module, the fallback is the stock `.hcd`, extracted from
+`/.rockbox/bluetooth/`, only by builds with `QUAVER_BLUETOOTH`: normal zips carry no Bluetooth files. If the Pi's patch doesn't suit this module, the fallback is the stock `.hcd`, extracted from
 the user's own stock image by the companion.
 
 **The test.** *System > Debug (Keep Out) > Bluetooth test*, listed only when `/.rockbox/bluetooth/test` exists, so
