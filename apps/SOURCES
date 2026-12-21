@@ -77,6 +77,7 @@ quaver_pomodoro.c /* quaver: the Pomodoro timer (PT-T01) */
 quaver_mix.c /* quaver: Mixes, several Sounds at once (SM-T01) */
 quaver_splash.c /* quaver: Rockbox's messages as a toast or a panel (B1-T79) */
 quaver_volume.c /* quaver: a volume each for Music, Podcasts, Briefing and Sounds (B1-T75) */
+quaver_mixes.c /* quaver: Sound Mixes, the saved mixes (SM-T02) */
 #endif
 status.c
 cuesheet.c

@@ -1236,6 +1236,7 @@ void quaver_pending_settings_after_usb(void)
     quaver_resume_after_usb(); /* B1-T57: songs or episodes a sync removed */
     quaver_briefing_forget(); /* DB-T14: a sync may have made a new one */
     quaver_sounds_forget(); /* SFS-T01: a sync may have added or removed sounds */
+    quaver_mixes_forget(); /* SM-T02: mixes.cfg may be a new one */
 }
 
 static void pending_settings_tick(void)

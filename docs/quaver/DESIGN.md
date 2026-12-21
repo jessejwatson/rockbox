@@ -4887,6 +4887,77 @@ without a click, layers 2–4 loop with no discontinuity, pause and resume act o
 scale all of them alike, PREV in Now Playing, STOP and the first layer picked alone end the mix, and no chunk was
 late.
 
+## Player: Sound Mixes, the saved mixes (SM-T02)
+
+Sound Mixes are made and played on the player: any number of sounds from `/Sounds` (up to `QUAVER_MIX_MAX_LAYERS`),
+each at its own level. The engine and the structs are SM-T01's (`apps/quaver_mix.c`). This section is the saved mixes: `apps/quaver_mixes.c`, with the
+API in `apps/quaver.h`. The player holds the master copy, `/.quaver/mixes.cfg` (under the sync-everything decision),
+so a later companion sync reads it and writes it back the same way.
+
+**The file.** UTF-8 text, one mix per line, in the order the player keeps them:
+
+```
+# Quaver mixes: name|file:level|file:level... (docs/quaver/DESIGN.md)
+Rainy Cabin|01 Fire.flac:60|Gone rain.flac:80
+a\|b\:c\\d \#1 Café|01 Fire.flac:100
+```
+
+- `<file>` is a name in `/Sounds`, not a path. `<level>` is a number from 0 to 100. A level above
+  that reads as the most.
+- In a name or a file, `\` `|` `:` `#` are written `\\` `\|` `\:` `\#`, a line break as `\n` and a carriage return as
+  `\r`. Any other `\x` reads as `x`. So any name a player keyboard can type round-trips, including one that starts with
+  `#`.
+- Lines starting with `#` are comments; the player writes only the header. Blank lines are skipped, and so is a line
+  with no name. A line with a name and no layers is a mix with none. A UTF-8 BOM and CRLF line endings, from an editor
+  on the computer, are fine.
+- A layer field that isn't `<file>:<level>` (no `:`, an empty file, a level that isn't digits) is skipped, and the rest
+  of the line is kept. So is a layer past the most allowed.
+- For later (the companion's sync, more per-layer values): a layer field may have more `:` parts after the level, and a
+  line may have more `|` fields without a `:`. This player ignores both and drops them when it writes the file, so a
+  new field must be safe to lose on an older player.
+- Too long, as written by hand: a name or file longer than its field is cut on a whole UTF-8 character (a cut file then
+  shows as missing). A line longer than the longest one the player can write is skipped whole.
+
+**A missing sound.** `quaver_mixes_layer_missing()` reports a layer whose file isn't in `/Sounds` (now; it checks the
+card each time). The layer is kept, in memory and in the file. Whatever plays or edits the mix shows it as missing and
+skips it, and the mix is whole again if the file comes back.
+
+**Writing.** Each save or delete writes the whole file at once: to `mixes.cfg.tmp`, closed, then renamed over
+`mixes.cfg`. If writing fails, the temp file is removed and the mixes in memory go back to how they were (`save` returns
+-1, `delete` false). A rename that won't replace a file (the sim on some hosts) gets the old file removed first. A power
+cut there leaves only the temp file, which is whole and which loading then takes as `mixes.cfg`. `/.quaver` is made if
+it's missing.
+
+**Memory.** Nothing is allocated, because the engine may be playing. A static array holds up to `QUAVER_MIXES_MAX`
+(32) mixes. A file with more keeps its first 32, and a 33rd save is refused. The file is read at first use and again
+after USB (`quaver_mixes_forget()`, in `quaver_pending_settings_after_usb()`), since a sync may have written a new one.
+A mutex guards the array, so any thread may call the API.
+
+**Names.** A mix's name must not be empty or already taken. Taken ignores ASCII case (`quaver_mixes_name_taken(name,
+except)`, `except` being the mix being edited, so renaming *Rain* to *RAIN* is allowed). `save` refuses a taken name as
+well, so the file never has two mixes with one name unless they were written by hand. `save` also refuses a layer
+after the first that the engine can't play as one (`quaver_mix_layer_ok()`: FLAC or WAV); loading keeps such a layer,
+as written.
+
+**Tested.** `tools/quaver-mixes-test/run.sh` compiles the parsing (part 1 of `apps/quaver_mixes.c`) on the computer and
+checks:
+- the format and the escapes;
+- round trips of odd names (`a|b`, `\`, `#hash`, `::||::`, a line break, *Café ☕*), and of the longest name and file
+  with every byte escaped;
+- comments, a BOM, CRLF, a nameless line, a mix with no layers;
+- bad layer fields skipped and the rest kept, future parts ignored, levels clamped, layers past the most;
+- cutting on whole characters, and names' case.
+
+In the simulator, with a temporary boot-time driver (not committed):
+- Boot one, from no file: three mixes added (one with a file not in `/Sounds`, one named `a|b:c\d #1 Café`, one named
+  `#To delete`). Adding *RAINY CABIN* is refused, editing the first (its level, and its name to *Rainy Cabin*) works,
+  and deleting the third works. Deleting index 9 and saving a nameless mix are refused. The file reads as above, and
+  *Gone rain.mp3* is reported missing. Again after rebasing on SM-T01: a second layer in MP3 is refused, *Gone rain.flac* is saved and reported missing, and it reloads after a reboot.
+- Boot two, after adding by hand a garbage line, a nameless line, an over-long line and a line with future fields: the
+  same two mixes and levels, the missing layer still there and still reported, the garbage line as a mix with no
+  layers, the over-long line skipped, and the future line read without its extras.
+- Boot three, with only `mixes.cfg.tmp` (a power cut): the same four mixes, and the temp file is now `mixes.cfg`.
+
 ## CI: test builds (SM-T04)
 
 A branch named `test/<name>` builds exactly as any other branch (the *check* mode of `.github/workflows/release.yaml`,
