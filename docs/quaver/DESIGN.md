@@ -2496,12 +2496,13 @@ the text with an accent cursor, and *HOLD OK FOR DONE*.
 
 | Button | Does |
 |---|---|
-| Wheel (PREV/NEXT too) | Moves round the ring, clockwise forward |
+| Wheel | Moves round the ring, clockwise forward (the wheel alone does) |
 | OK | Types the selected character at the cursor |
 | Hold OK | Done: the text as it is |
 | MENU | The next mode: **abc** → **ABC** → **123** → **#+=** → abc. The selection stays at the same angle, so space stays space |
 | BACK | Deletes the character before the cursor; held, it keeps deleting. With the text empty, a fresh press cancels (a hold that empties it doesn't) |
-| VOL +/- | Moves the cursor, as stock's keyboard |
+| PREV / NEXT (rewind / skip) | Moves the cursor left / right; held, it repeats (B1-T85) |
+| VOL +/- | The volume, as everywhere else (B1-T85) |
 | POWER | Cancels, as stock's keyboard (its keymap, `CONTEXT_KEYBOARD`, maps it on the press) |
 
 - **The modes:** a–z, A–Z, 0–9, and all 32 printable ASCII symbols, in the order of `ring_chars[]`: the common
@@ -2516,6 +2517,12 @@ the text with an accent cursor, and *HOLD OK FOR DONE*.
   it shows the part round the cursor, as much as fits before it, with "…" where some is hidden.
 - **UTF-8:** the ring types ASCII. A delete or a cursor step takes a whole character, so *é* and other non-ASCII
   characters already in the text stay as they were. Nothing typed goes past `buflen - 1` bytes; a full text ignores OK.
+- **The cursor and volume buttons (B1-T85):** stock's keymap (`CONTEXT_KEYBOARD`) has PREV/NEXT as
+  `ACTION_KBD_UP`/`DOWN`, with repeats, and VOL+/- as `ACTION_KBD_CURSOR_LEFT`/`RIGHT`. The keyboard takes the first
+  pair as the cursor and the second as `adjust_volume(±1)`, as the Pomodoro screen, the Sleep picker and the text
+  viewer do (B1-T75 keeps it as the playing kind's volume), so the keymap isn't changed. That keymap maps only a
+  volume button's press, so a held one's repeats arrive as `ACTION_UNKNOWN`; the keyboard reads their button
+  (`get_action_statuscode()`) and keeps stepping, as in lists. Nothing on screen shows the volume, as in those screens.
 - **Buttons don't leak:** the rest of a hold OK, and the release of the BACK that cancelled, are eaten
   (`action_wait_for_release()`), so the screen under it doesn't take them as its own hold OK or BACK.
 - **The status bar:** turned on and drawn first, whatever the caller had (as PT-T15 does for the Pomodoro screen), then

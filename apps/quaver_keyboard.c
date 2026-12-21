@@ -17,8 +17,11 @@
  *   BACK          deletes the character before the cursor (held, it
  *                 repeats); with the text empty, a fresh press cancels
  *                 (-1, "Cancelled", as the stock keyboard's POWER)
- *   VOL +/-       moves the cursor (as the stock keyboard)
- *   PREV/NEXT     as the wheel
+ *   PREV/NEXT     moves the cursor left/right, repeating while held
+ *                 (B1-T85: rewind and skip, as in a text field)
+ *   VOL +/-       the volume, as everywhere else (adjust_volume(); held,
+ *                 it repeats as in lists). The wheel alone moves round
+ *                 the ring.
  *
  * An empty field starts in ABC for one letter, then abc (a name's first
  * capital); otherwise abc. The text shows in the middle, the mode above it,
@@ -494,11 +497,9 @@ int quaver_kbd_input(char *text, int buflen)
         switch (action)
         {
             case ACTION_KBD_RIGHT:          /* the wheel, clockwise */
-            case ACTION_KBD_DOWN:
                 ed.sel = (ed.sel + 1) % n;
                 break;
             case ACTION_KBD_LEFT:
-            case ACTION_KBD_UP:
                 ed.sel = (ed.sel + n - 1) % n;
                 break;
             case ACTION_KBD_SELECT:         /* OK */
@@ -528,13 +529,19 @@ int quaver_kbd_input(char *text, int buflen)
                 }
                 break;
             }
-            case ACTION_KBD_CURSOR_LEFT:    /* the volume buttons */
+            case ACTION_KBD_UP:             /* PREV (rewind), and held */
                 if (ed.pos > 0)
                     ed.pos--;
                 break;
-            case ACTION_KBD_CURSOR_RIGHT:
+            case ACTION_KBD_DOWN:           /* NEXT (skip), and held */
                 if (ed.pos < (int)utf8length((const unsigned char *)ed.text))
                     ed.pos++;
+                break;
+            case ACTION_KBD_CURSOR_LEFT:    /* VOL+ (CONTEXT_KEYBOARD's name) */
+                adjust_volume(1);
+                break;
+            case ACTION_KBD_CURSOR_RIGHT:   /* VOL- */
+                adjust_volume(-1);
                 break;
             case ACTION_KBD_ABORT:          /* POWER, as the stock one */
                 ret = -1;
@@ -547,12 +554,24 @@ int quaver_kbd_input(char *text, int buflen)
             case ACTION_NONE:
                 break;
             default:
-                if (default_event_handler(action) == SYS_USB_CONNECTED)
+            {
+                /* a volume button held: CONTEXT_KEYBOARD maps only the
+                 * press, so its repeats come as ACTION_UNKNOWN */
+                int button;
+                get_action_statuscode(&button);
+                if (action == ACTION_UNKNOWN &&
+                    button == (BUTTON_VOL_UP | BUTTON_REPEAT))
+                    adjust_volume(1);
+                else if (action == ACTION_UNKNOWN &&
+                         button == (BUTTON_VOL_DOWN | BUTTON_REPEAT))
+                    adjust_volume(-1);
+                else if (default_event_handler(action) == SYS_USB_CONNECTED)
                 {
                     header_again(true);
                     lcd_set_viewport(&kb.vp);
                 }
                 break;
+            }
         }
     }
 

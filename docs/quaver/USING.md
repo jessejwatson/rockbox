@@ -363,7 +363,8 @@ Wherever you type (a mix's name, a new playlist, a search), the letters sit roun
   above the text. An empty box starts with a capital for the first letter.
 - **BACK:** deletes the last character; hold it to delete more. With nothing typed, BACK cancels.
 - **Hold OK:** done.
-- **Volume buttons:** move the cursor, to type or delete in the middle.
+- **Rewind and skip:** move the cursor left and right (hold to keep moving), to type or delete in the middle.
+- **Volume buttons:** change the volume, as everywhere else.
 
 ### Favourites
 
