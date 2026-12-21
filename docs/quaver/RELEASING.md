@@ -193,8 +193,8 @@ build's link map, which every CI run keeps for you (B1-T84), so no rebuild is ne
      python3 -c "import re,sys;pc=int(sys.argv[2],16);best=max(((int(a,16),n) for a,n in re.findall(r'^\s+0x([0-9a-f]+)\s+([A-Za-z_]\w*)\s*$',open(sys.argv[1]).read(),re.M) if int(a,16)<=pc),default=None);print(best and '%s+0x%x'%(best[1],pc-best[0]))" rockbox.map 0x80059568
      ```
      It prints the function and the offset into it, e.g. `quaver_mix_stop+0x10`.
-   - A file and line needs debug info: `mipsel-elf-addr2line -f -e rockbox.elf 0x80059568` gives them only if the
-     build had `-g`; otherwise it prints `??`, and the function from `nm` is what you have.
+   - `addr2line -f -e rockbox.elf 0x80059568` (binutils, or `llvm-addr2line`) prints the function too. Not the file
+     and line: the firmware is built without `-g`, so that part is `??:?`.
 
 A pc in a codec or a plugin (they're loaded at run time) isn't in `rockbox.map`; the crash screen's address then falls
 in the codec or plugin buffer.
