@@ -4662,7 +4662,13 @@ draws: two plain viewports drew both, and the empty one, drawn after, cleared th
   picker call `quaver_pomodoro_header()` (`apps/quaver.c`), which clears the same 48 px at y 8 and draws the time centred
   in the caps font and muted colour; it clears it once the timer has gone.
 - The Pomodoro screen keeps the status bar's pixels but turns it off: `quaver_pomodoro_open()` draws the status bar once
-  more, without the time, as it opens (`sb_skin_update(…, true)`), so no stale time stays above the ring.
+  more, without the time, as it opens (`sb_skin_update(…, true)`), so no stale time stays above the ring. That draw is
+  only in the frame buffer: turning the status bar off (`viewportmanager_theme_enable(…, false, …)`) drops its dirty
+  flag before the LCD is updated, and the screen updates only below the header, so the LCD kept the header of the
+  screen under it, time and all (PT-T09, the user's test: left paused, then opened again from Home). Each full draw of
+  the screen (`draw(…, true)`: opening, a state change, after the stop question, a redraw) now updates the whole LCD.
+  Before and after, paused and opened again: ![](screenshots/pomodoro/status-dark-pomodoro-paused-before.png)
+  ![](screenshots/pomodoro/status-dark-pomodoro-paused.png)
 
 **Each second.** The status bar is drawn again at each action update (no more than every `HZ/7`), but a list waits up to
 half a second, Home a second, so seconds would be skipped. While a timer runs, a tick task (`pomodoro_header_wake()`,
@@ -4674,4 +4680,7 @@ Checked in the simulator, dark and light: Home, a list with a long title (*Playb
 narrowed title), Settings, Now Playing, Sounds' Now Playing and the Sleep Timer picker show it, counting down (Kids
 Mode's PIN screen shows it too); not the Pomodoro screen (![](screenshots/pomodoro/status-dark-pomodoro-screen.png)); paused, it stands
 still; stopped, it's gone, and Now Playing's header is whole again.
+PT-T09, in the simulator: the Pomodoro screen shows no time in its header set, running, paused, opened again from Home
+while running or paused, at the stop question and after it, at the end (back to the setting), and woken from the screen
+off while paused; Home still shows it.
 
