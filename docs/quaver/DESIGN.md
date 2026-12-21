@@ -5038,7 +5038,11 @@ so a later companion sync reads it and writes it back the same way.
 # Quaver mixes: name|file:level|file:level... (docs/quaver/DESIGN.md)
 Rainy Cabin|01 Fire.flac:60|Gone rain.flac:80
 a\|b\:c\\d \#1 Café|01 Fire.flac:100
+Night|volume=70|02 Ocean waves.flac:80|03 Rain.flac:30
 ```
+
+- `volume=<n>` (SM-T05) is the mix's volume, 0 to 100. It's written only below 100, after the name; a line without it
+  (every line before SM-T05) reads as 100. It has no `:`, so a player before SM-T05 skips it, as below.
 
 - `<file>` is a name in `/Sounds`, not a path. `<level>` is a number from 0 to 100. A level above
   that reads as the most.
@@ -5143,8 +5147,8 @@ it's the mix's first sound.
 **Now Playing, for a mix** (`np_draw_mix()`, while `quaver_mix_current()` isn't NULL). The sound tile (48 px) with
 the mix's name beside it, *PLAYING* or *PAUSED* and the timer under the name, then a row per sound: its name (the
 accent for the selected one), its level and a 10-segment bar (each 10%, 8 px, the accent for the selected one, else the
-secondary colour, empty segments the divider). No *SOUNDS* caption: six rows need the room (the first at 70 px under
-the top, 22 px apart). PREV and NEXT choose the sound; the wheel steps its level by 5% (`quaver_mix_set_level()`, at
+secondary colour, empty segments the divider). No *SOUNDS* caption: six rows need the room (since SM-T05, *Mix volume* first
+at 60 px under the top, then a rule and the sounds, 20 px apart). PREV and NEXT choose the sound; the wheel steps its level by 5% (`quaver_mix_set_level()`, at
 once). The wheel and the volume buttons are the same actions on Now Playing (`ACTION_WPS_VOLUP`/`_VOLDOWN`), so
 `from_wheel()` looks at the button (`get_action_statuscode()`): the volume buttons still set the volume. The levels are
 saved back to the mix (`levels_save()`, by file, so an edit since that moved its sounds doesn't matter) two seconds
@@ -5168,6 +5172,57 @@ Checked in the simulator, dark and light, first with a local stub of the engine 
   *Sounds* with the tile, and OK there opens Sounds on it.
 - A hand-written mix with a missing second sound: the toast, the rest played (an MP3 first), and the editor shows it
   as missing.
+
+## Player: Sound Mixes, the mix's volume (SM-T05)
+
+User: *"The mixing is good. Add a master volume option on the mix too."* Each mix has a volume, 0 to 100% (100 for a
+new mix and for every mix saved before), that turns all its sounds up or down together and keeps their balance. It's
+saved with the mix.
+
+| | Now Playing | Six sounds | The editor | Its picker |
+|---|---|---|---|---|
+| Dark | ![](screenshots/mixes/dark-np-volume.png) | ![](screenshots/mixes/dark-np-full.png) | ![](screenshots/mixes/dark-editor-volume.png) | ![](screenshots/mixes/dark-volume-pick.png) |
+| Light | ![](screenshots/mixes/light-np-volume.png) | ![](screenshots/mixes/light-np-full.png) | ![](screenshots/mixes/light-editor-volume.png) | ![](screenshots/mixes/light-volume-pick.png) |
+
+**The engine** (`apps/quaver_mix.c`). `struct quaver_mix` has `master` (0..100). Each sound plays at
+`gain_of(level) × gain_of(master)` (`layer_gain()`), which is `gain_of(level × master)`: every sound scaled by the
+same factor, so their ratios don't change. It goes through the two level paths the mix already had: sound 1's is the
+playback channel's level (`mixer_channel_set_level(PCM_MIXER_CHAN_PLAYBACK, …)`), and the others' are their gains in
+the mix's sum (`target`, ramped over a chunk, so a change doesn't click). `quaver_mix_set_master(level)` sets it live.
+No core change.
+
+It's apart from the player's volume and the per-kind volume (B1-T75), which still apply on top as before. The timer's
+and the Pomodoro's fades, the 5 s fade-in and the chime's duck act on the whole mix as before (the volume, pcmbuf's
+soft mode, the mix channel's level), so they're unchanged.
+
+**Saved** (`apps/quaver_mixes.c`, SM-T02's file): an optional `|volume=<n>` field after the name, written only below
+100. A line without it reads as 100, so `mixes.cfg` from before SM-T05 loads unchanged, and a mix at 100 is written
+exactly as before. It's a field with no `:`, which SM-T02 said players skip, so a player before SM-T05 reads such a line
+as the mix at 100. `save` refuses a volume over 100. `mx_parse()` sets 100 before reading, and the editor sets it for
+a new mix.
+
+**The UI** (`apps/quaver_sounds.c`), Line, as the sounds' levels:
+- **Now Playing:** a *Mix volume* row at the top of the list, then a rule, then the sounds, with the same segmented bar
+  and the same choose-then-turn: PREV and NEXT go through *Mix volume* and the sounds (`np_layer`, `MIX_SEL_VOL` for
+  the volume), and the wheel steps the chosen one by 5% while it plays. It's chosen when a mix starts. Saved back with
+  the sounds' levels (`levels_save()`, 2 s after the last turn and on leaving). Seven rows fit: *Mix volume* at 60 px
+  under the top, then the sounds 20 px apart after a 6 px rule.
+- **The editor** (New mix, Edit): *Mix volume · 70%* as the first row. OK opens the level picker (*Mix volume*);
+  hold OK there sets 100. It opens on the first sound as before (*Add a sound* for a new mix). Saving a mix that plays
+  sets its volume live (`replay_if_playing()`).
+
+**Checked** in the simulator, with 7 test WAVs and a temporary print of each sound's gain (`target`, and layer 0's
+channel level), removed before committing:
+- An old `mixes.cfg` line (no field) reads as 100%.
+- The wheel on *Mix volume*, 100% down to 50% (live): every sound's gain went down by the same factor. Ocean 80%, Stream 50%, Rain 30% went
+  from 41943, 16384, 5898 to 10485, 4096, 1474 (a quarter each, 65536 being unity). 2 s later the line was
+  `Night|volume=50|…`, with the rest the same.
+- At 50%, Stream to 60%: its gain 5898 (`gain_of(60)` × ¼), the others unchanged.
+- The editor: the row, its picker; 70% and Save while it played: all three gains changed at once, `volume=70` saved.
+- After a restart, Night plays at 70%. A six-sound mix at 35% shows all seven rows. Dark and light.
+- `tools/quaver-mixes-test/run.sh`: new `volume()` checks (100 writes no field, round trips at 0, 55 and 60, old lines,
+  the field anywhere after the name, bad values ignored, past 100 clamped, a name or a file called `volume=…` stays a
+  name or a file, the longest line with the field fits): all passed.
 
 ## CI: test builds (SM-T04)
 

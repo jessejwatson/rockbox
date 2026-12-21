@@ -7,7 +7,8 @@
 #define MX_LEVEL_MAX 100
 struct quaver_mix_layer { char file[64]; unsigned char level; };
 struct quaver_mix { char name[32]; int count;
-                    struct quaver_mix_layer layer[QUAVER_MIX_MAX_LAYERS]; };
+                    struct quaver_mix_layer layer[QUAVER_MIX_MAX_LAYERS];
+                    unsigned char master; /* SM-T05 */ };
 #include "../../apps/quaver_mixes.c"
 
 static int failed;
@@ -29,6 +30,7 @@ static struct quaver_mix mix(const char *name, int n, ...)
     memset(&m, 0, sizeof(m));
     snprintf(m.name, sizeof(m.name), "%s", name);
     m.count = n;
+    m.master = MX_LEVEL_MAX;
     va_start(ap, n);
     for (int i = 0; i < n; i++)
     {
@@ -42,7 +44,8 @@ static struct quaver_mix mix(const char *name, int n, ...)
 
 static bool same(const struct quaver_mix *a, const struct quaver_mix *b)
 {
-    if (strcmp(a->name, b->name) || a->count != b->count)
+    if (strcmp(a->name, b->name) || a->count != b->count ||
+        a->master != b->master)
         return false;
     for (int i = 0; i < a->count; i++)
         if (strcmp(a->layer[i].file, b->layer[i].file) ||
@@ -113,6 +116,8 @@ static void round_trips(void)
         memset(m.layer[i].file, ':', sizeof(m.layer[i].file) - 1);
         m.layer[i].level = MX_LEVEL_MAX;
     }
+    OK(round_trip(&m));
+    m.master = 0;           /* and the volume's field too (SM-T05) */
     OK(round_trip(&m));
     m = mix("Levels", 3, "a", 0, "b", 50, "c", MX_LEVEL_MAX);
     OK(round_trip(&m));
@@ -185,6 +190,62 @@ static void truncation(void)
        m.layer[0].level == 5);
 }
 
+/* SM-T05: the mix's volume */
+static void volume(void)
+{
+    struct quaver_mix m = mix("Night", 2, "Ocean.flac", 80, "Rain.wav", 30);
+    char line[MX_LINE + 1];
+    /* 100 writes no field: the line as before SM-T05 */
+    OK(mx_format(&m, line, sizeof(line)) &&
+       !strcmp(line, "Night|Ocean.flac:80|Rain.wav:30"));
+    m.master = 60;
+    OK(mx_format(&m, line, sizeof(line)) &&
+       !strcmp(line, "Night|volume=60|Ocean.flac:80|Rain.wav:30"));
+    OK(round_trip(&m));
+    m.master = 0;
+    OK(mx_format(&m, line, sizeof(line)) &&
+       !strcmp(line, "Night|volume=0|Ocean.flac:80|Rain.wav:30"));
+    OK(round_trip(&m));
+    m.master = 55;
+    OK(round_trip(&m));
+    /* an old line (no field): 100 */
+    OK(parse("Night|Ocean.flac:80|Rain.wav:30", &m) &&
+       m.master == MX_LEVEL_MAX && m.count == 2);
+    OK(parse("Only a name", &m) && m.master == MX_LEVEL_MAX);
+    /* the field anywhere after the name; the layers as they were */
+    OK(parse("Night|volume=40|a.flac:10", &m) && m.master == 40 &&
+       m.count == 1 && m.layer[0].level == 10);
+    OK(parse("Night|a.flac:10|volume=40", &m) && m.master == 40 &&
+       m.count == 1);
+    /* bad ones ignored (100), past the most the most */
+    OK(parse("N|volume=|a.flac:1", &m) && m.master == MX_LEVEL_MAX &&
+       m.count == 1);
+    OK(parse("N|volume=x|a.flac:1", &m) && m.master == MX_LEVEL_MAX);
+    OK(parse("N|volume=50x|a.flac:1", &m) && m.master == MX_LEVEL_MAX);
+    OK(parse("N|volume=250", &m) && m.master == MX_LEVEL_MAX);
+    OK(parse("N|volume=007", &m) && m.master == 7);
+    /* a name "volume=5" is the name; a layer with ':' is a layer */
+    OK(parse("volume=5|a.flac:1", &m) && !strcmp(m.name, "volume=5") &&
+       m.master == MX_LEVEL_MAX);
+    OK(parse("N|volume=5.flac:20", &m) && m.count == 1 &&
+       !strcmp(m.layer[0].file, "volume=5.flac") &&
+       m.master == MX_LEVEL_MAX);
+    /* a file named so, escaped, round-trips as a layer */
+    m = mix("N", 1, "volume=5", 20);
+    OK(round_trip(&m));
+    /* the longest line, with the field, fits MX_LINE */
+    m = mix("", 0);
+    memset(m.name, '|', sizeof(m.name) - 1);
+    m.count = QUAVER_MIX_MAX_LAYERS;
+    m.master = 100 - 1;
+    for (int i = 0; i < m.count; i++)
+    {
+        memset(m.layer[i].file, '#', sizeof(m.layer[i].file) - 1);
+        m.layer[i].level = MX_LEVEL_MAX;
+    }
+    OK(mx_format(&m, line, sizeof(line)));
+}
+
 static void names(void)
 {
     OK(mx_same_name("Rain", "rain"));
@@ -201,6 +262,7 @@ int main(void)
     round_trips();
     parsing();
     truncation();
+    volume();
     names();
     printf(failed ? "%d FAILED\n" : "all passed\n", failed);
     return failed != 0;
