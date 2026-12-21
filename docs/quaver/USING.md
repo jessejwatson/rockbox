@@ -99,7 +99,7 @@ back to Home); the update carries on.
 | Menu | Has |
 |------|-----|
 | **Appearance** | *Light / Dark* (with *Light from* and *Dark from* when it's Scheduled), *Colours*, *Theme* (see below) |
-| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Pomodoro end* (*Chime and fade music*, the default, *Chime only* or *Fade music only*), *Pomodoro maximum* (how far the Pomodoro's dial goes: 30 min to 6 h, 2 h 30 min at first; from your computer `quaver settings set pomodoro-max 1h`), *Date & Time*, *Scrolling*, *List Wraparound*, *Jump Letter*, *Power Button* (see [Controls](#controls)), *Battery Care* (see [Battery care](#battery-care)) |
+| **Behaviour** | *Resume on Power On*, *Screen Brightness*, *Screen Timeout*, *Auto Power Off*, *Sleep Timer*, *Pomodoro end* (*Chime and fade music*, the default, *Chime only* or *Fade music only*), *Pomodoro maximum* (how far the Pomodoro's dial goes: 30 min to 6 h, 2 h at first; from your computer `quaver settings set pomodoro-max 1h`), *Date & Time*, *Scrolling*, *List Wraparound*, *Jump Letter*, *Power Button* (see [Controls](#controls)), *Battery Care* (see [Battery care](#battery-care)) |
 | **Sound** | *Volume Limit*, *EQ Preset*, *Balance*, *ReplayGain* (Track, Album, Track Gain if Shuffling (the default) or Off), *Crossfade* |
 | **About** | Quaver and Rockbox versions, the model, storage used and free, battery |
 | **Advanced** | The complete Rockbox Settings menu, unchanged (Sound, Playback, General and Theme Settings, Time & Date, Main Menu, Manage Settings), then the *Files* browser, *Plugins*, *Recent Bookmarks*, **Shortcuts** and *System* |

@@ -520,9 +520,10 @@ func TestPomodoro(t *testing.T) {
 	if end.Next("fade", 1) != "chime and fade" {
 		t.Fatal("end doesn't wrap like the player's list")
 	}
-	// 30 min to 6 h in 30 min steps, 2h 30min by default, as the player
+	// 30 min to 6 h in 30 min steps, 2h by default (PT-T11), as the player
 	// writes them (quaver_sleep_format())
-	if len(max.Choices) != 12 || max.Default != "150" || max.Show("150") != "2h 30min" ||
+	if len(max.Choices) != 12 || max.Default != "120" || max.Show("120") != "2h" ||
+		max.Show("150") != "2h 30min" ||
 		max.Show("30") != "30min" || max.Show("60") != "1h" || max.Show("360") != "6h" {
 		t.Fatalf("maximum labels %v", max.Choices)
 	}

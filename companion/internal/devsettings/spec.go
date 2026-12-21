@@ -113,9 +113,10 @@ var Items = []Item{
 			{"chime", "Chime only"}, {"fade", "Fade music only"}}},
 	// PT-T06: the longest time the Pomodoro's dial goes to, minutes, shown as
 	// the player shows it ("2h 30min"). Its last time started ("pomodoro
-	// minutes") is the player's state, not a setting, so it isn't here
+	// minutes") is the player's state, not a setting, so it isn't here.
+	// 2h by default (PT-T11; 2h 30min before)
 	{Key: "pomodoro-max", Name: "pomodoro maximum", Section: "Behaviour", Label: "Pomodoro maximum", Quaver: true,
-		Min: 30, Max: 360, Step: 30, Default: "150", Choices: hoursMins(30, 360, 30)},
+		Min: 30, Max: 360, Step: 30, Default: "120", Choices: hoursMins(30, 360, 30)},
 	// USA-T08: "theme" (the default, never offered) followed the theme; since
 	// B1-T76 it is Standard in every theme. Picking a value keeps it
 	{Key: "scrolling", Name: "scrolling", Section: "Behaviour", Label: "Scrolling", Quaver: true, Default: "theme",
