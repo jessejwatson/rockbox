@@ -775,7 +775,12 @@ bool quaver_sounds_play_file(const char *file);
  * layer_ok: the file's format can be a layer after the first (FLAC or
  * WAV, 44.1 kHz, 1-2 channels), any Sound can be the first. SM-T02
  * (storage) and SM-T03 (UI) build on this. */
+#ifdef QUAVER_MIX_TEST     /* the cap's measurement: test builds only */
+#define QUAVER_MIX_MAX_LAYERS  12
+void quaver_mix_test(const char *file);
+#else
 #define QUAVER_MIX_MAX_LAYERS  6    /* provisional until measured (SM-T01) */
+#endif
 struct quaver_mix_layer { char file[64]; unsigned char level; };
 struct quaver_mix {
     char name[32];
@@ -788,6 +793,9 @@ const struct quaver_mix *quaver_mix_current(void);
 bool quaver_mix_layer_ok(const char *file);
 /* the mix ends, its first layer playing on alone (a Sound picked alone) */
 void quaver_mix_stop(void);
+/* the layers after the first ducked 12 dB, as pcmbuf's soft mode does the
+ * first (the Pomodoro's chime, PT-T12) */
+void quaver_mix_duck(bool on);
 
 /* B1-T62, apps/quaver_chapters.c: the playing episode's chapters (the
  * companion's "<file>.chapters", ".chapters" in place of the audio

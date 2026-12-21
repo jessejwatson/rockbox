@@ -43,6 +43,7 @@
  ****************************************************************************/
 
 #include <stdio.h>
+#include <stdarg.h>
 #include <string.h>
 #include "string-extra.h"
 #include "strcasecmp.h"
@@ -50,6 +51,7 @@
 #include "system.h"
 #include "kernel.h"
 #include "file.h"
+#include "dir.h"
 #include "audio.h"
 #include "playback.h"
 #include "appevents.h"
@@ -111,6 +113,24 @@ static int16_t silence[CHUNK * 2] MEM_ALIGN_ATTR;
 static int32_t acc[CHUNK * 2];
 static volatile unsigned produced, consumed;
 static volatile unsigned underruns;
+
+#ifdef QUAVER_MIX_TEST
+/* The cap's measurement (test builds only): the thread's own time and the
+ * time in read(), per step of the test mix */
+#if CONFIG_CPU == X1000
+#define NOW_US()   ((uint32_t)(__ost_read64() / OST_TICKS_PER_US))
+#else
+#define NOW_US()   ((uint32_t)current_tick * (1000000 / HZ))
+#endif
+static uint32_t busy_us, read_us, worst_us, chunks_mixed;
+static void test_step(void);
+#define STAT_START()    uint32_t t0_ = NOW_US()
+#define STAT_ADD(v)     (v) += NOW_US() - t0_
+#else
+#define STAT_START()    do {} while (0)
+#define STAT_ADD(v)     do {} while (0)
+#endif
+static int mixing = QUAVER_MIX_MAX_LAYERS;  /* layers mixed (the test's step) */
 
 static struct quaver_mix cur;   /* the mix playing, its live levels */
 static volatile bool on;        /* cur is playing (or paused) */
@@ -256,7 +276,9 @@ static void fill(struct layer *l)
     while (l->in_len < IN_SIZE)
     {
         size_t want = MIN((off_t)(IN_SIZE - l->in_len), l->h.end - l->pos);
+        STAT_START();
         ssize_t n = want ? read(l->fd, l->in + l->in_len, want) : 0;
+        STAT_ADD(read_us);
         if (n > 0)
         {
             l->in_len += n;
@@ -331,7 +353,7 @@ static int32_t gain_of(int level)
 static void mix_chunk(int16_t *out)
 {
     memset(acc, 0, sizeof(acc));
-    for (int k = 0; k < LAYERS; k++)
+    for (int k = 0; k < LAYERS && k + 1 < mixing; k++)
     {
         struct layer *l = &layers[k];
         if (l->fd < 0)
@@ -378,19 +400,14 @@ static void get_more(const void **start, size_t *size)
 
 /* --- the thread ------------------------------------------------------- */
 
+static void start_thread(void);
+
 enum { Q_START = 1, Q_STOP };
 
 static struct event_queue q SHAREDBSS_ATTR;
 static long stack[DEFAULT_STACK_SIZE * 2 / sizeof(long)];
 static bool started;
 
-/* Its own time, per second of audio (QUAVER_MIX_STATS) */
-#if CONFIG_CPU == X1000
-#define NOW_US()   ((uint32_t)(__ost_read64() / OST_TICKS_PER_US))
-#else
-#define NOW_US()   ((uint32_t)current_tick * (1000000 / HZ))
-#endif
-static uint32_t busy_us, audio_chunks;
 
 static void layers_close(void)
 {
@@ -480,14 +497,21 @@ static void thread(void)
                     mixer_get_frequency() == RATE;
 
         /* the ring kept full */
-        uint32_t t0 = NOW_US();
         while (produced - consumed < CHUNKS - 1)
         {
+#ifdef QUAVER_MIX_TEST
+            uint32_t t = NOW_US();
             mix_chunk(ring[produced % CHUNKS]);
+            t = NOW_US() - t;
+            busy_us += t;
+            worst_us = MAX(worst_us, t);
+            chunks_mixed++;
+            test_step();
+#else
+            mix_chunk(ring[produced % CHUNKS]);
+#endif
             produced++;
-            audio_chunks++;
         }
-        busy_us += NOW_US() - t0;
 
         if (want && !running)
         {
@@ -542,6 +566,122 @@ static void start_thread(void)
     started = true;
 }
 
+
+#ifdef QUAVER_MIX_TEST
+/* --- the cap's measurement (test builds only, SM-T01) -------------------
+ *
+ * With /.quaver/mix-test.txt on the card (empty is fine), a Sound picked
+ * in the list starts a test mix: that Sound, then every file in /Sounds
+ * that can be a layer, over and over to 12 layers. It mixes 2 layers for a
+ * minute, then 3, ... up to 12, and appends a line for each to
+ * /.quaver/mix-stats.txt: the thread's time per second of audio (its CPU
+ * share), the part of it in read(), the slowest chunk against a chunk's
+ * own length, and the underruns (a chunk late: a gap heard). */
+
+#define TEST_FILE   "/.quaver/mix-test.txt"
+#define STATS_FILE  "/.quaver/mix-stats.txt"
+#define TEST_STEP   60      /* s of audio each */
+
+static bool testing;
+static unsigned test_underruns;
+
+static void stats_line(const char *fmt, ...)
+{
+    char buf[200];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    int fd = open(STATS_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0)
+    {
+        write(fd, buf, strlen(buf));
+        close(fd);
+    }
+}
+
+static void test_reset(void)
+{
+    busy_us = read_us = worst_us = chunks_mixed = 0;
+    test_underruns = underruns;
+}
+
+/* after each chunk: a step's minute done, its line, and one more layer */
+static void test_step(void)
+{
+    if (!testing || chunks_mixed < (uint32_t)TEST_STEP * RATE / CHUNK)
+        return;
+    uint32_t audio_us = (uint64_t)chunks_mixed * CHUNK * 1000000 / RATE;
+    uint32_t chunk_us = (uint64_t)CHUNK * 1000000 / RATE;
+    stats_line("layers %2d: cpu %3lu.%lu%%  read %3lu.%lu%%  "
+               "worst chunk %lu us of %lu  underruns %u\n", mixing,
+               (unsigned long)(busy_us / (audio_us / 1000)),
+               (unsigned long)(busy_us / (audio_us / 10000) % 10),
+               (unsigned long)(read_us / (audio_us / 1000)),
+               (unsigned long)(read_us / (audio_us / 10000) % 10),
+               (unsigned long)worst_us, (unsigned long)chunk_us,
+               underruns - test_underruns);
+    if (mixing < cur.count)
+        mixing++;
+    else
+    {
+        stats_line("done\n");
+        testing = false;
+    }
+    test_reset();
+}
+
+/* a Sound picked in the list (apps/quaver_sounds.c, test builds only) */
+void quaver_mix_test(const char *file)
+{
+    struct quaver_mix m;
+    int fd = open(TEST_FILE, O_RDONLY);
+    if (fd < 0)
+        return;
+    close(fd);
+
+    memset(&m, 0, sizeof(m));
+    strmemccpy(m.name, "Test", sizeof(m.name));
+    strmemccpy(m.layer[0].file, file, sizeof(m.layer[0].file));
+    m.layer[0].level = 50;
+    m.count = 1;
+    while (m.count < QUAVER_MIX_MAX_LAYERS)
+    {
+        int found = 0;
+        DIR *d = opendir(SOUNDS_DIR);
+        struct dirent *e;
+        while (d && (e = readdir(d)) && m.count < QUAVER_MIX_MAX_LAYERS)
+            if (e->d_name[0] != '.' &&
+                strlen(e->d_name) < sizeof(m.layer[0].file) &&
+                quaver_mix_layer_ok(e->d_name))
+            {
+                strmemccpy(m.layer[m.count].file, e->d_name,
+                           sizeof(m.layer[0].file));
+                m.layer[m.count++].level = 50;
+                found++;
+            }
+        if (d)
+            closedir(d);
+        if (!found)
+            break;
+    }
+    stats_line("test mix: %d layers (%s first), %d s a step\n",
+               m.count, file, TEST_STEP);
+    if (m.count < 2)
+        return;
+    start_thread();
+    on = false;
+    queue_post(&q, Q_STOP, 0);
+    snprintf(layer0, sizeof(layer0), SOUNDS_DIR "/%s", m.layer[0].file);
+    cur = m;
+    mixing = 2;
+    testing = true;
+    test_reset();
+    on = true;
+    queue_post(&q, Q_START, 0);
+}
+#endif /* QUAVER_MIX_TEST */
+
 /* --- the contract (apps/quaver.h) ------------------------------------- */
 
 bool quaver_mix_play(const struct quaver_mix *m)
@@ -556,6 +696,10 @@ bool quaver_mix_play(const struct quaver_mix *m)
         return false;
     cur = *m;
     cur.name[sizeof(cur.name) - 1] = '\0';
+    mixing = cur.count;
+#ifdef QUAVER_MIX_TEST
+    testing = false;
+#endif
     for (int i = 0; i < cur.count; i++)
     {
         cur.layer[i].file[sizeof(cur.layer[i].file) - 1] = '\0';
@@ -572,6 +716,14 @@ void quaver_mix_stop(void)
         return;
     on = false;
     queue_post(&q, Q_STOP, 0);
+}
+
+/* the channel's level (its amplitude is the pause ramp's): -12 dB as
+ * pcmbuf_soft_mode() (amplitude >> 2), whether a mix plays or not */
+void quaver_mix_duck(bool on)
+{
+    mixer_channel_set_level(PCM_MIXER_CHAN_QUAVER,
+                            on ? MIX_AMP_UNITY / 4 : MIX_AMP_UNITY);
 }
 
 void quaver_mix_set_level(int i, int level)
