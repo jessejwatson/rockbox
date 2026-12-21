@@ -1829,6 +1829,86 @@ to 15% high while charging, some drain. In the sim, `/.quaver/battery-sim` is th
 such as `1 90 4020`), and the 10 minutes are 10 seconds. `tools/quaver-usb-block.py`'s last argument is the seconds to
 the next briefing.
 
+## Settings → Bluetooth (B-T02)
+
+The screen for Bluetooth, ready for when the stack is (docs/quaver/BLUETOOTH.md). It's built only with the compile-time
+flag `QUAVER_BLUETOOTH`, passed in `EXTRA_DEFINES` (the convention for all Bluetooth work). Normal builds and betas
+don't have it, so no page does nothing; theirs differ only by one unused string, `LANG_QUAVER_BLUETOOTH`, since
+english.lang can't be switched by a flag.
+
+**Settings:** a *Bluetooth* row between Sound and About (`apps/menus/main_menu.c`, one `MENUITEM_FUNCTION_DYNTEXT`).
+It reads *Bluetooth: Off*, *On*, or *Connected to <name>* (`quaver_bt_menu_text()`).
+
+**The screen** (`apps/quaver_bt_ui.c`) is a Line list (a simplelist), refreshed four times a second:
+
+| Row | OK | Hold OK |
+|---|---|---|
+| *Bluetooth: Off / On* (selected on open; *Turning on…* between) | Turns it on or off | |
+| *Uses more battery while on* (off only; a note the wheel skips) | | |
+| MY DEVICES (a heading the wheel skips) | | |
+| *AirPods Pro: Connected / Not connected / Connecting… / Disconnecting…* | Connects or disconnects | *Forget AirPods Pro?* (yes/no). B1-T83's faint mark shows it |
+| *None yet* (no remembered device; a note) | | |
+| OTHER DEVICES · SEARCHING… (a heading; the dots move while it searches) | | |
+| *JBL Flip 5* (found; *Pairing…* while it pairs) | Pairs, then connects | |
+| *None found* (a note), *Search again* (once a search has ended) | Searches again | |
+
+- **Off by default:** it uses more battery. On or off is the setting `bluetooth` (`global_settings.quaver_bluetooth`,
+  `OFFON_SETTING`, also only in the flagged build), saved as it's switched.
+- **The search** runs while the screen shows and Bluetooth is on, including when it's turned on there. It stops when
+  the screen closes.
+- **Pairing:** numeric comparison asks *Does JBL Flip 5 show 482 913?* on Quaver's yes/no panel (B1-T80), with the
+  six digits in two threes as phones show them. Yes pairs and connects; No leaves it unpaired.
+- **Messages:** a toast for *Connected to …* and *Disconnected from …*. *Couldn't connect to …* is a panel, because
+  B1-T79's message styling treats it as an error.
+- **The selection** stays on its device as rows come and go: from Other devices to My devices after pairing, and back
+  after Forget. If its row is gone, it moves to the nearest row that can be selected.
+- **BACK** leaves; hold BACK opens Now Playing; hold MENU goes Home; USB closes it, as in other lists.
+
+**The API** (`quaver.h`, under `QUAVER_BLUETOOTH`), so the stack can come in behind the screen unchanged:
+- **The stack's side:** `quaver_bt_power()` (also sets and saves the setting) and `quaver_bt_power_state()`,
+  `quaver_bt_devices()` (remembered ones first, then those found; `struct quaver_bt_device`: address, name, paired,
+  link), `quaver_bt_search()` and `quaver_bt_searching()`, and `quaver_bt_connect()`, `disconnect()`, `forget()`,
+  `pair()`, `confirm()` by address. Results come back as events and through the devices' links.
+- **The UI's side:** `quaver_bt_post()` takes an event from any thread (a queue of eight): changed, connected,
+  disconnected, failed, or a numeric comparison with its passkey. The screen shows them while it's open.
+- **Until the stack:** with `QUAVER_BT_STACK` undefined, `quaver_bt_ui.c` has a fake of the stack's side for the
+  simulator. Two remembered devices: *AirPods Pro* connects and *Car Audio*'s connection fails. A 12 s search finds
+  *JBL Flip 5*, *Sony WH-1000XM4* and *Bose SoundLink* one after another. Pairing compares 482 913. One device
+  connects at a time. Turning on takes 1.2 s.
+- **The real stack side** is proposed for Pam's `apps/quaver_bt.c` (with `quaver_bt_init()`); the PR that adds it
+  defines `QUAVER_BT_STACK`, and the fake drops out.
+
+**Follow-ups, with the task that ships the stack:**
+- the companion's settings mirror (`companion/internal/devsettings`) gets `bluetooth` once the setting is in every
+  build; until then the flag-only setting would fail its check against the firmware's list, and a companion toggle
+  would do nothing;
+- messages while the screen is closed (a toast when headphones reconnect from anywhere); the queue is ready for it,
+  but only the screen takes events now;
+- turning the stack on at boot when the setting is on.
+
+**Checked in the simulator** (`build-sim-bt`, the sim build with `-DQUAVER_BLUETOOTH` added to `EXTRA_DEFINES`):
+- the row sits between Sound and About; off by default; the setting persisted across a restart (*Bluetooth: On*);
+- every state below, in dark and light. Pairing JBL Flip 5 moved it to My devices and connected it; connecting AirPods
+  Pro disconnected JBL first; Car Audio's failure showed its panel; Forget with Yes moved Car Audio to Other devices
+  (light, `screenshots/bluetooth/line-light-forgotten.png`);
+- the normal build (no flag) has no Bluetooth code at all (`quaver_bt_ui.o` isn't built).
+
+| State | Line Dark | Line Light |
+|---|---|---|
+| Settings' row, off | ![](screenshots/bluetooth/line-dark-settings-off.png) | ![](screenshots/bluetooth/line-light-settings-off.png) |
+| Off | ![](screenshots/bluetooth/line-dark-off.png) | ![](screenshots/bluetooth/line-light-off.png) |
+| Turning on | ![](screenshots/bluetooth/line-dark-turning-on.png) | ![](screenshots/bluetooth/line-light-turning-on.png) |
+| On, searching | ![](screenshots/bluetooth/line-dark-searching.png) | ![](screenshots/bluetooth/line-light-searching.png) |
+| Pairing | ![](screenshots/bluetooth/line-dark-pairing.png) | ![](screenshots/bluetooth/line-light-pairing.png) |
+| Numeric comparison | ![](screenshots/bluetooth/line-dark-pair-confirm.png) | ![](screenshots/bluetooth/line-light-pair-confirm.png) |
+| Connected (toast) | ![](screenshots/bluetooth/line-dark-toast-connected.png) | ![](screenshots/bluetooth/line-light-toast-connected.png) |
+| Connected | ![](screenshots/bluetooth/line-dark-connected.png) | ![](screenshots/bluetooth/line-light-connected.png) |
+| Connecting | ![](screenshots/bluetooth/line-dark-connecting.png) | ![](screenshots/bluetooth/line-light-connecting.png) |
+| Couldn't connect (panel) | ![](screenshots/bluetooth/line-dark-toast-failed.png) | ![](screenshots/bluetooth/line-light-toast-failed.png) |
+| Hold OK: Forget | ![](screenshots/bluetooth/line-dark-forget.png) | ![](screenshots/bluetooth/line-light-forget.png) |
+| Settings' row, connected | ![](screenshots/bluetooth/line-dark-settings-connected.png) | ![](screenshots/bluetooth/line-light-settings-connected.png) |
+| Disconnected (toast) | ![](screenshots/bluetooth/line-dark-toast-disconnected.png) | ![](screenshots/bluetooth/line-light-toast-disconnected.png) |
+
 ## Kids Mode (KM-T01)
 
 Only the music and podcasts a parent allowed, with a volume cap, a daily time limit and a bedtime. Turning it on is

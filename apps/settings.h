@@ -972,6 +972,9 @@ struct user_settings
     /* quaver: big first-letter overlay while the wheel spins a list fast */
     bool quaver_jump_letter;
     int quaver_scrolling; /* quaver: enum quaver_scrolling (USA-T08) */
+#ifdef QUAVER_BLUETOOTH
+    bool quaver_bluetooth; /* quaver: Settings → Bluetooth, on (B-T02) */
+#endif
     /* quaver: the Sleep Timer, seconds (0 = off; B1-T26, was minutes).
      * Starts or stops the timer when changed; reset at boot
      * (apps/quaver.c). */

@@ -19302,3 +19302,20 @@
     erosqnative: "Keep screen on during Pomodoro"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_BLUETOOTH
+  desc: quaver: Settings → Bluetooth, its row and title (B-T02)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Bluetooth"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Bluetooth"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Bluetooth"
+  </voice>
+</phrase>

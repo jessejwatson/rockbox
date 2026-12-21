@@ -79,6 +79,9 @@ quaver_splash.c /* quaver: Rockbox's messages as a toast or a panel (B1-T79) */
 quaver_volume.c /* quaver: a volume each for Music, Podcasts, Briefing and Sounds (B1-T75) */
 quaver_mixes.c /* quaver: Sound Mixes, the saved mixes (SM-T02) */
 quaver_keyboard.c /* quaver: the ring keyboard (B1-T82) */
+#ifdef QUAVER_BLUETOOTH
+quaver_bt_ui.c /* quaver: Settings → Bluetooth, the screen (B-T02) */
+#endif
 #endif
 status.c
 cuesheet.c

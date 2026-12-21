@@ -670,6 +670,19 @@ static int quaver_about(void)
 }
 MENUITEM_FUNCTION(quaver_about_item, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_QUAVER_ABOUT),
                   quaver_about, NULL, Icon_NOICON);
+#ifdef QUAVER_BLUETOOTH
+/* quaver: Settings > Bluetooth (B-T02), apps/quaver_bt_ui.c: the row says
+   Off, On or Connected to <name> */
+static char *quaver_bt_item_name(int selected_item, void *data,
+                                 char *buffer, size_t buffer_len)
+{
+    (void)selected_item; (void)data;
+    return (char *)quaver_bt_menu_text(buffer, buffer_len);
+}
+MENUITEM_FUNCTION_DYNTEXT(quaver_bt_item, MENU_FUNC_CHECK_RETVAL,
+                          quaver_bt_screen, quaver_bt_item_name, NULL, NULL,
+                          NULL, Icon_NOICON);
+#endif
 
 /* --- Advanced: the stock Settings menu, then the root screens --- */
 /* Files, Plugins, Recent Bookmarks and System open in place
@@ -727,6 +740,9 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
 #ifdef QUAVER
         /* quaver: Appearance / Behaviour / Sound / About / Advanced */
         &quaver_appearance_menu, &quaver_behaviour_menu, &quaver_sound_menu,
+#ifdef QUAVER_BLUETOOTH
+        &quaver_bt_item, /* B-T02 */
+#endif
         &quaver_about_item, &quaver_advanced);
 #else
         &sound_settings,
