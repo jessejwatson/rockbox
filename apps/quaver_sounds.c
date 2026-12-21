@@ -386,6 +386,12 @@ bool quaver_sounds_play_file(const char *file)
 static bool play_sound(int i)
 {
     quaver_mix_stop();
+#ifdef QUAVER_MIX_TEST  /* TEST BUILD ONLY (SM-T01): remove before the PR */
+    if (!quaver_sounds_play_file(pool + sounds[i]))
+        return false;
+    quaver_mix_test(pool + sounds[i]);
+    return true;
+#endif
     return quaver_sounds_play_file(pool + sounds[i]);
 }
 
