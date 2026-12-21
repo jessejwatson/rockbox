@@ -807,7 +807,16 @@ static void draw(int idx, bool all)
     if (pt.state == POM_PAUSED)
         caption = LANG_QUAVER_POMODORO_PAUSED;
     draw_centre(secs, caption, pt.state == POM_PAUSED);
-    lcd_update_rect(0, sc.top, LCD_WIDTH, LCD_HEIGHT - sc.top);
+    /* PT-T09: a full draw pushes the header too. quaver_pomodoro_open()
+     * drew it without the time (%QF is empty while this screen is open)
+     * and a yes/no's undo draws it again, but only in the frame buffer:
+     * turning the status bar off drops its "dirty" flag before the LCD is
+     * updated, so the screen under it would keep its time there (left
+     * paused or running, it showed on this screen until the next screen) */
+    if (all)
+        lcd_update();
+    else
+        lcd_update_rect(0, sc.top, LCD_WIDTH, LCD_HEIGHT - sc.top);
 }
 
 void quaver_pomodoro_screen(void)
