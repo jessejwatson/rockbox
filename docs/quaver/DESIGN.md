@@ -2300,6 +2300,29 @@ made `commit()` take all memory as the H2's does, leave a 200 KB fragment and ho
 panicked with EOM, and so did the scroll with the old 64 KB gate. With the fix, OK and scrolling from the first frame
 show the wait, and playback starts or resumes as the commit lets go.
 
+### The list's skin settings after a commit (B1-T86)
+
+On the player: OK or a scroll on Home in the first seconds after power on crashed with *Address Error (Load or
+Ifetch)*, pc 0x80059568, sp 0x800023e8, every time. Mapped with a build of the same commit (ba3505d) that is byte for
+byte the release's `rockbox.erosq`, the pc is in `skinlist_draw()` (`apps/gui/bitmap/list-skinned.c`). It's a load in a
+`jal`'s delay slot: `listcfg[screen]->data`'s first word, through `get_skin_buffer()`. The sp is in the main (UI)
+thread's stack (`stackbegin` 0x800008c8 to `stackend` 0x800026c8), not the interrupt stack.
+
+`skinlist_set_cfg()`, called as the status bar's skin renders (`%Lb`, `SKIN_TOKEN_LIST_ITEM_CFG`), kept the list's
+`struct listitem_viewport_cfg` as a raw pointer. That struct is in the skin's buffer, a plain `core_alloc()` that buflib
+may move. The database commit at power on (auto-update after new files) takes everything with `core_alloc_maximum()`,
+which compacts the heap and moves it. The next list draw before the status bar renders again (any input on Home redraws
+the list) reads through the old address: garbage, an unaligned load, the exception. Once the status bar has rendered
+again (the clock, the battery), the pointer is new, so waiting was fine.
+
+The fix is in stock code and is upstreamable: the cfg is kept as its skin's `wps_data` (in `skins[][]`, static) and an
+offset into that skin's buffer (`OFFSETTYPE`, `PTRTOSKINOFFSET()`), and found again at each use (`get_listcfg()`). That's
+how the skin engine keeps everything in that buffer. Checked in the simulator with temporary test changes (not kept):
+a 2 MB block allocated at boot below the skins and freed just before a commit that takes all memory, as the H2's does.
+With the old code, the status bar's skin buffer moved 2 MB and a list draw 40 ms later used the old address. With the
+fix, the same move is followed (the cfg found at the same offset, 0x1360, in the new buffer), with no stale use. Input
+from the first frame works throughout. The playback panic in the same window is B1-T81's (`quaver_playback_room()`).
+
 ## Turning off with the screen off (B1-T77)
 
 **The report.** In the simulator, with the screen off (by POWER or by *Screen Timeout*), `kill <pid>` left the main
