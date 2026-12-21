@@ -21,8 +21,9 @@
  *  - AVRCP target: the headphones' passthrough buttons, and their
  *    notifications (play status, track) answered from what plays.
  *  - AVRCP controller: absolute volume. The headphones' capabilities are
- *    asked for as AVRCP connects; with VOLUME_CHANGE, their volume is
- *    registered for and set with SetAbsoluteVolume.
+ *    asked for as AVRCP connects; with VOLUME_CHANGE they take it: they're
+ *    sent the player's volume (SetAbsoluteVolume) as it changes, and their
+ *    own changes are registered for.
  * Callbacks run on Bluedroid's BTC thread: they only call Quaver's
  * any-thread functions, which queue. A timer (200 ms) polls the glue and
  * the target. Up after quaver_bt_stack_on(), down before off.
@@ -320,18 +321,22 @@ static void ct_cb(esp_avrc_ct_cb_event_t ev, esp_avrc_ct_cb_param_t *p)
             break;
         case ESP_AVRC_CT_GET_RN_CAPABILITIES_RSP_EVT:
         {
+            /* VOLUME_CHANGE among them: they take absolute volume (as
+             * ESP-IDF's own source example decides). They're sent the
+             * player's volume, and their changes are registered for. */
             esp_avrc_rn_evt_cap_mask_t set = p->get_rn_caps_rsp.evt_set;
-            if (esp_avrc_rn_evt_bit_mask_operation(ESP_AVRC_BIT_MASK_OP_TEST,
-                    &set, ESP_AVRC_RN_VOLUME_CHANGE))
+            bool vol = esp_avrc_rn_evt_bit_mask_operation(
+                ESP_AVRC_BIT_MASK_OP_TEST, &set, ESP_AVRC_RN_VOLUME_CHANGE);
+            quaver_bt_avrcp_absvol_peer(vol);
+            if (vol)
                 out_ct_register(next_tl());
             break;
         }
         case ESP_AVRC_CT_CHANGE_NOTIFY_EVT:
+            /* a change on the headphones (ESP-IDF passes on CHANGED only,
+             * not the interim answer): each one needs registering again */
             if (p->change_ntf.event_id == ESP_AVRC_RN_VOLUME_CHANGE)
             {
-                /* the first answer (interim) says they take it; each
-                 * change after needs registering again */
-                quaver_bt_avrcp_absvol_peer(true);
                 quaver_bt_avrcp_absvol(p->change_ntf.event_parameter.volume);
                 out_ct_register(next_tl());
             }

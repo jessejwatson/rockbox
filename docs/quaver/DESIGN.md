@@ -2023,7 +2023,8 @@ B-T03).
 | AVRCP target: passthrough | `quaver_bt_avrcp_key()`: play, pause, stop, forward, backward, fast-forward, rewind, volume up and down (the filter accepts these) |
 | AVRCP target: register notification (play status, track) | INTERIM at once, from what plays; CHANGED when it changes (`quaver_bt_avrcp_poll()`), then the headphones register again |
 | AVRCP controller: connected | `quaver_bt_avrcp_bind()`, then asks the headphones' notification capabilities |
-| AVRCP controller: they have VOLUME_CHANGE | registers for it; their answer means they take absolute volume (`quaver_bt_avrcp_absvol_peer(true)`), and each change is `quaver_bt_avrcp_absvol()`, registered again |
+| AVRCP controller: their capabilities | with VOLUME_CHANGE they take absolute volume (`quaver_bt_avrcp_absvol_peer(true)`, as ESP-IDF's own example decides), and it's registered for; without, `false` |
+| AVRCP controller: their volume changed | `quaver_bt_avrcp_absvol()`, and registered again. ESP-IDF passes on only CHANGED, not the interim answer to registering, so the headphones start at the player's volume |
 | `set_absvol` | `esp_avrc_ct_send_set_absolute_volume_cmd()` |
 
 - **The device manager** (B-T07) calls `quaver_bt_a2dp_connect()` and `quaver_bt_a2dp_disconnect()`. It decides when
@@ -2044,16 +2045,17 @@ instead (`esp > ...`), and the headphones accept a start 100 ms after it's asked
 - **Connect:** A2DP connected routed to Bluetooth.
 - **Notifications:** registered status and track answered INTERIM *stopped* and *none*.
 - **Absolute volume:**
-  - With the controller connected and the capabilities including volume, the binding registered for it.
-  - Their volume 80 made them a taker.
-  - The headphones' Play resumed playback: CHANGED *playing* and *track selected*, `media_ctrl start`, the stream
-    started, and the headphones were sent 92, the player's −22 dB.
-  - Volume +1 on the player sent 95.
-  - The headphones' 30 set the player to −56 dB, and they registered again.
+  - With the controller connected and the capabilities including volume, the binding took them as a taker, sent them
+    the player's volume (the stream had started), and registered for their changes.
+  - Volume +1 on the player sent one step more; their change to 30 set the player to −56 dB, and was registered again.
+  - Their own suspend and restart sent the player's volume again; disconnecting turned absolute volume off.
 - **Buttons:** Forward went to the next track. Backward 4 s in restarted it.
 - **Rate:** 44,099.9 to 44,100.0 Hz through the data callback.
 - **The headphones' own suspend** while playing: started again.
 - **Disconnect:** paused (CHANGED *paused*), back to the socket, and absolute volume off.
+- **Headphones without VOLUME_CHANGE** (the controller reconnected with none): absolute volume off, the player's own.
+- **Play just as the quiet stream suspends** (3 s after a pause): the suspend goes, the start follows, and the sink
+  plays 13 ms of silence at the resume.
 - **erosqnative:** builds and links with the flag (with B-T04's `dsp-util.h` include added locally).
 
 **Checked in the simulator** (`build-sim-bt`), with the same stand-in as the buttons. `a2dp open` / `close` / `lost` /
