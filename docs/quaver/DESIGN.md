@@ -3799,14 +3799,28 @@ is up, and every 200 ms while the end runs. `get_action()` returns `ACTION_NONE`
 the end runs on time with the screen off and nothing pressed. In the simulator it was 0–1 ticks late. What happens
 is *Settings → Behaviour → Pomodoro end* (`pomodoro end`):
 
-- **Chime and fade music** (the default): the chime, then once it has rung (3.2 s), the fade.
-- **Chime only**: the music goes on.
+- **Chime and fade music** (the default): the chime over the music ducked, then once it has rung (3.2 s), the fade
+  from there.
+- **Chime only**: the chime over the music ducked, then the music back up and on.
 - **Fade music only**: the fade, at once.
 
 The **chime** is made in code: A5 then E5 450 ms later, each a sine with a quieter octave over it, a 6 ms rise and
-an exponential fall (about 0.75 s time constant), peaks around −22 dBFS. It plays on the mixer's beep channel
+an exponential fall (about 0.75 s time constant), peaks around −17 dBFS. It plays on the mixer's beep channel
 (`PCM_MIXER_CHAN_BEEP`), a 512-frame block at a time from a 1024-entry sine table, so it's heard over the music or on
-its own. The **fade** applies to whatever plays (music, a podcast, a Sound) and is Sounds' timer fade
+its own.
+
+**Heard over the music (PT-T12).** On the device, with Now Playing open, the chime went unheard. In the simulator
+the end ran on time on every screen: Line's Now Playing, Sounds' Now Playing, Home, a list and the Sleep Timer
+picker, screen on or off. The mixer pulled every block of the chime. The cause was level: at the player, music
+plays, and the chime (then peaking around −20 dBFS) sat about 9 dB under music at −16 dBFS RMS. The default mode's fade only
+starts after the chime, so the music was at full volume all the while it rang. With loud test audio its notes
+were 18–23 dB over the music in their own bands for about a second, then gone in it. Now what plays is
+**ducked 12 dB** while the chime rings, with stock's soft mode (`pcmbuf_soft_mode()`, as for seeking), which lowers
+only the playback channel and lives with pcmbuf's own fades. The chime is also 3 dB louder. Its notes now stand
+31–39 dB over the music for about 2.5 s. With *Chime only* the music comes back up after the chime. With *Chime and
+fade* the fade starts from the ducked level, and the duck is let go with the fade's hold (`fade_done()`), on every
+way out. The screen wake (PT-T07) was already happening; with the player open and lit there's just nothing for it
+to change. The **fade** applies to whatever plays (music, a podcast, a Sound) and is Sounds' timer fade
 (SFS-T01): the volume held (PT-T05: `quaver_volume_hold_by()`, its own hold), then the volume set down in its dB
 steps to the lowest over 10 s. The volume
 buttons move what it fades from. Then `audio_pause()`, and a second later letting go of the hold puts the
