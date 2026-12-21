@@ -587,6 +587,10 @@ sub buildzip {
         # names it, so wpsbuild.pl wouldn't copy it
         mkdir "$temp_dir/fonts", 0777;
         copy("$ROOT/fonts/48-Inter-SemiBold-Caps.fnt", "$temp_dir/fonts/");
+        # quaver (B-T01): the Bluetooth controller's patch and its licence
+        mkdir "$temp_dir/bluetooth", 0777;
+        copy("$ROOT/bluetooth/$_", "$temp_dir/bluetooth/")
+            for ("BCM43430A1.hcd", "LICENCE.cypress.txt", "README.txt");
     } else {
         copy("$ROOT/apps/tagnavi.config", "$temp_dir/");
     }

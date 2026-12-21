@@ -3043,6 +3043,256 @@ static bool dbg_quaver_home(void)
 }
 #endif
 
+
+#ifdef HAVE_BT_HCI_TRANSPORT
+/* quaver (B-T01): the Bluetooth bring-up test. Shown only with
+ * /.rockbox/bluetooth/test on the card (debug_menu() hides it otherwise).
+ * Powers the controller, loads the patch, reads its version, address and
+ * name, lists nearby devices, and powers it off. Every HCI packet is
+ * logged in hex to /.rockbox/bluetooth/test-log.txt, as there's no
+ * debugger. */
+#include <stdarg.h>
+#include "file.h"
+#include "dir.h"
+#include "bt_hci_transport.h"
+
+#define BT_DIR        ROCKBOX_DIR "/bluetooth"
+#define BT_TEST_FLAG  BT_DIR "/test"
+#define BT_TEST_LOG   BT_DIR "/test-log.txt"
+#define BT_PATCH      BT_DIR "/BCM43430A1.hcd"
+#define BT_LINES      48
+#define BT_LINE_LEN   64
+
+static char bt_lines[BT_LINES][BT_LINE_LEN];
+static int bt_nlines;
+static int bt_log = -1;
+
+static bool bt_test_enabled(void)
+{
+    return file_exists(BT_TEST_FLAG);
+}
+
+static void bt_line(const char *fmt, ...)
+{
+    va_list ap;
+    if (bt_nlines >= BT_LINES)
+        return;
+    va_start(ap, fmt);
+    vsnprintf(bt_lines[bt_nlines++], BT_LINE_LEN, fmt, ap);
+    va_end(ap);
+    if (bt_log >= 0)
+        fdprintf(bt_log, "# %s\n", bt_lines[bt_nlines - 1]);
+}
+
+static void bt_trace(bool out, uint8_t type, const uint8_t *data, size_t len)
+{
+    if (bt_log < 0)
+        return;
+    fdprintf(bt_log, "%ld %s %02x:", current_tick, out ? ">" : "<", type);
+    for (size_t i = 0; i < len && i < 300; i++)
+        fdprintf(bt_log, " %02x", data[i]);
+    fdprintf(bt_log, len > 300 ? " ...\n" : "\n");
+}
+
+static void bt_step(const char *step)
+{
+    splashf(0, "Bluetooth: %s", step);
+    if (bt_log >= 0)
+        fdprintf(bt_log, "# step: %s\n", step);
+}
+
+static const char *bt_err(int r)
+{
+    switch (r)
+    {
+        case BT_ERR_NO_HW:   return "no supported controller";
+        case BT_ERR_TIMEOUT: return "no answer";
+        case BT_ERR_IO:      return "can't send (CTS held off)";
+        case BT_ERR_FORMAT:  return "bad packet";
+        case BT_ERR_PATCH:   return "patch refused or malformed";
+        case BT_ERR_STATUS:  return "error status";
+        case BT_ERR_STATE:   return "wrong state";
+    }
+    return "?";
+}
+
+/* nearby devices: an inquiry of about 5 s, results with RSSI and names */
+static void bt_inquiry(void)
+{
+    static uint8_t ev[BT_HCI_MAX_EVENT];
+    static uint8_t seen[16][6];
+    int nseen = 0;
+    uint8_t ret[4];
+    const uint8_t mode = 2;                         /* extended results */
+    const uint8_t inq[5] = { 0x33, 0x8b, 0x9e, 0x04, 0x00 }; /* GIAC, 5.12 s */
+
+    bt_hci_command(0x0c45, &mode, 1, ret, sizeof(ret), HZ);
+    int r = bt_hci_command(0x0401, inq, sizeof(inq), ret, sizeof(ret), HZ);
+    if (r < 0)
+    {
+        bt_line("Inquiry: %s", bt_err(r));
+        return;
+    }
+    bt_step("looking for devices (5 s)");
+    long end = current_tick + 8 * HZ;
+    while (TIME_BEFORE(current_tick, end))
+    {
+        uint8_t t;
+        int n = bt_hci_receive(&t, ev, sizeof(ev), end - current_tick);
+        if (n <= 0 || t != BT_H4_EVENT)
+        {
+            if (n == 0)
+                break;
+            continue;
+        }
+        if (ev[0] == 0x01)          /* Inquiry Complete */
+            break;
+        /* Inquiry Result (0x02), with RSSI (0x22), Extended (0x2f): the
+         * first response's address at the same place in each */
+        if ((ev[0] != 0x02 && ev[0] != 0x22 && ev[0] != 0x2f) || n < 9)
+            continue;
+        const uint8_t *a = ev + 3;
+        bool dup = false;
+        for (int i = 0; i < nseen; i++)
+            if (!memcmp(seen[i], a, 6))
+                dup = true;
+        if (dup || nseen >= 16)
+            continue;
+        memcpy(seen[nseen++], a, 6);
+        char name[32] = "";
+        int rssi = 0;
+        if (ev[0] == 0x2f && n >= 17)
+        {
+            rssi = (int8_t)ev[16];
+            /* the EIR's name (complete 0x09, or shortened 0x08) */
+            for (int i = 17; i + 1 < n && ev[i]; i += ev[i] + 1)
+                if ((ev[i + 1] == 0x09 || ev[i + 1] == 0x08) && i + 1 + ev[i] <= n)
+                {
+                    int l = MIN(ev[i] - 1, (int)sizeof(name) - 1);
+                    memcpy(name, ev + i + 2, l);
+                    name[l] = '\0';
+                    break;
+                }
+        }
+        else if (ev[0] == 0x22 && n >= 17)
+            rssi = (int8_t)ev[16];
+        bt_line("%02X:%02X:%02X:%02X:%02X:%02X %ddBm %s",
+                a[5], a[4], a[3], a[2], a[1], a[0], rssi, name);
+    }
+    bt_line("Devices found: %d", nseen);
+}
+
+static void bt_run_test(void)
+{
+    static const struct { bool flow, pwr; int baud; const char *what; } tries[] = {
+        { true,  true,  3000000, "flow, BT_PWR, 3 Mbps" },
+        { true,  true,  0,       "flow, BT_PWR, 115200" },
+        { false, true,  0,       "no flow, BT_PWR, 115200" },
+        { true,  false, 0,       "flow, no BT_PWR, 115200" },
+    };
+    uint8_t ret[256];
+    int h = 0, r = BT_ERR_TIMEOUT;
+    uint8_t *patch = NULL;
+    ssize_t plen = 0;
+
+    bt_nlines = 0;
+    mkdir(BT_DIR);
+    bt_log = open(BT_TEST_LOG, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    bt_hci_set_trace(bt_trace);
+
+    if (!bt_hci_present())
+    {
+        bt_line("No supported Bluetooth on this player");
+        bt_line("(hardware revision 4 only)");
+        goto done;
+    }
+
+    int fd = open(BT_PATCH, O_RDONLY);
+    if (fd >= 0)
+    {
+        off_t size = lseek(fd, 0, SEEK_END);
+        lseek(fd, 0, SEEK_SET);
+        if (size > 0 && size < 256 * 1024 && (h = core_alloc(size)) > 0)
+        {
+            patch = core_get_data_pinned(h);
+            plen = read(fd, patch, size);
+        }
+        close(fd);
+    }
+    bt_line("Patch: %s (%ld bytes)", patch ? "BCM43430A1.hcd" : "none, ROM only",
+            (long)plen);
+
+    for (unsigned i = 0; i < ARRAYLEN(tries); i++)
+    {
+        struct bt_hci_options o = { tries[i].flow, tries[i].pwr, tries[i].baud };
+        long t0 = current_tick;
+        r = bt_hci_open(patch, plen > 0 ? (size_t)plen : 0, &o, bt_step);
+        bt_line("Open (%s): %s, %ld ms", tries[i].what,
+                r == BT_OK ? "OK" : bt_err(r), (current_tick - t0) * 1000 / HZ);
+        if (r == BT_OK)
+            break;
+    }
+    if (patch)
+    {
+        core_put_data_pinned(patch);
+        core_free(h);
+    }
+    if (r != BT_OK)
+        goto done;
+
+    bt_line("Baud: %d", bt_hci_baud());
+    r = bt_hci_command(0x1001, NULL, 0, ret, sizeof(ret), HZ);   /* local version */
+    if (r >= 9)
+    {
+        bt_line("HCI version %d rev 0x%04x", ret[1], ret[2] | ret[3] << 8);
+        bt_line("LMP version %d subversion 0x%04x", ret[4], ret[7] | ret[8] << 8);
+        bt_line("Manufacturer 0x%04x%s", ret[5] | ret[6] << 8,
+                (ret[5] | ret[6] << 8) == 0x000f ? " (Broadcom)" : "");
+    }
+    else
+        bt_line("Read version: %s", bt_err(r));
+    r = bt_hci_command(0x1009, NULL, 0, ret, sizeof(ret), HZ);   /* BD_ADDR */
+    if (r >= 7)
+        bt_line("Address %02X:%02X:%02X:%02X:%02X:%02X",
+                ret[6], ret[5], ret[4], ret[3], ret[2], ret[1]);
+    else
+        bt_line("Read address: %s", bt_err(r));
+    r = bt_hci_command(0x0c14, NULL, 0, ret, sizeof(ret), HZ);   /* local name */
+    if (r >= 2)
+    {
+        ret[sizeof(ret) - 1] = '\0';
+        bt_line("Name: %s", (char *)ret + 1);
+    }
+    bt_inquiry();
+
+done:
+    bt_hci_close();
+    bt_line("Powered off");
+    bt_hci_set_trace(NULL);
+    if (bt_log >= 0)
+    {
+        close(bt_log);
+        bt_log = -1;
+    }
+    bt_line("Log: " BT_TEST_LOG);
+}
+
+static const char *bt_getname(int item, void *data, char *buf, size_t len)
+{
+    (void)data; (void)buf; (void)len;
+    return item < bt_nlines ? bt_lines[item] : "";
+}
+
+static bool dbg_bluetooth_test(void)
+{
+    struct simplelist_info info;
+    bt_run_test();
+    simplelist_info_init(&info, "Bluetooth test", bt_nlines, NULL);
+    info.get_name = bt_getname;
+    return simplelist_show_list(&info);
+}
+#endif /* HAVE_BT_HCI_TRANSPORT */
+
 static const struct {
     unsigned char *desc; /* string or ID */
     bool (*function) (void); /* return true if USB was connected */
@@ -3179,6 +3429,10 @@ static const struct {
         {"Dump bootflash to file", dbg_bootflash_dump },
 #endif
         {"Shutdown", dbg_shutdown },
+#ifdef HAVE_BT_HCI_TRANSPORT
+        /* quaver (B-T01): last, so debug_menu() can leave it out */
+        {"Bluetooth test", dbg_bluetooth_test },
+#endif
 };
 
 static int menu_action_callback(int btn, struct gui_synclist *lists)
@@ -3233,7 +3487,12 @@ int debug_menu(void)
 {
     struct simplelist_info info;
 
-    simplelist_info_init(&info, "Debug", ARRAYLEN(menuitems), NULL);
+    int count = ARRAYLEN(menuitems);
+#ifdef HAVE_BT_HCI_TRANSPORT
+    if (!bt_test_enabled())     /* quaver (B-T01): not until it's ready */
+        count--;
+#endif
+    simplelist_info_init(&info, "Debug", count, NULL);
     info.action_callback = menu_action_callback;
     info.get_name        = menu_get_name;
     info.get_talk        = menu_get_talk;

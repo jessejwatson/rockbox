@@ -116,6 +116,12 @@
 /* DeviceData */
 #define HAVE_DEVICEDATA
 
+/* quaver (B-T01): the Bluetooth controller's HCI transport (HW4 only, at
+ * run time: bt_hci_present()), firmware/export/bt_hci_transport.h */
+#if !defined(BOOTLOADER) && !defined(SIMULATOR)
+#define HAVE_BT_HCI_TRANSPORT
+#endif
+
 /* USB support */
 #ifndef SIMULATOR
 #define CONFIG_USBOTG USBOTG_DESIGNWARE

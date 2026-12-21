@@ -40,6 +40,8 @@ self-contained.
 | `icons/quaver_*.16x16.bmp` | Monochrome icon strips (from public-domain Tango) |
 | `wps/quaver-{light,dark}.320x240x16.{wps,sbs}`, `wps/quaver-{light,dark}/` | The two themes |
 | `docs/quaver/*` | These docs |
+| `firmware/export/bt_hci_transport.h`, `firmware/target/mips/ingenic_x1000/erosqnative/bt-erosqnative.c` (B-T01) | The Bluetooth controller's HCI transport, stack-agnostic: H4 framing over the upstream X1000 UART driver (`uart-x1000.c`), HW4's power sequencing (`BT_PWR`, `BT_REG_ON`), the patch download (Download_Minidriver, the `.hcd`'s records, Launch_RAM), the baud switch, and a clean power-off (pins back to inputs). Off until `bt_hci_open()`. See BLUETOOTH.md |
+| `bluetooth/BCM43430A1.hcd`, `bluetooth/LICENCE.cypress.txt`, `bluetooth/README.txt` (B-T01) | The CYW43438's Bluetooth patch from Raspberry Pi's `bluez-firmware`, unmodified, with its Cypress licence (redistribution in object code for use with Cypress chips) and its source and hash. Not GPL. Installed to `/.rockbox/bluetooth/` |
 
 ## Edited upstream files
 
@@ -260,6 +262,10 @@ self-contained.
 | `apps/bookmark.c` | B1-T83 | Under `#ifdef QUAVER`: `#include "quaver.h"`, and one line in `select_bookmark()` after `gui_synclist_init()`: `quaver_list_options_bind(&list, quaver_options_every, NULL)` |
 | `apps/shortcuts.c` | B1-T83 | Under `#ifdef QUAVER`, one line in `do_shortcut_menu()` after the action callback is set: `quaver_list_options_bind(NULL, quaver_options_every, (const void *)shortcut_menu_get_action)` (a simplelist: bound by its callback) |
 | `apps/gui/bitmap/list-skinned.c` | B1-T86 | **Upstreamable bug fix, not behind `QUAVER`**: `skinlist_set_cfg()` kept the list's cfg (`listcfg[]`) as a raw pointer into its skin's buffer, which is a plain `core_alloc()` and so movable. A buflib compaction (a database commit's `core_alloc_maximum()` at power on) moved the buffer before the skin rendered again, and the next list draw loaded through the stale pointer: an Address Error in `skinlist_draw()` on the Eros Q. The cfg is now kept as its skin's `wps_data` (static) and an offset into that skin's buffer (`OFFSETTYPE`, `PTRTOSKINOFFSET()`), and found again at each use (`get_listcfg()`, `SKINOFFSETTOPTR(get_skin_buffer(...))`), as the rest of the skin engine keeps things in that buffer. Includes `skin_buffer.h` for `INVALID_OFFSET`. See DESIGN.md, *The list's skin settings after a commit* |
+| `firmware/export/config/erosqnative.h`, `firmware/SOURCES` | B-T01 | Under `QUAVER` builds of erosqnative (not the bootloader or the sim): `HAVE_BT_HCI_TRANSPORT`, and `bt-erosqnative.c` built when it's defined |
+| `firmware/target/mips/ingenic_x1000/erosqnative/power-erosqnative.c` | B-T01 | `gpio_init_hw4()`: the Bluetooth UART's four pins (PC10-13) set as inputs at boot, so UART0's idle-high TX doesn't feed the unpowered chip; `bt-erosqnative.c` gives them back to the UART while Bluetooth is on |
+| `apps/debug_menu.c` | B-T01 | Under `HAVE_BT_HCI_TRANSPORT`: *Bluetooth test*, the last debug item, listed only when `/.rockbox/bluetooth/test` exists. It powers the controller, loads the patch, shows its version, address and name and nearby devices, powers it off, and logs every HCI packet to `/.rockbox/bluetooth/test-log.txt` |
+| `tools/buildzip.pl` | B-T01 | erosqnative: copies `bluetooth/` (the patch, its licence, its README) to `.rockbox/bluetooth/` |
 
 ## Known issues
 
