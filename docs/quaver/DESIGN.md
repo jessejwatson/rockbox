@@ -5526,3 +5526,58 @@ unzip it, and install the zip inside with the companion, the `SHA256SUMS` next t
 needed. Back to the beta afterwards: `quaver install <card> --force`. A `-ci` version sorts after the same version's
 betas (*ci* after *beta*), so without `--force` the companion says the card already has a newer one, and an
 automatic update doesn't replace it either.
+
+## Companion: update checks without GitHub's rate limit (BRA-T12)
+
+A user's firmware update failed with `update feed https://api.github.com/repos/jessejwatson/rockbox/releases?per_page=30:
+HTTP 403: API rate limit exceeded`. GitHub's REST API allows 60 unauthenticated requests an hour per address, shared by
+everything behind it: the agent's checks, the TUI, the CLI, and everyone else on a school's or an office's one public
+address.
+
+**The normal path: a static feed on the CDN.** CI's `feed` job (`tools/quaver-feed.sh`, `docs/quaver/RELEASING.md`)
+uploads `feed-beta.json` and `feed-stable.json` to the fixed prerelease `feed` after every publish. They're served like
+any download, from `https://github.com/<owner>/<repo>/releases/download/feed/feed-<channel>.json`, with no API limit.
+Each file is one release, in the companion's `staticFeed` (`internal/firmware/feed.go`):
+
+```json
+{"schema": 1, "channel": "beta", "newest": "v0.2.0-beta.574", "tag": "v0.2.0-beta.574",
+ "version": "0.2.0-beta.574", "zip_name": "quaver-0.2.0-beta.574-erosq.zip",
+ "zip_url": "https://github.com/…/releases/download/v0.2.0-beta.574/quaver-0.2.0-beta.574-erosq.zip",
+ "sums_url": "https://github.com/…/releases/download/v0.2.0-beta.574/SHA256SUMS", "notes_url": "…"}
+```
+
+- **Rebuilt from every release** each time, so a feed never goes backwards (as BRA-T06's tap and pruning).
+- **No stable release yet:** `"tag": ""` with `newest`. The companion says so without asking the API.
+- **The URL comes from `update_feed`**, which `config.NormalizeFeed` already turns into the API's
+  `…/repos/<o>/<r>/releases/latest` from any form. `api.github.com` becomes `github.com`; Forgejo and Gitea keep their
+  host, as they serve the same download path. Existing configs move to it with nothing changed.
+- **`TestFeedScriptContract`** runs the CI script and reads its output, so the two can't drift.
+
+**The API, only as a fallback.** When the static feed can't be read (not published yet, a 404, a bad schema, a
+network error), `ForChannel` asks the API as before, now with:
+- **a token** when there is one: `QUAVER_GITHUB_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN`, `HOMEBREW_GITHUB_API_TOKEN`, else
+  `gh auth token` (asked once per process). It's sent only to the API's `/repos/` URLs, never to downloads. It's
+  never required, stored or logged (5,000 requests an hour).
+- **conditional requests:** the last answer for each URL and its ETag, in `feed-cache.json` in the config folder.
+  `If-None-Match` is sent, and a 304, which GitHub doesn't count against the limit, is that answer.
+- **a rate-limit refusal** (403 or 429 with no requests left, or GitHub's "rate limit" message): the cached answer if
+  there is one. Otherwise a `RateLimitError`: *"GitHub is limiting update checks from this network; try again after
+  HH:MM, or install a downloaded zip with quaver install --zip"*, from `X-RateLimit-Reset` (or `Retry-After`).
+
+**Polling, bounded.**
+- **The agent's newer-companion check** wakes hourly plus up to 15 minutes of jitter, but asks the feed at most once a
+  day (`SelfCheckEvery`), an hour after a failure, and never before a rate limit's reset (`RetryAt` in
+  `update-check.json`).
+- **The automatic firmware update before a sync** asks at every plug-in (B1-T24: betas come out several times an
+  hour). With the CDN feed that costs no API request. After a failure it waits 5 minutes, or until the rate limit's
+  reset if that's later (`firmware-check.json`).
+
+**`quaver install --zip`.** The user's next attempt failed because an old `SHA256SUMS` (beta.105) sat next to the new
+zip in Downloads. Without `--sums`, `firmware.LocalSums` takes:
+1. of the `SHA256SUMS*` next to the zip (a browser saves a second as `SHA256SUMS (1)`), the newest that lists it;
+2. else that release's own `SHA256SUMS`, downloaded from `…/releases/download/v<version>/SHA256SUMS`, with the version
+   taken from the zip's name, not the API.
+
+Only if neither works does it fail. The error says which release the file next to the zip belongs to and gives the
+exact URL to download. A browser's `(1)` in the zip's own name is ignored when it's looked up in the sums
+(`ReleaseName`).

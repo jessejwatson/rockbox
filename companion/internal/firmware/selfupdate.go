@@ -52,6 +52,9 @@ type selfCache struct {
 	Latest    string    `json:"latest,omitempty"`    // its newest version
 	Attempted time.Time `json:"attempted,omitempty"` // the last try, answered or not
 	Err       string    `json:"error,omitempty"`
+	// RetryAt: GitHub's rate-limit reset when it refused (BRA-T12); not
+	// asked again before it
+	RetryAt time.Time `json:"retry_at,omitzero"`
 	// Notified is the version the agent last told about (once per version).
 	Notified string `json:"notified,omitempty"`
 }
@@ -123,6 +126,9 @@ func (c *SelfCheck) Stale() bool {
 		return false
 	}
 	sc := c.load()
+	if !sc.RetryAt.IsZero() && c.Now().Before(sc.RetryAt) {
+		return false
+	}
 	return !c.within(sc.Checked, SelfCheckEvery) && !c.within(sc.Attempted, SelfRetryEvery)
 }
 
@@ -143,11 +149,11 @@ func (c *SelfCheck) Refresh(ctx context.Context) (string, error) {
 	sc := c.load()
 	sc.Attempted = c.Now()
 	if err != nil {
-		sc.Err = err.Error()
+		sc.Err, sc.RetryAt = err.Error(), RetryAt(err)
 		c.save(sc)
 		return "", err
 	}
-	sc.Checked, sc.Latest, sc.Err = sc.Attempted, strings.TrimPrefix(rel.Tag, "v"), ""
+	sc.Checked, sc.Latest, sc.Err, sc.RetryAt = sc.Attempted, strings.TrimPrefix(rel.Tag, "v"), "", time.Time{}
 	c.save(sc)
 	return c.notice(sc.Latest), nil
 }
