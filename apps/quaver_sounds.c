@@ -734,11 +734,12 @@ static int now_playing(void)
                 break;
             default:
                 /* SFS-T12: hold BACK with a Pomodoro timer: its screen
-                 * over this one (hold BACK there comes back); then this
-                 * one again, the status bar off as before */
+                 * over this one (hold BACK there comes back); then all of
+                 * this one again, as after PT-T15's return (ACTION_REDRAW) */
                 if (quaver_pomodoro_wanted(action))
                 {
                     quaver_pomodoro_over_player();
+                    button_queue_post(BUTTON_REDRAW, 0);
                     break;
                 }
                 if (default_event_handler(action) == SYS_USB_CONNECTED)

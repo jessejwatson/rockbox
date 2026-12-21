@@ -3764,6 +3764,84 @@ companion's own screen does.
 static, and everything runs on the UI thread.
 
 
+## Player: Sounds' Now Playing from everywhere (SFS-T12)
+
+The user's request: while a Sound plays, "the player should just point to the playing sound page instead of the
+player". Every way into Now Playing already reached one function, `wpsscrn()` in `apps/root_menu.c` (`GO_TO_WPS`,
+and `GO_TO_PREVIOUS_MUSIC`, which is `GO_TO_WPS` here). SFS-T01 had made it open Sounds' Now Playing for a Sound,
+and nothing else calls `gui_wps_show()`. What didn't match Line's Now Playing was BACK: it went to the Sounds list
+from wherever Sounds' Now Playing had been opened.
+
+- `quaver_open_now_playing()` (`root_menu.c`) is the one choice: Sounds' Now Playing for a Sound
+  (`sounds_now_playing()`: a Sound plays, and in Kids Mode only with sounds on the kids Home, SFS-T05), the WPS
+  otherwise. A mix (the SM board) will be a second test there, `quaver_mix_current()`, once the engine is in.
+  `wpsscrn()` calls it for a Sound, and in the B1-T74 / B1-T78 return after a database commit took playback's
+  memory, so a Sound that comes back there gets its own screen. The early return keeps a Sound's screen out of
+  `ACTIVITY_WPS`, which the Pomodoro return (PT-T02) and the skins look for.
+- `quaver_sounds_now_playing()` returns `GO_TO_PREVIOUS_BROWSER` on BACK, MENU, stop and the timer's end, as the WPS
+  does, so `wps_from` (USA-T07) takes it back where it was opened from: Home, Settings, a Music list, a podcast list,
+  Sounds. hold MENU is still Home. From the Sounds list's own rows (OK on a sound, hold BACK in it) Sounds' Now
+  Playing is opened inside the list, and BACK there is the list, as before.
+
+The paths, checked in the simulator with *Fire* playing, then with music playing (the WPS, as before):
+
+| Way in | A Sound | Music |
+|---|---|---|
+| OK on Home's card | Sounds' NP, BACK → Home | WPS, BACK → Home |
+| hold BACK on Home | Sounds' NP, BACK → Home | WPS (not checked again) |
+| hold BACK in a Music list (*Artists*) | Sounds' NP, BACK → the list | WPS, BACK → the list |
+| hold BACK in Settings and in a submenu (*Appearance*) | Sounds' NP, BACK → Settings | WPS, BACK → Settings |
+| hold BACK in a setting's values (*Resume on Power On*) | Sounds' NP, BACK → Settings | (the same code) |
+| MENU (the Now Playing menu) in Settings, then hold BACK | Sounds' NP, BACK → Settings | (the same code) |
+| MENU in a Music list (*Recently Added*), then hold BACK (`tree.c`) | Sounds' NP, BACK → the list | (the same code) |
+| USB in and out | Home: USB stops it, *Resume after unplug* is off | the same |
+| hold BACK in the parents' *Kids Mode* menu | (the same code) | WPS, BACK → the *Kids Mode* menu |
+| hold BACK on the Pomodoro screen (below) | Sounds' NP | WPS |
+
+**Pomodoro and the player page: hold BACK toggles** (the user's addition). On the Pomodoro screen hold BACK opens the
+player page (`quaver_open_now_playing()`'s choice); on either player page, while a timer exists (running or paused,
+`quaver_pomodoro_running()`), hold BACK opens the Pomodoro screen; with no timer hold BACK there does nothing, as
+before. BACK (short) is as it was everywhere.
+
+- Neither page's context maps hold BACK (the WPS's and the Pomodoro screen's `CONTEXT_SETTINGS` have nothing for
+  `BUTTON_BACK|BUTTON_REPEAT`), so `get_action()` returns `ACTION_UNKNOWN` for its first repeat and
+  `quaver_hold_back_held()` (`apps/quaver.c`) checks the button (`get_action_statuscode()`). It eats the rest of the
+  hold (`action_wait_for_release()`), and a page opened by a hold eats what's left of it on entry
+  (`quaver_hold_back_eat()`: `gui_wps_show()`, Sounds' Now Playing), so one hold is one toggle however long.
+- Never stacked: from a player page (`quaver_pomodoro_wanted()`, then `quaver_pomodoro_over_player()`) the Pomodoro
+  screen opens over it, and hold BACK there just closes it, back to the page under it; BACK closes it too. The WPS
+  leaves its theme first (`gwps_leave_wps()`) and enters it again after, as for its other screens; Sounds' Now Playing
+  has the status bar off, and `quaver_pomodoro_open()` turns it on while the screen is open (PT-T15; else the
+  screen would size itself with no header). The PT-T02 return over Now Playing is the same case.
+- From Home's *Pomodoro* row, hold BACK closes it and `pomodoro_screen()` returns `GO_TO_WPS`: the player page, as
+  a root screen, and BACK on it returns to the Pomodoro screen (`GO_TO_QUAVER_POMODORO` in `wps_from`'s list), whose
+  BACK is Home.
+- Opened by the PT-T02 return over a list, hold BACK closes it and that list gets `ACTION_TREE_WPS` from the same
+  `get_action()` (`quaver_tree_wps_take()`, in `apps/action.c`), its own hold BACK: Now Playing, BACK back to the
+  list.
+- PT-T15's return over Sounds' Now Playing (`quaver_pomodoro_may_return()`, which makes it wait as a list) counts as
+  over a player page (`player_waiting`): hold BACK just closes it. Back from the screen opened by hold BACK, Sounds'
+  Now Playing posts `BUTTON_REDRAW` and redraws in PT-T15's `ACTION_REDRAW` (the status bar's pixels, then the page).
+  PT-T15 turns the status bar on for every open in `quaver_pomodoro_open()`, which a page opened over needs.
+
+Checked in the simulator, with music, then with *Fire*: Pomodoro → hold → player page → hold → Pomodoro → hold →
+player page → hold → Pomodoro, one step a hold, a 3 s hold one step; BACK on a player page opened from Pomodoro →
+Pomodoro → Home; BACK on the Pomodoro screen opened over a player page → that page; the PT-T02 return over a Music
+list → hold → WPS → BACK → the list; with the timer stopped, hold BACK on the WPS and on Sounds' Now Playing does
+nothing.
+
+Found on the way:
+- With *Resume after unplug* on, a stopped Sound's playlist isn't resumed (SFS-T01): Sounds opens, not Now Playing.
+- At power on a Sound isn't resumed (SFS-T01); *Player* opens Sounds.
+- The Pomodoro return (PT-T02) opens over a list or the WPS only, not over Sounds' Now Playing, as before.
+- Kids Mode uses the same path: with sounds on the kids Home, a Sound's Now Playing now goes back to the kids Home on
+  BACK, not the Sounds list.
+- hold BACK in the parents' *Kids Mode* menu (Home → *Kids Mode*) went Home, with music too:
+  `quaver_kids_screen()` turned the menu's `GO_TO_PREVIOUS_MUSIC` into 0 and `kids_screen()` returned
+  `GO_TO_ROOT`. Now it's passed on and `kids_screen()` returns `GO_TO_WPS`; BACK on Now Playing returns to the menu
+  (`GO_TO_QUAVER_KIDS` in `wps_from`'s list).
+- Over a player page the Pomodoro screen's header has no *QUAVER* title: the WPS sets the status bar's title to none.
+
 ## Player: Pomodoro (PT-T01)
 
 A focus timer, `apps/quaver_pomodoro.c`. Its screen fills the space under the status bar in Line's colours and accent,
@@ -4902,77 +4980,3 @@ unzip it, and install the zip inside with the companion, the `SHA256SUMS` next t
 needed. Back to the beta afterwards: `quaver install <card> --force`. A `-ci` version sorts after the same version's
 betas (*ci* after *beta*), so without `--force` the companion says the card already has a newer one, and an
 automatic update doesn't replace it either.
-## Player: Sounds' Now Playing from everywhere (SFS-T12)
-
-The user's request: while a Sound plays, "the player should just point to the playing sound page instead of the
-player". Every way into Now Playing already reached one function, `wpsscrn()` in `apps/root_menu.c` (`GO_TO_WPS`,
-and `GO_TO_PREVIOUS_MUSIC`, which is `GO_TO_WPS` here). SFS-T01 had made it open Sounds' Now Playing for a Sound,
-and nothing else calls `gui_wps_show()`. What didn't match Line's Now Playing was BACK: it went to the Sounds list
-from wherever Sounds' Now Playing had been opened.
-
-- `quaver_open_now_playing()` (`root_menu.c`) is the one choice: Sounds' Now Playing for a Sound
-  (`sounds_now_playing()`: a Sound plays, and in Kids Mode only with sounds on the kids Home, SFS-T05), the WPS
-  otherwise. A mix (the SM board) will be a second test there, `quaver_mix_current()`, once the engine is in.
-  `wpsscrn()` calls it for a Sound, and in the B1-T74 / B1-T78 return after a database commit took playback's
-  memory, so a Sound that comes back there gets its own screen. The early return keeps a Sound's screen out of
-  `ACTIVITY_WPS`, which the Pomodoro return (PT-T02) and the skins look for.
-- `quaver_sounds_now_playing()` returns `GO_TO_PREVIOUS_BROWSER` on BACK, MENU, stop and the timer's end, as the WPS
-  does, so `wps_from` (USA-T07) takes it back where it was opened from: Home, Settings, a Music list, a podcast list,
-  Sounds. hold MENU is still Home. From the Sounds list's own rows (OK on a sound, hold BACK in it) Sounds' Now
-  Playing is opened inside the list, and BACK there is the list, as before.
-
-The paths, checked in the simulator with *Fire* playing, then with music playing (the WPS, as before):
-
-| Way in | A Sound | Music |
-|---|---|---|
-| OK on Home's card | Sounds' NP, BACK → Home | WPS, BACK → Home |
-| hold BACK on Home | Sounds' NP, BACK → Home | WPS (not checked again) |
-| hold BACK in a Music list (*Artists*) | Sounds' NP, BACK → the list | WPS, BACK → the list |
-| hold BACK in Settings and in a submenu (*Appearance*) | Sounds' NP, BACK → Settings | WPS, BACK → Settings |
-| hold BACK in a setting's values (*Resume on Power On*) | Sounds' NP, BACK → Settings | (the same code) |
-| MENU (the Now Playing menu) in Settings, then hold BACK | Sounds' NP, BACK → Settings | (the same code) |
-| MENU in a Music list (*Recently Added*), then hold BACK (`tree.c`) | Sounds' NP, BACK → the list | (the same code) |
-| USB in and out | Home: USB stops it, *Resume after unplug* is off | the same |
-| hold BACK in the parents' *Kids Mode* menu | (the same code) | WPS, BACK → the *Kids Mode* menu |
-| hold BACK on the Pomodoro screen (below) | Sounds' NP | WPS |
-
-**Pomodoro and the player page: hold BACK toggles** (the user's addition). On the Pomodoro screen hold BACK opens the
-player page (`quaver_open_now_playing()`'s choice); on either player page, while a timer exists (running or paused,
-`quaver_pomodoro_running()`), hold BACK opens the Pomodoro screen; with no timer hold BACK there does nothing, as
-before. BACK (short) is as it was everywhere.
-
-- Neither page's context maps hold BACK (the WPS's and the Pomodoro screen's `CONTEXT_SETTINGS` have nothing for
-  `BUTTON_BACK|BUTTON_REPEAT`), so `get_action()` returns `ACTION_UNKNOWN` for its first repeat and
-  `quaver_hold_back_held()` (`apps/quaver.c`) checks the button (`get_action_statuscode()`). It eats the rest of the
-  hold (`action_wait_for_release()`), and a page opened by a hold eats what's left of it on entry
-  (`quaver_hold_back_eat()`: `gui_wps_show()`, Sounds' Now Playing), so one hold is one toggle however long.
-- Never stacked: from a player page (`quaver_pomodoro_wanted()`, then `quaver_pomodoro_over_player()`) the Pomodoro
-  screen opens over it, and hold BACK there just closes it, back to the page under it; BACK closes it too. The WPS
-  leaves its theme first (`gwps_leave_wps()`) and enters it again after, as for its other screens; Sounds' Now Playing
-  has the status bar off, so it's on while the screen is open over it (else the screen would size itself with no
-  header). The PT-T02 return over Now Playing is the same case.
-- From Home's *Pomodoro* row, hold BACK closes it and `pomodoro_screen()` returns `GO_TO_WPS`: the player page, as
-  a root screen, and BACK on it returns to the Pomodoro screen (`GO_TO_QUAVER_POMODORO` in `wps_from`'s list), whose
-  BACK is Home.
-- Opened by the PT-T02 return over a list, hold BACK closes it and that list gets `ACTION_TREE_WPS` from the same
-  `get_action()` (`quaver_tree_wps_take()`, in `apps/action.c`), its own hold BACK: Now Playing, BACK back to the
-  list.
-
-Checked in the simulator, with music, then with *Fire*: Pomodoro → hold → player page → hold → Pomodoro → hold →
-player page → hold → Pomodoro, one step a hold, a 3 s hold one step; BACK on a player page opened from Pomodoro →
-Pomodoro → Home; BACK on the Pomodoro screen opened over a player page → that page; the PT-T02 return over a Music
-list → hold → WPS → BACK → the list; with the timer stopped, hold BACK on the WPS and on Sounds' Now Playing does
-nothing.
-
-Found on the way:
-- With *Resume after unplug* on, a stopped Sound's playlist isn't resumed (SFS-T01): Sounds opens, not Now Playing.
-- At power on a Sound isn't resumed (SFS-T01); *Player* opens Sounds.
-- The Pomodoro return (PT-T02) opens over a list or the WPS only, not over Sounds' Now Playing, as before.
-- Kids Mode uses the same path: with sounds on the kids Home, a Sound's Now Playing now goes back to the kids Home on
-  BACK, not the Sounds list.
-- hold BACK in the parents' *Kids Mode* menu (Home → *Kids Mode*) went Home, with music too:
-  `quaver_kids_screen()` turned the menu's `GO_TO_PREVIOUS_MUSIC` into 0 and `kids_screen()` returned
-  `GO_TO_ROOT`. Now it's passed on and `kids_screen()` returns `GO_TO_WPS`; BACK on Now Playing returns to the menu
-  (`GO_TO_QUAVER_KIDS` in `wps_from`'s list).
-- Over a player page the Pomodoro screen's header has no *QUAVER* title: the WPS sets the status bar's title to none.
-
