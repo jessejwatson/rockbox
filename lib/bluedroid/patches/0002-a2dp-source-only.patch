@@ -1,0 +1,43 @@
+quaver (B-T03): A2DP source only. Upstream's A2DP switch turns on the sink
+and its SBC decoder too; Quaver only sends audio. Upstream's own source-only
+build then fails on BTA_GetDelayValue(), whose event is the sink's: it's
+guarded as its event and its one caller (btc_av.c) already are.
+--- a/components/bt/host/bluedroid/common/include/common/bt_target.h
++++ b/components/bt/host/bluedroid/common/include/common/bt_target.h
+@@ -86,14 +86,18 @@
+ #define AVCT_INCLUDED               TRUE
+ #define AVRC_INCLUDED               TRUE
+ #define BTC_AV_INCLUDED             TRUE
++#ifndef QUAVER_BLUETOOTH /* quaver (B-T03): A2DP source only, no sink */
+ #define BTA_AV_SINK_INCLUDED        TRUE
+ #define BTC_AV_SINK_INCLUDED        TRUE
++#endif
+ #define BTC_AV_SRC_INCLUDED         TRUE
+ #if (UC_BT_A2DP_USE_EXTERNAL_CODEC == TRUE)
+ #define BTC_AV_EXT_CODEC            TRUE
+ #define BTA_AV_EXT_CODEC            TRUE
+ #else
++#ifndef QUAVER_BLUETOOTH /* quaver (B-T03): the sink's decoder */
+ #define SBC_DEC_INCLUDED            TRUE
++#endif
+ #define SBC_ENC_INCLUDED            TRUE
+ #endif
+ #if (UC_BT_A2DP_CODEC_AAC_ENABLED == TRUE)
+--- a/components/bt/host/bluedroid/bta/av/bta_av_api.c
++++ b/components/bt/host/bluedroid/bta/av/bta_av_api.c
+@@ -435,6 +435,7 @@
+ ** Returns          void
+ **
+ *******************************************************************************/
++#if (BTA_AV_SINK_INCLUDED == TRUE) /* quaver (B-T03): its event is the sink's */
+ void BTA_GetDelayValue(void)
+ {
+     tBTA_AV_API_GET_DELAY_VALUE  *p_buf;
+@@ -444,6 +445,7 @@
+         bta_sys_sendmsg(p_buf);
+     }
+ }
++#endif
+ 
+ /*******************************************************************************
+ **

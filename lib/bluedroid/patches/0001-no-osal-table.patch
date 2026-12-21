@@ -1,0 +1,27 @@
+quaver (B-T03): no osal function table. Only ESP-IDF's BLE profiles (its
+shared profile task) use bt_osal; Quaver builds no BLE, so the table isn't
+brought up or torn down. Upstream has no switch for it.
+--- a/components/bt/host/bluedroid/api/esp_bt_main.c
++++ b/components/bt/host/bluedroid/api/esp_bt_main.c
+@@ -235,8 +235,10 @@
+     }
+ #endif // (BT_HCI_LOG_INCLUDED == TRUE)
+ 
++#ifndef QUAVER_BLUETOOTH /* quaver (B-T03): only BLE profiles use osal */
+     /* Bring up the host-agnostic bt_osal function table */
+     bt_osal_freertos_funcs_init();
++#endif
+ 
+ #if CONFIG_BT_PRF_TASK_ENABLED
+     /* Start the shared BLE profile task now that the bt_osal table is up, so
+@@ -308,8 +310,10 @@
+     bt_prf_task_deinit();
+ #endif
+ 
++#ifndef QUAVER_BLUETOOTH /* quaver (B-T03): only BLE profiles use osal */
+     /* Release the bt_osal function table set up in esp_bluedroid_init_with_cfg(). */
+     bt_osal_freertos_funcs_deinit();
++#endif
+ 
+     s_bt_host_state = ESP_BLUEDROID_STATUS_UNINITIALIZED;
+     return ESP_OK;

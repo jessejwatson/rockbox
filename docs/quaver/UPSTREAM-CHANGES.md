@@ -44,6 +44,7 @@ self-contained.
 | `docs/quaver/*` | These docs |
 | `firmware/export/bt_hci_transport.h`, `firmware/target/mips/ingenic_x1000/erosqnative/bt-erosqnative.c` (B-T01) | The Bluetooth controller's HCI transport for the host stack (Bluedroid, B-T03), built with `QUAVER_BLUETOOTH`: whole H4 packets out (`bt_hci_send()`) and in (`ops->recv` from an RX thread), H4 framing over the upstream X1000 UART driver (`uart-x1000.c`), HW4's power sequencing (`BT_PWR`, `BT_REG_ON`), the patch download (Download_Minidriver, the `.hcd`'s records, Launch_RAM), the baud switch, and a clean power-off (pins back to inputs). Off until `bt_hci_open()`. See BLUETOOTH.md |
 | `bluetooth/BCM43430A1.hcd`, `bluetooth/LICENCE.cypress.txt`, `bluetooth/README.txt` (B-T01) | The CYW43438's Bluetooth patch from Raspberry Pi's `bluez-firmware`, unmodified, with its Cypress licence (redistribution in object code for use with Cypress chips) and its source and hash. Not GPL. Installed to `/.rockbox/bluetooth/` only in builds with `QUAVER_BLUETOOTH` |
+| `lib/bluedroid/` (B-T03) | Bluetooth's host stack: Espressif's Bluedroid from ESP-IDF v6.1.1 (Apache-2.0, `LICENSE`, `NOTICE`), only what Classic audio needs, unmodified but for two marked patches (`patches/`); `port/` maps its FreeRTOS and ESP-IDF calls onto Rockbox's kernel, a pinned buflib allocation and files in `/.quaver/bluetooth/`. Built only with `QUAVER_BLUETOOTH`. See its README and BLUETOOTH.md |
 
 ## Edited upstream files
 
@@ -276,6 +277,9 @@ self-contained.
 | `apps/debug_menu.c` | B-T01 | With `QUAVER_BLUETOOTH` (not the sim): *Bluetooth test*, the last debug item, listed only when `/.rockbox/bluetooth/test` exists. It powers the controller, loads the patch, shows its version, address and name and nearby devices, powers it off, and logs every HCI packet to `/.rockbox/bluetooth/test-log.txt` |
 | `tools/buildzip.pl` | B-T01 | erosqnative, in a build with `QUAVER_BLUETOOTH` (from the Makefile's exported `EXTRA_DEFINES`): copies `bluetooth/` (the patch, its licence, its README) to `.rockbox/bluetooth/`. Normal zips carry none of it |
 | `apps/menus/main_menu.c` | B1-T90 | *Settings → Behaviour* grouped: Resume on Power On, Sleep Timer, *Pomodoro* (End, Maximum, Keep screen on), *Screen* (Brightness, Timeout), *Power & battery* (Auto Power Off, Power Button, Battery Care), *Lists & scrolling* (Scrolling, List Wraparound, Jump Letter), Date & Time: four new `MAKE_MENU`s, the items unchanged |
+| `apps/SOURCES` | B-T03 | With `QUAVER_BLUETOOTH`: `quaver_bt_stack.c` (Bluedroid on and off), and in the sim `quaver_bt_fakehci.c` (a fake controller behind `bt_hci_transport.h`) and `quaver_bt_test.c` (the sim's test hook) |
+| `apps/apps.make` | B-T03 | With `-DQUAVER_BLUETOOTH` in `EXTRA_DEFINES`: includes `lib/bluedroid/bluedroid.make` (the stack's library, with TLSF and libsetjmp, joins `CORE_LIBS`) and gives the three Bluetooth files the stack's include paths. Nothing otherwise |
+| `tools/configure` | B-T03 | `--quaver-bluetooth`: adds `-DQUAVER_BLUETOOTH` to `EXTRA_DEFINES`, nothing else |
 
 ## Known issues
 

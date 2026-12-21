@@ -75,6 +75,13 @@ quaver_kids_ui.c /* quaver: Kids Mode's Home, Music and quick add (KM-T02) */
 quaver_sounds.c /* quaver: Sleep & Focus Sounds (SFS-T01) */
 quaver_pomodoro.c /* quaver: the Pomodoro timer (PT-T01) */
 quaver_mix.c /* quaver: Mixes, several Sounds at once (SM-T01) */
+#ifdef QUAVER_BLUETOOTH
+quaver_bt_stack.c /* quaver: the Bluetooth host stack, Bluedroid (B-T03) */
+#ifdef SIMULATOR
+quaver_bt_fakehci.c /* quaver: the simulator's fake controller (B-T03) */
+quaver_bt_test.c /* quaver: the simulator's Bluetooth test hook (B-T03) */
+#endif
+#endif
 quaver_splash.c /* quaver: Rockbox's messages as a toast or a panel (B1-T79) */
 quaver_volume.c /* quaver: a volume each for Music, Podcasts, Briefing and Sounds (B1-T75) */
 quaver_mixes.c /* quaver: Sound Mixes, the saved mixes (SM-T02) */

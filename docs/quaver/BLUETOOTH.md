@@ -244,3 +244,82 @@ What to expect if it works:
 
 If the patch is the problem, the open fails at "patch". The log then shows which record was refused, and the next step
 is the stock `.hcd`.
+
+## B-T03: the host stack (Bluedroid)
+
+**What.** Espressif's Bluedroid, from ESP-IDF v6.1.1 (the official repository, tag `v6.1.1`, commit
+`051e4c4eb20346e043cdd47bc388fde75ff8af63`), Apache-2.0, in `lib/bluedroid/`. Built only with `QUAVER_BLUETOOTH`
+(`tools/configure --quaver-bluetooth` adds just that flag); normal builds never read the directory.
+- **Imported:** only what Classic audio needs, 327 files: the HCI host, L2CAP, SDP, GAP/BTM, AVDTP and A2DP source, AVCTP
+  and AVRCP target, the SBC encoder, BTA/BTC with their GAP, A2DP and AVRCP profiles, and osi. No BLE, SMP, A2DP sink
+  or SBC decoder.
+- **Unmodified** except for two marked patches in `lib/bluedroid/patches/`: no osal table (only BLE profiles use it),
+  and A2DP source only.
+- **Re-importing:** `lib/bluedroid/import.sh` rebuilds `idf/` exactly from an ESP-IDF checkout. Its README explains how to
+  move to a newer release.
+
+**The OS layer** (`lib/bluedroid/port/`) stands in for FreeRTOS and ESP-IDF, so upstream compiles as it is.
+
+| Upstream | Rockbox |
+| --- | --- |
+| FreeRTOS tasks | Rockbox threads. HCI, BTU and BTC land on priorities 8, 12 and 14: above the UI (16), below playback (5) and realtime. A task ends by returning from its thread, never `thread_exit()`, which leaked the simulator's thread contexts |
+| semaphores, mutexes, queues | Rockbox semaphores and mutexes; queues as rings guarded by both |
+| critical sections | `disable_irq_save()` |
+| `esp_timer` (Bluedroid's alarms) | one "bt timer" thread with a deadline list |
+| `malloc` and friends (renamed in every upstream file by `qbt_prefix.h`) | TLSF in one pinned buflib allocation |
+| NVS (config and link keys) | files `/.quaver/bluetooth/<namespace>.<key>`, written to a temporary file and renamed |
+| the controller's HCI driver | `bt_hci_transport.h` (B-T01's transport on the player, a fake controller in the sim) |
+| `arpa/inet.h`, `sys/queue.h`, `sys/time.h`, `unistd.h` | small shims for the player's libc (`port/libc/`) |
+
+**On and off** (`apps/quaver_bt_stack.c`, called by the Bluetooth API's `quaver_bt_power()` in `apps/quaver_bt.c`).
+- `quaver_bt_stack_on()` makes one buflib allocation (the pool) and starts the timer. It then opens the controller
+  (B-T01 loads the patch inside `bt_hci_open()`). Then Bluedroid's threads and init run over HCI. Finally GAP starts as
+  "Quaver", connectable but not discoverable (bonded headphones can reconnect by themselves), then AVRCP target, then
+  A2DP source.
+- `quaver_bt_stack_off()` undoes it all, waits for every thread to end, and frees the pool. **Nothing is allocated
+  while Bluetooth is off.** If a thread doesn't end, the pool stays allocated rather than be freed under it.
+- `on` refuses (BUSY) while a database commit holds the memory (B1-T81/T86).
+
+**Storage.** Bluedroid's config and the link keys live in `/.quaver/bluetooth/`, with a log in `log.txt`. The companion
+never reads or syncs that folder: it touches only its own named files in `/.quaver/`. Link keys are secrets and stay on
+the player.
+
+**RAM.**
+
+| What | Size | When |
+| --- | --- | --- |
+| Code and read-only data (Bluedroid 442 KB, TLSF, the glue) | 447 KB | always, in Bluetooth builds (code runs from RAM here) |
+| Static data and bss | 16 KB | always, in Bluetooth builds |
+| The pool, `POOL_SIZE` | 160 KB | only while on |
+| … used after on | 54.5 KB, of which 44 KB is thread stacks | |
+| … peak, on through off | 61 KB | |
+| Nothing | 0 | while off |
+
+Thread stacks (allocated from the pool), with the most each has used:
+
+| Thread | Stack | Used (sim, 64-bit) |
+| --- | --- | --- |
+| BTC_TASK | 14 KB | 7.8 KB |
+| BTU_TASK | 14 KB | 8.1 KB |
+| hciT | 8 KB | 5.7 KB |
+| bt timer | 8 KB | 5.9 KB |
+
+These figures come from:
+- **Static sizes:** the erosqnative link map, with the stack's entry points kept. Until `quaver_bt_power()` calls them,
+  the player's link drops the stack as unused.
+- **Pool and stacks:** measured in the simulator. Its threads run on these same stacks, at the same sizes
+  (`firmware/asm/thread-unix.c`). Its 64-bit pointers and frames make every figure an upper bound for the 32-bit player.
+
+The pool leaves room for a streaming connection's A2DP and L2CAP queues. Bluedroid starts no other threads. The figures
+during streaming are to be measured on the player once a headphone connects.
+
+**Testing it in the simulator.**
+1. Configure with `../tools/configure --target=erosqnative --type=s --quaver-bluetooth`, build, `make install`.
+2. Run the sim. Write `on`, `off` or `report` into `simdisk/.quaver/bt-stack-test.txt` (`apps/quaver_bt_test.c` checks it
+   every second; started by `quaver_bt_init()`).
+3. Read the result in `simdisk/.quaver/bt-stack-test.out`: the return code, the pool's used and peak bytes, and each thread's
+   stack use.
+
+The fake controller (`apps/quaver_bt_fakehci.c`) answers Bluedroid's init as a BCM4343A1 would (36 commands). It never
+connects, so the sim tests init, GAP, AVRCP and A2DP registration, and on and off. Pairing and streaming need the
+player.

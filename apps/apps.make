@@ -35,6 +35,15 @@ $(BUILDDIR)/apps/genlang-features:  $(BUILDDIR)/apps/features
 
 ASMDEFS_SRC += $(APPSDIR)/core_asmdefs.c
 
+# quaver (B-T03): Bluetooth's host stack, only in QUAVER_BLUETOOTH builds
+# (-DQUAVER_BLUETOOTH in EXTRA_DEFINES, as configure --quaver-bluetooth adds)
+ifneq (,$(filter -DQUAVER_BLUETOOTH,$(EXTRA_DEFINES)))
+include $(ROOTDIR)/lib/bluedroid/bluedroid.make
+$(BUILDDIR)/apps/quaver_bt_stack.o $(BUILDDIR)/apps/quaver_bt_fakehci.o \
+$(BUILDDIR)/apps/quaver_bt_test.o: \
+    CFLAGS += -I$(BLUEDROID_DIR)/port/include -I$(BLUEDROID_IDF)/host/bluedroid/api/include/api
+endif
+
 # quaver (SM-T01): apps/quaver_mix.c builds the stock FLAC decoder in (it
 # includes libffmpegFLAC/decoder.c, which wants codecs/lib), at the codec's -O2
 $(BUILDDIR)/apps/quaver_mix.o: CFLAGS += -I$(ROOTDIR)/lib/rbcodec/codecs/lib -O2

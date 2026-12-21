@@ -1,0 +1,19 @@
+Bluedroid, the Bluetooth host stack in lib/bluedroid/idf/, comes from
+Espressif's ESP-IDF v6.1.1 (https://github.com/espressif/esp-idf, tag v6.1.1,
+commit 051e4c4eb20346e043cdd47bc388fde75ff8af63), under the Apache License,
+Version 2.0 (lib/bluedroid/LICENSE). ESP-IDF ships no NOTICE file of its own.
+
+Its files are copyright, as each file's header says:
+  Espressif Systems (Shanghai) CO LTD
+  Broadcom Corporation
+  Google, Inc.
+  The Android Open Source Project
+  The Apache Software Foundation (ASF)
+  Blake Felt
+
+Modified by the Quaver project: only the three files the patches in
+lib/bluedroid/patches/ change. Each change is marked "quaver (B-T03)" in the
+file and described in its patch. Every other file in idf/ is unmodified.
+
+lib/bluedroid/port/ (the OS layer onto Rockbox) and the build files are
+Quaver's own, under the Rockbox firmware's licence (docs/quaver/LICENSING.md).
