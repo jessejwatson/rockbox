@@ -259,6 +259,7 @@ self-contained.
 | `apps/playlist_viewer.c` | B1-T83 | Under `#ifdef QUAVER`, one line in `update_gui()` after `gui_synclist_init()`: `quaver_list_options_bind(playlist_lists, quaver_options_playlist, NULL)` |
 | `apps/bookmark.c` | B1-T83 | Under `#ifdef QUAVER`: `#include "quaver.h"`, and one line in `select_bookmark()` after `gui_synclist_init()`: `quaver_list_options_bind(&list, quaver_options_every, NULL)` |
 | `apps/shortcuts.c` | B1-T83 | Under `#ifdef QUAVER`, one line in `do_shortcut_menu()` after the action callback is set: `quaver_list_options_bind(NULL, quaver_options_every, (const void *)shortcut_menu_get_action)` (a simplelist: bound by its callback) |
+| `apps/gui/bitmap/list-skinned.c` | B1-T86 | **Upstreamable bug fix, not behind `QUAVER`**: `skinlist_set_cfg()` kept the list's cfg (`listcfg[]`) as a raw pointer into its skin's buffer, which is a plain `core_alloc()` and so movable. A buflib compaction (a database commit's `core_alloc_maximum()` at power on) moved the buffer before the skin rendered again, and the next list draw loaded through the stale pointer: an Address Error in `skinlist_draw()` on the Eros Q. The cfg is now kept as its skin's `wps_data` (static) and an offset into that skin's buffer (`OFFSETTYPE`, `PTRTOSKINOFFSET()`), and found again at each use (`get_listcfg()`, `SKINOFFSETTOPTR(get_skin_buffer(...))`), as the rest of the skin engine keeps things in that buffer. Includes `skin_buffer.h` for `INVALID_OFFSET`. See DESIGN.md, *The list's skin settings after a commit* |
 
 ## Known issues
 
