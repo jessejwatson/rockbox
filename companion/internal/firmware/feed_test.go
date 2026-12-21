@@ -370,6 +370,15 @@ func TestLocalSums(t *testing.T) {
 	ctx := context.Background()
 	tmp := t.TempDir()
 
+	// only the zip downloaded, no SHA256SUMS at all: fetched from the
+	// release, nothing else to do
+	c.sums["0.2.0-beta.574"] = good
+	if s, err := LocalSums(ctx, http.DefaultClient, c.feed(), zip, tmp); err != nil || filepath.Dir(s) != tmp {
+		t.Fatalf("zip alone: %q %v", s, err)
+	} else if err := Verify(zip, s); err != nil {
+		t.Errorf("zip alone, verify: %v", err)
+	}
+
 	// only an old one: fetched from the release
 	os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(old), 0o644)
 	c.sums["0.2.0-beta.574"] = good
