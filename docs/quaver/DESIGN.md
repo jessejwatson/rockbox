@@ -2481,6 +2481,65 @@ panel; a long toast cut at two lines. In `screenshots/messages/`.
 The stock box, for comparison: ![](screenshots/messages/stock.png). A toast's frames over a list as it slides in and
 out, from the simulator: ![](screenshots/messages/toast-frames.png).
 
+## Keyboard: the ring (B1-T82)
+
+Wherever text is typed (a mix's name, a new playlist, a search, renaming a file, a plugin's text box), Quaver's own
+keyboard replaces Rockbox's grid. It's drawn by `apps/quaver_keyboard.c`. A one-block hook at the top of
+`kbd_input()` (`apps/recorder/keyboard.c`) hands over every call with no caller-supplied layout. A caller with its
+own layout (some plugins) still gets the stock keyboard. Callers aren't changed: the result is stock's (0 accepted,
+-1 cancelled, with the same *Cancelled* message).
+
+The characters sit round a circle in the Pomodoro and Sleep picker's place, under the status bar. Space is at 12
+o'clock in every mode, the rest clockwise. The selected character sits in an accent disc. On the thin track outside
+the characters, an accent arc marks its slot, as a lit dash does on the Pomodoro's ring. The middle shows the mode,
+the text with an accent cursor, and *HOLD OK FOR DONE*.
+
+| Button | Does |
+|---|---|
+| Wheel (PREV/NEXT too) | Moves round the ring, clockwise forward |
+| OK | Types the selected character at the cursor |
+| Hold OK | Done: the text as it is |
+| MENU | The next mode: **abc** → **ABC** → **123** → **#+=** → abc. The selection stays at the same angle, so space stays space |
+| BACK | Deletes the character before the cursor; held, it keeps deleting. With the text empty, a fresh press cancels (a hold that empties it doesn't) |
+| VOL +/- | Moves the cursor, as stock's keyboard |
+| POWER | Cancels, as stock's keyboard (its keymap, `CONTEXT_KEYBOARD`, maps it on the press) |
+
+- **The modes:** a–z, A–Z, 0–9, and all 32 printable ASCII symbols, in the order of `ring_chars[]`: the common
+  ones first (`. , - _ ' ! ? @ # $ % & *`), then brackets and the rest. That covers names, searches and passwords.
+  The mode's name shows in the accent above the text.
+- **Starting mode:** an empty field opens in ABC for one letter, then switches to abc (a name's capital; a search is
+  case-insensitive anyway). A field with text opens in abc. MENU ends the one-letter capital.
+- **Wheel direction:** clockwise is forward whatever *Scrolling* is set to (USA-T08). Natural scrolling turns the
+  wheel round where the content moves under a fixed selection. Here the selection moves round a ring that stays
+  still, as on Line's Home, which B1-T38 left clockwise for the same reason.
+- **Long text:** in Line's 23 px font while it fits inside the ring, then in the 17 px one. Too wide for that too,
+  it shows the part round the cursor, as much as fits before it, with "…" where some is hidden.
+- **UTF-8:** the ring types ASCII. A delete or a cursor step takes a whole character, so *é* and other non-ASCII
+  characters already in the text stay as they were. Nothing typed goes past `buflen - 1` bytes; a full text ignores OK.
+- **Buttons don't leak:** the rest of a hold OK, and the release of the BACK that cancelled, are eaten
+  (`action_wait_for_release()`), so the screen under it doesn't take them as its own hold OK or BACK.
+- **The status bar:** turned on and drawn first, whatever the caller had (as PT-T15 does for the Pomodoro screen), then
+  off while the keyboard shows. A screen over it (the Pomodoro's return) redraws it on `ACTION_REDRAW`.
+- **Fonts and colours:** Line's, already in memory (`quaver_loaded_font()`): 17 px Inter on the ring and for the mode,
+  23 px Inter SemiBold for the text, 13 px Inter Medium Caps for the hint. Line's accent whatever the theme (as the
+  Pomodoro screen), its divider colour for the track, dark and light.
+- **Not done:** voice (stock spells each character with *Voice menus* on), morse input, and Hangul composition.
+
+Checked in the simulator: renaming a mix (*a|b:c\d #1 Café*: BACK took *é* whole, a digit typed after it saved as
+*…Café2*), *New Playlist…* from the Now Playing menu (empty, ABC then abc: *Road* made `/Playlists/Road.m3u8`), and a
+database search (*Win* found *Open Window*; Quaver's Music menu has no *Search*, so for this test only the sim's
+`tagnavi.config` had stock's *Search by… → Title* added). Holding BACK emptied a name without cancelling, then one
+press cancelled. 16 letters typed onto an 18-byte name in a 32-byte buffer stopped at 31 bytes. Each mode in dark and
+light, an empty field, and long text, in `screenshots/keyboard/`:
+
+| | abc | ABC | 123 | #+= |
+|---|---|---|---|---|
+| Line Dark | ![](screenshots/keyboard/line-dark-abc.png) | ![](screenshots/keyboard/line-dark-upper.png) | ![](screenshots/keyboard/line-dark-digits.png) | ![](screenshots/keyboard/line-dark-symbols.png) |
+| Line Light | ![](screenshots/keyboard/line-light-abc.png) | ![](screenshots/keyboard/line-light-upper.png) | ![](screenshots/keyboard/line-light-digits.png) | ![](screenshots/keyboard/line-light-symbols.png) |
+
+An empty field (ABC for its first letter): ![](screenshots/keyboard/line-dark-empty.png). Long text, in the smaller
+font with "…": ![](screenshots/keyboard/line-dark-long.png).
+
 ## Screenshots
 
 From the simulator (`tools/quaver-screenshots.sh build-sim`), in `screenshots/<style>/<mode>/`.
@@ -5068,7 +5127,7 @@ Mode's menu. Opening Sounds selects the mix that plays, or the one that played l
   `QUAVER_MIX_MAX_LAYERS` it's a toast (*A mix has 6 sounds at most*), the number from the `#define`. Once the mix has a
   first sound, a sound that `quaver_mix_layer_ok()` refuses is listed as *Brown noise (first sound only)* and picking it
   says so; a sound already in the mix says that. Any sound can be the first.
-- *Name: Mix 1*: the stock keyboard (`kbd_input()`, as Quaver's *New playlist* uses). A new mix is the first free
+- *Name: Mix 1*: the keyboard (`kbd_input()`, as Quaver's *New playlist* uses; the ring since B1-T82). A new mix is the first free
   *Mix N*. Spaces at the ends go; an empty name changes nothing; another mix's name (`quaver_mixes_name_taken()`,
   case ignored) is a toast.
 - *Save* (*Add a sound first* with no sounds). BACK with changes asks *Save this mix?*; No leaves it as it was.
