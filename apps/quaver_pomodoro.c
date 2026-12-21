@@ -42,6 +42,8 @@
  * - PT-T05: what the fade paused, while it's still paused, is resumed by
  *   the next timer's start, fading in from silence to the volume over
  *   FADE_IN_S seconds. Played, stopped or changed meanwhile: not.
+ * Whichever it is, the screen lights (quaver_screen_wake(), PT-T07), then
+ * goes off at the backlight timeout; Screen off and lock stays locked.
  *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
@@ -369,6 +371,7 @@ static void end_begin(void)
     if (pt.end != END_NONE && pt.end != END_CHIME)
         fade_done();    /* the last end's hold, still on: let go first */
     pt.end = END_NONE;
+    quaver_screen_wake();       /* PT-T07: in every end mode */
     if (how != QUAVER_POMODORO_END_FADE)
         chime_play();
     if (how == QUAVER_POMODORO_END_CHIME || !playing())

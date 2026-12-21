@@ -3778,6 +3778,13 @@ steps to the lowest over 10 s. The volume
 buttons move what it fades from. Then `audio_pause()`, and a second later letting go of the hold puts the
 kind's volume back. Paused or stopped during the fade, the volume comes back at once. Nothing playing: chime only.
 
+**The screen lights at the end** (PT-T07), in all three modes: `end_begin()` calls `quaver_screen_wake()`
+(`apps/action.c`), then the normal backlight timeout applies. With *Screen off and lock* the buttons **stay locked**:
+the backlight's ignore is lifted for that one `backlight_on()` and set again. It is only checked in `backlight_on()`,
+so the timeout still turns the screen off, and button presses still don't light it. The volume buttons work and POWER
+unlocks, as before. The wake counts as the screen having been lit for the next press. A press within the timeout then
+acts instead of only lighting the screen (UTL-T25), and POWER turns the screen off instead of just lighting it.
+
 `apps/quaver.h` has the contract for Home's row and the way back to the screen (POM-T02): `quaver_pomodoro_screen()`,
 `quaver_pomodoro_running()`, `quaver_pomodoro_tick()`. PT-T02 put it on Home and
 removed the temporary *Settings → Behaviour → Pomodoro* row; *Pomodoro end* stays there.
