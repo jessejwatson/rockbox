@@ -443,9 +443,9 @@ def sbs(mode):
 %%ac%%QF
 %%V(216,8,56,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%ar%%?cc<%%?St(time format)<%%cH|%%cl>:%%cM|>
-%%V(278,10,26,13,-)%%Vb(%(bg)s)
+%%V(278,8,26,13,-)%%Vb(%(bg)s)
 %%xd(B)
-%%V(281,13,16,7,-)%%Vb(%(bg)s)%%Vf(%(mute)s)
+%%V(281,11,16,7,-)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%bl(0,0,16,7,-,noborder)
 #
 # Home (B1-T35): its viewports, the whole card's text or (KM-T07) the

@@ -51,6 +51,18 @@ seconds tick.
 
 - **Header** (`.sbs`, top 30 px), as on Now Playing: the list title (`%Lt`) on the left once the large title has
   scrolled away, the clock, and the battery at x 278, in the secondary colour.
+  - **One centre line** (B1-T89): the title, the Pomodoro time and the clock are `13-Inter-MediumCaps` in viewports at
+    y 8, so their capitals and digits ink y 10–17 (centre 13.5). The battery (`battery.bmp`, 26×13) is at y 8, so it
+    spans 8–20 (centre 14), with its level bar at (281, 11). It was at y 10 (centre 16, 2.5 px low). An exact match
+    isn't possible: 8 px of digits have a half-pixel centre, 13 px of battery a whole one. The same numbers are in
+    Now Playing's header (`.wps`), the USB screen and every accent variant: the `.sbs` from
+    `tools/quaver-line-lists.py`, the `.wps` from the light one by `tools/quaver-skins.sh` and
+    `tools/quaver-accents.py`. Before and after, zoomed: `screenshots/header-align/` (Home, the Pomodoro, Now
+    Playing, a list and USB, each with the Pomodoro time in the middle where it runs).
+
+    | | Line Dark | Line Light |
+    |---|---|---|
+    | Before / after | ![](screenshots/header-align/line-dark-zoom.png) | ![](screenshots/header-align/line-light-zoom.png) |
 - **Lists** (B1-T34): the selection stays in the middle of the screen and the list moves past it, with the list's
   title large above the first item and jump buttons at the ends. See [Line lists](#line-lists).
 - **Now Playing** (`.wps`, its own header instead of the status bar): the big-time player (B1-T28), see
