@@ -2594,7 +2594,7 @@ the text with an accent cursor, and *HOLD OK FOR DONE*.
 | Wheel | Moves round the ring, clockwise forward (the wheel alone does) |
 | OK | Types the selected character at the cursor |
 | Hold OK | Done: the text as it is |
-| MENU | The next mode: **abc** → **ABC** → **123** → **#+=** → abc. The selection stays at the same angle, so space stays space |
+| MENU | The next mode: **abc** → **ABC** → **123** → **#+=** → abc. The selection stays at the same angle, so space stays space. In ABC once a capital is typed there, straight back to abc (B1-T87) |
 | BACK | Deletes the character before the cursor; held, it keeps deleting. With the text empty, a fresh press cancels (a hold that empties it doesn't) |
 | PREV / NEXT (rewind / skip) | Moves the cursor left / right; held, it repeats (B1-T85) |
 | VOL +/- | The volume, as everywhere else (B1-T85) |
@@ -2605,6 +2605,11 @@ the text with an accent cursor, and *HOLD OK FOR DONE*.
   The mode's name shows in the accent above the text.
 - **Starting mode:** an empty field opens in ABC for one letter, then switches to abc (a name's capital; a search is
   case-insensitive anyway). A field with text opens in abc. MENU ends the one-letter capital.
+- **ABC as a shift (B1-T87):** after a capital is typed in ABC, MENU goes straight back to abc rather than on to 123.
+  With none typed since ABC came, MENU carries on to 123, so digits and symbols are still two or three presses away.
+  Several capitals in a row stay in ABC until MENU (`upper_typed`, cleared on every mode change). The empty field's
+  one-letter capital already drops to abc by itself after its letter, so the two don't meet; a MENU before that
+  letter goes on to 123 as before. A capital deleted again still counts as typed. Space doesn't count.
 - **Wheel direction:** clockwise is forward whatever *Scrolling* is set to (USA-T08). Natural scrolling turns the
   wheel round where the content moves under a fixed selection. Here the selection moves round a ring that stays
   still, as on Line's Home, which B1-T38 left clockwise for the same reason.

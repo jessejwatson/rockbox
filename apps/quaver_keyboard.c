@@ -13,7 +13,9 @@
  *   OK            types the selected character at the cursor
  *   hold OK       done: the text as it is (0)
  *   MENU          the next mode: abc, ABC, 123, #+=, abc again; the
- *                 selection stays at the same angle (space stays space)
+ *                 selection stays at the same angle (space stays space).
+ *                 In ABC after a capital was typed there, straight back
+ *                 to abc, as a shift (B1-T87); with none typed, on to 123
  *   BACK          deletes the character before the cursor (held, it
  *                 repeats); with the text empty, a fresh press cancels
  *                 (-1, "Cancelled", as the stock keyboard's POWER)
@@ -94,6 +96,7 @@ static struct {
     int pos;            /* the cursor, in characters */
     int mode, sel;      /* the ring's mode and selected index */
     bool shift_once;    /* ABC for one letter (an empty field) */
+    bool upper_typed;   /* a capital typed since ABC came (B1-T87) */
 } ed;
 
 static int font_line(const char *path)
@@ -413,6 +416,7 @@ static void set_mode(int mode)
 {
     int n = count();
     ed.mode = mode;
+    ed.upper_typed = false;
     /* the same angle in the new ring, so space stays space */
     int m = count();
     ed.sel = (ed.sel * m + n / 2) / n % m;
@@ -428,10 +432,14 @@ static void type_selected(void)
     memmove(ed.text + at + 1, ed.text + at, len - at + 1);
     ed.text[at] = c;
     ed.pos++;
-    if (ed.shift_once && ed.mode == MODE_UPPER && c != ' ')
+    if (ed.mode == MODE_UPPER && c != ' ')
     {
-        ed.shift_once = false;
-        set_mode(MODE_LOWER);
+        ed.upper_typed = true;
+        if (ed.shift_once)
+        {
+            ed.shift_once = false;
+            set_mode(MODE_LOWER);
+        }
     }
 }
 
@@ -458,6 +466,7 @@ int quaver_kbd_input(char *text, int buflen)
     ed.pos = utf8length((const unsigned char *)text);
     ed.shift_once = !text[0];
     ed.mode = ed.shift_once ? MODE_UPPER : MODE_LOWER;
+    ed.upper_typed = false;
     ed.sel = 1;
 
     look();
@@ -511,8 +520,13 @@ int quaver_kbd_input(char *text, int buflen)
                 done = true;
                 break;
             case ACTION_KBD_PAGE_FLIP:      /* MENU */
+                /* B1-T87: capitals typed, MENU is back to abc at once
+                 * (like a shift); none yet, it goes on to 123 */
+                if (ed.mode == MODE_UPPER && ed.upper_typed)
+                    set_mode(MODE_LOWER);
+                else
+                    set_mode((ed.mode + 1) % MODES);
                 ed.shift_once = false;
-                set_mode((ed.mode + 1) % MODES);
                 break;
             case ACTION_KBD_BACKSPACE:      /* BACK, and held */
             {

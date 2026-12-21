@@ -360,7 +360,8 @@ Wherever you type (a mix's name, a new playlist, a search), the letters sit roun
 
 - **Wheel:** moves round the ring (clockwise goes forward). **OK** types the highlighted character.
 - **MENU:** switches between lower case (*abc*), capitals (*ABC*), digits (*123*) and symbols (*#+=*). The mode shows
-  above the text. An empty box starts with a capital for the first letter.
+  above the text. After you type a capital, one MENU press goes straight back to lower case. An empty box starts with a
+  capital for the first letter.
 - **BACK:** deletes the last character; hold it to delete more. With nothing typed, BACK cancels.
 - **Hold OK:** done.
 - **Rewind and skip:** move the cursor left and right (hold to keep moving), to type or delete in the middle.
