@@ -4109,7 +4109,7 @@ in the accent, empty dashes in Line's divider colour. In the middle is the time 
 baseline, because *1:30:00* in the big digits is wider than the ring. *POMODORO* goes under it in
 `13-Inter-MediumCaps`, or *PAUSED* in the accent. Fonts are found loaded, as the picker's are (B1-T31). **Setting:**
 the wheel and PREV/NEXT step 5 min, from 5 min to the maximum, and the ring shows the time's place in that range. The
-maximum is *Settings → Behaviour → Pomodoro maximum* (PT-T06, `pomodoro maximum`, minutes: 30 min to 6 h in 30 min
+maximum is *Settings → Behaviour → Pomodoro → Maximum* (B1-T90; *Pomodoro maximum* before) (PT-T06, `pomodoro maximum`, minutes: 30 min to 6 h in 30 min
 steps, 2 h at first (PT-T11; 2 h 30 min before); `quaver_pomodoro_max_mins()`). Choosing it lower than the last time started lowers that
 time to it (the setting's callback, on OK). Like any setting at its default it isn't written to `config.cfg`, so a
 player that never changed it gets the new default; a last time started over it opens at the maximum. It opens at
@@ -4157,7 +4157,7 @@ when `get_action()` is called, and Now Playing waits in `get_action(TIMEOUT_BLOC
 interrupt context, does nothing but compare ticks) posts an empty `BUTTON_NONE` to the button queue once the time
 is up, and every 200 ms while the end runs. `get_action()` returns `ACTION_NONE`, the next call sends the update, and
 the end runs on time with the screen off and nothing pressed. In the simulator it was 0–1 ticks late. What happens
-is *Settings → Behaviour → Pomodoro end* (`pomodoro end`):
+is *Settings → Behaviour → Pomodoro → End* (B1-T90; *Pomodoro end* before) (`pomodoro end`):
 
 - **Chime and fade music** (the default): the chime over the music ducked, then once it has rung (3.2 s), the fade
   from there.
@@ -5581,3 +5581,47 @@ zip in Downloads. Without `--sums`, `firmware.LocalSums` takes:
 Only if neither works does it fail. The error says which release the file next to the zip belongs to and gives the
 exact URL to download. A browser's `(1)` in the zip's own name is ignored when it's looked up in the sums
 (`ReleaseName`).
+
+## Settings: Behaviour in groups (B1-T90)
+
+User: *"I've noticed a lot of settings in Behaviour. I'd like to group these better. For example, all Pomodoro settings
+go in Behaviour > Pomodoro."* Behaviour had grown to 14 rows. Now it has 7:
+
+| Behaviour | Inside |
+|---|---|
+| Resume on Power On | |
+| Sleep Timer | |
+| **Pomodoro** ▸ | End · Maximum · Keep screen on |
+| **Screen** ▸ | Brightness · Timeout |
+| **Power & battery** ▸ | Auto Power Off · Power Button · Battery Care ▸ (Charge Limit · Status, unchanged) |
+| **Lists & scrolling** ▸ | Scrolling · List Wraparound · Jump Letter |
+| Date & Time | |
+
+- **Sub-menus** are `MAKE_MENU`s in `apps/menus/main_menu.c`, like Battery Care already was. A sub-menu row looks like
+  any other row: Quaver's Line lists have no chevron (Settings' own Appearance, Behaviour… have none).
+- **The settings are unchanged:** their ids, values, defaults and config names. Only where their rows are, and five
+  labels: inside a group an item drops the group's word (*End*, not *Pomodoro end*; *Timeout*, not *Screen Timeout*).
+  Those five strings (`LANG_QUAVER_POMODORO_END`, `_MAX`, `_KEEP_ON`, `LANG_QUAVER_SCREEN_BRIGHTNESS`, `_TIMEOUT`) are
+  used only by these rows, so their text changed in place. Three titles are new (`LANG_QUAVER_SCREEN`,
+  `_POWER_BATTERY`, `_LISTS_SCROLLING`); Pomodoro reuses Home's `LANG_QUAVER_POMODORO`.
+- **Hold OK's hint** (B1-T83) is unchanged: it marks setting rows (`MT_SETTING`), so the rows inside the groups that
+  had it still do (*End*, *Charge Limit*…). The group rows, like any sub-menu, have none.
+
+| | Behaviour | Pomodoro | Screen | Power & battery | Lists & scrolling |
+|---|---|---|---|---|---|
+| Dark | ![](screenshots/behaviour/dark-behaviour.png) | ![](screenshots/behaviour/dark-pomodoro.png) | ![](screenshots/behaviour/dark-screen.png) | ![](screenshots/behaviour/dark-power.png) | ![](screenshots/behaviour/dark-lists.png) |
+| Light | ![](screenshots/behaviour/light-behaviour.png) | ![](screenshots/behaviour/light-pomodoro.png) | ![](screenshots/behaviour/light-screen.png) | ![](screenshots/behaviour/light-power.png) | ![](screenshots/behaviour/light-lists.png) |
+
+**The companion** (`internal/devsettings/spec.go`) lists the same groups in the same order: sections *Behaviour*
+(Resume on Power On), *Behaviour › Pomodoro*, *› Screen*, *› Power & battery*, *› Lists & scrolling*, with the
+player's short labels, in the terminal UI's Player settings and `quaver settings`. Where a label stands alone (a
+`quaver settings set` confirmation, a validation error, "kept the player's newer …"), `Item.Title()` adds its group:
+*Pomodoro › Maximum: 1h*. Keys and config names are unchanged, so `quaver settings set pomodoro-max 1h` still works.
+`TestBehaviourGroups` holds the order.
+
+**Checked** in the simulator, dark and light:
+- Behaviour shows the seven rows, and each group its items.
+- *End* opens its three choices, and *Timeout* its list.
+- *Battery Care* opens from inside Power & battery.
+- Jump Letter changed from its new place is kept after a restart.
+

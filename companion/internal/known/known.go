@@ -61,7 +61,7 @@ type Kept struct {
 func (k Kept) String() string {
 	label, player := k.Name, k.Player
 	if it, ok := devsettings.LookupItem(k.Name); ok {
-		label = it.Label
+		label = it.Title() // B1-T90: "Pomodoro › End", not "End"
 		if player != "" {
 			player = it.Show(player)
 		}

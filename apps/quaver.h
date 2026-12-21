@@ -154,9 +154,9 @@ enum quaver_theme {
     QUAVER_THEME_COUNT
 };
 
-/* Settings > Behaviour > Scrolling (USA-T08). Natural turns the wheel's
- * direction round in lists and menus (apps/action.c). "theme", the default
- * and never offered in the menu, was "follow the theme" (Natural for
+/* Settings > Behaviour > Lists & scrolling > Scrolling (USA-T08). Natural
+ * turns the wheel's direction round in lists and menus (apps/action.c).
+ * "theme", the default and never offered in the menu, was "follow the theme" (Natural for
  * Orbit, Standard for Line), then Natural in every theme (B1-T32); since
  * B1-T76 it means Standard in every theme. Picking a value keeps it. */
 #define QUAVER_SCROLLINGS "theme,natural,standard" /* cfg values, enum order */
@@ -255,9 +255,9 @@ void quaver_default_shortcuts(const char *path);
 
 /* Controls (docs/quaver/USING.md, "Controls") */
 
-/* quaver: power button (USA-T09). Settings > Behaviour > Power button,
- * what a short press of POWER does ("power button" in config.cfg). Holding
- * POWER powers off whatever it is. apps/action.c. */
+/* quaver: power button (USA-T09). Settings > Behaviour > Power & battery >
+ * Power Button, what a short press of POWER does ("power button" in
+ * config.cfg). Holding POWER powers off whatever it is. apps/action.c. */
 enum quaver_power_button {
     QUAVER_POWER_LOCK = 0,          /* lock the buttons (stock keylock) */
     QUAVER_POWER_SCREEN_OFF,        /* screen off, any button lights it */
@@ -307,7 +307,7 @@ int quaver_sleep_screen(void);             /* the menu item's function */
  * screen (set, start, pause, stop); returns when the user leaves, the
  * timer still running. running: a timer is running or paused. tick: from
  * quaver_action_update(), runs its end (the chime, the fade; Settings >
- * Behaviour > Pomodoro end). A tick task wakes the UI thread for the end
+ * Behaviour > Pomodoro > End). A tick task wakes the UI thread for the end
  * with nothing pressed. */
 enum quaver_pomodoro_end {
     QUAVER_POMODORO_END_CHIME_FADE = 0, /* default */
@@ -318,8 +318,8 @@ enum quaver_pomodoro_end {
 void quaver_pomodoro_screen(void);   /* opens the screen; returns when the user leaves */
 bool quaver_pomodoro_running(void);  /* a timer is running or paused */
 void quaver_pomodoro_tick(void);     /* call from quaver_action_update(); handles the end */
-/* PT-T06: the dial's maximum in minutes (Settings > Behaviour > Pomodoro
- * maximum, 30..360 in 30s, 120 by default); the dial runs 5 min to it */
+/* PT-T06: the dial's maximum in minutes (Settings > Behaviour > Pomodoro >
+ * Maximum, 30..360 in 30s, 120 by default); the dial runs 5 min to it */
 int quaver_pomodoro_max_mins(void);
 /* the setting's formatter ("2h 30min") and callback (the time last started
  * clamped to it) */

@@ -280,7 +280,7 @@ func deviceName(mount string) string {
 
 func label(name string) string {
 	if it, ok := devsettings.LookupItem(name); ok {
-		return it.Label
+		return it.Title() // B1-T90: "Pomodoro › Maximum"
 	}
 	return name
 }

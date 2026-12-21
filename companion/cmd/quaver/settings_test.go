@@ -63,7 +63,7 @@ func TestSettingsCommand(t *testing.T) {
 	if out := must("get", "pomodoro-max"); out != "2h (default)\n" {
 		t.Fatalf("%q", out)
 	}
-	if out := must("set", "pomodoro-max", "1h"); !strings.Contains(out, "Pomodoro maximum: 1h (pending") {
+	if out := must("set", "pomodoro-max", "1h"); !strings.Contains(out, "Pomodoro › Maximum: 1h (pending") {
 		t.Fatal(out)
 	}
 	if _, err := run("set", "pomodoro-max", "45"); err == nil {
@@ -71,7 +71,7 @@ func TestSettingsCommand(t *testing.T) {
 	}
 	out := must()
 	for _, want := range []string{"Kitchen", "Appearance", "Light / Dark", "Theme", "Orbit  (pending)", "Behaviour",
-		"Screen Timeout", "Resume on Power On", "Sound", "ReplayGain", "Advanced (Rockbox names)", "shuffle", "/.rockbox/wps/x.wps",
+		"Behaviour › Screen", "Timeout", "Resume on Power On", "Sound", "ReplayGain", "Advanced (Rockbox names)", "shuffle", "/.rockbox/wps/x.wps",
 		"pending: the player applies"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("list has no %q:\n%s", want, out)

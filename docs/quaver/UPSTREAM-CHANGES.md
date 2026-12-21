@@ -275,6 +275,7 @@ self-contained.
 | `firmware/target/mips/ingenic_x1000/erosqnative/power-erosqnative.c` | B-T01 | `gpio_init_hw4()`: the Bluetooth UART's four pins (PC10-13) set as inputs at boot, so UART0's idle-high TX doesn't feed the unpowered chip; `bt-erosqnative.c` gives them back to the UART while Bluetooth is on |
 | `apps/debug_menu.c` | B-T01 | With `QUAVER_BLUETOOTH` (not the sim): *Bluetooth test*, the last debug item, listed only when `/.rockbox/bluetooth/test` exists. It powers the controller, loads the patch, shows its version, address and name and nearby devices, powers it off, and logs every HCI packet to `/.rockbox/bluetooth/test-log.txt` |
 | `tools/buildzip.pl` | B-T01 | erosqnative, in a build with `QUAVER_BLUETOOTH` (from the Makefile's exported `EXTRA_DEFINES`): copies `bluetooth/` (the patch, its licence, its README) to `.rockbox/bluetooth/`. Normal zips carry none of it |
+| `apps/menus/main_menu.c` | B1-T90 | *Settings → Behaviour* grouped: Resume on Power On, Sleep Timer, *Pomodoro* (End, Maximum, Keep screen on), *Screen* (Brightness, Timeout), *Power & battery* (Auto Power Off, Power Button, Battery Care), *Lists & scrolling* (Scrolling, List Wraparound, Jump Letter), Date & Time: four new `MAKE_MENU`s, the items unchanged |
 
 ## Known issues
 

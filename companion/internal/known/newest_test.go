@@ -56,7 +56,7 @@ func TestNewestPlayerWins(t *testing.T) {
 	if len(a.Kept) != 1 || a.Kept[0].Name != "backlight timeout" || a.Kept[0].Player != "60" || a.Kept[0].Computer != "30" {
 		t.Fatalf("kept: %+v", a.Kept)
 	}
-	if !strings.Contains(a.Note, "1 player setting") || !strings.Contains(a.Note, "Kept the player's newer Screen Timeout") {
+	if !strings.Contains(a.Note, "1 player setting") || !strings.Contains(a.Note, "Kept the player's newer Screen › Timeout") {
 		t.Fatalf("note: %q", a.Note)
 	}
 	q := queued(t, mount)
@@ -106,7 +106,7 @@ func TestNewestDefaults(t *testing.T) {
 	if len(a.Kept) != 2 {
 		t.Fatalf("kept: %+v", a.Kept)
 	}
-	if got := KeptSummary(a.Kept); got != "Kept the player's newer Theme (Line) and Screen Timeout (its default)" {
+	if got := KeptSummary(a.Kept); got != "Kept the player's newer Theme (Line) and Screen › Timeout (its default)" {
 		t.Fatal(got)
 	}
 	if q := queued(t, mount); len(q) != 0 {

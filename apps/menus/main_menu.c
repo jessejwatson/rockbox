@@ -619,21 +619,33 @@ MENUITEM_SETTING(quaver_pomodoro_max_item, &global_settings.quaver_pomodoro_max,
 MENUITEM_SETTING(quaver_pomodoro_keep_on_item, &global_settings.quaver_pomodoro_keep_on, NULL);
 /* quaver: List Wraparound (B1-T32), stock's setting, Off by default */
 MENUITEM_SETTING(quaver_wraparound_item, &global_settings.list_wraparound, NULL);
-MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
-          &quaver_resume_item,
+/* quaver (B1-T90): Behaviour's items grouped into sub-menus, like Battery
+ * Care; the settings themselves (ids, values, defaults, config names) are
+ * unchanged. Inside a group an item drops the group's word ("End", not
+ * "Pomodoro end"): the labels in english.lang are only used here. */
+MAKE_MENU(quaver_pomodoro_menu, ID2P(LANG_QUAVER_POMODORO), NULL, Icon_NOICON,
+          &quaver_pomodoro_end_item /* PT-T01 */,
+          &quaver_pomodoro_max_item /* PT-T06 */,
+          &quaver_pomodoro_keep_on_item /* PT-T16 */);
+MAKE_MENU(quaver_screen_menu, ID2P(LANG_QUAVER_SCREEN), NULL, Icon_NOICON,
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
           &quaver_brightness_item,
 #endif
-          &quaver_backlight_item, &quaver_poweroff_item, &quaver_sleep_item,
-          &quaver_pomodoro_end_item /* PT-T01 */,
-          &quaver_pomodoro_max_item /* PT-T06 */,
-          &quaver_pomodoro_keep_on_item /* PT-T16 */,
-#if CONFIG_RTC
-          &quaver_timedate_item,
-#endif
-          &quaver_scrolling_item, &quaver_wraparound_item, &quaver_jump_letter_item,
+          &quaver_backlight_item);
+MAKE_MENU(quaver_power_menu, ID2P(LANG_QUAVER_POWER_BATTERY), NULL, Icon_NOICON,
+          &quaver_poweroff_item,
           &quaver_power_button_item /* quaver: power button (USA-T09) */,
           &quaver_battery_care_menu /* quaver: DB-T09 */);
+MAKE_MENU(quaver_lists_menu, ID2P(LANG_QUAVER_LISTS_SCROLLING), NULL, Icon_NOICON,
+          &quaver_scrolling_item, &quaver_wraparound_item, &quaver_jump_letter_item);
+MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
+          &quaver_resume_item, &quaver_sleep_item,
+          &quaver_pomodoro_menu, &quaver_screen_menu, &quaver_power_menu,
+          &quaver_lists_menu
+#if CONFIG_RTC
+          , &quaver_timedate_item
+#endif
+          );
 
 /* --- About: version, model, storage, battery --- */
 static int quaver_about(void)
