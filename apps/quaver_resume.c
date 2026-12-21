@@ -711,6 +711,7 @@ void quaver_resume_track_finish(const struct track_event *ev)
 /* The episode that plays (apps/quaver_podcasts.c, as it starts) */
 void quaver_resume_episode_started(const char *path)
 {
+    path = quaver_path_unvolumed(path); /* SM-T09: as Podcasts keys it */
     load();
     if (!strcmp(path, episode) || quaver_is_sound(path)) /* SFS-T11 */
         return;

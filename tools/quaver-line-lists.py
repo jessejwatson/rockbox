@@ -137,8 +137,10 @@ def font_width(name, text):
 HOME = '%if(%Lt,=,Quaver)'
 # SFS-T09: the track is a sound, a file right in /Sounds (as quaver_is_sound()):
 # the card's text is then the firmware's (apps/quaver_home.c), its name as the
-# Sounds screen shows it, which the skin can't make from a file name
-SOUND = '%and(%if(%d(1),=,Sounds),%if(%d(2),<,1))'
+# Sounds screen shows it, which the skin can't make from a file name. SM-T09:
+# or right in a volume's /Sounds: once dircache is built the playlist spells
+# it "/<microSD0>/Sounds/x", and %d(2) is then "<microSD0>"
+SOUND = '%and(%if(%d(1),=,Sounds),%or(%if(%d(2),<,1),%if(%ss(0,1,%d(2)),=,<)))'
 NOT_HOME = '%if(%Lt,!=,Quaver)'
 
 

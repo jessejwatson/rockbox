@@ -623,13 +623,12 @@ static void thread(void)
     }
 }
 
-/* SM-T06: the same file as the first layer's: its path, or ending in it
- * after a volume's prefix ("/<0>/Sounds/..."), case aside (FAT's) */
+/* SM-T06: the same file as the first layer's: case aside (FAT's), and
+ * after a volume's prefix (SM-T09: dircache's "/<microSD0>/Sounds/...") */
 static bool is_layer0(const char *path)
 {
-    size_t n = strlen(path), m = strlen(layer0);
-    return n >= m && !strcasecmp(path + n - m, layer0) &&
-           (n == m || path[n - m - 1] == '>');
+    return !strcasecmp(quaver_path_unvolumed(path),
+                       quaver_path_unvolumed(layer0));
 }
 
 /* In the audio thread: a track that isn't layer 0's file ends the mix */
