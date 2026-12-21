@@ -88,6 +88,9 @@ quaver_mixes.c /* quaver: Sound Mixes, the saved mixes (SM-T02) */
 quaver_keyboard.c /* quaver: the ring keyboard (B1-T82) */
 #ifdef QUAVER_BLUETOOTH
 quaver_bt_ui.c /* quaver: Settings → Bluetooth, the screen (B-T02) */
+quaver_bt_devices.c /* quaver: pairing, remembered devices, reconnect (B-T07) */
+quaver_bt_snoop.c /* quaver: the Bluetooth debug log, btsnoop (B-T07) */
+quaver_bt_fakegap.c /* quaver: the sim's simulated stack (B-T07) */
 #endif
 #endif
 status.c
