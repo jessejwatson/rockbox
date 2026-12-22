@@ -16,11 +16,11 @@ func TestFeelingAndName(t *testing.T) {
 	v := View{FeedNames: map[string]string{"https://www.abc.net.au/news/feed/51120/rss.xml": "ABC News"}}
 	for key, want := range map[string]string{
 		"artist:Big Thief": "Big Thief (artist)", "genre:Folk": "Folk (genre)",
-		"feed:https://www.abc.net.au/news/feed/51120/rss.xml": "ABC News (feed)",
-		"feed:https://www.theguardian.com/au/rss":             "theguardian.com (feed)",
-		"feed:not a url": "not a url (feed)",
-		"cat:crypto":     "crypto (topic)",
-		"word:budget":    "“budget” (word)",
+		"feed:https://www.abc.net.au/news/feed/51120/rss.xml": "stories from ABC News",
+		"feed:https://www.theguardian.com/au/rss":             "stories from theguardian.com",
+		"feed:not a url": "stories from not a url",
+		"cat:crypto":     "crypto stories",
+		"word:budget":    "stories with “budget” in the headline",
 		"other:a:b":      "a:b (other)", "crypto": "crypto", "cat:": "cat:",
 	} {
 		if got := v.Name(key); got != want {
@@ -42,7 +42,7 @@ func TestLines(t *testing.T) {
 	for _, l := range p.Lines(SectionNews, t0.Add(HalfLife), View{}) {
 		got = append(got, l.Name+"="+l.Text())
 	}
-	if strings.Join(got, "|") != "abc.example (feed)=liked|crypto (topic)=skipped|“budget” (word)=disliked (set by you)" {
+	if strings.Join(got, "|") != "stories from abc.example=liked|crypto stories=skipped|stories with “budget” in the headline=disliked (set by you)" {
 		t.Errorf("news %q", got)
 	}
 	if l := p.Lines(SectionNews, t0.Add(HalfLife), View{})[1]; l.Value != -2 || l.Reason != "skipped 9 of 10 crypto stories" {
@@ -73,5 +73,23 @@ func TestSectionOf(t *testing.T) {
 	}
 	if _, err := SectionOf("weather"); err == nil {
 		t.Error("weather")
+	}
+}
+
+// BSA-T14: the learned screen's news names are NewsKeys' own labels.
+func TestNewsKeyLabelIsNewsKeys(t *testing.T) {
+	for _, k := range NewsKeys("https://abc.example/rss", "ABC News", []string{"Crypto", "World News"}, "Budget surplus surprises Treasury") {
+		got, ok := NewsKeyLabel(k.Key, "ABC News")
+		if !ok || got != k.Label {
+			t.Errorf("NewsKeyLabel(%q) = %q, %v; want %q", k.Key, got, ok, k.Label)
+		}
+	}
+	for _, key := range []string{"artist:Big Thief", "feed:", "plain"} {
+		if got, ok := NewsKeyLabel(key, ""); ok {
+			t.Errorf("NewsKeyLabel(%q) = %q, true; want not a news key", key, got)
+		}
+	}
+	if got, _ := NewsKeyLabel("word:the", ""); got != "word:the" {
+		t.Errorf("a word NewsKeys drops: %q, want the key", got)
 	}
 }

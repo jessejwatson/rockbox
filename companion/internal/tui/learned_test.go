@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"quaver/internal/briefing"
 	"quaver/internal/briefing/learn"
 )
@@ -92,9 +94,9 @@ func TestLearnedLists(t *testing.T) {
 	for _, want := range []string{
 		"What Quaver has learned",
 		"learns only from the Daily Briefing and the music played after it",
-		"News", "ABC News (feed)", "liked  listened to 7 of 8 stories from ABC News",
-		"theguardian.com (feed)",
-		"crypto (topic)", "skipped  skipped 9 of 10 crypto stories",
+		"News", "stories from ABC News", "liked  listened to 7 of 8 stories from ABC News",
+		"stories from theguardian.com",
+		"crypto stories", "skipped  skipped 9 of 10 crypto stories",
 		"… and 1 more, nearer neutral",
 		"Clothing", "A jacket below", "15 °C  too cold at 16", "Layers when the day swings by", "10 °C (the default)", "40% (the default)",
 		"After-the-briefing music", "Big Thief (artist)", "liked  played 3 of 3 after-briefing tracks by Big Thief to the end",
@@ -125,7 +127,7 @@ func TestLearnedListsTheTopAndBottomFew(t *testing.T) {
 	p.Save(f.card)
 	openLearned(t, m)
 	v := plain(m.View())
-	for _, want := range []string{"liked11", "liked04", "skipped11", "skipped04", "“mine” (word)", "neutral (set by you)", "… and 8 more"} {
+	for _, want := range []string{"liked11", "liked04", "skipped11", "skipped04", "stories with “mine” in the headline", "neutral (set by you)", "… and 8 more"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("no %q:\n%s", want, v)
 		}
@@ -164,7 +166,7 @@ func TestLearnedManualSetAndClear(t *testing.T) {
 	if sc == nil || !sc.Manual || sc.Value != learn.ManualLike {
 		t.Fatalf("liked: %+v", sc)
 	}
-	if !strings.Contains(plain(m.View()), "crypto (topic): liked, yours") {
+	if !strings.Contains(plain(m.View()), "crypto stories: liked, yours") {
 		t.Error(plain(m.View()))
 	}
 	// learning leaves it
@@ -311,5 +313,93 @@ func TestLearnedNewerFileIsLeft(t *testing.T) {
 	bpress(t, m, "R", "y", "l")
 	if b, _ := os.ReadFile(path); string(b) != `{"version": 9}` {
 		t.Error("a newer file was changed")
+	}
+}
+
+// longWordPrefs: a headline word's label is long (BSA-T14's NewsKey.Label),
+// and so is its reason.
+const longWord = "stories with “infrastructure” in the headline"
+const longReason = "listened to 5 of 6 stories with “infrastructure” in the headline"
+
+func longWordPrefs(t *testing.T, m *Model, card, reason string) {
+	t.Helper()
+	p := learn.New()
+	p.News.Bump("word:infrastructure", 2, reason, m.env.Now())
+	p.News.Bump("cat:crypto", -4, "skipped 9 of 10 crypto stories", m.env.Now())
+	if err := p.Save(card); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// learnedRow is the view's line holding text.
+func learnedRow(t *testing.T, v, text string) string {
+	t.Helper()
+	for _, l := range strings.Split(v, "\n") {
+		if strings.Contains(l, text) {
+			return l
+		}
+	}
+	t.Fatalf("no line with %q:\n%s", text, v)
+	return ""
+}
+
+// BSA-T14: the name column is as wide as the longest name (34 to 48), so a
+// long label is whole and the feelings line up.
+func TestLearnedNameColumnFitsTheLongest(t *testing.T) {
+	m, f := newBriefingModel(t) // 110 columns
+	longWordPrefs(t, m, f.card, "listened to 5 of 6 of them")
+	openLearned(t, m)
+	v := plain(m.View())
+	long, crypto := learnedRow(t, v, longWord), learnedRow(t, v, "crypto stories")
+	at := func(l, s string) int { return len([]rune(l[:strings.Index(l, s)])) }
+	if at(long, "liked") != at(crypto, "skipped") {
+		t.Errorf("the feelings don't line up:\n%s\n%s", long, crypto)
+	}
+	if !strings.Contains(long, "liked  listened to 5 of 6 of them") {
+		t.Errorf("the reason is cut at 110 columns:\n%s", long)
+	}
+	if strings.Contains(v, longWord+": ") {
+		t.Errorf("the full name shown though nothing is cut:\n%s", v)
+	}
+}
+
+// BSA-T14: at 80 columns a row fits, the name giving way first; what's liked
+// or skipped is whole, and the line under the list shows the cut row whole.
+func TestLearnedAt80Columns(t *testing.T) {
+	m, f := newBriefingModel(t)
+	longWordPrefs(t, m, f.card, longReason)
+	s := openLearned(t, m)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
+	toLine(t, m, s, "infrastructure")
+	v := plain(m.View())
+	for _, l := range strings.Split(v, "\n") {
+		if strings.Contains(l, "stories") && len([]rune(strings.TrimRight(l, " "))) > 80 {
+			t.Errorf("a row is wider than 80 columns (%d):\n%s", len([]rune(l)), l)
+		}
+	}
+	row := learnedRow(t, v, "› stories with")
+	if strings.Contains(row, longWord) || !strings.Contains(row, "… liked") {
+		t.Errorf("the name isn't the part cut, or liked is:\n%s", row)
+	}
+	if !strings.Contains(learnedRow(t, v, "crypto"), "skipped  skipped 9 of 10 crypto stories") {
+		t.Errorf("a short row lost its reason:\n%s", v)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(v), " "), longWord+": liked ("+longReason+")") {
+		t.Errorf("the cut row isn't shown whole under the list:\n%s", v)
+	}
+	if !strings.Contains(v, "Sunscreen from UV index ") {
+		t.Errorf("a short name is cut for a reason:\n%s", v)
+	}
+
+	// narrower still: below 34, what's liked or skipped is still whole
+	m.Update(tea.WindowSizeMsg{Width: 50, Height: 40})
+	v = plain(m.View())
+	for _, l := range strings.Split(v, "\n") {
+		if strings.Contains(l, "stories") && !strings.Contains(l, longWord) && len([]rune(strings.TrimRight(l, " "))) > 50 {
+			t.Errorf("a row is wider than 50 columns (%d):\n%s", len([]rune(l)), l)
+		}
+	}
+	if !strings.Contains(learnedRow(t, v, "crypto"), " skipped") || !strings.Contains(learnedRow(t, v, "› stories"), " liked") {
+		t.Errorf("liked or skipped cut at 50 columns:\n%s", v)
 	}
 }

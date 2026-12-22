@@ -5357,9 +5357,11 @@ from the Briefing screen (`tui/learned.go`), and `quaver briefing learned` (`cmd
 - `Preferences.Lines(section, now, view)` is one section as lines: name, value, feeling, reason, and whether it's
   manual or a default. The `View` carries what the names need from `briefing.yaml`.
 - **News and music:** every key, most liked first.
-  - **News keys (BSA-T06):** `feed:<url>` reads as the feed's title in `briefing.yaml` (the section with that `url`),
-    else its host, for example "ABC News (feed)" or "theguardian.com (feed)". `cat:<category>` reads "crypto (topic)",
-    and `word:<word>` reads "“budget” (word)".
+  - **News keys (BSA-T06):** in `NewsKey.Label`'s words, the same as the learner's reasons (BSA-T14:
+    `learn.NewsKeyLabel` words a key through `NewsKeys` itself). `feed:<url>` reads "stories from" the feed's title in
+    `briefing.yaml` (the section with that `url`), else its host: "stories from ABC News", "stories from
+    theguardian.com". `cat:<category>` reads "crypto stories", and `word:<word>` "stories with “budget” in the
+    headline".
   - **Music keys (BSA-T08):** "Big Thief (artist)", "… (album)", "… (genre)".
   - **Any other key:** `kind:value` reads "value (kind)", and a key without a kind is shown as it is.
   - A score of +0.5 or more (faded to now) is *liked*, −0.5 or less *skipped*, and between them *neutral*.
@@ -5370,6 +5372,10 @@ from the Briefing screen (`tui/learned.go`), and `quaver briefing learned` (`cmd
   doesn't know are listed after.
 
 **The screen.**
+- **The name column** (BSA-T14) is as wide as the longest name shown, 34 to 48. On a narrow terminal the whole column
+  gives way first, back to 34, so the rows stay lined up; then each row's reason is cut. It goes below 34 (down to
+  16) only to keep what's liked or skipped whole, which is never cut. When the row under the cursor is cut, it's shown
+  whole under the list. `quaver briefing learned` sizes its column the same way and never cuts.
 - **What it lists:** in each group, the eight most liked, every manual line, then the eight most skipped (the most
   skipped first). A count says how many neutral or further-down lines aren't shown; the CLI lists all.
 - **Setting a line:** `l`, `n` and `d` store `Manual` with `ManualLike` (+5), `ManualNeutral` (0) or `ManualDislike`

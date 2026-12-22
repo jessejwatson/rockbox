@@ -336,7 +336,10 @@ func (s *learnedScreen) view(m *Model) string {
 		b.WriteString(sAccent.Render("  "+s.note) + "\n")
 	}
 	group := ""
-	for i, r := range s.rows(m) {
+	rs := s.rows(m)
+	nameW := learnedNameWidth(rs, learnedRoom(m))
+	full := ""
+	for i, r := range rs {
 		if r.group != group {
 			group = r.group
 			b.WriteString(sSection.Render(group) + "\n")
@@ -350,9 +353,22 @@ func (s *learnedScreen) view(m *Model) string {
 		case "all":
 			line = sAccent.Render("Reset all") + sDim.Render("  forget everything learned, yours too")
 		default:
-			line = learnedLine(r.line)
+			var clipped bool
+			line, clipped = learnedLine(r.line, nameW, learnedRoom(m))
+			if clipped && i == s.cursor {
+				full = r.line.Name + ": " + r.line.Text()
+				if r.line.Reason != "" && !r.line.Manual {
+					full += " (" + r.line.Reason + ")"
+				}
+			}
 		}
 		b.WriteString(row(i == s.cursor, line))
+	}
+	if full != "" { // the row the cursor is on, whole, as the screen cut it
+		if room := learnedRoom(m); room > 0 {
+			full = wrap(full, room)
+		}
+		b.WriteString("\n" + sText.Render(indent(full, "  ")) + "\n")
 	}
 	if s.confirm != "" {
 		b.WriteString("\n" + sAccent.Render(fmt.Sprintf("  Reset %s? y to reset, any other key keeps it.", groupTitle(s.confirm))) + "\n")
@@ -360,17 +376,85 @@ func (s *learnedScreen) view(m *Model) string {
 	return b.String()
 }
 
-func learnedLine(l learn.Line) string {
-	v := l.Text()
+// The name column (BSA-T14): as wide as the longest name shown, from
+// learnedNameMin to learnedNameMax. On a narrow terminal the whole column
+// gives way first (so the rows still line up), back to learnedNameMin for
+// the reasons; then each row's reason is cut to what's left. Only to keep
+// what's liked or skipped whole, which is never cut, does it go below that,
+// to learnedNameFloor.
+const (
+	learnedNameMin   = 34
+	learnedNameMax   = 48
+	learnedNameFloor = 16
+	learnedReasonMax = 60
+)
+
+// learnedNameWidth is the name column's width for these rows within room
+// (0: no limit).
+func learnedNameWidth(rs []lrow, room int) int {
+	w, text, reason := learnedNameMin, 0, 0
+	for _, r := range rs {
+		if r.kind != "line" {
+			continue
+		}
+		w = max(w, len([]rune(r.line.Name)))
+		text = max(text, len([]rune(r.line.Text())))
+		if l := len([]rune(learnedReason(r.line))); l > 0 {
+			reason = max(reason, 2+min(l, learnedReasonMax))
+		}
+	}
+	w = min(w, learnedNameMax)
+	if room <= 0 {
+		return w
+	}
+	if fit := room - 1 - text - reason; fit < w {
+		w = max(fit, min(w, learnedNameMin))
+	}
+	if fit := room - 1 - text; fit < w {
+		w = max(fit, learnedNameFloor)
+	}
+	return w
+}
+
+// learnedRoom is a line's room: the terminal less the frame and the
+// cursor; 0 when the width isn't known yet.
+func learnedRoom(m *Model) int {
+	if m.width <= 0 {
+		return 0
+	}
+	return m.width - 6
+}
+
+// learnedReason is a line's reason as the screen shows it: none for one of
+// the user's own.
+func learnedReason(l learn.Line) string {
+	if l.Manual {
+		return ""
+	}
+	return strings.Join(strings.Fields(l.Reason), " ")
+}
+
+// learnedLine is a line of the screen, its name in a column nameW wide and
+// its reason cut to fit room (0: no limit); clipped says the name or the
+// reason was cut.
+func learnedLine(l learn.Line, nameW, room int) (string, bool) {
+	text, reason := l.Text(), learnedReason(l)
+	name := strings.Join(strings.Fields(l.Name), " ")
+	rw := min(len([]rune(reason)), learnedReasonMax)
+	if room > 0 && rw > 0 {
+		rw = max(min(rw, room-nameW-1-len([]rune(text))-2), 0)
+	}
+	clipped := len([]rune(name)) > nameW || len([]rune(reason)) > rw
+	v := text
 	switch {
 	case l.Manual:
 		v = sAccent.Render(v)
 	case l.Feeling == learn.Skipped:
 		v = sErr.Render(v)
 	}
-	line := fmt.Sprintf("%-34s ", clip(l.Name, 34)) + v
-	if l.Reason != "" && !l.Manual {
-		line += sDim.Render("  " + clip(l.Reason, 60))
+	line := fmt.Sprintf("%-*s ", nameW, clip(name, nameW)) + v
+	if rw > 1 {
+		line += sDim.Render("  " + clip(reason, rw))
 	}
-	return line
+	return line, clipped
 }
