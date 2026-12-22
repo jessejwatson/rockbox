@@ -33,11 +33,13 @@ and to your other computers with the card.
   list                       what a child may play
   available                  what's on the plugged-in card that could be allowed
   allow KIND NAME...         let a child play it; KIND is playlist, album, artist,
-                             podcast or sound, NAME as on the card: "Car songs",
-                             "Abbey Road" or "The Beatles/Abbey Road", "The
-                             Wiggles", "Story Time", "Brown noise" (part of it
-                             is enough)
+                             podcast, sound or mix, NAME as on the card: "Car
+                             songs", "Abbey Road" or "The Beatles/Abbey Road",
+                             "The Wiggles", "Story Time", "Brown noise", "Rainy
+                             Cabin" (part of it is enough)
   allow sounds               every sound, also those added later
+  allow mixes                every saved Sound Mix, also those saved later (a
+                             mix plays even if its sounds aren't allowed)
   remove KIND NAME...        take it out
   volume DB|off              the loudest the player goes, in dB (-74 to 0)
   daily MINUTES|off          how long a child may listen a day (60, 1h30m)
@@ -119,11 +121,15 @@ func kidsCmd(w io.Writer, args []string) error {
 		}
 		return kidsAvailable(w, m)
 	case "allow", "add", "remove", "rm":
-		if len(rest) == 1 && strings.EqualFold(rest[0], "sounds") {
-			return kidsAllSounds(w, sub == "allow" || sub == "add")
+		if len(rest) == 1 && (strings.EqualFold(rest[0], "sounds") || strings.EqualFold(rest[0], "mixes")) {
+			k := kids.Sound
+			if strings.EqualFold(rest[0], "mixes") {
+				k = kids.Mix
+			}
+			return kidsAll(w, k, sub == "allow" || sub == "add")
 		}
 		if len(rest) < 2 {
-			return fmt.Errorf("give a kind (playlist, album, artist, podcast or sound) and a name: quaver kids %s album \"Abbey Road\"", sub)
+			return fmt.Errorf("give a kind (playlist, album, artist, podcast, sound or mix) and a name: quaver kids %s album \"Abbey Road\"", sub)
 		}
 		k, err := kids.ParseKind(rest[0])
 		if err != nil {
@@ -230,29 +236,35 @@ func kidsList(w io.Writer) error {
 	return nil
 }
 
-// kidsAllSounds allows every sound, or no longer does (SFS-T04).
-func kidsAllSounds(w io.Writer, on bool) error {
+// kidsAll allows every sound (SFS-T04) or every mix (SM-T10), or no
+// longer does.
+func kidsAll(w io.Writer, k kids.Kind, on bool) error {
+	all := kids.Item{Kind: k, Name: "*"}
+	later := "added"
+	if k == kids.Mix {
+		later = "saved"
+	}
 	one := 0
 	err := kids.Update(func(s *kids.Settings) error {
 		for _, it := range s.Allowed {
-			if it.Kind == kids.Sound && it.Name != kids.AllSounds {
+			if it.Kind == k && !it.All() {
 				one++
 			}
 		}
 		if on {
-			return s.Allow(kids.Sound, kids.AllSounds)
+			return s.Allow(k, all.Name)
 		}
-		return s.Remove(kids.Sound, kids.AllSounds)
+		return s.Remove(k, all.Name)
 	})
 	switch {
 	case err != nil:
 		return err
 	case on:
-		fmt.Fprintln(w, "Allowed: all sounds, also those added later.")
+		fmt.Fprintf(w, "Allowed: %s, also those %s later.\n", all.Label(), later)
 	case one > 0:
-		fmt.Fprintf(w, "Removed: all sounds. The %d allowed by name still are (quaver kids list).\n", one)
+		fmt.Fprintf(w, "Removed: %s. The %d allowed by name still are (quaver kids list).\n", all.Label(), one)
 	default:
-		fmt.Fprintln(w, "Removed: all sounds. None is allowed now.")
+		fmt.Fprintf(w, "Removed: %s. None is allowed now.\n", all.Label())
 	}
 	fmt.Fprintln(w, strings.TrimSpace(nextSync))
 	return nil
@@ -296,7 +308,7 @@ func kidsAvailable(w io.Writer, mount string) error {
 	}
 	for _, it := range avail {
 		mark := " "
-		if s.Allows(it.Kind, it.Name) || it.Kind == kids.Sound && s.AllowsSound(it.Name) {
+		if s.AllowsAll(it.Kind, it.Name) {
 			mark = "*"
 		}
 		fmt.Fprintf(w, "%s %-9s %s\n", mark, it.Kind, it.Label())
@@ -357,8 +369,9 @@ func kidsAllow(w io.Writer, mount string, k kids.Kind, names []string, on bool) 
 		var err error
 		if !on { // taking out: what's allowed, whether or not it's on the card
 			it, err = kids.Match(s.Allowed, k, n)
-			if k == kids.Sound && errors.Is(err, kids.ErrNotFound) && s.AllowsSound(n) {
-				err = errors.New("all sounds are allowed, not this one by name: quaver kids remove sounds, then allow the ones you want")
+			if (k == kids.Sound || k == kids.Mix) && errors.Is(err, kids.ErrNotFound) && s.Allows(k, "*") {
+				w := kids.AllWord(k)
+				err = fmt.Errorf("all %s are allowed, not this one by name: quaver kids remove %s, then allow the ones you want", w, w)
 			}
 		} else if it, err = kids.Match(avail, k, n); errors.Is(err, kids.ErrNotFound) {
 			// not on the card (or none plugged in): as typed
@@ -399,15 +412,20 @@ func kidsAllow(w io.Writer, mount string, k kids.Kind, names []string, on bool) 
 			fmt.Fprintf(w, "Removed: %s %s.\n", it.Kind, it.Label())
 		}
 	}
-	if !on && k == kids.Sound && s.AllowsSound(kids.AllSounds) {
-		fmt.Fprintln(w, "All sounds are allowed, so it still plays: quaver kids remove sounds changes that.")
+	if !on && (k == kids.Sound || k == kids.Mix) && s.Allows(k, "*") {
+		w2 := kids.AllWord(k)
+		fmt.Fprintf(w, "All %s are allowed, so it still plays: quaver kids remove %s changes that.\n", w2, w2)
 	}
 	if len(later) > 0 {
 		where := "on the card"
 		if mount == "" {
 			where = "checked: no card is plugged in"
 		}
-		fmt.Fprintf(w, "Not %s: %s. The player gets it once a sync puts it there.\n", where, strings.Join(later, "; "))
+		gets := "The player gets it once a sync puts it there."
+		if k == kids.Mix { // SM-T10: mixes are made on the player
+			gets = "It plays once a mix with that name is saved on the player."
+		}
+		fmt.Fprintf(w, "Not %s: %s. %s\n", where, strings.Join(later, "; "), gets)
 	}
 	fmt.Fprintln(w, strings.TrimSpace(nextSync))
 	return nil

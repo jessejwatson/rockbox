@@ -842,6 +842,10 @@ const struct quaver_mix *quaver_mix_current(void);
 bool quaver_mix_layer_ok(const char *file);
 /* the mix ends, its first layer playing on alone (a Sound picked alone) */
 void quaver_mix_stop(void);
+/* SM-T10: the mix whose first layer path is (SM-T09's path rule), playing
+ * or being started by quaver_mix_play() (playlist_start() asks Kids Mode
+ * about the track before the mix is current), else NULL */
+const struct quaver_mix *quaver_mix_of(const char *path);
 /* the layers after the first ducked 12 dB, as pcmbuf's soft mode does the
  * first (the Pomodoro's chime, PT-T12) */
 void quaver_mix_duck(bool on);
@@ -1314,6 +1318,8 @@ enum quaver_kids_kind {
     QUAVER_KIDS_PODCAST,        /* name: the show's folder in /Podcasts */
     QUAVER_KIDS_SOUND,          /* SFS-T05: name: a sound's display name */
     QUAVER_KIDS_SOUNDS,         /* SFS-T05: all of /Sounds; name "" */
+    QUAVER_KIDS_MIX,            /* SM-T10: name: a saved mix's name */
+    QUAVER_KIDS_MIXES,          /* SM-T10: all saved mixes; name "" */
     QUAVER_KIDS_KINDS
 };
 struct quaver_kids_item {
@@ -1364,6 +1370,10 @@ bool quaver_kids_listed(int kind, const char *name, const char *artist);
 /* SFS-T05: the sound with this display name may play: it, or all sounds,
  * is on the list */
 bool quaver_kids_sound_allowed(const char *name);
+/* SM-T10: the saved mix with this name may play: it, or all mixes, is on
+ * the list. Its sounds needn't be: a playing allowed mix's first layer
+ * is allowed by the mix (quaver_mix_of()), the others aren't asked about. */
+bool quaver_kids_mix_allowed(const char *name);
 /* A track may play: its show is allowed; or its album, artist or album
  * artist (from its tags) is; or it's in an allowed playlist; or, in
  * /Sounds, the sound is (quaver_kids_sound_allowed()). Says what the

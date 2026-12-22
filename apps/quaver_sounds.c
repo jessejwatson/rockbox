@@ -56,7 +56,9 @@
  * remove), then Add a sound, the name and Save. While a mix plays, Sounds'
  * Now Playing lists its sounds with their levels: PREV / NEXT choose one,
  * the wheel sets its level live (the volume buttons still the volume), and
- * the levels are saved back to the mix. Not in Kids Mode.
+ * the levels are saved back to the mix. In Kids Mode (SM-T10) the list
+ * has the allowed mixes first (no New mix), OK plays one, and there's no
+ * menu; its Now Playing sets only the volume, so nothing is saved to it.
  *
  * Nothing is allocated: the names, the credits and the state are static.
  *
@@ -214,6 +216,16 @@ static int cmp_name(const void *a, const void *b)
     return strcasecmp(pool + *(const uint16_t *)a, pool + *(const uint16_t *)b);
 }
 
+/* SM-T10: the saved mixes Kids Mode allows */
+static int kids_mixes(void)
+{
+    struct quaver_mix m;
+    int n = 0;
+    for (int i = 0; i < quaver_mixes_count(); i++)
+        n += quaver_mixes_get(i, &m) && quaver_kids_mix_allowed(m.name);
+    return n;
+}
+
 static void load_sounds(void)
 {
     size_t used = 0;
@@ -236,8 +248,9 @@ static void load_sounds(void)
         closedir(d);
     }
     qsort(sounds, count, sizeof(sounds[0]), cmp_name);
-    known = count > 0;
     known_for();
+    /* SM-T10: in Kids Mode an allowed mix is a reason to show Sounds */
+    known = count > 0 || (known_kids && kids_mixes() > 0);
 }
 
 bool quaver_sounds_available(void)
@@ -260,6 +273,9 @@ bool quaver_sounds_available(void)
                     known = 1;
             closedir(d);
         }
+        /* SM-T10: in Kids Mode an allowed mix is a reason to show Sounds */
+        if (!known && known_kids && kids_mixes() > 0)
+            known = 1;
     }
     return known > 0;
 }
@@ -826,6 +842,8 @@ static void levels_save(void)
     if (!levels_dirty)
         return;
     levels_dirty = false;
+    if (quaver_kids_active())   /* SM-T10: never a kid's change */
+        return;
     int i = mix_saved_index(m, &saved);
     if (i < 0)
         return;
@@ -970,16 +988,22 @@ static int now_playing(void)
         const struct quaver_mix *mix = quaver_mix_current();
         if (mix && mix->count > 0)
         {
-            if (np_layer >= mix->count)
+            /* SM-T10: in Kids Mode only the volume: no sound's level */
+            bool kids = quaver_kids_active();
+            if (np_layer >= mix->count || kids)
                 np_layer = MIX_SEL_VOL;
             /* the rows: Volume (MIX_SEL_VOL), then each sound */
             switch (action)
             {
                 case ACTION_WPS_SKIPNEXT:
+                    if (kids)
+                        continue;
                     np_layer = np_layer + 1 >= mix->count ? MIX_SEL_VOL
                                                           : np_layer + 1;
                     continue;
                 case ACTION_WPS_SKIPPREV:
+                    if (kids)
+                        continue;
                     np_layer = np_layer <= MIX_SEL_VOL ? mix->count - 1
                                                        : np_layer - 1;
                     continue;
@@ -1086,10 +1110,30 @@ static int ed_index;                /* its place in the saved ones, -1 new */
 static char ed_was[sizeof(ed.name)];/* its name as it was: playing? */
 static bool ed_dirty;
 
-/* the list's mix rows: the mixes, then New mix; none in Kids Mode */
+/* the list's mix rows: the mixes, then New mix. SM-T10: in Kids Mode only
+ * the allowed mixes, and no New mix. mix_n: the mix rows; mix_at: each
+ * row's index among the saved mixes. */
+static int mix_n;
+static unsigned char mix_at[QUAVER_MIXES_MAX];
+
 static int mix_rows(void)
 {
-    return quaver_kids_active() ? 0 : quaver_mixes_count() + 1;
+    bool kids = quaver_kids_active();
+    struct quaver_mix m;
+    mix_n = 0;
+    for (int i = 0; i < quaver_mixes_count() && mix_n < QUAVER_MIXES_MAX; i++)
+        if (!kids || (quaver_mixes_get(i, &m) && quaver_kids_mix_allowed(m.name)))
+            mix_at[mix_n++] = i;
+    return mix_n + !kids;
+}
+
+/* the row of saved mix i, -1 if it isn't listed */
+static int mix_row_of(int i)
+{
+    for (int r = 0; r < mix_n; r++)
+        if (mix_at[r] == i)
+            return r;
+    return -1;
 }
 
 /* Home asked for in a screen opened from a list's callback: asked for
@@ -1400,6 +1444,10 @@ static const char *const mix_menu_items[] = { "Edit", "Rename", "Delete" };
 static const char *mix_menu_name(int i, void *data, char *buf, size_t size)
 {
     (void)data; (void)buf; (void)size;
+#ifdef HAVE_TAGCACHE
+    if (i == ARRAYLEN(mix_menu_items))  /* SM-T10: Add to / Remove from Kids Mode */
+        return quaver_kids_target_label();
+#endif
     return mix_menu_items[i];
 }
 
@@ -1410,9 +1458,17 @@ static int mix_menu(int i, int *sel)
     struct quaver_mix m;
     char q[sizeof(m.name) + 16];
     bool out = false;
+    int rows = ARRAYLEN(mix_menu_items);
     if (!quaver_mixes_get(i, &m))
         return ACTION_REDRAW;
-    simplelist_info_init(&info, m.name, ARRAYLEN(mix_menu_items), NULL);
+#ifdef HAVE_TAGCACHE
+    /* SM-T10: the parent's quick add, while Kids Mode is off (the menu
+     * isn't offered in it) */
+    quaver_kids_target_set(QUAVER_KIDS_MIX, m.name, NULL);
+    if (quaver_kids_target_valid())
+        rows++;
+#endif
+    simplelist_info_init(&info, m.name, rows, NULL);
     info.get_name = mix_menu_name;
     if (simplelist_show_list(&info))
         out = true;
@@ -1440,6 +1496,10 @@ static int mix_menu(int i, int *sel)
         if (yesno_pop(q) && quaver_mixes_delete(i))
             *sel = MIN(i, quaver_mixes_count());
     }
+#ifdef HAVE_TAGCACHE
+    else if (info.selection == ARRAYLEN(mix_menu_items))
+        quaver_kids_target_toggle();
+#endif
     if (out || home_again())
     {
         quaver_home_request();
@@ -1497,15 +1557,15 @@ static const char *row_name(int i, void *data, char *buf, size_t size)
 {
     char v[24];
     (void)data;
-    if (i < list_base - 1)          /* SM-T03: a mix */
+    if (i < mix_n)                  /* SM-T03: a mix */
     {
         struct quaver_mix m;
-        if (!quaver_mixes_get(i, &m))
+        if (!quaver_mixes_get(mix_at[i], &m))
             return "";
         strmemccpy(buf, m.name, size);
         return buf;
     }
-    if (i == list_base - 1)
+    if (i < list_base)              /* not in Kids Mode (SM-T10) */
         return "New mix";
     i -= list_base;
     if (i < count)
@@ -1522,7 +1582,7 @@ static enum themable_icons row_icon(int i, void *data)
 {
     (void)data;
     if (i < list_base)
-        return i == list_base - 1 ? Icon_Menu_functioncall : Icon_Playlist;
+        return i >= mix_n ? Icon_Menu_functioncall : Icon_Playlist;
     i -= list_base;
     return i < count ? Icon_Audio : i == count ? Icon_Menu_setting
                                                : Icon_Questionmark;
@@ -1585,7 +1645,9 @@ static int row_action(int action, struct gui_synclist *l)
     if (action != ACTION_STD_CONTEXT)
         return action;
     int i = gui_synclist_get_sel_pos(l);
-    if (i >= 0 && i < list_base - 1)   /* SM-T03: a mix's menu */
+    /* SM-T03: a mix's menu (the rows are the saved mixes' own order);
+     * SM-T10: none in Kids Mode */
+    if (i >= 0 && i < mix_n && !quaver_kids_active())
     {
         int sel = i;
         int r = mix_menu(i, &sel);
@@ -1613,8 +1675,8 @@ static bool row_has_options(const struct gui_synclist *l, int item,
                             const void *data)
 {
     (void)l; (void)data;
-    if (item >= 0 && item < list_base - 1)
-        return true;
+    if (item >= 0 && item < mix_n)
+        return !quaver_kids_active();
 #ifdef HAVE_TAGCACHE
     item -= list_base;
     return item >= 0 && item < count && !quaver_kids_active();
@@ -1631,17 +1693,18 @@ int quaver_sounds_screen(void)
 
     state_load();
     load_sounds();
-    if (!count)
+    list_base = mix_rows();
+    /* SM-T10: the kids' list may have only mixes */
+    if (!count && (!quaver_kids_active() || !mix_n))
     {
         splash(HZ * 2, "No sounds \xe2\x80\x94 add them in the Quaver app");
         return GO_TO_PREVIOUS;
     }
     credits_load();
-    list_base = mix_rows();
     /* on what plays: the mix, or the sound */
     const struct mp3entry *id3 = playing_sound();
     int i = -1;
-    if (list_base)
+    if (mix_n)
     {
         const struct quaver_mix *cur = quaver_mix_current();
         struct quaver_mix last;
@@ -1651,7 +1714,7 @@ int quaver_sounds_screen(void)
             strmemccpy(last.name, lm, sizeof(last.name));
             cur = &last;
         }
-        i = mix_saved_index(cur, &saved);
+        i = mix_row_of(mix_saved_index(cur, &saved));
     }
     if (i >= 0)
         sel = i;
@@ -1685,12 +1748,12 @@ int quaver_sounds_screen(void)
             return GO_TO_PREVIOUS;
         sel = info.selection;
         int to = 0;
-        if (sel < list_base - 1)        /* SM-T03: a mix plays */
+        if (sel < mix_n)                /* SM-T03: a mix plays */
         {
-            if (mix_play(sel))
+            if (mix_play(mix_at[sel]))
                 to = now_playing();
         }
-        else if (sel == list_base - 1)  /* New mix */
+        else if (sel < list_base)       /* New mix */
         {
             bool out;
             int r = mix_edit(-1, &out);

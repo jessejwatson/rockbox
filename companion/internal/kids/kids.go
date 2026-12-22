@@ -39,6 +39,7 @@ const (
 	Artist   Kind = "artist"   // the artist's name: a song's artist or album artist
 	Podcast  Kind = "podcast"  // the show's folder in /Podcasts
 	Sound    Kind = "sound"    // the name the player shows: its file's in /Sounds, without number and extension
+	Mix      Kind = "mix"      // SM-T10: a saved Sound Mix's name, as in the card's /.quaver/mixes.cfg
 )
 
 // AllSounds is the Sound that stands for all of them, also those added
@@ -46,18 +47,26 @@ const (
 // the name: FAT has no "*".
 const AllSounds = "*"
 
-// Kinds are the kinds, in the order they're listed.
-var Kinds = []Kind{Playlist, Album, Artist, Podcast, Sound}
+// AllMixes is the Mix that stands for all of them, also those saved later
+// (SM-T10): "allow mixes" in the card's files. Unlike a sound's file, a
+// mix could be named "*" on the player; here that name means all mixes.
+const AllMixes = "*"
 
-// ParseKind reads a kind, also plural (albums) or in capitals.
+// All says the item stands for all of its kind: all sounds, or all mixes.
+func (i Item) All() bool { return (i.Kind == Sound || i.Kind == Mix) && i.Name == "*" }
+
+// Kinds are the kinds, in the order they're listed.
+var Kinds = []Kind{Playlist, Album, Artist, Podcast, Sound, Mix}
+
+// ParseKind reads a kind, also plural (albums, mixes) or in capitals.
 func ParseKind(s string) (Kind, error) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	for _, k := range Kinds {
-		if s == string(k) || s == string(k)+"s" {
+		if s == string(k) || s == string(k)+"s" || k == Mix && s == "mixes" {
 			return k, nil
 		}
 	}
-	return "", fmt.Errorf("%q isn't playlist, album, artist, podcast or sound", s)
+	return "", fmt.Errorf("%q isn't playlist, album, artist, podcast, sound or mix", s)
 }
 
 // Item is something a child may play, named as the player finds it
@@ -134,6 +143,10 @@ func (i Item) Label() string {
 		if i.Name == AllSounds {
 			return "all sounds"
 		}
+	case Mix:
+		if i.Name == AllMixes {
+			return "all mixes"
+		}
 	}
 	return i.Name
 }
@@ -187,6 +200,8 @@ func (i Item) Valid() bool {
 		return clean(n)
 	case Podcast, Sound:
 		return clean(n) && !strings.ContainsAny(n, "/\\") && n != "." && n != ".."
+	case Mix: // any name the player's keyboard types, "/" too
+		return clean(n)
 	}
 	return false
 }
@@ -394,6 +409,24 @@ func (s *Settings) AllowsSound(name string) bool {
 	return s.Allows(Sound, AllSounds) || s.Allows(Sound, name)
 }
 
+// AllowsMix says a child may play the mix: it's allowed, or all are
+// (SM-T10). Its sounds needn't be.
+func (s *Settings) AllowsMix(name string) bool {
+	return s.Allows(Mix, AllMixes) || s.Allows(Mix, name)
+}
+
+// AllowsAll says a child may play the item, or all of its kind (sounds,
+// mixes).
+func (s *Settings) AllowsAll(k Kind, name string) bool {
+	switch k {
+	case Sound:
+		return s.AllowsSound(name)
+	case Mix:
+		return s.AllowsMix(name)
+	}
+	return s.Allows(k, name)
+}
+
 // Allow lets a child play the item (see Item for its name). It's a change
 // made now; one already allowed is no change.
 func (s *Settings) Allow(k Kind, name string) error {
@@ -465,6 +498,8 @@ func what(k Kind) string {
 		return "the artist's name"
 	case Sound:
 		return "the name the player shows"
+	case Mix:
+		return "the mix's name on the player"
 	}
 	return "the show's folder in /Podcasts"
 }

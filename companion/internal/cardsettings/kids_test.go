@@ -306,3 +306,26 @@ func TestKidsSoundsTravel(t *testing.T) {
 	b.merge(card)
 	want(t, "B's items after the player's edits", b.allowed(), []string{"sound Brown noise", "sound Fan"})
 }
+
+// SM-T10: mixes travel as sounds do, "all mixes" too, with the player's
+// edits.
+func TestKidsMixesTravel(t *testing.T) {
+	a, b, card := newComputer(t), newComputer(t), newCard(t)
+	a.kids(func(s *kids.Settings) error {
+		if err := s.Allow(kids.Mix, "Rainy Cabin"); err != nil {
+			return err
+		}
+		return s.Allow(kids.Mix, kids.AllMixes)
+	})
+	a.merge(card)
+	r := b.merge(card)
+	want(t, "B's items", b.allowed(), []string{"mix " + kids.AllMixes, "mix Rainy Cabin"})
+	want(t, "received", r.Received, []string{"Kids Mode all mixes", "Kids Mode mix Rainy Cabin"})
+	a.sync(card)
+	clock = clock.Add(time.Hour)
+	playerEdit(t, card, "- allow mixes")
+	playerEdit(t, card, "+ allow mix Night")
+	a.sync(card)
+	b.merge(card)
+	want(t, "B's items after the player's edits", b.allowed(), []string{"mix Night", "mix Rainy Cabin"})
+}
