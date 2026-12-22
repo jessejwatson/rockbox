@@ -1026,7 +1026,8 @@ static void thread(void)
             flush_due = current_tick + HZ;
         }
     }
-    thread_exit();
+    /* returns, not thread_exit(): the sim (thread-unix) frees a thread's
+     * context only on return; on the player returning ends it the same */
 }
 
 static void lock(void)

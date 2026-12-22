@@ -487,7 +487,8 @@ static void power_worker(void)
         turn_off();
     mutex_unlock(&power_mtx);
     power_changed();
-    thread_exit();
+    /* returns, not thread_exit(): the sim (thread-unix) frees a thread's
+     * context only on return; on the player returning ends it the same */
 }
 
 static void power_start(bool on)

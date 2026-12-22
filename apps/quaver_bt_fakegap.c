@@ -255,7 +255,8 @@ static void thread(void)
             quaver_bt_devices_event(&ev);
         }
     }
-    thread_exit();
+    /* returns, not thread_exit(): the sim (thread-unix) frees a thread's
+     * context only on return; on the player returning ends it the same */
 }
 
 const struct quaver_bt_gap_ops *quaver_bt_gap_start(void)
