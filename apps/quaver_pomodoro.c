@@ -1041,6 +1041,11 @@ void quaver_pomodoro_screen(void)
                 done = true;
                 break;
             case ACTION_REDRAW:
+                /* B-T18: its header too. The status bar is off here and
+                 * the screen keeps its pixels, so a redraw posted after a
+                 * clear (apps/quaver.c's redraw_under(), after a power
+                 * double press) left the top row empty */
+                header_again(false);
                 redraw = all = true;
                 break;
             default:

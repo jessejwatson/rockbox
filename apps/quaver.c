@@ -717,13 +717,19 @@ void quaver_power_double_request(int what)
     double_tick = current_tick;
 }
 
+/* B-T18: the pause and play here don't refresh the WPS (false), as B-T17
+ * does for the AirPods' and AVRCP's. This runs in whatever screen waits
+ * for a button, and wps_do_action()'s refresh goes by the activity, which
+ * stays the WPS's under Pomodoro opened over the player: it drew Now
+ * Playing into the frame buffer there. redraw_under() then has the open
+ * screen draw all of itself, Now Playing included when it's the one open. */
 static void double_play_pause(void)
 {
     int st = audio_status();
     if (st & AUDIO_STATUS_PAUSE)
-        unpause_action(true);
+        unpause_action(false);
     else if (st & AUDIO_STATUS_PLAY)
-        pause_action(true);
+        pause_action(false);
     else if (playlist_resume() != -1)   /* stopped: the last music again */
         playlist_start(global_status.resume_index,
                        global_status.resume_elapsed,
