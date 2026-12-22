@@ -216,7 +216,7 @@ was a test file whose samples count its frames, so every frame's place in the fi
   the 82 million frames was the file's next one: nothing lost, repeated or silent. (A first run had restarts while
   two simulator builds ran on the same machine: the test's own writer fell behind, which the sink rightly took for
   a slow link.)
-- **Switching while music plays**, every 10 or 20 s, both ways: each switch loses 23 to 32 ms, nothing is played
+- **Switching while music plays**, every 10 or 20 s, both ways: each switch loses 23 to 40 ms, nothing is played
   twice, and playback goes on from where it was, on the DAC as on Bluetooth.
 - **A mix** of four tones (FLAC and WAV, 16 and 24 bit), switching every 10 s: all four tones in every second of
   both outputs.
