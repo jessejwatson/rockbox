@@ -366,8 +366,20 @@ is the stock `.hcd`.
   policy (BTA's) allows role switch, hold, sniff and park.
 - `quaver_bt_stack_off()` undoes it all, waits for every thread to end, and frees the pool. **Nothing is allocated
   while Bluetooth is off.** If a thread doesn't end, the pool stays allocated rather than be freed under it.
-- A2DP's init is asynchronous too: `on` waits (up to 2 s) until it's done, so a connect right after `on`, such as
+- A2DP's init is asynchronous too: `on` waits (up to 10 s; 2 s was too short for the player's first on, beta 634) until it's done, so a connect right after `on`, such as
   B-T07's reconnect, isn't refused as too early (`ESP_ERR_INVALID_STATE`).
+- Bluedroid's start-up (`controller.c`'s `start_up()`) sends its commands one at a time and waits for each. A real
+  controller answers a command it doesn't know with a Command Status ("Unknown HCI Command"), which left that wait
+  unfinished for ever, as did no answer at all: `on` never returned, with the power lock held, so `off` couldn't run
+  either. Patch 0006 (B-T13) fails the command instead (no answer: after Bluedroid's 8 s command timeout): an optional
+  one is logged ("start-up command 0x… : Command Status 0x01") and skipped. A required read (buffer size, version,
+  address, supported commands) still stops Bluedroid with an assert, after logging its opcode and status. A command
+  that fails with a Command Complete was already only logged. The sim's fake can answer one opcode either way, with the
+  hook's `odd <hex opcode> unknown|silent|off`.
+- Checked for B-T13 against a real Broadcom controller: Bluedroid sends no Espressif vendor commands here (power
+  control, encryption key size and coexistence are all compiled out, and their opcodes would mean something else to a
+  Broadcom chip), and no LE commands (no BLE). A vendor event (0xFF) is only acted on for Espressif's subcode 3 (the
+  peer used legacy authentication, for a link that exists), then passed to registered callbacks (none).
 - A2DP's deinit is asynchronous: with a link up it closes it first, and with a connection being opened it waits for
   the page to end (up to B-T07's 10 s timeout). `off` waits for it, up to 12 s, before disabling Bluedroid. Disabling
   first left A2DP's static state behind, so the next `on` couldn't init A2DP, or ran its clean-up in the middle of the
@@ -378,7 +390,11 @@ is the stock `.hcd`.
   it, and a stale queue in the next pool broke the second power cycle once the device manager had reconnected.
 - `on` refuses (BUSY) while a database commit holds the memory (B1-T81/T86).
 
-**Storage.** Bluedroid's config and the link keys live in `/.quaver/bluetooth/`, with a log in `log.txt`. The companion
+**Storage.** Bluedroid's config and the link keys live in `/.quaver/bluetooth/`, with a log in `log.txt`. Besides
+Bluedroid's errors and warnings, `on` writes its own `quaver: on:` lines there, each with the milliseconds since it
+started: `starting`, `controller ready`, `enabled`, `A2DP init took …`, and `on, pool peak …`. If it fails, it writes
+`failed at <step>, error <code>` before it turns off: the error is an `esp_err_t`, or for `controller` the transport's
+`BT_ERR_*`. The companion
 never reads or syncs that folder: it touches only its own named files in `/.quaver/`. Link keys are secrets and stay on
 the player.
 
@@ -546,6 +562,58 @@ Then each time Bluetooth turns on:
 Link keys and PINs are zeroed in the copy that's logged: Link Key Request Reply, PIN Code Request Reply, Write Stored
 Link Key, Link Key Notification and Return Link Keys. Packets go into a 64 KB ring buffer, allocated only while the
 log runs, and the manager's thread writes them out once a second, so the transport's RX thread never waits on the card.
+
+**When turning on fails (B-T13).** The first device test (beta 634, HW4) showed *Turning on…*, then Off, with no reason.
+The step was only in `logf`, which isn't built into player builds, and the HCI log started only once the stack was up.
+Now:
+- Every on writes to `/.quaver/bluetooth/log.txt` (Bluedroid's log), debug file or not. A line like
+  `quaver: turning on`, then `quaver: on, in 1840 ms`, or `quaver: on failed at patch, code -4, after 2310 ms`, each with
+  the date and time. The file starts again past 512 KB, the last one kept as `log-old.txt`.
+- The screen shows *Bluetooth couldn't start (patch)*. The step is one of: `hardware`, `patch file`, `power on`,
+  `reset`, `patch`, `baud`, `version`, `rx thread` (the controller's), or `memory`, `init`, `enable`, `gap`, `avrcp`,
+  `a2dp`, `a2dp init`, `devices`, `database update` (after it). If it failed at boot, the toast shows when
+  *Settings → Bluetooth* is next opened.
+- The setting goes back to Off. The screen and the setting agree, and a player whose Bluetooth can't start doesn't
+  retry at every boot; turning it on again is the retry. USB or shutdown during a wait keeps the setting.
+- With the debug file:
+  - the controller's steps go to `log.txt` too (`controller: power on`, `controller: patch: writing`, `patch file: 30049
+    bytes`, `patch: N records`, `version: hci … at 3000000 baud`, and a refused patch record with its opcode
+    and status);
+  - `hci.btsnoop` starts before the stack, so it has the patch download and Bluedroid's init, and it stops after the
+    stack has stopped.
+- In the sim, an empty `/.rockbox/bluetooth/fake-fail` makes the fake controller refuse the patch, to see all of this.
+
+**The HW4 bring-up, reviewed (B-T13).** The user can't test for now, so the first device result was answered with a
+fix, not only diagnostics. B-T01's assumptions were checked against the X1000's registers and the original firmware's
+power sequence. The working community fork follows that sequence; it was read, not copied.
+
+| What | Finding | Now |
+| --- | --- | --- |
+| Power worker's stack | `DEFAULT_STACK_SIZE + 4 KB`: **5 KB on MIPS** (1 KB default), about 33 KB in the sim. It runs Bluedroid's init and enable, A2DP and AVRCP set-up and the controller's open; its sim peak is 7.6 KB | 16 KB (Pam's find) |
+| Device manager's stack | The same 5 KB on MIPS; sim peak 7.5 KB | 16 KB |
+| 32.768 kHz sleep clock (the chip's LPO input) | **Never driven.** The original firmware selects the 32.768 kHz oscillator as the CPM's RTC clock (`CPM_OPCR.ERCS`) and outputs it on PB26 (function 0) to the module. The RTC itself counts from the oscillator either way (`rtc_ingenic.c`'s divider is 32768), so nothing else changes | On while Bluetooth is on; `ERCS` restored after |
+| `HOST_WAKE_BT` (PC19, BT_WAKE) | **Left low.** The original firmware holds it high while on, so the controller never puts its UART to sleep | High while on |
+| `BT_PWR` (PC22) | Driven high; the original firmware never touches it on HW4 | Left low; high only as a fallback |
+| `BT_REG_ON` (PC18) | Fine: an output from boot (`gpio_init_hw4()`), active high | Unchanged; the UART is now set up before it, as the original firmware does |
+| UART0 pins | Fine: PC10–13, function 0, RXD/TXD/CTS/RTS | Unchanged |
+| Divisors (24 MHz EXCLK) | Fine: 115200 is +0.16%; 1.5, 2, 3 and 4 Mbaud are exact. Any other rate (921600) **panics** in `uart_set_baud()` | The fallback rate is 2 Mbaud, never 921600 |
+| RTS/CTS | Fine: hardware flow control (`UMCR.FCM`) | Unchanged |
+| `.hcd` | `BCM43430A1.hcd` is the build for the BCM4343A1 (LMP subversion 0x2209) that the CYW43438 reports. Stock's `BCM4343A1_001.002.009.0122.0538.hcd` is for the same part; only AzureWave's RF settings could differ | Unchanged; a refused patch now falls back to the ROM firmware |
+
+**Start-up now tries again before it gives up** (`bt_hci_open()`, up to six tries, each from power-off):
+1. As the original firmware powers it: the sleep clock, BT_WAKE high, BT_PWR low, a 200 ms boot, up to three
+   `HCI_Reset`s, the patch at 115200, then 3 Mbaud.
+2. No answer to the reset: a 1 s boot with BT_PWR high; then both ways again without the sleep clock.
+3. The patch refused, or no answer after it: the ROM's firmware, unpatched.
+4. The switch to 3 Mbaud or the version read after it fails: 2 Mbaud, then 115200. At 115200 it connects, but likely
+   can't stream; the log says so.
+
+`log.txt` always gets one line saying what each try did, for example `controller: try 1: reset: -2; try 2: open: 0;
+patched, 3000000 baud, sleep clock on, BT_PWR high`. With the debug file, it also gets each try's settings and steps.
+
+**Bluedroid's threads** (sim peaks, connected; MIPS32 uses less than the sim's 64-bit build): BTC 14 KB (7.6 KB used),
+BTU 14 KB (7.9 KB), hciT 8 KB (5.6 KB), bt timer 8 KB (5.8 KB). The transport's RX thread has 8 KB and runs only
+Bluedroid's receive hand-off. There's no separate A2DP media task: the source's encoding runs on BTC.
 
 **Tested:**
 - **`tools/quaver-bt-test/run.sh`**, 24 tests, built with AddressSanitizer and UBSan:

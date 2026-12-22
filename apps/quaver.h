@@ -946,6 +946,9 @@ enum quaver_bt_event_kind {
     QUAVER_BT_EV_FAILED,        /* a connection gave up */
     QUAVER_BT_EV_CONFIRM,       /* numeric comparison: answer it with
                                  * quaver_bt_confirm() */
+    QUAVER_BT_EV_ON_FAILED,     /* B-T13: turning on failed; name: the step
+                                 * ("patch"), for "Bluetooth couldn't start
+                                 * (patch)" */
 };
 struct quaver_bt_event {
     uint8_t kind;               /* enum quaver_bt_event_kind */
@@ -990,6 +993,19 @@ const char *quaver_bt_menu_text(char *buf, size_t size);
  * it goes down (nothing left running or allocated). */
 int quaver_bt_devices_start(void);  /* 0, or -1: nothing left running */
 void quaver_bt_devices_stop(void);
+
+/* B-T13, apps/quaver_bt_snoop.c: one line with the time into
+ * /.quaver/bluetooth/log.txt (with Bluedroid's own), in every build:
+ * the steps of turning on and where it failed. Never a key. begin(): at
+ * each on, keeps the file under 512 KB (the last as log-old.txt).
+ * snoop_start()/stop(): the HCI debug log (/.rockbox/bluetooth/debug),
+ * from before the stack starts until after it has stopped, so it covers
+ * the patch download and Bluedroid's init. */
+void quaver_bt_log(const char *fmt, ...)
+    __attribute__((format(printf, 1, 2)));
+void quaver_bt_log_begin(void);
+bool quaver_bt_snoop_start(void);
+void quaver_bt_snoop_stop(void);
 
 /* Between the device manager and the stack's GAP side (on the player
  * apps/quaver_bt_gap.c over Bluedroid; in the sim apps/quaver_bt_fakegap.c).
@@ -1539,7 +1555,10 @@ void quaver_bt_resume(void);
  * QUAVER_BT_STACK_ERR_ (BUSY: a database commit holds the memory;
  * CONTROLLER: the transport's BT_ERR_ is logged). off(): all of it undone
  * and the memory freed; nothing is allocated while off. Both from one
- * thread at a time. report(): the RAM figures into fd. */
+ * thread at a time. report(): the RAM figures into fd. failed_at() (B-T13):
+ * the step the last on() failed at, short, for a message ("memory",
+ * "controller", "init", "enable", "gap", "avrcp", "a2dp", "a2dp init"), or
+ * NULL; on() also writes it, with its error, to log.txt. */
 enum quaver_bt_stack_state {
     QUAVER_BT_STACK_OFF, QUAVER_BT_STACK_STARTING,
     QUAVER_BT_STACK_ON, QUAVER_BT_STACK_STOPPING,
@@ -1552,6 +1571,7 @@ int  quaver_bt_stack_on(void);
 void quaver_bt_stack_off(void);
 enum quaver_bt_stack_state quaver_bt_stack_state(void);
 void quaver_bt_stack_report(int fd);
+const char *quaver_bt_stack_failed_at(void);
 #ifdef SIMULATOR
 /* B-T03, apps/quaver_bt_test.c: the sim's test hook, started once by
  * quaver_bt_init(): "on", "off" or "report" in /.quaver/bt-stack-test.txt
@@ -1569,6 +1589,10 @@ struct quaver_bt_fake_stats {
 };
 void quaver_bt_fake_headset(bool on);
 void quaver_bt_fake_headset_stats(struct quaver_bt_fake_stats *s);
+/* B-T13: the fake answers one opcode as a real controller might: how 1,
+ * Command Status "Unknown HCI Command"; 2, never; 0, normally again.
+ * The hook's "odd <hex opcode> unknown|silent|off" */
+void quaver_bt_fake_odd(uint16_t opcode, int how);
 #endif
 #endif
 

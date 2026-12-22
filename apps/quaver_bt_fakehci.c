@@ -28,6 +28,7 @@
 #include "system.h"
 #include "kernel.h"
 #include "thread.h"
+#include "file.h"
 #include <stdio.h>
 #include <string.h>
 #include "bt_hci_transport.h"
@@ -63,6 +64,10 @@ static struct fake {
 /* B-T10's fake headphones: one A2DP sink. On or off across controller
  * restarts (the test sets it); the link's state goes with the controller */
 static volatile bool hs_on;
+/* B-T13: one command answered as a real controller might: Command Status
+ * "Unknown HCI Command" (1), or never (2) */
+static volatile uint16_t odd_op;
+static volatile int odd_how;
 #define CHANS 6
 static struct hs {
     bool link;
@@ -614,6 +619,12 @@ static void hs_acl(const uint8_t *p, size_t n)
 }
 
 /* the test's: the headphones on or off, and what they've seen */
+void quaver_bt_fake_odd(uint16_t opcode, int how)
+{
+    odd_op = opcode;
+    odd_how = how;
+}
+
 void quaver_bt_fake_headset(bool on)
 {
     hs_on = on;
@@ -700,10 +711,49 @@ bool bt_hci_is_open(void)
     return f.thread != 0;
 }
 
+/* B-T13: the steps, as the player's open names them; and a way to see a
+ * failed on in the sim: /.rockbox/bluetooth/fake-fail on the card makes
+ * the patch download fail, as a refused record would */
+#define FAKE_FAIL "/.rockbox/bluetooth/fake-fail"
+static const char *last_step = "none";
+static bt_hci_step_fn step_log;
+
+void bt_hci_set_step_log(bt_hci_step_fn fn)
+{
+    step_log = fn;
+}
+
+const char *bt_hci_last_step(void)
+{
+    return last_step;
+}
+
+const char *bt_hci_summary(void)
+{
+    return file_exists(FAKE_FAIL) ? "try 1: patch: writing: -5 (fake)"
+                                  : "try 1: open: 0; the fake controller";
+}
+
+static void step_begin(const char *what)
+{
+    last_step = what;
+    if (step_log)
+        step_log(what);
+}
+
 int bt_hci_open(const struct bt_hci_ops *ops)
 {
     if (f.thread)
         return BT_ERR_STATE;
+    step_begin("power on");
+    step_begin("patch: writing");
+    if (file_exists(FAKE_FAIL))
+    {
+        if (step_log)
+            step_log("patch: record 1 (op fc4c) failed: -6, status 12 (fake)");
+        return BT_ERR_PATCH;
+    }
+    step_begin("rx thread");
     memset(&f, 0, sizeof f);
     hs_reset();
     f.ring = ring_buf;
@@ -719,6 +769,7 @@ int bt_hci_open(const struct bt_hci_ops *ops)
         return BT_ERR_NO_MEM;
     }
     printf("bt fake: controller on\n");
+    step_begin("open");
     return 0;
 }
 
@@ -760,6 +811,12 @@ int bt_hci_send(const uint8_t *h4, size_t len)
         return BT_ERR_FORMAT;
     uint16_t opcode = h4[1] | (h4[2] << 8);
     f.commands++;
+    if (odd_how && opcode == odd_op)
+    {
+        if (odd_how == 1)
+            command_status(opcode, 0x01);
+        return 0;
+    }
     mutex_lock(&f.lock);
     bool done = hs_command(opcode, h4 + 4, h4[3]);
     mutex_unlock(&f.lock);

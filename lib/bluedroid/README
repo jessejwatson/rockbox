@@ -27,6 +27,8 @@ patches/   our only changes to idf/, applied in order, each marked
                    instead of waiting forever (B-T10)
              0005  pointers kept whole in timer params, for the
                    64-bit simulator (B-T10)
+             0006  a start-up command the controller doesn't know, or
+                   doesn't answer, fails instead of hanging (B-T13)
 port/      ours: ESP-IDF and FreeRTOS onto Rockbox (below), and sdkconfig.h,
            which picks what's built.
 SOURCES    the .c files built: upstream's own list (components/bt's

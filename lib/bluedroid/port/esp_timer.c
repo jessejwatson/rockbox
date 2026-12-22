@@ -41,6 +41,11 @@ static long us_to_ticks(uint64_t us)
 
 static void timer_thread(void)
 {
+    /* switch away once before anything else: the sim (thread-unix) panics
+     * if a thread returns before its first switch, which an off straight
+     * after on (a failed on) made this one do (B-T13). Harmless on the
+     * player */
+    yield();
     while (!stopping)
     {
         int wait = TIMEOUT_BLOCK;

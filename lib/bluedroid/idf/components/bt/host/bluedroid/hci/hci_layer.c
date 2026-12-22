@@ -429,12 +429,40 @@ static void restart_command_waiting_response_timer(command_waiting_response_t *c
     osi_mutex_unlock(&cmd_wait_q->commands_pending_response_lock);
 }
 
+/* quaver (B-T13): a start-up command (sent with transmit_command_futured(),
+ * awaited by controller.c's start_up()) answered with a Command Status, as
+ * a controller answers a command it doesn't know, or not at all, left its
+ * future unready and start_up() waiting forever. Ready it with a Command
+ * Complete carrying that status instead: the parsers log it and an optional
+ * command is skipped (a required read still asserts, now with the opcode
+ * and status logged). The parameters are padded with zeros so the parsers'
+ * length checks pass and they reach the status. */
+#define QUAVER_FAKE_CC_PAD 64
+static void quaver_ready_failed(hci_cmd_metadata_t *metadata, uint16_t opcode,
+                                uint8_t status)
+{
+    BT_HDR *p = osi_calloc(sizeof(BT_HDR) + 2 + 4 + QUAVER_FAKE_CC_PAD);
+    if (!p) {
+        return;
+    }
+    uint8_t *d = p->data;
+    UINT8_TO_STREAM(d, HCI_COMMAND_COMPLETE_EVT);
+    UINT8_TO_STREAM(d, 4 + QUAVER_FAKE_CC_PAD);
+    UINT8_TO_STREAM(d, 1);
+    UINT16_TO_STREAM(d, opcode);
+    UINT8_TO_STREAM(d, status);
+    p->len = 2 + 4 + QUAVER_FAKE_CC_PAD;
+    p->event = MSG_HC_TO_STACK_HCI_EVT;
+    future_ready((future_t *)(metadata->complete_future), p);
+}
+
 static void command_timed_out(void *context)
 {
     command_waiting_response_t *cmd_wait_q = (command_waiting_response_t *)context;
     pkt_linked_item_t *wait_entry;
     uint16_t opcode = 0;
 
+    bool futured = false;   /* quaver (B-T13) */
     osi_mutex_lock(&cmd_wait_q->commands_pending_response_lock, OSI_MUTEX_MAX_TIMEOUT);
     wait_entry = (list_is_empty(cmd_wait_q->commands_pending_response) ?
                   NULL : list_front(cmd_wait_q->commands_pending_response));
@@ -442,8 +470,27 @@ static void command_timed_out(void *context)
         hci_cmd_metadata_t *metadata = (hci_cmd_metadata_t *)(wait_entry->data);
         opcode = metadata->opcode;
         UNUSED(opcode);
+        /* quaver (B-T13): a start-up command (they go one at a time, each
+         * awaited, before anything else is sent): fail it, as if the
+         * controller had, and let the next one go */
+        if ((metadata->flags_vnd & HCI_CMD_MSG_F_VND_FUTURE) && !metadata->command_complete_cb) {
+            list_remove(cmd_wait_q->commands_pending_response, wait_entry);
+            cmd_wait_q->timer_is_set = false;
+            futured = true;
+        }
     }
     osi_mutex_unlock(&cmd_wait_q->commands_pending_response_lock);
+
+    if (futured) {
+        hci_cmd_metadata_t *metadata = (hci_cmd_metadata_t *)(wait_entry->data);
+        HCI_TRACE_ERROR("%s start-up command 0x%x had no reply: failed, going on", __func__, opcode);
+        hci_host_env.command_credits = 1;
+        quaver_ready_failed(metadata, opcode, HCI_ERR_UNSPECIFIED);
+        hci_cmd_free_cb free_func = metadata->command_free_cb ? metadata->command_free_cb : (hci_cmd_free_cb) osi_free_func;
+        free_func(wait_entry);
+        hci_downstream_data_post(OSI_THREAD_MAX_TIMEOUT);
+        return;
+    }
 
     if (wait_entry == NULL) {
         HCI_TRACE_ERROR("%s with no commands pending response", __func__);
@@ -548,6 +595,13 @@ static bool filter_incoming_event(BT_HDR *packet)
             goto intercepted;
         }
         metadata = (hci_cmd_metadata_t *)(wait_entry->data);
+        /* quaver (B-T13): a start-up command gets no Command Complete after
+         * this: ready its future with the status (see quaver_ready_failed) */
+        if ((metadata->flags_vnd & HCI_CMD_MSG_F_VND_FUTURE) && !metadata->command_complete_cb &&
+                !metadata->command_status_cb) {
+            HCI_TRACE_ERROR("%s start-up command 0x%x: Command Status 0x%02x", __func__, opcode, status);
+            quaver_ready_failed(metadata, opcode, status ? status : HCI_ERR_UNSPECIFIED);
+        }
         if (metadata->command_status_cb) {
             metadata->command_status_cb(status, &metadata->command, metadata->context);
 #if ((BLE_50_FEATURE_SUPPORT == TRUE) || (BLE_42_FEATURE_SUPPORT == TRUE))

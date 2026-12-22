@@ -929,9 +929,11 @@ static struct mutex mtx;            /* the core, and the UI's calls */
 static bool mtx_ready;
 static struct event_queue queue;
 static unsigned int thread_id;
-/* DEFAULT_STACK_SIZE: what the platform needs (the sim's threads take
- * far more), plus room for the core and the file I/O */
-static long stack[(DEFAULT_STACK_SIZE + 0x1000) / sizeof(long)];
+/* B-T13: 16 KB, or the platform's default if that's more (the sim's).
+ * It was DEFAULT_STACK_SIZE + 4 KB, 5 KB on MIPS, and in the sim its peak
+ * was 7.5 KB (connect, save, the log lines, off): too close or over */
+#define DEVICES_STACK   MAX(16 * 1024, DEFAULT_STACK_SIZE + 0x1000)
+static long stack[DEVICES_STACK / sizeof(long)];
 static const char thread_name[] = "bt devices";
 
 /* the stack's events, until the thread takes them (they come from the
@@ -1052,13 +1054,10 @@ int quaver_bt_devices_start(void)
 {
     if (thread_id)
         return 0;                   /* already running */
-    quaver_bt_snoop_start();
+    /* (the debug log is started before the stack, apps/quaver_bt.c, B-T13) */
     const struct quaver_bt_gap_ops *gap = quaver_bt_gap_start();
     if (!gap)
-    {
-        quaver_bt_snoop_stop();
         return -1;
-    }
     glue_ops.gap = gap;
     ring_head = ring_count = 0;
     queue_init(&queue, true);
@@ -1090,7 +1089,6 @@ void quaver_bt_devices_stop(void)
     dm_stop();
     mutex_unlock(&mtx);
     ring_count = 0;
-    quaver_bt_snoop_stop();
 }
 
 /* --- quaver.h's API (the UI's thread) ----------------------------------- */
