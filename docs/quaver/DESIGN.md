@@ -6592,6 +6592,33 @@ stays).
   yes/no or the keyboard (the request is dropped after a second). The screen under it is redrawn after. A screen it
   opened going Home (hold MENU) has the screen under it go Home (hold MENU again); hold BACK has a list under it go
   to Now Playing. Not over a screen it opened itself.
+- **Play/Pause doesn't draw Now Playing (B-T18).** `double_play_pause()` calls `pause_action(false)` and
+  `unpause_action(false)`, as B-T17 does for the AirPods' and AVRCP's. With `true`, `wps_do_action()` refreshed the
+  WPS skin whenever the activity was the WPS's, which it stays under the Pomodoro screen opened over the player (its
+  30 s return). That drew Now Playing into the frame buffer under the timer. `redraw_under()` cleared it before it
+  reached the screen, so in the simulator nothing showed (a 60 fps recording has no frame of it), but the drawing went
+  on all the same. Now only the open screen draws: `redraw_under()` has it draw all of itself, Now Playing included
+  when that's the open screen.
+  - **Pomodoro's status bar.** The Pomodoro screen turns the status bar off and keeps its pixels, so after
+    `redraw_under()`'s clear its top row stayed empty, with no clock or battery, until the screen was left. Its
+    `ACTION_REDRAW` now draws the header again (`header_again(false)`) along with the rest.
+  - **The other callers.** `pause_action(true)` and `unpause_action(true)` outside the WPS were only in
+    `quaver_bt_aap.c` and `quaver_bt_avrcp.c`, which B-T17 (#253) fixes. No other `apps/quaver*.c` calls them.
+  - **Tested in the simulator**, a plain build with *Play/Pause*. Two presses on each of these screens redraw only that
+    screen, status bar included, and pause or play: Pomodoro opened from Home, Pomodoro over Now Playing, Pomodoro over
+    Home, Sounds, Settings and Now Playing. Each screen was recorded at 60 fps through the double press: no frame shows
+    another screen. The play state was checked on Now Playing afterwards (the time held still when paused, then ran
+    again).
+
+| | Pomodoro from Home | Pomodoro over the player |
+|---|---|---|
+| Before (no status bar) | ![](screenshots/power-double-redraw/before-pomodoro-from-home.png) | ![](screenshots/power-double-redraw/before-pomodoro-over-player.png) |
+| After | ![](screenshots/power-double-redraw/after-pomodoro-from-home.png) | ![](screenshots/power-double-redraw/after-pomodoro-over-player.png) |
+
+| After: over the player, then BACK (paused) | Sounds | Settings | On Now Playing (paused) |
+|---|---|---|---|
+| ![](screenshots/power-double-redraw/after-over-player-paused.png) | ![](screenshots/power-double-redraw/after-sounds.png) | ![](screenshots/power-double-redraw/after-settings.png) | ![](screenshots/power-double-redraw/after-now-playing-paused.png) |
+
 - **Kids Mode.** Only Play/Pause is honoured (`quaver_power_double_action()` is Nothing otherwise, so the single
   press doesn't wait either). With nothing playing, Play/Pause plays what played last, through `playlist_start()`
   and so Kids Mode's own check.
