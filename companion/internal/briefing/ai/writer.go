@@ -90,7 +90,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	req := Request{
 		System:    systemPrompt,
 		User:      userPrompt(f, p, advice, now, maxWords, summaries),
-		Schema:    scriptSchema,
+		Schema:    replySchema(f),
 		MaxTokens: maxWords*3 + 300 + freeTokens(f), // words → tokens, plus the JSON around them
 	}
 	first, err := w.generate(ctx, prov, req, f)
@@ -151,7 +151,13 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	}
 	var tmpl briefing.Script
 	if len(bad) > 0 {
-		w.log().Warn("briefing: using the template for sections that failed the fact check twice", "model", prov.Name(), "problems", fmt.Sprint(probs))
+		var ids []string
+		for _, id := range order(f) {
+			if bad[id] {
+				ids = append(ids, id)
+			}
+		}
+		w.log().Warn("briefing: using the template for sections that failed the fact check twice", "model", prov.Name(), "sections", ids, "problems", fmt.Sprint(probs))
 		tmpl, err = w.fallback().Write(ctx, f, p, o)
 		if err != nil {
 			return briefing.Script{}, fmt.Errorf("the template writer: %w", err)
@@ -217,19 +223,9 @@ func parseReply(text string, f briefing.Facts) ([]briefing.ScriptSection, error)
 	text = strings.TrimPrefix(text, "```json")
 	text = strings.TrimPrefix(text, "```")
 	text = strings.TrimSuffix(text, "```")
-	var r reply
-	if err := json.Unmarshal([]byte(text), &r); err != nil {
+	texts, err := replyTexts(text)
+	if err != nil {
 		return nil, fmt.Errorf("the AI writer's reply isn't the JSON asked for: %w", err)
-	}
-	texts := map[string]string{}
-	for _, s := range r.Sections {
-		t := strings.TrimSpace(s.Text)
-		if t == "" {
-			continue
-		}
-		if _, dup := texts[s.ID]; !dup {
-			texts[s.ID] = t
-		}
 	}
 	var out []briefing.ScriptSection
 	add := func(id, title string) {

@@ -4860,7 +4860,7 @@ fallback. Settings are the `writer:` map, decoded with `Settings.Decode` (`ai.Se
   keep-alive stops the article summaries and the briefing from reloading the model between calls. Setup uses
   `/api/version`, `/api/tags` and `/api/pull` (streamed progress).
 - `OpenAICompatible`: `POST {base}/chat/completions` with `response_format: json_object`. That's the mode every
-  compatible server has, so the prompt describes the shape. A loopback base URL isn't cloud.
+  compatible server has, so the prompt describes the shape (its ids listed, BSA-T15). A loopback base URL isn't cloud.
 - `Anthropic`: the official Go SDK (`anthropic-sdk-go/v2`, which is why `go.mod` is `go 1.25`). It calls
   `Beta.Messages.New` with `output_config.format` set to the schema (structured outputs) and `effort: low`, since
   a briefing is a short, well-specified job. The default model is `claude-haiku-5-5` (cheap and fast), and
@@ -4893,9 +4893,33 @@ hours, clothing rule), the sections (id, kind, title, instruction, relevant_only
 fields and summary, and the section's `advice`, its sentences). The weather section's hourly items are left out:
 `phi4-mini` read them out as a list, and its advice says what matters of them; they stay facts for the fact check.
 It never includes URLs, so the model can't read one out. The show notes add the facts' links
-afterwards. The reply is `{"sections":[{"id","text"}]}`. Only ids from the facts, plus `intro` and `outro`, are
-kept, in the facts' order, with the facts' titles, so the chapters line up. A news section's entries are per story
-(BSA-T03, below).
+afterwards. The reply's shape and schema are built per briefing from the facts (BSA-T15, below). Only ids from the
+facts, plus `intro` and `outro`, are kept, in the facts' order, with the facts' titles, so the chapters line up. A
+news section's entries are per story (BSA-T03, below).
+
+**The reply's schema** (BSA-T15, `ai/schema.go`). The schema was fixed (`{"sections":[{"id","text"}]}`), and the
+story ids were only in a prompt sentence. A 3.8B model (`phi4-mini`) then wrote a news section as one `news` entry,
+twice, so every story fell back to the template. Now `replySchema(f, shape)` lists the exact ids:
+
+- **Ids, in the order said** (`entries`): `intro`; each section's id; for a news section with stories, its id (the
+  optional lead-in), then each story's `<section>#<n>`; `outro`.
+- **Shape:** one object whose properties are those ids, each a string, with `additionalProperties: false`. The
+  properties are written in order (`orderedProps`, since a Go map would sort them), so a constrained model writes them
+  in the order they're said.
+- **Required:** `intro`, `outro`, every section with items, and every story of a news section that isn't
+  `relevant_only` or instructed: what `missing()` checks. A `relevant_only` or instructed section's stories are
+  optional (it may leave some out; `missing()` asks only if it leaves out all of them, which a schema can't say). A
+  lead-in is always optional, and one over 20 words is still dropped.
+- **Providers:** Ollama gets it as `format` and Anthropic as `output_config.format`; both constrain the reply to it.
+  The OpenAI-compatible provider (`json_object`, no schema) has only the prompt: the user message ends with the same
+  ids in order, the optional ones marked (`replyShapeText`). Every provider gets that line.
+- **Reading back** (`replyTexts`): the object; or the shape asked for before, `{"sections":[{id,text}]}`, which a
+  model without the schema may still send. Values that aren't strings are passed over.
+
+An array of `{id,text}` with `id` an `enum` of the ids was tried too. On `phi4-mini` (Dwight's runs, 4 threads)
+both shapes gave 0 story fallbacks, but with the array one run read each story's fields out ("Source: … Title: …"),
+and another run's retry hit Ollama's token repeat limit. So there's one shape, the object. `TestRealOllama` counts the
+template's sections and stories from the fallback's log line, which names them by id (`sections`).
 
 **Advice** (BSA-T01, `briefing.Advise(f, p, comfort, now) []Advice`, `advice.go`). Each `Advice` is a finished
 spoken sentence, the id of the section it's said with, its kind and its values (`Fields`). Both writers use it: the

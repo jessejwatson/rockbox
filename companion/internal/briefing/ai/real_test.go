@@ -30,6 +30,9 @@ import (
 // loaded first) and warm. The table: the times, the words, retries, and
 // the sections the fact check gave to the template. The timeout is 30m, not
 // the writer's 3m, so a slow model is timed rather than cut off.
+// "template sections" are the sections
+// (not stories) the template said because the model's failed twice,
+// "story fallbacks" the news stories (the log's "sections" ids).
 func TestRealOllama(t *testing.T) {
 	models := os.Getenv("QUAVER_TEST_OLLAMA_MODELS")
 	if models == "" {
@@ -67,6 +70,7 @@ func TestRealOllama(t *testing.T) {
 				continue
 			}
 			retries, template, calls, tokens := 0, 0, 0, 0
+			stories := map[string]bool{}
 			var gen time.Duration
 			for l := range strings.Lines(logs.String()) {
 				var e map[string]any
@@ -75,7 +79,14 @@ func TestRealOllama(t *testing.T) {
 				case strings.Contains(msg, "asking again"):
 					retries++
 				case strings.Contains(msg, "using the template for sections"):
-					template = strings.Count(fmt.Sprint(e["problems"]), "{")
+					ids, _ := e["sections"].([]any)
+					for _, id := range ids {
+						if _, _, story := briefing.ParseStoryID(fmt.Sprint(id)); story {
+							stories[fmt.Sprint(id)] = true
+						} else {
+							template++
+						}
+					}
 				case msg == "briefing: AI reply":
 					calls++
 					n, _ := e["tokens"].(float64)
@@ -92,12 +103,12 @@ func TestRealOllama(t *testing.T) {
 			if gen > 0 {
 				tps = float64(tokens) / gen.Seconds()
 			}
-			rows = append(rows, fmt.Sprintf("| %s | %s | %.0f s | %d | %d | %.1f | %d | %d | %d |", model, run, took.Seconds(), calls, tokens, tps, words, retries, template))
-			if out != "" && run == "warm" {
-				name := strings.NewReplacer(":", "_", "/", "_").Replace(model) + ".txt"
+			rows = append(rows, fmt.Sprintf("| %s | %s | %.0f s | %d | %d | %.1f | %d | %d | %d | %d |", model, run, took.Seconds(), calls, tokens, tps, words, retries, template, len(stories)))
+			if out != "" {
+				name := strings.NewReplacer(":", "_", "/", "_").Replace(model) + "-" + run + ".txt"
 				os.WriteFile(filepath.Join(out, name), []byte(s.Text()+"\n\n-- "+s.Writer+"\n"+logs.String()), 0o644)
 			}
 		}
 	}
-	t.Log("\n| model | run | took | calls | tokens out | tokens/s | words | retries | template sections |\n|---|---|---|---|---|---|---|---|---|\n" + strings.Join(rows, "\n"))
+	t.Log("\n| model | run | took | calls | tokens out | tokens/s | words | retries | template sections | story fallbacks |\n|---|---|---|---|---|---|---|---|---|---|\n" + strings.Join(rows, "\n"))
 }

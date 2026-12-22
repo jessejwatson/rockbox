@@ -37,7 +37,7 @@ func TestNoArticleInPrompt(t *testing.T) {
 	var in struct {
 		Sections []promptSection `json:"sections"`
 	}
-	if err := json.Unmarshal([]byte(u[strings.Index(u, "{"):]), &in); err != nil {
+	if err := json.NewDecoder(strings.NewReader(u[strings.Index(u, "{"):])).Decode(&in); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range in.Sections {
