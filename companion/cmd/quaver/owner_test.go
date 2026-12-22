@@ -20,13 +20,23 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	// never the user's real config folder (and control socket)
-	dir, _ := os.MkdirTemp("", "quaver-cmd-test")
-	os.Setenv("QUAVER_CONFIG_DIR", dir)
+	// never the user's real config folder (and control socket), nor their
+	// log folder (B1-T96: the commands' log, quaver.log). A test's child
+	// process (this binary again) keeps its parent's folders, which its
+	// test may have set: QUAVER_TEST_HOME_DIRS marks them as the tests'.
+	var dir string
+	if os.Getenv("QUAVER_TEST_HOME_DIRS") == "" {
+		dir, _ = os.MkdirTemp("", "quaver-cmd-test")
+		os.Setenv("QUAVER_CONFIG_DIR", dir)
+		os.Setenv("QUAVER_LOG_DIR", filepath.Join(dir, "logs"))
+		os.Setenv("QUAVER_TEST_HOME_DIRS", "1")
+	}
 	// never the computer's real disks (B1-T70): mount_test.go's tests fake them
 	localMount = func(*config.Config) *device.LocalMount { return &device.LocalMount{} }
 	code := m.Run()
-	os.RemoveAll(dir)
+	if dir != "" {
+		os.RemoveAll(dir)
+	}
 	os.Exit(code)
 }
 
