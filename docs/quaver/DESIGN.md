@@ -3806,6 +3806,42 @@ Kokoro's speaker indexes are the order of the model's `speaker2id` metadata
   `en_US-lessac-medium`, the system voice, `en-us`);
 - `rate`: 0.5–2, 1 when unset.
 
+**Spoken clean-up (BSA-T02).** Before any voice speaks a section, local
+(Kokoro, Piper, macOS `say`, espeak-ng) or cloud (Azure, Google), its text goes
+through `voice.Speakable` (`companion/internal/briefing/voice/speak.go`). It is
+applied in `voice.Sections`, which the episode speaks, and in `Speaker.Speak`,
+for samples and the TUI. The show notes (`Script.Notes`) are read, not spoken,
+and keep the text as written. It writes out what voices read badly, the
+Australian way:
+
+- **Times:** 24-hour times with a two-digit hour: `15:00` is "3 pm", `15:30`
+  "3:30 pm", `12:00` "noon", `00:00` "midnight". A range, `15:00–17:00`, is "3
+  to 5 pm". Times that already have am or pm, or seconds, are left, and so is a
+  one-digit hour ("John 3:16").
+- **Dates:** `2026-12-23` is "Wednesday the twenty-third of December". The
+  year isn't said, since a briefing's dates are near.
+- **Ordinals:** 1st–99th are written in words.
+- **Measures and symbols:**
+  - `°C` and `°` are "degrees" ("minus 3 degrees" for a minus sign or dash
+    before the number), and `°F` is "degrees Fahrenheit";
+  - `%` is "percent";
+  - a small `units` table: km/h, mm, cm, km, kg, hPa, in full after a number,
+    singular for 1;
+  - `&` is "and", a dashed number range `15–20` is "15 to 20", and `#1` is
+    "number 1".
+- **Acronyms:** a small `acronyms` table: ABC, NSW, AFL, NRL, UV, BOM and so
+  on said as letters, QLD as "Queensland", NE as "north-east". It matches whole
+  words, case as written. To add one, add an entry to the table.
+- **Markdown and links:** heading #s, bullets, numbered-list markers,
+  `**`/`*`/`_` emphasis and backticks go, and the text stays. A
+  `[text](link)` keeps its text, and a bare URL goes. A heading or bullet line
+  gets a full stop if it lacks one, for the pause.
+
+It works line by line and is idempotent. Prose with none of these is left
+exactly as it was; `speak_test.go` checks every rule, idempotence and plain
+prose. The episode's checksum covers the spoken text, so a briefing made
+before this change is spoken again once.
+
 **The audio.**
 
 - **Each section:** its WAV is read (PCM 8/16/24/32-bit or float, any
