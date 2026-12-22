@@ -4974,8 +4974,19 @@ there.
 to it; none of them edits the sync.* Package `companion/internal/briefing/learn`.
 
 **The briefing log** (`/.quaver/briefing-log.txt`, written by the player, BSA-T04). It's UTF-8 and starts with
-`# quaver briefing log 1`, then one line per event, its fields separated by a tab. Times are unix seconds (UTC), when the
-line was written; durations are whole milliseconds.
+`# quaver briefing log 1`, then one line per event, its fields separated by a tab. Times are when the
+line was written, as the player's clock read: unix-style seconds of **local wall-clock time**, as in the core play
+log, because the player's clock has no time zone (BSA-T11, decided with the player side on BSA-T04). Durations are
+whole milliseconds.
+
+**Reading the times.** `ReadLog` reads a time as the clock's reading (the seconds taken as UTC, giving the date and time
+of day) and places that reading in the computer's zone (`learn.Zone`, `time.Local`) with `time.Date`. So the offset
+is the zone's at that local time, DST included. A time a DST change skips or repeats gets one of its readings.
+`scrobble.Time` instead takes the offset at the seconds read as UTC, which is an hour out in the 10 or 11 hours before
+a change in a zone ahead of UTC (the evening before Sydney's April change, for one). The log doesn't copy that. A
+`#TZ/UTC` line anywhere in the file, as in the play log, says the times are UTC. The player doesn't write one yet,
+and `Consume` puts it back after the header so the lines it keeps still read right. The tests use fixed zones
+(Sydney both sides of both changes, New York, UTC).
 
 | Kind | Fields after the kind | How it was left |
 | --- | --- | --- |

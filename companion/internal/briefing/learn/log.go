@@ -18,13 +18,26 @@ import (
 // LogPath is the briefing log the player writes (BSA-T04): one line for
 // each thing heard in the Daily Briefing and after it, appended until the
 // companion reads it. UTF-8, one event a line, its fields separated by a
-// tab; times are unix seconds (UTC), durations whole milliseconds. The
-// player keeps it under about 64 KiB by dropping its oldest half, so after
-// a cut it may start without its header.
+// tab; durations are whole milliseconds. Times are the player's clock in
+// unix-style seconds: local wall-clock time, as in the core play log,
+// because the player's clock has no time zone (BSA-T11). ReadLog reads
+// them in the computer's zone (Zone), DST and all; a "#TZ/UTC" line, as in
+// the play log, says they're UTC instead. The player keeps it under about
+// 64 KiB by dropping its oldest half, so after a cut it may start without
+// its header.
 const LogPath = ".quaver/briefing-log.txt"
 
 // LogHeader starts the file; its last word is the format's version.
 const LogHeader = "# quaver briefing log 1"
+
+// LogUTC is the line that says the log's times are UTC, not local
+// wall-clock time (the play log's "#TZ/UTC"; the player doesn't write it
+// yet).
+const LogUTC = "#TZ/UTC"
+
+// Zone is the time zone the log's local wall-clock times are read in: the
+// computer's, which is the player's when it was last set from it.
+var Zone = func() *time.Location { return time.Local }
 
 // LogVersion is the newest log format this companion reads.
 const LogVersion = 1
@@ -86,10 +99,12 @@ type Log struct {
 	Chapters []Chapter
 	Tracks   []Track
 	Clothing []Clothing
-	Skipped  int    // lines skipped: bad, or a kind this companion doesn't know
-	Newer    bool   // the file's format is newer than LogVersion: nothing read
-	Mount    string // the card it was read from, for a learner's own lookups
-	size     int    // the bytes read (Consume keeps anything after them)
+	Skipped  int            // lines skipped: bad, or a kind this companion doesn't know
+	Newer    bool           // the file's format is newer than LogVersion: nothing read
+	Mount    string         // the card it was read from, for a learner's own lookups
+	size     int            // the bytes read (Consume keeps anything after them)
+	loc      *time.Location // what its times are in: Zone's, or UTC ("#TZ/UTC")
+	utc      bool           // it said "#TZ/UTC"
 }
 
 // Len is how many events were read.
@@ -107,13 +122,14 @@ func ReadLog(mount string) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := parseLog(b)
+	l := parseLog(b, Zone())
 	l.Mount = mount
 	return l, nil
 }
 
-func parseLog(b []byte) *Log {
-	l := &Log{size: len(b)}
+// parseLog reads a log whose local wall-clock times are in loc.
+func parseLog(b []byte, loc *time.Location) *Log {
+	l := &Log{size: len(b), loc: loc}
 	// only whole lines: one the player was cut off writing waits
 	if i := bytes.LastIndexByte(b, '\n'); i < 0 {
 		l.size = 0
@@ -121,6 +137,11 @@ func parseLog(b []byte) *Log {
 	} else {
 		l.size = i + 1
 		b = b[:i+1]
+	}
+	for line := range bytes.Lines(b) { // the whole log's times are UTC, whichever line says so
+		if strings.EqualFold(strings.TrimSpace(string(line)), LogUTC) {
+			l.loc, l.utc = time.UTC, true
+		}
 	}
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
@@ -133,7 +154,7 @@ func parseLog(b []byte) *Log {
 		}
 		if strings.HasPrefix(line, "#") {
 			if v, ok := headerVersion(line); ok && v > LogVersion {
-				return &Log{Newer: true}
+				return &Log{Newer: true, loc: loc}
 			}
 			continue
 		}
@@ -155,7 +176,7 @@ func (l *Log) add(kind string, f []string) bool {
 		if len(f) < 6 {
 			return false
 		}
-		ts, ok1 := unix(f[0])
+		ts, ok1 := l.time(f[0])
 		idx, ok2 := count(f[2])
 		heard, ok3 := ms(f[3])
 		length, ok4 := ms(f[4])
@@ -167,7 +188,7 @@ func (l *Log) add(kind string, f []string) bool {
 		if len(f) < 5 {
 			return false
 		}
-		ts, ok1 := unix(f[0])
+		ts, ok1 := l.time(f[0])
 		played, ok2 := ms(f[2])
 		length, ok3 := ms(f[3])
 		if !ok1 || !ok2 || !ok3 || !strings.HasPrefix(f[1], "/") || !oneOf(f[4], HowEnd, HowSkip, HowStop) {
@@ -178,7 +199,7 @@ func (l *Log) add(kind string, f []string) bool {
 		if len(f) < 3 {
 			return false
 		}
-		ts, ok := unix(f[0])
+		ts, ok := l.time(f[0])
 		if _, err := time.Parse("2006-01-02", f[1]); !ok || err != nil || !oneOf(f[2], TooWarm, Right, TooCold) {
 			return false
 		}
@@ -189,13 +210,22 @@ func (l *Log) add(kind string, f []string) bool {
 	return true
 }
 
-// unix reads a time in unix seconds: a decimal integer, after 2000
-func unix(s string) (time.Time, bool) {
+// time reads a time: unix-style seconds, a decimal integer after 2000,
+// counting local wall-clock time in l.loc (BSA-T11). The wall clock is
+// read as such and placed in the zone, so the zone's offset on that day
+// counts, DST included (a time a DST change skips or repeats is one of
+// its readings). Unlike scrobble.Time, which takes the offset at the
+// seconds read as UTC, it's right in the hours either side of a change.
+func (l *Log) time(s string) (time.Time, bool) {
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || n < 946684800 {
 		return time.Time{}, false
 	}
-	return time.Unix(n, 0).UTC(), true
+	w := time.Unix(n, 0).UTC()
+	if l.loc == nil || l.loc == time.UTC {
+		return w, true
+	}
+	return time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), 0, l.loc), true
 }
 
 // ms reads a duration in whole milliseconds
@@ -235,7 +265,8 @@ func headerVersion(line string) (int, bool) {
 // read stays for a learner still to come (a kind none reads yet, or one a
 // later player added), as does anything written after l was read (the
 // player doesn't write while the card is mounted, but nothing is lost if
-// it did). The header is put back first. Written safely, as
+// it did). The header is put back first, and "#TZ/UTC" after it if the
+// log had it. Written safely, as
 // preferences.json is. A log of a newer format is left alone, and no
 // kinds changes nothing.
 func Consume(mount string, l *Log, kinds ...string) error {
@@ -259,6 +290,9 @@ func Consume(mount string, l *Log, kinds ...string) error {
 		drop[k] = true
 	}
 	out := []byte(LogHeader + "\n")
+	if l.utc { // the lines kept are still UTC
+		out = append(out, LogUTC+"\n"...)
+	}
 	for line := range bytes.Lines(read) {
 		t := strings.TrimRight(string(line), "\r\n")
 		kind, _, _ := strings.Cut(t, "\t")
