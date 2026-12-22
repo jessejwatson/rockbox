@@ -688,3 +688,125 @@ With the real stack in the sim (`-DQUAVER_BT_SIM_STACK`), `esp_avrc_tg_set_rn_ev
 `ESP_ERR_NOT_SUPPORTED` (0x106) without patch 0007 and `ESP_OK` with it. The fake controller has no AVRCP peer, so
 the answers on the air need the player: a `hci.btsnoop` (debug file) shows them as AVRCP *interim* and *changed*
 responses to Register Notification, event 0x01.
+
+## B-T15: pausing when an AirPod leaves the ear (study)
+
+**The question.** Can taking an AirPod out pause Quaver, as it does on an iPhone? Today it doesn't (HW4, AirPods Pro).
+This is a study only. Nothing is built yet.
+
+Labels used below: **measured** is from our build or code; **sourced** is from the public documents linked at the
+end; **estimate** is a guess to check.
+
+### 1. What AirPods send over Classic Bluetooth
+
+- **Nothing standard tells us (sourced, and the user's test agrees).** On non-Apple hosts, ear detection doesn't pause
+  without a companion app. Android guides say so, and LibrePods and CAPod exist for that reason. No source reports an
+  AVRCP Pause passthrough or an AVDTP Suspend from AirPods when a bud comes out. AirPods also don't use AVRCP vendor
+  commands for it. Now that B-T14 sends our play status, it's worth one capture to be sure (see *What the user would
+  test*), but nothing suggests that changes it.
+- **Apple's own protocol carries it (sourced).** AirPods speak AAP (the Apple Accessory Protocol) on an L2CAP channel,
+  PSM `0x1001`. The protocol is documented from reverse engineering by tyalie's *AAP-Protocol-Definition* and
+  LibrePods' *AAP Definitions* (AirPods Pro 2, firmware 7A305):
+  - The host opens the channel and sends a **handshake**. Without it, AirPods ignore everything else.
+  - The host **requests notifications** (`04 00 04 00 0F 00 FF FF FF FF`). AirPods then send battery and noise-control
+    packets, and **ear detection**: `04 00 04 00 06 00 <primary> <secondary>`, with each pod `00` in the ear, `01`
+    out, `02` in the case. It's sent on every change. When the primary pod comes out, the other becomes primary and
+    the packet is sent again.
+  - LibrePods lists ear detection as working on Linux and Android, without Apple's vendor ID (only the features it
+    marks need that).
+- **It depends on the host, not on Apple's devices (sourced).** No Apple pairing and no authentication are involved:
+  just the handshake and the notification request. Two caveats:
+  - The documents are tested on AirPods Pro 2. Other models are listed as "should work" for ear detection and battery.
+  - One LibrePods report (issue #973) saw no ear-detection packets after the first batch on one setup. Firmware may
+    matter.
+- **Why Android needs root for it (sourced), and why we don't.** Android's stack (Fluoride) rejects AirPods' L2CAP
+  channel set-up. Google's issue 371713238 tracks it, and the fix is due in Android 17. Bluedroid is Fluoride's
+  ancestor, so **our L2CAP may refuse the same set-up**. Unlike an Android app, though, we own the stack: a marked
+  patch like 0001–0007 would fix it.
+- **What we have (measured).** `l2c_api.c` and `l2c_fcr.c` (ERTM) are already built. `L2CA_Register()`,
+  `L2CA_ConnectReq()`/`L2CA_ErtmConnectReq()` and `L2CA_DataWrite()` are there, with room for 8 L2CAP clients (SDP, AVDTP
+  and AVCTP use a few). We would talk to L2CAP from the BTU thread directly: ESP-IDF's `esp_bt_l2cap` API needs its VFS layer,
+  which we don't have.
+
+### 2. The BLE route (the proximity advertisement)
+
+- **What's in it (sourced).** AirPods advertise Apple manufacturer data (company `0x004C`), type `0x07`, *proximity
+  pairing*. The paired-mode message has a status byte in the clear, with bits for *one or both in the ear*, *both in
+  the ear*, *both in the case*, and which pod is left. The open decoders disagree on some states. The rest is
+  encrypted.
+- **Which AirPods (the hard part).** The advertisements come from a resolvable private address that changes. Only the
+  pair's identity key (IRK) tells ours from someone else's in the same room. Apple devices get it over AAP. Without
+  it, we'd be guessing from the model and the signal strength. A false pause from a stranger's AirPods on the bus is
+  worse than no feature.
+- **What it costs us (measured and estimated).**
+  - BLE isn't built. `sdkconfig.h` has it off, and the GATT, SMP and BTA GATT sources aren't imported. Only their
+    headers and `btm_ble*.c` are, compiled empty.
+  - Turning it on means about 30–40 more upstream files (estimate). Code: Bluedroid is **498 KB** of code in the
+    player build now (measured, `libbluedroid.a`, MIPS). BLE with GATT and SMP would add about **120–200 KB** of code
+    (estimate) and **30–60 KB** to the 160 KB pool (estimate). That fits in 32 MB.
+  - No new threads: BLE runs on the BTU and BTC threads.
+  - Battery: a 2 % scan duty is about **0.2 mA** (estimate: ~10 mA receive, 30 ms every 1.28 s), small next to
+    streaming.
+  - Coexistence: the CYW43438 shares one radio between Classic and LE. A2DP SBC uses roughly a quarter of the slots,
+    so a low-duty scan fits (estimate; needs a listen for dropouts on the player).
+- **And it still needs AAP**, for the identity key, unless we accept guessing. So it's AAP plus BLE, not instead of
+  AAP.
+
+### 3. Legal and licence position
+
+- Quaver is GPL (Rockbox: v2 or later). The protocol facts (packet bytes, field meanings) come from public reverse
+  engineering done for interoperability, which the EU Software Directive (art. 6) and US law (DMCA §1201(f)) allow.
+  Nothing is encrypted or authenticated on this path, so there's nothing to circumvent.
+- **No code is copied.** LibrePods is GPLv3, and copying from it would pull Quaver's licence to v3. CAPod and Apple
+  code aren't used either. We would write ours from the documented bytes and our own captures.
+- Not legal advice. If the project wants certainty, that's a question for the user.
+
+### 4. The fallback we already have (measured)
+
+- **The link drops** (both buds in the case with the lid closed, out of range, switched off). The A2DP binding treats
+  every disconnect as lost (`quaver_bt_av.c`), and `quaver_bt_disconnected()` pauses first (Pam's policy, default
+  on), then goes back to the socket. So **"both in the case, lid closed" already pauses**, after the few seconds
+  AirPods take to disconnect.
+- **Both in the case, lid open**: they stay connected and nothing pauses. The same goes for both on the table.
+- **The headphones suspend the stream**: today we start it again if playing (B-T08). Pausing on it instead would be
+  cheap, but no source says AirPods suspend on removal. Only worth it if the capture shows they do.
+
+### 5. Recommendation
+
+**AAP over Classic L2CAP: pause when a bud leaves the ear, resume when it's back, if we paused it.** It's the only
+reliable source, it identifies our AirPods by the link itself, it adds no radio time, and it also gives exact
+battery levels for free.
+
+- **Behaviour:**
+  - Either bud out while playing: pause. Apple's default; one out of two is the common case.
+  - Back in within a few minutes: resume, only if the pause was ours.
+  - Both in the case: as now (the disconnect pauses).
+  - A setting under *Settings → Bluetooth* (on by default), shown only for AirPods and Beats.
+- **Cost (estimate):**
+  - About 400–600 lines in a new `apps/quaver_bt_aap.c`: open PSM `0x1001` after A2DP connects to an Apple device
+    (its device ID or name), send the handshake and the notification request, parse ear-detection packets, and post
+    to the UI thread as the buttons do.
+  - A sim stand-in with injected lines, as B-T08's.
+  - Possibly one Bluedroid patch if L2CAP refuses AirPods' set-up.
+  - About 2–4 KB of code, under 1 KB of RAM, no thread, no battery cost.
+- **Estimate:** 3–4 days, plus a day if the L2CAP patch is needed. Then a device round with the user.
+- **What the user would test (debug file on, so `hci.btsnoop` records):**
+  - *Before building, now:* with B-T14's build, play, take one bud out, put it back, take both out, case with lid
+    open, lid closed. The capture shows whether AirPods send anything standard on their own. If they send AVRCP
+    Pause or AVDTP Suspend, a much smaller fix may do.
+  - *After building:* the same steps, checking each pause and resume. The capture shows the L2CAP set-up and the
+    AAP packets if it fails.
+- **Not recommended:** BLE alone (it can't tell our AirPods from others without AAP), or BLE plus AAP (BLE adds
+  100+ KB and radio time for what AAP already says).
+
+**Sources:**
+- [LibrePods README](https://github.com/librepods-org/librepods) (features, ear detection, root requirement);
+  [AAP Definitions](https://github.com/librepods-org/librepods/blob/main/docs/AAP%20Definitions.md);
+  [Android README](https://github.com/librepods-org/librepods/blob/main/android/README.md)
+- [tyalie/AAP-Protocol-Defintion](https://github.com/tyalie/AAP-Protocol-Defintion)
+- [LibrePods issue #973](https://github.com/librepods-org/librepods/issues/973) (no ear packets after the first batch)
+- [airpods-notify: proximity protocol](https://github.com/fischejo/airpods-notify/blob/master/doc/proximity_protocol.md)
+- [Android issue 371713238](https://issuetracker.google.com/issues/371713238), reported by
+  [Android Authority](https://www.androidauthority.com/android-bug-breaking-airpods-app-3623860/)
+- [Apple Developer Forums: AirPods 4 L2CAP](https://developer.apple.com/forums/thread/816622)
+- [CAPod](https://github.com/d4rken-org/capod); [Online Tech Tips: AirPods with Android](https://www.online-tech-tips.com/smartphones/ott-explains-do-airpods-work-with-android/)
