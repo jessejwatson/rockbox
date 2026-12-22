@@ -205,7 +205,24 @@ fixed level. Back on the DAC it's set the usual way again. Absolute volume (AVRC
 
 ### Tested in the simulator
 
-RESULTS
+A simulator built with `EXTRA_DEFINES=-DQUAVER_BLUETOOTH`, the stub encoder writing what it's given to a file, and
+the DAC's output to SDL's disk audio driver. `/.quaver/bt-test.txt` sets the test (`apps/quaver_bt.c`): switches
+every so many seconds (`cycle`) or at given times (`at`), a stalling link (`stall`), and a mix (`mix`). The music
+was a test file whose samples count its frames, so every frame's place in the file can be read back.
+
+- **Rate, 30 minutes on Bluetooth**, with the link stalling for 150 ms every minute: 44,100.0001 Hz over the
+  whole run, each minute between 44,099.93 and 44,100.07; no underrun and no restart of the clock. Every one of
+  the 82 million frames was the file's next one: nothing lost, repeated or silent. (A first run had restarts while
+  two simulator builds ran on the same machine: the test's own writer fell behind, which the sink rightly took for
+  a slow link.)
+- **Switching while music plays**, every 10 or 20 s, both ways: each switch loses 23 to 32 ms, nothing is played
+  twice, and playback goes on from where it was, on the DAC as on Bluetooth.
+- **A mix** of four tones (FLAC and WAV, 16 and 24 bit), switching every 10 s: all four tones in every second of
+  both outputs.
+- **Pomodoro's chime**, switching every second over it: both notes, in order, with their decay carried on across
+  the switches, and the music ducked 12 dB under it in both outputs.
+- **The device build**: erosqnative with `-DQUAVER_BLUETOOTH` (a throwaway CI branch, `tools/quaver-build-defines`)
+  compiles and links with no warning in these files. Normal builds don't include any of it.
 
 ## Sources
 
