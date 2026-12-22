@@ -2817,6 +2817,11 @@ bar (`current`, `total`) and an optional `footer` line in the accent under the t
 choices). The dimming (`layer_*`), colours (`get_colours()`), fonts (`font_of()`) and text (`text_clean()`,
 `text_layout()`) are separate functions, so a yes/no screen can use them without a `va_list`.
 
+A third form, `quaver_choices()` (BSA-T07), puts up to four options in a row of pills, with the selected one in the
+accent and **BACK** with its label under them. The wheel moves the selection and OK picks it. It runs its own input
+loop and turns the skinned status bar off while it's up. The briefing's clothing question uses it; see "Briefing:
+the clothing question (BSA-T07)".
+
 ### Yes/no questions (B1-T80)
 
 Every yes/no question (`gui_syncyesno_run()`, `_w_title()`, `_w_tmo()`, `yesno_pop()`, `yesno_pop_confirm()`) is the
@@ -5444,7 +5449,39 @@ After a day whose briefing gave clothing advice, the player asks once whether it
 - **The player** asks only when the file is there, and only once its day is over: the first time it's used on a
   later day, or before a briefing for a later day plays. The answer is a `clothing` line in the briefing log
   (`clothing⇥<time>⇥<day>⇥too-warm|right|too-cold`). Answered or dismissed, the file is removed, so the question
-  isn't asked again.
+  isn't asked again. Details in "The player's question" below.
+
+**The player's question** (`apps/quaver_briefing_ask.c`):
+- **When:** at Home (`quaver_briefing_ask_tick()`, from quaver.c's action update), once after start and once after
+  each USB connection, since a sync may have written a new file. It's also asked at the top of
+  `quaver_briefing_play()`, so Home's *Daily Briefing* asks about yesterday before today's plays. The file isn't read
+  at other times. A question that has to wait (its day isn't over, Kids Mode is on, the clock isn't set, another
+  message is up) is looked at again after 10 minutes at Home, so a player left on overnight asks in the morning.
+  Kids Mode waits because a child holding the player shouldn't answer for a grown-up.
+- **What:** B1-T80's panel through `quaver_choices()` (`apps/quaver_splash.c`), a generic form of the yes/no
+  question. The title is *Yesterday's clothing advice was…*, or *The clothing advice on 20 Dec was…* for an older
+  day, with the advice under it. Under a line come three options in pills, *Too warm · Right · Too cold*, with
+  *Right* selected at first and the selected one filled in the accent. Under them is **BACK Not now**, in the
+  yes/no's chip style. The wheel (or PREV and NEXT) moves the selection, OK picks it, and BACK dismisses.
+- **The skinned status bar is off while it's up**, as for the Sleep Timer picker, because Home's card is drawn by
+  the status-bar skin and would draw over the panel. It comes back with a full redraw, and the screen under the panel
+  is put back at once.
+- **The answer** goes through BSA-T04's writer, `quaver_briefing_log_clothing(day, answer)`, then the file is
+  removed. If the write fails (a full card), the file is kept and the question isn't asked again until the next USB
+  connection, so the answer isn't lost.
+- **Not this theme:** `quaver_choices()` returns `QUAVER_CHOICES_STOCK` on another theme, another screen type, or
+  with another thread's message up. The file then stays for later; nothing is asked in stock's look.
+
+Screenshots (`screenshots/clothing-question/`): the question in each look, *Too cold* selected, Home after the
+answer, an older day's wording, and the TUI's Briefing screen (`tui-briefing.txt`).
+
+| Line Light | Line Dark | Orbit Light | Orbit Dark |
+|---|---|---|---|
+| ![](screenshots/clothing-question/line-light.png) | ![](screenshots/clothing-question/line-dark.png) | ![](screenshots/clothing-question/orbit-light.png) | ![](screenshots/clothing-question/orbit-dark.png) |
+
+| *Too cold* selected | After OK | An older day |
+|---|---|---|
+| ![](screenshots/clothing-question/line-light-too-cold.png) | ![](screenshots/clothing-question/line-light-after.png) | ![](screenshots/clothing-question/line-light-earlier-day.png) |
 
 **The setting:** `clothing_question` in briefing.yaml, on when unset (`Config.AskClothing`). It's set with `quaver
 briefing set clothing_question on|off` and the TUI's *Ask about clothing* (under About me). Both show it only while

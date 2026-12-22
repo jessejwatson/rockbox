@@ -952,6 +952,17 @@ bool quaver_splash(int ticks, int current, int total, const char *fmt, va_list a
  * the stock drawing. */
 bool quaver_yesno(const char **lines, int n, int tmo_default, long end_tick);
 bool quaver_yesno_result(const char **lines, int n);
+/* BSA-T07, the same file: the panel with a few options in a row (at most
+ * QUAVER_CHOICES_MAX; the wheel moves, OK picks) and "BACK <dismiss>"
+ * under them (dismiss NULL: none shown, BACK still dismisses). Blocks until
+ * answered: the index picked, QUAVER_CHOICES_DISMISSED, or
+ * QUAVER_CHOICES_STOCK when it can't be drawn (another theme or screen,
+ * another message up), for the caller to ask another way. */
+#define QUAVER_CHOICES_MAX       4
+#define QUAVER_CHOICES_DISMISSED (-1)
+#define QUAVER_CHOICES_STOCK     (-2)
+int quaver_choices(const char **lines, int n, const char *const *opts,
+                   int nopts, int selected, const char *dismiss);
 /* B1-T82, apps/quaver_keyboard.c: the ring keyboard, from kbd_input()
  * (apps/recorder/keyboard.c) when the caller has no layout of its own.
  * text is UTF-8, edited in place, at most buflen - 1 bytes; 0 accepted
