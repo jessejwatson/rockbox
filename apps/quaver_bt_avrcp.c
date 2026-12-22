@@ -62,7 +62,7 @@
 
 /* --- from the binding's thread to the UI thread ------------------------ */
 
-enum ev_kind { EV_KEY, EV_ABSVOL, EV_ABSVOL_STATE, EV_A2DP };
+enum ev_kind { EV_KEY, EV_ABSVOL, EV_ABSVOL_STATE, EV_A2DP, EV_EAR };
 struct ev { uint8_t kind; int8_t value; };
 
 #define EVENTS 16
@@ -123,7 +123,7 @@ static void track_changed(unsigned short id, void *data)
     track_serial++;
 }
 
-void quaver_bt_avrcp_bind(const struct quaver_bt_avrcp_ops *o)
+static void subscribe(void)
 {
     static bool subscribed;
     if (!subscribed)
@@ -131,6 +131,11 @@ void quaver_bt_avrcp_bind(const struct quaver_bt_avrcp_ops *o)
         add_event(PLAYBACK_EVENT_TRACK_CHANGE, track_changed);
         subscribed = true;
     }
+}
+
+void quaver_bt_avrcp_bind(const struct quaver_bt_avrcp_ops *o)
+{
+    subscribe();
     ops = o;
     if (!o)                             /* the link went: back to software */
         quaver_bt_avrcp_absvol_peer(false);
@@ -163,6 +168,12 @@ void quaver_bt_avrcp_streaming(bool on)
 void quaver_bt_avrcp_a2dp(int ev)
 {
     ev_put(EV_A2DP, ev);
+}
+
+/* B-T16: the buds in the ear, for the UI thread (apps/quaver_bt_aap.c) */
+void quaver_bt_avrcp_ear(int in_ear)
+{
+    ev_put(EV_EAR, in_ear);
 }
 
 bool quaver_bt_absvol_active(void)
@@ -328,6 +339,7 @@ void quaver_bt_avrcp_event(void)
             case EV_ABSVOL:       absvol_heard(e.value); break;
             case EV_ABSVOL_STATE: absvol_state();      break;
             case EV_A2DP:         quaver_bt_a2dp_event(e.value); break;
+            case EV_EAR:          quaver_bt_aap_ear(e.value); break;
         }
     }
 }
@@ -360,23 +372,31 @@ void quaver_bt_avrcp_now(struct quaver_bt_now *out)
         strmemccpy(out->album, id3->album, sizeof(out->album));
 }
 
+/* B-T16: playback's changes (play, pause, stop, another track) as poll()
+ * saw them, so the ear's resume knows if anyone else acted */
+static volatile unsigned changes;
+
+unsigned quaver_bt_avrcp_changes(void)
+{
+    return changes;
+}
+
 void quaver_bt_avrcp_poll(void)
 {
     static int last_status = -1;
     static unsigned last_serial;
+    subscribe();            /* B-T16: counted with no headphones bound too */
+    int st = play_state();
+    bool status = st != last_status, track = track_serial != last_serial;
+    last_status = st;
+    last_serial = track_serial;
+    changes += status + track;
     if (!ops || !ops->notify)
         return;
-    int st = play_state();
-    if (st != last_status)
-    {
-        last_status = st;
+    if (status)
         ops->notify(QUAVER_BT_NOTE_STATUS);
-    }
-    if (track_serial != last_serial)
-    {
-        last_serial = track_serial;
+    if (track)
         ops->notify(QUAVER_BT_NOTE_TRACK);
-    }
 }
 
 /* --- the simulator's stand-in for the stack ---------------------------- */
@@ -608,6 +628,7 @@ static void sim_thread(void)
         sleep(HZ / 5);
         quaver_bt_avrcp_poll();         /* as the binding's timer would */
         quaver_bt_a2dp_poll();
+        quaver_bt_aap_poll();           /* B-T16 */
         quaver_bt_av_sim_tick();
         long a = sim_start_ack, b = sim_suspend_ack;
         if (a && TIME_AFTER(current_tick, a))

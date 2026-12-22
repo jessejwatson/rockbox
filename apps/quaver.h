@@ -978,6 +978,10 @@ struct quaver_bt_device {
     char name[QUAVER_BT_NAME_MAX];  /* UTF-8, as the device gives it */
     bool paired;                    /* remembered (My devices); else found */
     uint8_t link;                   /* enum quaver_bt_link */
+    bool apple;                     /* B-T16: AirPods or Beats (its Device
+                                     * ID's vendor is Apple), once seen */
+    bool ear_pause;                 /* B-T16: "Pause when an AirPod is
+                                     * removed", on unless turned off */
 };
 enum quaver_bt_event_kind {
     QUAVER_BT_EV_CHANGED,       /* on/off or the list changed: redraw */
@@ -1063,6 +1067,7 @@ enum quaver_bt_gap_ev_kind {
     QUAVER_BT_GAP_CONFIRM,      /* SSP user confirmation: num, just_works */
     QUAVER_BT_GAP_BONDED,       /* authentication done, the key stored */
     QUAVER_BT_GAP_NAME,         /* a remote name, read later */
+    QUAVER_BT_GAP_VENDOR,       /* B-T16: its Device ID read: apple */
 };
 struct quaver_bt_gap_event {
     uint8_t kind;               /* enum quaver_bt_gap_ev_kind */
@@ -1072,6 +1077,7 @@ struct quaver_bt_gap_event {
     int8_t rssi;
     uint32_t num;
     char name[QUAVER_BT_NAME_MAX];
+    bool apple;                 /* VENDOR */
 };
 struct quaver_bt_gap_ops {
     void (*set_connectable)(bool on);   /* page scan; inquiry scan stays off */
@@ -1100,6 +1106,11 @@ void quaver_bt_devices_event(const struct quaver_bt_gap_event *ev);
 void quaver_bt_a2dp_connect(const uint8_t *addr);
 void quaver_bt_a2dp_disconnect(const uint8_t *addr);
 void quaver_bt_devices_a2dp_state(const uint8_t *addr, bool connected);
+/* B-T16: a remembered device's "Pause when an AirPod is removed" (UI
+ * thread; saved), and the same for any thread, as last saved: true for a
+ * device that isn't remembered */
+void quaver_bt_set_ear_pause(const uint8_t *addr, bool on);
+bool quaver_bt_ear_pause(const uint8_t *addr);
 
 /* B-T08: AVRCP target, apps/quaver_bt_avrcp.c (docs/quaver/DESIGN.md,
  * "Bluetooth: headphone controls"). The stack's AVRCP binding calls these
@@ -1196,6 +1207,26 @@ void quaver_bt_a2dp_event(int ev);      /* UI thread, from SYS_QUAVER_BT */
  * manager every A2DP connection's change, the headphones' own included. */
 void quaver_bt_av_up(void);
 void quaver_bt_av_down(void);
+/* B-T16: AirPods' ear detection over Apple's AAP, apps/quaver_bt_aap.c
+ * (docs/quaver/BLUETOOTH.md, "B-T16"). up/down: with av_up/av_down.
+ * link_up/link_down: A2DP's connection (the binding's thread); a Device ID
+ * query a second later, and only if it says Apple, the AAP channel. poll:
+ * the binding's timer, five times a second (the in-ear count, debounced,
+ * to the UI thread). setting: the UI's toggle (opens or closes it while
+ * connected). ear: UI thread (SYS_QUAVER_BT): the number of buds in the
+ * ear, -1 unknown; pauses and resumes playback. */
+void quaver_bt_aap_up(void);
+void quaver_bt_aap_down(void);
+void quaver_bt_aap_link_up(const uint8_t *addr);
+void quaver_bt_aap_link_down(void);
+void quaver_bt_aap_poll(void);
+void quaver_bt_aap_setting(const uint8_t *addr, bool on);
+void quaver_bt_aap_ear(int in_ear);
+void quaver_bt_avrcp_ear(int in_ear);       /* to the UI thread */
+unsigned quaver_bt_avrcp_changes(void);     /* playback's changes so far */
+#if defined(SIMULATOR) && !defined(QUAVER_BT_STACK)
+void quaver_bt_aap_sim_line(const char *s);
+#endif
 #if defined(SIMULATOR) && !defined(QUAVER_BT_STACK)
 /* the simulator's stand-in for the stack (apps/quaver_bt_avrcp.c): its
  * thread, its log; the binding's callbacks driven by "esp ..." lines, its
@@ -1629,6 +1660,7 @@ void quaver_bt_test_init(void);
 struct quaver_bt_fake_stats {
     bool link, open, streaming;
     unsigned long media, connects, streams;
+    unsigned long aap_opens, aap_handshakes, aap_notify_reqs; /* B-T16 */
 };
 void quaver_bt_fake_headset(bool on);
 void quaver_bt_fake_headset_stats(struct quaver_bt_fake_stats *s);
@@ -1636,6 +1668,12 @@ void quaver_bt_fake_headset_stats(struct quaver_bt_fake_stats *s);
  * Command Status "Unknown HCI Command"; 2, never; 0, normally again.
  * The hook's "odd <hex opcode> unknown|silent|off" */
 void quaver_bt_fake_odd(uint16_t opcode, int how);
+/* B-T16: the headphones' maker: 0 another (no AAP), 1 Apple (a Device
+ * ID with Apple's vendor, AAP on PSM 0x1001), 2 Apple but the channel
+ * refused, 3 no Device ID record at all; ear: each pod 0 in the ear, 1 out, 2 in the case, sent as
+ * AirPods do once notifications were asked for */
+void quaver_bt_fake_apple(int mode);
+void quaver_bt_fake_ear(int primary, int secondary);
 #endif
 #endif
 

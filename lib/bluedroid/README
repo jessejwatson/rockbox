@@ -61,6 +61,10 @@ CONFIG_ values; the port's headers stand in for ESP-IDF's and FreeRTOS's.
                the sim).
   log.c, misc.c, smp.c   logging, esp_err names, random, assert, and the two
                LE-only SMP calls Classic code still names.
+  aap.c        not OS: AirPods' AAP channel and the SDP Device ID (B-T16),
+               on Bluedroid's internal API, so built with its headers
+               (bluedroid.make); apps/quaver_bt_aap.c calls it
+               (include/qbt_aap.h).
 
 apps/quaver_bt_stack.c turns it all on and off.
 

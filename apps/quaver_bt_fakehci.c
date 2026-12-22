@@ -14,7 +14,9 @@
  * success for the rest. Link control commands get a Command Status, as a
  * real controller's do. A page times out, unless B-T10's fake headphones
  * are on (quaver_bt_fake_headset()): then it connects to an A2DP sink
- * that answers SDP and AVDTP and takes the stream. Answers go out from its own
+ * that answers SDP and AVDTP and takes the stream (B-T16: and, as AirPods,
+ * a Device ID record with Apple's vendor and AAP on PSM 0x1001, with ear
+ * packets on the test's word). Answers go out from its own
  * thread, as B-T01's RX thread delivers them, never from inside send().
  * Its buffers are static, not in Bluetooth's pool: on the player, the
  * transport's aren't either. Simulator only.
@@ -80,6 +82,14 @@ static struct hs {
     size_t acl_len, acl_want;
 } hs;
 static volatile unsigned long hs_media, hs_connects, hs_streams;
+/* B-T16: the headphones are AirPods: a Device ID with Apple's vendor, AAP
+ * on PSM 0x1001; what they've seen of it; their pods (0 in the ear, 1
+ * out, 2 in the case) */
+#define AAP_PSM 0x1001
+static volatile int hs_apple;   /* 0 no, 1 yes, 2 AAP refused, 3 no DI */
+static volatile unsigned long aap_opens, aap_handshakes, aap_notify_reqs;
+static volatile int ear_p, ear_s;
+static bool aap_notifying;
 static struct event ring_buf[EVENTS];
 static long fake_stack[STACK_SIZE / sizeof(long)];
 
@@ -381,12 +391,83 @@ static int hs_chan_by_cid(uint16_t cid)
 /* SDP: one record, an A2DP sink (AVDTP 1.3, A2DP 1.3, headphones) */
 static void hs_sdp(int c, const uint8_t *p, size_t n)
 {
-    if (n < 5 || p[0] != 0x06)  /* ServiceSearchAttributeRequest only */
-        return;
-    bool sink = false;
+    if (n < 5 || (p[0] != 0x06 && p[0] != 0x02 && p[0] != 0x04))
+        return;     /* ServiceSearchAttribute, (B-T16) ServiceSearch and
+                     * ServiceAttribute, the Device ID query's two */
+    bool sink = false, pnp = false;
     for (size_t i = 5; i + 2 < n; i++)
+    {
         if (p[i] == 0x19 && p[i + 1] == 0x11 && p[i + 2] == 0x0b)
             sink = true;
+        if (p[i] == 0x19 && p[i + 1] == 0x12 && p[i + 2] == 0x00)
+            pnp = true;
+    }
+    /* B-T16: the Device ID (PnP Information): Apple's vendor (0x004c,
+     * source Bluetooth SIG) as AirPods, else another maker's */
+    static uint8_t di[] = {
+        0x35, 0,
+        0x35, 0,
+        0x09, 0x00, 0x00, 0x0a, 0x00, 0x01, 0x00, 0x02,  /* handle */
+        0x09, 0x00, 0x01, 0x35, 0x03, 0x19, 0x12, 0x00,  /* PnP Information */
+        0x09, 0x02, 0x00, 0x09, 0x01, 0x03,              /* spec 1.3 */
+        0x09, 0x02, 0x01, 0x09, 0x00, 0x4c,              /* vendor */
+        0x09, 0x02, 0x02, 0x09, 0x20, 0x14,              /* product */
+        0x09, 0x02, 0x03, 0x09, 0x01, 0x00,              /* version */
+        0x09, 0x02, 0x04, 0x28, 0x01,                    /* primary */
+        0x09, 0x02, 0x05, 0x09, 0x00, 0x01,              /* source: SIG */
+    };
+    di[1] = sizeof di - 2;
+    di[3] = sizeof di - 4;
+    di[31] = hs_apple ? 0x4c : 0x0a;                     /* else CSR's */
+    if (p[0] == 0x02)               /* the handles: the Device ID's */
+    {
+        bool di_rec = pnp && hs_apple != 3;
+        uint8_t r[5 + 4 + 4 + 1] = { 0x03, p[1], p[2], 0, 9 };
+        r[6] = di_rec;                  /* total */
+        r[8] = di_rec;                  /* in this answer */
+        if (di_rec)
+        {
+            static const uint8_t h[4] = { 0x00, 0x01, 0x00, 0x02 };
+            memcpy(r + 9, h, 4);
+        }
+        else
+            r[4] = 5;
+        size_t rn = di_rec ? 14 : 10;
+        r[rn - 1] = 0;                  /* no continuation */
+        hs_send(hs.chan[c].host_cid, r, rn);
+        return;
+    }
+    if (p[0] == 0x04)               /* the Device ID record's attributes */
+    {
+        size_t ln = sizeof di - 2;      /* one record, not a list of them */
+        uint8_t r[5 + 2 + sizeof di + 1];
+        r[0] = 0x05;
+        r[1] = p[1];
+        r[2] = p[2];
+        r[3] = (2 + ln + 1) >> 8;
+        r[4] = (2 + ln + 1) & 0xff;
+        r[5] = ln >> 8;
+        r[6] = ln & 0xff;
+        memcpy(r + 7, di + 2, ln);
+        r[7 + ln] = 0;
+        hs_send(hs.chan[c].host_cid, r, 8 + ln);
+        return;
+    }
+    if (pnp)
+    {
+        uint8_t r[5 + 2 + sizeof di + 1];
+        r[0] = 0x07;
+        r[1] = p[1];
+        r[2] = p[2];
+        r[3] = (2 + sizeof di + 1) >> 8;
+        r[4] = (2 + sizeof di + 1) & 0xff;
+        r[5] = sizeof di >> 8;
+        r[6] = sizeof di & 0xff;
+        memcpy(r + 7, di, sizeof di);
+        r[7 + sizeof di] = 0;
+        hs_send(hs.chan[c].host_cid, r, 8 + sizeof di);
+        return;
+    }
     static uint8_t rec[] = {
         0x35, 0,                        /* the lists */
         0x35, 0,                        /* the record */
@@ -465,6 +546,41 @@ static void hs_avdtp(int c, const uint8_t *p, size_t n)
     hs_send(hs.chan[c].host_cid, r, rn);
 }
 
+/* B-T16: AAP, as AirPods answer it: the handshake, then (once asked
+ * for notifications) the pods' state, now and on each change */
+static int aap_chan(void)
+{
+    for (int i = 0; i < CHANS; i++)
+        if (hs.chan[i].used && hs.chan[i].psm == AAP_PSM)
+            return i;
+    return -1;
+}
+
+static void aap_send_ear(void)
+{
+    int c = aap_chan();
+    if (c < 0 || !aap_notifying)
+        return;
+    uint8_t e[8] = { 0x04, 0x00, 0x04, 0x00, 0x06, 0x00, ear_p, ear_s };
+    hs_send(hs.chan[c].host_cid, e, sizeof e);
+}
+
+static void hs_aap(int c, const uint8_t *p, size_t n)
+{
+    if (n >= 6 && p[0] == 0x00 && p[4] == 0x01)
+        aap_handshakes++;               /* no answer needed */
+    else if (n >= 6 && p[0] == 0x04 && p[4] == 0x0f)
+    {
+        aap_notify_reqs++;
+        aap_notifying = true;
+        /* a battery packet first, as AirPods send theirs: not ear's */
+        uint8_t b[12] = { 0x04, 0x00, 0x04, 0x00, 0x04, 0x00, 0x01,
+                          0x04, 0x01, 0x64, 0x02, 0x01 };
+        hs_send(hs.chan[c].host_cid, b, sizeof b);
+        aap_send_ear();
+    }
+}
+
 static void hs_l2cap_signal(const uint8_t *p, size_t n)
 {
     while (n >= 4)
@@ -484,7 +600,8 @@ static void hs_l2cap_signal(const uint8_t *p, size_t n)
                 for (int i = 0; i < CHANS && c < 0; i++)
                     if (!hs.chan[i].used)
                         c = i;
-                bool ok = c >= 0 && (psm == 0x0001 || psm == 0x0019);
+                bool ok = c >= 0 && (psm == 0x0001 || psm == 0x0019 ||
+                                     (psm == AAP_PSM && hs_apple == 1));
                 put16(r + 2, scid);
                 if (ok)
                 {
@@ -493,6 +610,11 @@ static void hs_l2cap_signal(const uint8_t *p, size_t n)
                     hs.chan[c].cid = hs.next_cid++;
                     hs.chan[c].host_cid = scid;
                     put16(r, hs.chan[c].cid);
+                    if (psm == AAP_PSM)
+                    {
+                        aap_opens++;
+                        aap_notifying = false;
+                    }
                 }
                 put16(r + 4, ok ? 0 : 0x0002);  /* else PSM not supported */
                 hs_signal(0x03, id, r, 8);
@@ -570,6 +692,8 @@ static void hs_frame(const uint8_t *p, size_t n)
         return;
     if (hs.chan[c].psm == 0x0001)
         hs_sdp(c, p, n);
+    else if (hs.chan[c].psm == AAP_PSM)
+        hs_aap(c, p, n);
     else
     {
         /* AVDTP: the first channel signals, the next one is the media */
@@ -636,8 +760,28 @@ void quaver_bt_fake_headset(bool on)
     }
 }
 
+void quaver_bt_fake_apple(int mode)
+{
+    hs_apple = mode;
+}
+
+void quaver_bt_fake_ear(int primary, int secondary)
+{
+    ear_p = primary;
+    ear_s = secondary;
+    if (!f.thread)
+        return;                         /* sent once asked, when it's on */
+    mutex_lock(&f.lock);
+    if (hs.link)
+        aap_send_ear();
+    mutex_unlock(&f.lock);
+}
+
 void quaver_bt_fake_headset_stats(struct quaver_bt_fake_stats *s)
 {
+    s->aap_opens = aap_opens;
+    s->aap_handshakes = aap_handshakes;
+    s->aap_notify_reqs = aap_notify_reqs;
     s->link = hs.link;
     s->open = hs.avdtp_open;
     s->streaming = hs.streaming;

@@ -15,6 +15,9 @@
  * connected to the fake headphones, or streaming <sound> (a file in
  * /Sounds) to them, in turn, with a line for each and nothing allocated
  * after each off.
+ * B-T16: "aap [<sound>]" plays <sound> to fake AirPods and takes their
+ * buds out and back in, line by line: the pause and resume rules, other
+ * headphones (no AAP), and AirPods that refuse it (audio unharmed).
  * Its own thread, not a tick task: a tick runs in interrupt context, where
  * files can't be read and the stack's on and off, which block, can't run.
  * SIMULATOR && QUAVER_BLUETOOTH only.
@@ -143,6 +146,178 @@ static bool cycle(int fd, int i, int kind, const char *sound)
     return ok;
 }
 
+/* --- B-T16: AirPods' ear detection, over the real stack ----------------- */
+
+static unsigned long aap_reqs_before;
+static bool aap_asked(void)
+{
+    struct quaver_bt_fake_stats s;
+    quaver_bt_fake_headset_stats(&s);
+    return s.aap_notify_reqs > aap_reqs_before;
+}
+
+static bool is_playing(void)
+{
+    int st = audio_status();
+    return (st & AUDIO_STATUS_PLAY) && !(st & AUDIO_STATUS_PAUSE);
+}
+
+static bool is_paused(void)
+{
+    int st = audio_status();
+    return (st & AUDIO_STATUS_PLAY) && (st & AUDIO_STATUS_PAUSE);
+}
+
+static int aap_fails;
+static void check(int fd, const char *what, bool ok)
+{
+    struct quaver_bt_fake_stats s;
+    quaver_bt_fake_headset_stats(&s);
+    fdprintf(fd, "  %-52s %s (aap opens %lu, media %lu)\n", what,
+             ok ? "ok" : "FAIL", s.aap_opens, s.media);
+    if (!ok)
+        aap_fails++;
+    fsync(fd);
+}
+
+/* the ear changes, then the rule's debounce and the UI thread */
+static void ear(int p, int q)
+{
+    quaver_bt_fake_ear(p, q);
+    sleep(HZ * 3 / 2);
+}
+
+static bool media_moves(void)
+{
+    struct quaver_bt_fake_stats s0, s1;
+    quaver_bt_fake_headset_stats(&s0);
+    sleep(HZ);
+    quaver_bt_fake_headset_stats(&s1);
+    return s1.media > s0.media + 20;
+}
+
+static void connect_as(int fd, int mode, const char *sound)
+{
+    struct quaver_bt_fake_stats s;
+    quaver_bt_fake_headset_stats(&s);
+    aap_reqs_before = s.aap_notify_reqs;
+    quaver_bt_fake_apple(mode);
+    quaver_bt_fake_headset(true);
+    quaver_bt_fake_ear(0, 0);
+    quaver_bt_a2dp_connect(headphones);
+    check(fd, "A2DP open", wait_for(hs_open, 8 * HZ));
+    if (sound && *sound)
+        quaver_sounds_play_file(sound);
+    sleep(2 * HZ);
+}
+
+static void disconnect(void)
+{
+    quaver_bt_a2dp_disconnect(headphones);
+    sleep(HZ);
+    quaver_bt_fake_headset(false);
+    audio_stop();
+    sleep(HZ);
+}
+
+static int aap_test(int fd, const char *sound)
+{
+    aap_fails = 0;
+    if (quaver_bt_stack_on() != 0)
+    {
+        fdprintf(fd, "aap: the stack didn't start\n");
+        return 1;
+    }
+    quaver_bt_av_up();
+
+    fdprintf(fd, "AirPods:\n");
+    connect_as(fd, 1, sound);
+    check(fd, "AAP opened, handshake and notifications asked",
+          wait_for(aap_asked, 5 * HZ));
+    check(fd, "playing to them", is_playing() && media_moves());
+    ear(1, 0);
+    check(fd, "one bud out: paused", is_paused());
+    ear(0, 0);
+    check(fd, "back in: resumed", is_playing());
+    ear(0, 1);
+    ear(1, 1);
+    check(fd, "one out, then the other: paused", is_paused());
+    ear(0, 1);
+    check(fd, "one back of two: still paused", is_paused());
+    ear(0, 0);
+    check(fd, "both back: resumed", is_playing());
+    audio_pause();
+    sleep(HZ);
+    ear(1, 0);
+    ear(0, 0);
+    check(fd, "paused by the user, out and in: stays paused", is_paused());
+    audio_resume();
+    sleep(HZ);
+    ear(2, 0);
+    check(fd, "one into the case: paused", is_paused());
+    audio_resume();             /* the user plays on with one bud */
+    sleep(HZ);
+    audio_pause();
+    sleep(HZ);
+    ear(0, 0);
+    check(fd, "played and paused since: no resume", is_paused());
+    audio_resume();
+    sleep(HZ);
+    quaver_bt_aap_setting(headphones, false);   /* as the UI's toggle */
+    sleep(HZ);
+    ear(1, 0);
+    check(fd, "setting off (channel closed): plays on", is_playing());
+    ear(0, 0);
+    quaver_bt_aap_setting(headphones, true);
+    check(fd, "setting on again: AAP again", wait_for(aap_asked, 5 * HZ));
+    sleep(2 * HZ);              /* the first count, past the debounce */
+    /* Pam's case: a bud out pauses, the link drops, they come back and
+     * the bud goes in: the pause is forgotten with the link */
+    ear(1, 0);
+    check(fd, "bud out before a drop: paused", is_paused());
+    quaver_bt_a2dp_disconnect(headphones);
+    sleep(2 * HZ);
+    quaver_bt_fake_ear(1, 0);
+    quaver_bt_a2dp_connect(headphones);
+    check(fd, "reconnected", wait_for(hs_open, 8 * HZ));
+    sleep(3 * HZ);
+    ear(0, 0);
+    check(fd, "bud in after the drop: stays paused", is_paused());
+    disconnect();
+
+    fdprintf(fd, "Other headphones (not Apple's Device ID):\n");
+    struct quaver_bt_fake_stats s;
+    quaver_bt_fake_headset_stats(&s);
+    unsigned long opens = s.aap_opens;
+    connect_as(fd, 0, sound);
+    sleep(3 * HZ);
+    quaver_bt_fake_headset_stats(&s);
+    check(fd, "no AAP channel tried", s.aap_opens == opens);
+    check(fd, "playing to them", is_playing() && media_moves());
+    disconnect();
+
+    fdprintf(fd, "Headphones with no Device ID record:\n");
+    quaver_bt_fake_headset_stats(&s);
+    opens = s.aap_opens;
+    connect_as(fd, 3, sound);
+    sleep(3 * HZ);
+    quaver_bt_fake_headset_stats(&s);
+    check(fd, "no AAP channel tried", s.aap_opens == opens);
+    check(fd, "playing to them", is_playing() && media_moves());
+    disconnect();
+
+    fdprintf(fd, "AirPods refusing AAP:\n");
+    connect_as(fd, 2, sound);
+    sleep(3 * HZ);
+    check(fd, "audio unharmed", is_playing() && media_moves());
+    disconnect();
+
+    quaver_bt_av_down();
+    quaver_bt_stack_off();
+    quaver_bt_fake_apple(0);
+    return aap_fails;
+}
+
 static int cycles(int fd, int n, const char *sound)
 {
     int failed = 0;
@@ -162,6 +337,18 @@ static void run(const char *cmd)
     int ret = 0;
     long start = current_tick;
 #ifdef QUAVER_BT_STACK
+    if (!strncmp(cmd, "aap", 3) && (!cmd[3] || cmd[3] == ' '))
+    {
+        const char *sound = cmd[3] ? cmd + 4 : "";
+        int fd = open(OUT_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
+        if (fd < 0)
+            return;
+        int failed = aap_test(fd, sound);
+        fdprintf(fd, "== %s: %d failed (%ld s)\n", cmd, failed,
+                 (current_tick - start) / HZ);
+        close(fd);
+        return;
+    }
     if (!strncmp(cmd, "cycles ", 7))
     {
         char *end;

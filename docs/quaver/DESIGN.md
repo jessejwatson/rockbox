@@ -2096,6 +2096,31 @@ the microsecond clock, and writes it to `/.quaver/bt-a2dp.raw` when asked.
 - **Builds:** for erosqnative with the flag (with B-T04's missing `dsp-util.h` include added locally, reported to Pam),
   and the normal erosqnative build is unchanged.
 
+## Bluetooth: AirPods' ear detection (B-T16)
+
+Taking an AirPod out pauses; putting it back resumes, if the pause was ours (BLUETOOTH.md, *B-T16*, has the protocol
+and the tests).
+
+- **Two halves.** `lib/bluedroid/port/aap.c` is the stack's side: the SDP Device ID, and an L2CAP channel to Apple's AAP
+  (PSM `0x1001`), on Bluedroid's internal API and its BTU thread (`port/include/qbt_aap.h`). `apps/quaver_bt_aap.c` is
+  Quaver's: the protocol's bytes, the debounce, the pause and resume rule, and the sim's stand-in. Apps files only see
+  the stack's public API, so the internal calls live under `lib/bluedroid`.
+- **Only Apple's.** The channel is tried only when the Device ID's vendor is Apple's (`0x004C`, source Bluetooth SIG).
+  The device manager keeps that (`apple`), and the UI shows the setting only for those devices.
+- **When.** The binding (`quaver_bt_av.c`) calls `quaver_bt_aap_link_up()` on A2DP connected, and the query follows
+  1 s later from the binding's 200 ms timer. `quaver_bt_aap_link_down()` on disconnected, and `quaver_bt_aap_up()` /
+  `_down()` with the binding.
+- **The rule** runs on the UI thread (`quaver_bt_avrcp_ear()` → `SYS_QUAVER_BT` → `quaver_bt_aap_ear()`). It pauses with
+  `pause_action()` and resumes with `unpause_action()`, as the headphones' buttons do. It resumes only when the count
+  is back to where it was, nothing else changed playback (B-T08's change counter, `quaver_bt_avrcp_changes()`),
+  within 5 minutes, still routed to Bluetooth, and with the sleep timer and Kids Mode's limit not run out. A link or
+  stack going forgets everything.
+- **The setting** is per device: `quaver_bt_set_ear_pause()` / `quaver_bt_ear_pause()` (B-T07's manager, `noear` in
+  `devices.txt`, saved when the manager's thread is idle). The device's hold-OK menu in *Settings → Bluetooth*
+  shows *Pause when an AirPod is removed: On/Off* and *Forget…* for Apple devices.
+- **Sim:** the fake controller (`quaver_bt_fakehci.c`) plays AirPods (`quaver_bt_fake_apple()`, `_ear()`), and
+  `quaver_bt_test.c`'s `aap` runs the rules over the real stack. The stand-in sim takes `esp aap ...` lines.
+
 ## Kids Mode (KM-T01)
 
 Only the music and podcasts a parent allowed, with a volume cap, a daily time limit and a bedtime. Turning it on is

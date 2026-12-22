@@ -11,7 +11,9 @@
  *   Uses more battery while on     (off: a note, not selectable)
  *   MY DEVICES                     (on: a heading, skipped by the wheel)
  *   AirPods Pro: Connected         OK connects or disconnects; hold OK
- *   Car Audio: Not connected       asks "Forget …?" (B1-T83's faint mark)
+ *   Car Audio: Not connected       asks "Forget …?" (B1-T83's faint mark);
+ *                                  on AirPods or Beats it opens their
+ *                                  options first (B-T16, below)
  *   OTHER DEVICES · Searching…     (a heading; the dots move)
  *   JBL Flip 5                     OK pairs: "Does … show 123 456?"
  *   Search again                   (when a search has ended)
@@ -123,11 +125,12 @@ static struct fake_dev {
     long found_at;      /* when the search finds it (not paired) */
     bool fails;         /* connecting gives up */
 } fake[] = {
-    { { {0x10,0x94,0xbb,0x01,0x02,0x03}, "AirPods Pro", true,  0 }, 0, 0, false },
-    { { {0x00,0x1a,0x7d,0x11,0x22,0x33}, "Car Audio",   true,  0 }, 0, 0, true  },
-    { { {0xa4,0x77,0x58,0x44,0x55,0x66}, "JBL Flip 5",  false, 0 }, 0, HZ * 6 / 5, false },
-    { { {0x38,0x18,0x4c,0x77,0x88,0x99}, "Sony WH-1000XM4", false, 0 }, 0, HZ * 5 / 2, false },
-    { { {0x04,0x52,0xc7,0xaa,0xbb,0xcc}, "Bose SoundLink", false, 0 }, 0, HZ * 4, false },
+    /* B-T16: the AirPods are Apple's (their Device ID), with the setting */
+    { { {0x10,0x94,0xbb,0x01,0x02,0x03}, "AirPods Pro", true,  0, true, true }, 0, 0, false },
+    { { {0x00,0x1a,0x7d,0x11,0x22,0x33}, "Car Audio",   true,  0, false, true }, 0, 0, true  },
+    { { {0xa4,0x77,0x58,0x44,0x55,0x66}, "JBL Flip 5",  false, 0, false, true }, 0, HZ * 6 / 5, false },
+    { { {0x38,0x18,0x4c,0x77,0x88,0x99}, "Sony WH-1000XM4", false, 0, false, true }, 0, HZ * 5 / 2, false },
+    { { {0x04,0x52,0xc7,0xaa,0xbb,0xcc}, "Bose SoundLink", false, 0, false, true }, 0, HZ * 4, false },
 };
 #define FAKES ((int)(sizeof(fake) / sizeof(fake[0])))
 
@@ -302,6 +305,23 @@ void quaver_bt_pair(const uint8_t *addr)
         return;
     f->d.link = QUAVER_BT_PAIRING;
     f->due = current_tick + HZ * 4 / 5;
+}
+
+/* B-T16: the setting, kept for the session (the fake saves nothing) */
+void quaver_bt_set_ear_pause(const uint8_t *addr, bool on)
+{
+    struct fake_dev *f = fake_find(addr);
+    if (!f || !f->d.paired)
+        return;
+    f->d.ear_pause = on;
+    post(QUAVER_BT_EV_CHANGED, NULL, 0);
+    quaver_bt_aap_setting(addr, on);
+}
+
+bool quaver_bt_ear_pause(const uint8_t *addr)
+{
+    struct fake_dev *f = fake_find(addr);
+    return !f || !f->d.paired || f->d.ear_pause;
 }
 
 void quaver_bt_confirm(const uint8_t *addr, bool yes)
@@ -528,6 +548,64 @@ static void events_show(void)
     }
 }
 
+/* B-T16: hold OK on AirPods or Beats: their options, a small list
+ *   Pause when an AirPod is removed: On     OK turns it off and on
+ *   Forget…                                 asks, as hold OK did */
+static struct {
+    uint8_t addr[6];
+    char name[QUAVER_BT_NAME_MAX];
+    bool ear_pause;
+} opt;
+
+static const char *opt_row_name(int r, void *data, char *buf, size_t size)
+{
+    (void)data;
+    if (r == 0)
+    {
+        snprintf(buf, size, "Pause when an AirPod is removed: %s",
+                 str(opt.ear_pause ? LANG_ON : LANG_OFF));
+        return buf;
+    }
+    return "Forget\xe2\x80\xa6";
+}
+
+static bool forget_asked(const uint8_t *addr, const char *name)
+{
+    char q[QUAVER_BT_NAME_MAX + 16];
+    snprintf(q, sizeof(q), "Forget %s?", name);
+    if (!yesno_pop(q))
+        return false;
+    quaver_bt_forget(addr);
+    return true;
+}
+
+static int opt_action(int action, struct gui_synclist *l)
+{
+    if (action != ACTION_STD_OK)
+        return action;
+    if (gui_synclist_get_sel_pos(l) == 0)
+    {
+        opt.ear_pause = !opt.ear_pause;
+        quaver_bt_set_ear_pause(opt.addr, opt.ear_pause);
+        return ACTION_REDRAW;
+    }
+    return forget_asked(opt.addr, opt.name) ? ACTION_STD_CANCEL
+                                            : ACTION_REDRAW;
+}
+
+static void device_options(const struct quaver_bt_device *d)
+{
+    struct simplelist_info info;
+    memcpy(opt.addr, d->addr, 6);
+    strmemccpy(opt.name, d->name, sizeof(opt.name));
+    opt.ear_pause = d->ear_pause;
+    simplelist_info_init(&info, opt.name, 2, NULL);
+    info.get_name = opt_row_name;
+    info.action_callback = opt_action;
+    info.selection = 0;
+    simplelist_show_list(&info);
+}
+
 static int row_action(int action, struct gui_synclist *l)
 {
     int sel = gui_synclist_get_sel_pos(l);
@@ -563,10 +641,10 @@ static int row_action(int action, struct gui_synclist *l)
             if (row_has_options(l, sel, NULL))
             {
                 const struct quaver_bt_device *d = &ui.dev[ui.row[sel].dev];
-                char q[QUAVER_BT_NAME_MAX + 16];
-                snprintf(q, sizeof(q), "Forget %s?", d->name);
-                if (yesno_pop(q))
-                    quaver_bt_forget(d->addr);
+                if (d->apple)                   /* B-T16: their options */
+                    device_options(d);
+                else
+                    forget_asked(d->addr, d->name);
                 refresh(l);
             }
             return ACTION_REDRAW;

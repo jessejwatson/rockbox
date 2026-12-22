@@ -45,6 +45,15 @@ $(BUILDDIR)/lib/bluedroid/idf/%.o: $(BLUEDROID_DIR)/idf/%.c
 	$(SILENT)mkdir -p $(dir $@)
 	$(call PRINTS,CC $(subst $(ROOTDIR)/,,$<))$(CC) -c $< -o $@ $(BLUEDROIDFLAGS)
 
+# quaver (B-T16): AirPods' AAP channel, ours but on Bluedroid's internal
+# API (L2CAP, SDP, BTA): the stack's headers, Rockbox's warnings but the
+# ones its headers can't pass
+$(BUILDDIR)/lib/bluedroid/port/aap.o: $(BLUEDROID_DIR)/port/aap.c
+	$(SILENT)mkdir -p $(dir $@)
+	$(call PRINTS,CC $(subst $(ROOTDIR)/,,$<))$(CC) -c $< -o $@ \
+	$(BLUEDROID_INC) -include qbt_prefix.h \
+	$(filter-out -Wundef -Wstrict-prototypes,$(CFLAGS))
+
 # the port is ours: Rockbox's flags and warnings
 $(BUILDDIR)/lib/bluedroid/port/%.o: $(BLUEDROID_DIR)/port/%.c
 	$(SILENT)mkdir -p $(dir $@)

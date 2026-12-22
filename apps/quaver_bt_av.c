@@ -176,11 +176,14 @@ static void a2dp_cb(esp_a2d_cb_event_t ev, esp_a2d_cb_param_t *p)
             {
                 quaver_bt_a2dp_open(&a2dp_ops);
                 dm_state(p->conn_stat.remote_bda, true);
+                quaver_bt_aap_link_up(p->conn_stat.remote_bda); /* B-T16 */
             }
             else if (st == ESP_A2D_CONNECTION_STATE_DISCONNECTED)
             {
                 /* any reason: paused first, as a phone does when the
                  * headphones go back in their case or out of range */
+                quaver_bt_aap_link_down();      /* B-T16: first, so the
+                                                 * pause is the link's */
                 quaver_bt_a2dp_close(true);
                 dm_state(p->conn_stat.remote_bda, false);
             }
@@ -372,6 +375,7 @@ static void tick(void *arg)
     (void)arg;
     quaver_bt_a2dp_poll();
     quaver_bt_avrcp_poll();
+    quaver_bt_aap_poll();       /* B-T16: AirPods' ear */
 }
 
 /* after quaver_bt_stack_on() returned 0 */
@@ -417,6 +421,7 @@ void quaver_bt_av_up(void)
         };
         esp_timer_create(&args, &timer);
     }
+    quaver_bt_aap_up();         /* B-T16 */
     if (timer)
         esp_timer_start_periodic(timer, 200000);
     up = true;
@@ -438,6 +443,7 @@ void quaver_bt_av_down(void)
     registered = 0;
     quaver_bt_avrcp_bind(NULL);
     quaver_bt_a2dp_close(true);
+    quaver_bt_aap_down();       /* B-T16 */
 }
 
 #ifdef SIM_AV
@@ -446,6 +452,7 @@ void quaver_bt_av_down(void)
  * key play|pause|stop|forward|backward|ffwd|rewind|volup|voldown
  * tg connected | disconnected | register status | register track
  * ct connected | disconnected | caps volume | caps none | volume N
+ * aap ...                      (B-T16: AirPods' AAP, apps/quaver_bt_aap.c)
  * The headphones accept a start or suspend 100 ms after it's asked. */
 
 static uint8_t sim_bda[6] = { 0x10, 0x94, 0xbb, 0x01, 0x02, 0x03 };
@@ -526,6 +533,8 @@ void quaver_bt_av_sim_line(const char *s)
                 &ct.get_rn_caps_rsp.evt_set, ESP_AVRC_RN_VOLUME_CHANGE);
         ct_cb(ESP_AVRC_CT_GET_RN_CAPABILITIES_RSP_EVT, &ct);
     }
+    else if (!strncmp(s, "aap ", 4))
+        quaver_bt_aap_sim_line(s + 4);
     else if (!strncmp(s, "ct volume ", 10))
     {
         ct.change_ntf.event_id = ESP_AVRC_RN_VOLUME_CHANGE;

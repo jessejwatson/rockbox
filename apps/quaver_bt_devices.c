@@ -97,6 +97,9 @@ struct dm_dev {
     bool bonded;                /* remembered: a link key */
     bool found;                 /* the last search saw it */
     bool key_missing;           /* the device lost our key: pair again */
+    bool apple;                 /* B-T16: AirPods or Beats (Device ID) */
+    bool no_ear;                /* B-T16: "Pause when an AirPod is removed"
+                                 * turned off */
     uint8_t link;               /* enum quaver_bt_link */
     uint8_t profiles;           /* DM_A2DP, DM_AVRCP */
     int8_t rssi;
@@ -244,7 +247,8 @@ static void changed(void)
 /* --- storage ------------------------------------------------------------ */
 
 /* "v1", then one line a remembered device:
- *   aa:bb:cc:dd:ee:ff|a2dp,avrcp|<order>|<time>|<name> */
+ *   aa:bb:cc:dd:ee:ff|a2dp,avrcp|<order>|<time>|<name>
+ * The profiles field also holds flags: rekey, and (B-T16) apple, noear */
 static bool dm_load_file(const char *path)
 {
     int fd = open(path, O_RDONLY);
@@ -284,6 +288,8 @@ static bool dm_load_file(const char *path)
         d->profiles = (strstr(f[1], "a2dp") ? DM_A2DP : 0)
                     | (strstr(f[1], "avrcp") ? DM_AVRCP : 0);
         d->key_missing = strstr(f[1], "rekey") != NULL;
+        d->apple = strstr(f[1], "apple") != NULL;
+        d->no_ear = strstr(f[1], "noear") != NULL;
         d->order = strtoul(f[2], NULL, 10);
         d->when = strtol(f[3], NULL, 10);
         strmemccpy(d->name, f[4], sizeof(d->name));
@@ -317,10 +323,12 @@ static bool dm_save(void)
         const struct dm_dev *d = &dm.dev[i];
         if (!d->bonded)
             continue;
-        r = fdprintf(fd, "%s|%s%s%s|%lu|%ld|%s\n", addr_str(d->addr, a),
+        r = fdprintf(fd, "%s|%s%s%s%s%s|%lu|%ld|%s\n", addr_str(d->addr, a),
                      d->profiles & DM_A2DP ? "a2dp," : "",
                      d->profiles & DM_AVRCP ? "avrcp," : "",
                      d->key_missing ? "rekey," : "",
+                     d->apple ? "apple," : "",
+                     d->no_ear ? "noear," : "",
                      (unsigned long)d->order, d->when, d->name);
     }
     if (close(fd) < 0 || r <= 0)
@@ -759,6 +767,17 @@ static void dm_event(const struct quaver_bt_gap_event *ev, long now)
             changed();
         }
         return;
+    case QUAVER_BT_GAP_VENDOR:      /* B-T16: its Device ID, once read */
+        if (i >= 0 && dm.dev[i].apple != ev->apple)
+        {
+            dm.dev[i].apple = ev->apple;
+            dm_logf("%s: %s", addr_str(ev->addr, a),
+                    ev->apple ? "Apple (AirPods, Beats)" : "not Apple");
+            if (dm.dev[i].bonded)
+                dm.dirty = true;
+            changed();
+        }
+        return;
     case QUAVER_BT_GAP_NAME:
         if (i >= 0 && ev->name[0] && strcmp(dm.dev[i].name, ev->name))
         {
@@ -901,8 +920,30 @@ static int dm_list(struct quaver_bt_device *out, int max)
             addr_str(d->addr, out[k].name);
         out[k].paired = d->bonded;
         out[k].link = d->link;
+        out[k].apple = d->apple;
+        out[k].ear_pause = !d->no_ear;
     }
     return n;
+}
+
+/* B-T16: a remembered device's "Pause when an AirPod is removed"; and
+ * its value, true for a device that isn't remembered */
+static void dm_set_ear_pause(const uint8_t *addr, bool on)
+{
+    int i = dev_find(addr);
+    if (i < 0 || !dm.dev[i].bonded || dm.dev[i].no_ear == !on)
+        return;
+    dm.dev[i].no_ear = !on;
+    char a[18];
+    dm_logf("%s: pause when removed %s", addr_str(addr, a), on ? "on" : "off");
+    dm.dirty = true;                    /* the thread saves when idle */
+    changed();
+}
+
+static bool dm_ear_pause(const uint8_t *addr)
+{
+    int i = dev_find(addr);
+    return i < 0 || !dm.dev[i].bonded || !dm.dev[i].no_ear;
 }
 
 #endif /* QUAVER_BT_STACK || QUAVER_BT_DM_TEST */
@@ -1146,6 +1187,23 @@ void quaver_bt_confirm(const uint8_t *addr, bool yes)
     lock();
     dm_confirm(addr, yes);
     unlock_wake();
+}
+
+/* B-T16: the UI's toggle; and the setting for the AAP side (any thread) */
+void quaver_bt_set_ear_pause(const uint8_t *addr, bool on)
+{
+    lock();
+    dm_set_ear_pause(addr, on);
+    unlock_wake();
+    quaver_bt_aap_setting(addr, on);
+}
+
+bool quaver_bt_ear_pause(const uint8_t *addr)
+{
+    lock();
+    bool on = dm_ear_pause(addr);
+    mutex_unlock(&mtx);
+    return on;
 }
 
 /* --- on and off: apps/quaver_bt.c's quaver_bt_power() (B-T04) runs
