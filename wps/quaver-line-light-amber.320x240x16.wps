@@ -13,6 +13,8 @@
 %Fl(7,25-Inter-SemiBold.fnt)
 %xl(N,noart.bmp,0,0)
 %xl(B,/.rockbox/wps/quaver-line-light/battery.bmp,0,0)
+# B1-T91: Bluetooth, left of the battery: on (secondary), connected (accent)
+%xl(W,bluetooth.bmp,0,0,2)
 # Progress and volume: 20 segments, filled in the accent, empty in the divider
 %xl(S,segon.bmp,0,0)
 %xl(O,/.rockbox/wps/quaver-line-light/segoff.bmp,0,0)
@@ -77,6 +79,19 @@ now playing · %pp/%pe
 # art's viewports come after the text's, and a sound's title line here is
 # empty and its artist "Sounds".
 %?and(%if(%d(1),=,Sounds),%or(%if(%d(2),<,1),%if(%ss(0,1,%d(2)),=,<)))<%Vd(o)|%?C<%Vd(a)|%Vd(n)>>
+#
+# B1-T91: Bluetooth (%QW: 1 on, 2 connected, nothing off), left of the
+# battery, dim (y) or in the accent (z), as in the status bar
+# (tools/quaver-line-lists.py); the header text ends at 256, short of it.
+# Chosen in a 1x1 viewport of its own: off, both hidden, so cleared.
+# Here, after the art's choice: that line belongs to the viewport above
+# it (the battery's), which must stay one that always shows.
+%V(317,0,1,1,-)%Vb(F4F4F1)
+%?QW<%Vd(y)|%Vd(z)|>
+%Vl(y,263,8,10,13,-)%Vb(F4F4F1)
+%xd(W,1)
+%Vl(z,263,8,10,13,-)%Vb(F4F4F1)
+%xd(W,2)
 #
 # Title, artist, album beside the art (each scrolls when it's long)
 %V(106,34,198,27,3)%Vb(F4F4F1)%Vf(121212)

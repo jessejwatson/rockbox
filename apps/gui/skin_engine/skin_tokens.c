@@ -1551,6 +1551,22 @@ const char *get_token_value(struct gui_wps *gwps,
             snprintf(buf, buf_size, "%d", state);
             return buf;
         }
+        /* quaver (B1-T91): Bluetooth, for the status bar's icon: 1 on
+         * (searching, connecting too), 2 a device connected; nothing when
+         * it's off or the build has no Bluetooth */
+        case SKIN_TOKEN_QUAVER_BLUETOOTH:
+        {
+            int state = 0;
+#ifdef QUAVER_BLUETOOTH
+            state = quaver_bt_status();
+#endif
+            if (intval)
+                *intval = state;
+            if (!state)
+                return NULL;
+            snprintf(buf, buf_size, "%d", state);
+            return buf;
+        }
         /* quaver (PT-T04): the Pomodoro's time left: 1 running, 2 paused */
         case SKIN_TOKEN_QUAVER_POMODORO:
         {

@@ -978,6 +978,9 @@ void quaver_bt_confirm(const uint8_t *addr, bool yes);
  * "Bluetooth: Off", "On" or "Connected to <name>". */
 void quaver_bt_post(const struct quaver_bt_event *ev);
 int  quaver_bt_screen(void);
+/* B1-T91: the status bar's icon, %QB: 0 off, 1 on (turning on or off,
+ * searching, connecting), 2 a device connected. UI thread. */
+int  quaver_bt_status(void);
 const char *quaver_bt_menu_text(char *buf, size_t size);
 
 /* B-T07: the real backend, apps/quaver_bt_devices.c (pairing, remembered

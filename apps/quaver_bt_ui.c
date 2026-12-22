@@ -36,6 +36,7 @@
 #include "gui/yesno.h"
 #include "root_menu.h"
 #include "string-extra.h"
+#include "gui/statusbar-skinned.h"
 #include "quaver.h"
 
 #ifdef QUAVER_BLUETOOTH
@@ -57,6 +58,27 @@ void quaver_bt_post(const struct quaver_bt_event *ev)
     events[(ev_head + ev_count) % EVENTS] = *ev;
     ev_count++;
     restore_irq(old);
+    /* B1-T91: the status bar's icon (%QB) now, not at its next tick: a
+     * full update and a wake for the screen's loop. It only sets flags and
+     * posts to the button queue, so any thread may (no lock is taken: the
+     * manager posts with its own held) */
+    if (ev->kind != QUAVER_BT_EV_CONFIRM)
+        do_sbs_update_callback(0, NULL);
+}
+
+/* B1-T91: the status bar's Bluetooth icon (%QB): 0 off, 1 on (turning on
+ * or off, searching and connecting too), 2 a device connected. UI thread
+ * (the skin's render): devices() takes the manager's lock. */
+int quaver_bt_status(void)
+{
+    static struct quaver_bt_device d[QUAVER_BT_DEVICES_MAX];
+    if (quaver_bt_power_state() == QUAVER_BT_OFF)
+        return 0;
+    int n = quaver_bt_devices(d, QUAVER_BT_DEVICES_MAX);
+    for (int i = 0; i < n; i++)
+        if (d[i].link == QUAVER_BT_CONNECTED)
+            return 2;
+    return 1;
 }
 
 static bool event_take(struct quaver_bt_event *ev)

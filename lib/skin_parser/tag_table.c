@@ -292,6 +292,10 @@ static const struct tag_info legal_tags[] =
     /* quaver (PT-T04): the Pomodoro's time left, m:ss or h:mm:ss; nothing
      * with no timer or on its own screen. %?QF<running|paused|none> */
     TAG(SKIN_TOKEN_QUAVER_POMODORO,          "QF" , "", SKIN_REFRESH_DYNAMIC),
+    /* quaver (B1-T91): Bluetooth, for the status bar's icon: 1 on (also
+     * searching or connecting), 2 a device connected, nothing when off or
+     * not built in. %?QW<on|connected|off> */
+    TAG(SKIN_TOKEN_QUAVER_BLUETOOTH,         "QW" , "", SKIN_REFRESH_DYNAMIC),
 
     /* This uses the bar tag params also but the first item can be a string
      * and we don't allow no params. */
