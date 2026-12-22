@@ -1,0 +1,71 @@
+Bluedroid for Quaver (B-T03)
+============================
+
+Bluetooth's host stack: Espressif's Bluedroid, from ESP-IDF v6.1.1
+(https://github.com/espressif/esp-idf, the official repository; tag v6.1.1,
+commit 051e4c4eb20346e043cdd47bc388fde75ff8af63). Apache-2.0: LICENSE,
+NOTICE. Built only in QUAVER_BLUETOOTH builds (-DQUAVER_BLUETOOTH in
+EXTRA_DEFINES, or tools/configure --quaver-bluetooth); a normal build never
+reads this directory. The design and the RAM figures are in
+docs/quaver/BLUETOOTH.md.
+
+What's here
+-----------
+idf/       ESP-IDF's files, at their paths in ESP-IDF, unmodified but for the
+           patches. Only what Classic audio needs: the HCI host, L2CAP, SDP,
+           GAP/BTM, AVDTP and A2DP source, AVCTP and AVRCP target, the SBC
+           encoder, BTA/BTC with their GAP, A2DP and AVRCP profiles, osi, and
+           the headers those read. No BLE, no SMP, no sink, no decoder.
+MANIFEST   every file in idf/. import.sh copies exactly these.
+patches/   our only changes to idf/, applied in order, each marked
+           "quaver (B-T..)" in the file, with its task:
+             0001  no osal function table (only BLE profiles use it)
+             0002  A2DP source only (no sink, no SBC decoder)
+             0003  Just Works goes to the app, flagged, so it can refuse a
+                   pairing nobody asked for (B-T07)
+port/      ours: ESP-IDF and FreeRTOS onto Rockbox (below), and sdkconfig.h,
+           which picks what's built.
+SOURCES    the .c files built: upstream's own list (components/bt's
+           CMakeLists.txt) for what's imported, then port/.
+bluedroid.make   the library, libbluedroid.a, included by apps/apps.make.
+import.sh  re-imports idf/ from an ESP-IDF checkout.
+
+The OS layer (port/)
+--------------------
+Upstream compiles every source and selects with #if, from sdkconfig.h's
+CONFIG_ values; the port's headers stand in for ESP-IDF's and FreeRTOS's.
+
+  freertos.c   tasks onto Rockbox threads (priorities mapped below the
+               realtime and playback range, above the UI); a task ends by
+               returning from its thread (a longjmp back to its entry), as
+               the sim needs; semaphores, mutexes, recursive mutexes and
+               queues onto Rockbox's semaphores and mutexes; critical
+               sections onto disable_irq_save().
+  esp_timer.c  esp_timer (Bluedroid's alarms) on one thread and a list.
+  heap.c       malloc and friends (qbt_prefix.h renames them in every
+               upstream file): TLSF in one pinned buflib allocation, opened
+               at Bluetooth on and freed at off; used and peak tracked.
+  nvs.c        ESP-IDF's NVS (Bluedroid's config and link keys) as files,
+               /.quaver/bluetooth/<namespace>.<key>, written to a temporary
+               file and renamed. The companion never syncs them.
+  hci.c        Bluedroid's HCI driver onto firmware/export/bt_hci_transport.h
+               (B-T01's transport on the player, apps/quaver_bt_fakehci.c in
+               the sim).
+  log.c, misc.c, smp.c   logging, esp_err names, random, assert, and the two
+               LE-only SMP calls Classic code still names.
+
+apps/quaver_bt_stack.c turns it all on and off.
+
+Updating ESP-IDF
+----------------
+1. Check out the new release of https://github.com/espressif/esp-idf.
+2. Change TAG and COMMIT in import.sh, and the version here and in NOTICE.
+3. lib/bluedroid/import.sh /path/to/esp-idf. Fix any patch that no longer
+   applies (and regenerate it with diff -u against the release).
+4. Add any new upstream source to SOURCES (from components/bt's
+   CMakeLists.txt), build a QUAVER_BLUETOOTH sim and player, and add any
+   header the build now wants to MANIFEST, then import again. To drop
+   headers nothing reads any more: list the idf/ paths in every .d file under
+   the build's lib/bluedroid/ and apps/quaver_bt_*.d (sim and player), and
+   keep only those.
+5. Run the sim's test (docs/quaver/BLUETOOTH.md) and compare the RAM figures.

@@ -587,6 +587,14 @@ sub buildzip {
         # names it, so wpsbuild.pl wouldn't copy it
         mkdir "$temp_dir/fonts", 0777;
         copy("$ROOT/fonts/48-Inter-SemiBold-Caps.fnt", "$temp_dir/fonts/");
+        # quaver (B-T01): the Bluetooth controller's patch and its licence,
+        # only in a build with Bluetooth (QUAVER_BLUETOOTH, from the
+        # Makefile's exported EXTRA_DEFINES)
+        if (($ENV{'EXTRA_DEFINES'} // '') =~ /(^|\s)-DQUAVER_BLUETOOTH(\s|$)/) {
+            mkdir "$temp_dir/bluetooth", 0777;
+            copy("$ROOT/bluetooth/$_", "$temp_dir/bluetooth/")
+                for ("BCM43430A1.hcd", "LICENCE.cypress.txt", "README.txt");
+        }
     } else {
         copy("$ROOT/apps/tagnavi.config", "$temp_dir/");
     }
@@ -648,6 +656,13 @@ sub buildzip {
          "KNOWN_ISSUES"
         )) {
         copy("$ROOT/docs/$_", "$temp_dir/docs/$_.txt");
+    }
+    if ($modelname =~ /erosqnative/) { # quaver: -m arrives quoted
+        # quaver (B-T06): Quaver is distributed under GPLv3, whose text goes
+        # with every copy (GPLv3 4 and 6), and NOTICE.md, the Apache-2.0
+        # parts' notices (docs/quaver/LICENSING.md)
+        copy("$ROOT/LICENSES/GPL-3.0-or-later.txt", "$temp_dir/docs/COPYING-GPLv3.txt");
+        copy("$ROOT/LICENSES/NOTICE.md", "$temp_dir/docs/NOTICE.txt");
     }
     if ($fonts) {
         copy("$ROOT/docs/profontdoc.txt", "$temp_dir/docs/profontdoc.txt");

@@ -1,9 +1,9 @@
 /***************************************************************************
  * Quaver: Battery care, a charge limit while plugged in (DB-T09)
  *
- * With Settings > Behaviour > Battery Care on (off by default), charging
- * stops at the limit and starts again 5% below it, so a player left plugged
- * in overnight isn't held at 100%.
+ * With Settings > Behaviour > Power & battery > Battery Care on (off by
+ * default), charging stops at the limit and starts again 5% below it, so a
+ * player left plugged in overnight isn't held at 100%.
  *
  * Stock Rockbox can only lower the charge current, to 100 mA. This file
  * writes the PMU's own charger-enable bit instead, with the exported
@@ -508,10 +508,10 @@ void quaver_battery_next_briefing(uint32_t secs)
         next_tick = current_tick + (long)secs * HZ;
 }
 
-/* Settings > Behaviour > Battery Care > Status: what it's doing and what the
- * PMU says, twice a second. A readout for testing, so it isn't translated.
- * Plugged into a charger, or with USB Mode on charging only: the USB screen
- * covers it otherwise. */
+/* Settings > Behaviour > Power & battery > Battery Care > Status: what it's
+ * doing and what the PMU says, twice a second. A readout for testing, so it
+ * isn't translated. Plugged into a charger, or with USB Mode on charging
+ * only: the USB screen covers it otherwise. */
 enum { ST_STATE, ST_BIT, ST_IN, ST_BATTERY, /* the first four show together */
        ST_PMU, ST_OUT, ST_POWER, ST_NEXT, ST_COUNT };
 

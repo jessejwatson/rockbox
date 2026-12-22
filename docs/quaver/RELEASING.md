@@ -94,7 +94,17 @@ A run has four jobs: **build**, then **publish**, then **tap** and (stable only)
    - **Pruning:** it then prunes betas, keeping the **10 highest-versioned** beta prereleases (by version, not by
      date, so a late run of an older beta can't push the newest out of the firmware feed) and deleting the rest
      together with their tags. Stable releases, drafts and other prereleases are never touched.
-6. **tap** updates the Homebrew tap with `tools/quaver-tap-update.sh <beta|stable> <version> <tarball sha256> <url_base>`.
+6. **feed** (BRA-T12) rewrites the companion's update feeds, `feed-beta.json` and `feed-stable.json`, on the fixed
+   prerelease **`feed`** (created the first time; don't delete it). `tools/quaver-feed.sh` makes them from every
+   release, not the one just published: the beta feed is the newest by version of every non-draft release with
+   firmware, the stable feed the newest non-prerelease (`"tag": ""` when there's none, with `newest` for the
+   companion's message). So they never go backwards either. The companion reads them from GitHub's CDN,
+   `https://github.com/<owner>/<repo>/releases/download/feed/feed-<channel>.json`, and only falls back to the REST
+   API, which allows 60 requests an hour per address, when it can't (see `docs/quaver/DESIGN.md`, *Companion: update
+   checks without GitHub's rate limit*). `--self-test` runs first. In a dry run the feeds are printed, not uploaded.
+   The `feed` release is a prerelease, never *latest*, with a tag that isn't a version, so the stable channel's
+   `/releases/latest`, the API fallback and the pruning all skip it.
+7. **tap** updates the Homebrew tap with `tools/quaver-tap-update.sh <beta|stable> <version> <tarball sha256> <url_base>`.
    - **The formula:** the script renders `packaging/homebrew/quaver-beta.rb` (betas) or `quaver.rb` (stables) and
      pushes it as `Formula/quaver-beta.rb` or `Formula/quaver.rb` to the tap (`jessejwatson/homebrew-tap` by default,
      override with `TAP_REPO`).
@@ -106,7 +116,7 @@ A run has four jobs: **build**, then **publish**, then **tap** and (stable only)
    - **No token:** if the `HOMEBREW_TAP_TOKEN` secret isn't set, the step runs the script with `--dry-run` (it prints
      the formula and whether it would push or skip, without touching the tap) and shows a warning. The release is
      still published.
-7. **bump** (stable only) moves `QUAVER_VERSION` on `quaver` to the next patch and merges `quaver` back into
+8. **bump** (stable only) moves `QUAVER_VERSION` on `quaver` to the next patch and merges `quaver` back into
    `quaver-beta` (see [Versions](#versions)).
 
 ### Cancelling
@@ -117,6 +127,7 @@ Each job has its own `concurrency` group:
 |-----|-------|--------------|
 | build | one per branch (`build-<ref>`), cache warm-ups separately | cancels it (`cancel-in-progress`) |
 | publish | one per channel (`quaver-publish-beta`, `quaver-publish-stable`) | waits; never cancels a running one |
+| feed | `quaver-feed` (both channels: both files are rewritten) | waits; never cancels a running one |
 | tap | one per channel (`quaver-homebrew-tap-beta`, `-stable`) | waits; never cancels a running one |
 | bump | `quaver-version-bump` | waits; never cancels a running one |
 

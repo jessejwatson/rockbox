@@ -56,9 +56,9 @@ now playing · %pp/%pe
 %snow playing · %pp/%pe
 %V(136,8,48,17,2)%Vb(F4F4F1)%Vf(66665F)
 %ac%QF
-%V(278,10,26,13,-)%Vb(F4F4F1)
+%V(278,8,26,13,-)%Vb(F4F4F1)
 %xd(B)
-%V(281,13,16,7,-)%Vb(F4F4F1)%Vf(66665F)
+%V(281,11,16,7,-)%Vb(F4F4F1)%Vf(66665F)
 %bl(0,0,16,7,-,noborder)
 #
 # Album art or the fallback tile. %Qu(7) rounds the art each time it's
@@ -67,7 +67,8 @@ now playing · %pp/%pe
 # divider colour, so the bands around non-square art are a rounded card. It
 # ends above the time (y 116): the time's refresh every second would clear
 # an overlapping viewport.
-# A sound (SFS-T08: a file right in /Sounds, %d(1) Sounds with no %d(2))
+# A sound (SFS-T08: a file right in /Sounds, %d(1) Sounds with no %d(2);
+# SM-T09: or a volume's, %d(2) "<microSD0>" as dircache spells it)
 # has the sound tile instead: %Qu in a viewport on the page (%Vb = %Vf)
 # with no art draws it while a sound plays (apps/quaver_card.c), the
 # accent tile and a waveform.
@@ -75,15 +76,15 @@ now playing · %pp/%pe
 # Sounds screen shows it (the skin can't make it from a file name), so the
 # art's viewports come after the text's, and a sound's title line here is
 # empty and its artist "Sounds".
-%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<%Vd(o)|%?C<%Vd(a)|%Vd(n)>>
+%?and(%if(%d(1),=,Sounds),%or(%if(%d(2),<,1),%if(%ss(0,1,%d(2)),=,<)))<%Vd(o)|%?C<%Vd(a)|%Vd(n)>>
 #
 # Title, artist, album beside the art (each scrolls when it's long)
 %V(106,34,198,27,3)%Vb(F4F4F1)%Vf(121212)
-%s%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<|%?it<%it|%fn>>
+%s%?and(%if(%d(1),=,Sounds),%or(%if(%d(2),<,1),%if(%ss(0,1,%d(2)),=,<)))<|%?it<%it|%fn>>
 %V(106,64,198,20,4)%Vb(F4F4F1)%Vf(66665F)
-%s%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<Sounds|%?ia<%ia|%?iA<%iA|>>>
+%s%?and(%if(%d(1),=,Sounds),%or(%if(%d(2),<,1),%if(%ss(0,1,%d(2)),=,<)))<Sounds|%?ia<%ia|%?iA<%iA|>>>
 %V(106,86,198,18,5)%Vb(F4F4F1)%Vf(66665F)
-%s%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<|%?id<%id|>>
+%s%?and(%if(%d(1),=,Sounds),%or(%if(%d(2),<,1),%if(%ss(0,1,%d(2)),=,<)))<|%?id<%id|>>
 #
 # The art's viewports (above)
 %Vl(a,16,34,78,78,-)%Vb(DADAD4)%Vf(F4F4F1)

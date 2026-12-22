@@ -154,9 +154,9 @@ enum quaver_theme {
     QUAVER_THEME_COUNT
 };
 
-/* Settings > Behaviour > Scrolling (USA-T08). Natural turns the wheel's
- * direction round in lists and menus (apps/action.c). "theme", the default
- * and never offered in the menu, was "follow the theme" (Natural for
+/* Settings > Behaviour > Lists & scrolling > Scrolling (USA-T08). Natural
+ * turns the wheel's direction round in lists and menus (apps/action.c).
+ * "theme", the default and never offered in the menu, was "follow the theme" (Natural for
  * Orbit, Standard for Line), then Natural in every theme (B1-T32); since
  * B1-T76 it means Standard in every theme. Picking a value keeps it. */
 #define QUAVER_SCROLLINGS "theme,natural,standard" /* cfg values, enum order */
@@ -255,9 +255,9 @@ void quaver_default_shortcuts(const char *path);
 
 /* Controls (docs/quaver/USING.md, "Controls") */
 
-/* quaver: power button (USA-T09). Settings > Behaviour > Power button,
- * what a short press of POWER does ("power button" in config.cfg). Holding
- * POWER powers off whatever it is. apps/action.c. */
+/* quaver: power button (USA-T09). Settings > Behaviour > Power & battery >
+ * Power Button, what a short press of POWER does ("power button" in
+ * config.cfg). Holding POWER powers off whatever it is. apps/action.c. */
 enum quaver_power_button {
     QUAVER_POWER_LOCK = 0,          /* lock the buttons (stock keylock) */
     QUAVER_POWER_SCREEN_OFF,        /* screen off, any button lights it */
@@ -307,7 +307,7 @@ int quaver_sleep_screen(void);             /* the menu item's function */
  * screen (set, start, pause, stop); returns when the user leaves, the
  * timer still running. running: a timer is running or paused. tick: from
  * quaver_action_update(), runs its end (the chime, the fade; Settings >
- * Behaviour > Pomodoro end). A tick task wakes the UI thread for the end
+ * Behaviour > Pomodoro > End). A tick task wakes the UI thread for the end
  * with nothing pressed. */
 enum quaver_pomodoro_end {
     QUAVER_POMODORO_END_CHIME_FADE = 0, /* default */
@@ -318,8 +318,8 @@ enum quaver_pomodoro_end {
 void quaver_pomodoro_screen(void);   /* opens the screen; returns when the user leaves */
 bool quaver_pomodoro_running(void);  /* a timer is running or paused */
 void quaver_pomodoro_tick(void);     /* call from quaver_action_update(); handles the end */
-/* PT-T06: the dial's maximum in minutes (Settings > Behaviour > Pomodoro
- * maximum, 30..360 in 30s, 120 by default); the dial runs 5 min to it */
+/* PT-T06: the dial's maximum in minutes (Settings > Behaviour > Pomodoro >
+ * Maximum, 30..360 in 30s, 120 by default); the dial runs 5 min to it */
 int quaver_pomodoro_max_mins(void);
 /* the setting's formatter ("2h 30min") and callback (the time last started
  * clamped to it) */
@@ -790,6 +790,9 @@ const char *quaver_split_sidecar(char *buf, const char **l1, const char **l2);
  * copies, the timer's fade); was_last: the playlist is a sound's (not
  * resumed at power on). */
 bool quaver_is_sound(const char *path);
+/* SM-T09: path past a volume's prefix ("/<microSD0>/Sounds/x" is
+ * "/Sounds/x"): dircache's spelling of the playlist's tracks */
+const char *quaver_path_unvolumed(const char *path);
 bool quaver_sounds_available(void);
 void quaver_sounds_forget(void);
 int quaver_sounds_screen(void);
@@ -910,6 +913,131 @@ bool quaver_yesno_result(const char **lines, int n);
  * text is UTF-8, edited in place, at most buflen - 1 bytes; 0 accepted
  * (hold OK), -1 cancelled (BACK with the text empty, or POWER). */
 int quaver_kbd_input(char *text, int buflen);
+
+#ifdef QUAVER_BLUETOOTH
+/* B-T02: Bluetooth, Settings → Bluetooth (docs/quaver/DESIGN.md,
+ * "Settings → Bluetooth"). Only built with QUAVER_BLUETOOTH, off in normal
+ * builds. The stack (docs/quaver/BLUETOOTH.md) implements the stack's side;
+ * until it exists (QUAVER_BT_STACK undefined) apps/quaver_bt_ui.c has a
+ * fake one for the simulator. UI thread unless it says. */
+#define QUAVER_BT_NAME_MAX    40
+#define QUAVER_BT_DEVICES_MAX 16
+enum quaver_bt_power {
+    QUAVER_BT_OFF, QUAVER_BT_TURNING_ON, QUAVER_BT_ON, QUAVER_BT_TURNING_OFF
+};
+enum quaver_bt_link {           /* a device's connection */
+    QUAVER_BT_IDLE, QUAVER_BT_CONNECTING, QUAVER_BT_CONNECTED,
+    QUAVER_BT_DISCONNECTING, QUAVER_BT_PAIRING
+};
+struct quaver_bt_device {
+    uint8_t addr[6];
+    char name[QUAVER_BT_NAME_MAX];  /* UTF-8, as the device gives it */
+    bool paired;                    /* remembered (My devices); else found */
+    uint8_t link;                   /* enum quaver_bt_link */
+};
+enum quaver_bt_event_kind {
+    QUAVER_BT_EV_CHANGED,       /* on/off or the list changed: redraw */
+    QUAVER_BT_EV_CONNECTED,     /* a toast each */
+    QUAVER_BT_EV_DISCONNECTED,
+    QUAVER_BT_EV_FAILED,        /* a connection gave up */
+    QUAVER_BT_EV_CONFIRM,       /* numeric comparison: answer it with
+                                 * quaver_bt_confirm() */
+};
+struct quaver_bt_event {
+    uint8_t kind;               /* enum quaver_bt_event_kind */
+    uint8_t addr[6];
+    char name[QUAVER_BT_NAME_MAX];
+    uint32_t passkey;           /* CONFIRM: the six digits both show */
+};
+/* the stack's side. power(): also sets and saves the "bluetooth" setting
+ * (off by default; the stack turns it on at boot when it's on). devices():
+ * the remembered ones first, then those the search found; none while off.
+ * search(): looks for others while the screen shows (true), stops (false).
+ * connect / disconnect / forget / pair / confirm: by address, answered
+ * later with events and the devices' links. */
+void quaver_bt_power(bool on);
+int  quaver_bt_power_state(void);           /* enum quaver_bt_power */
+int  quaver_bt_devices(struct quaver_bt_device *out, int max);
+void quaver_bt_search(bool on);
+bool quaver_bt_searching(void);
+void quaver_bt_connect(const uint8_t *addr);
+void quaver_bt_disconnect(const uint8_t *addr);
+void quaver_bt_forget(const uint8_t *addr);
+void quaver_bt_pair(const uint8_t *addr);
+void quaver_bt_confirm(const uint8_t *addr, bool yes);
+/* the UI's side, apps/quaver_bt_ui.c. post(): an event for the screen, from
+ * any thread (eight queued; the oldest goes). screen(): Settings →
+ * Bluetooth, a menu function's result. menu_text(): Settings' row,
+ * "Bluetooth: Off", "On" or "Connected to <name>". */
+void quaver_bt_post(const struct quaver_bt_event *ev);
+int  quaver_bt_screen(void);
+const char *quaver_bt_menu_text(char *buf, size_t size);
+
+/* B-T07: the real backend, apps/quaver_bt_devices.c (pairing, remembered
+ * devices, the reconnect policy), replaces the UI's fake: on the player
+ * (over Bluedroid, B-T03: apps/quaver_bt_gap.c), and in the simulator with
+ * QUAVER_BT_SIM_STACK (a simulated stack, apps/quaver_bt_fakegap.c). */
+#if !defined(SIMULATOR) || defined(QUAVER_BT_SIM_STACK)
+#define QUAVER_BT_STACK
+#endif
+
+/* The stack's lifecycle calls these: start once the stack is up (loads the
+ * remembered devices, goes connectable, pages the last one), stop before
+ * it goes down (nothing left running or allocated). */
+void quaver_bt_devices_start(void);
+void quaver_bt_devices_stop(void);
+
+/* Between the device manager and the stack's GAP side (on the player
+ * apps/quaver_bt_gap.c over Bluedroid; in the sim apps/quaver_bt_fakegap.c).
+ * Addresses: 6 bytes, most significant first, as shown. */
+enum quaver_bt_gap_ev_kind {
+    QUAVER_BT_GAP_FOUND,        /* an inquiry result: name ("" unknown), rssi */
+    QUAVER_BT_GAP_SEARCH_DONE,
+    QUAVER_BT_GAP_CONNECTED,    /* A2DP open: the device is connected */
+    QUAVER_BT_GAP_CONNECT_FAILED,   /* a connect gave up: reason (HCI) */
+    QUAVER_BT_GAP_DISCONNECTED, /* after CONNECTED: reason (HCI; 0: the
+                                 * profile only, the link still up) */
+    QUAVER_BT_GAP_CONFIRM,      /* SSP user confirmation: num, just_works */
+    QUAVER_BT_GAP_BONDED,       /* authentication done, the key stored */
+    QUAVER_BT_GAP_NAME,         /* a remote name, read later */
+};
+struct quaver_bt_gap_event {
+    uint8_t kind;               /* enum quaver_bt_gap_ev_kind */
+    uint8_t addr[6];
+    uint8_t reason;
+    bool just_works;
+    int8_t rssi;
+    uint32_t num;
+    char name[QUAVER_BT_NAME_MAX];
+};
+struct quaver_bt_gap_ops {
+    void (*set_connectable)(bool on);   /* page scan; inquiry scan stays off */
+    void (*discover)(bool on);          /* an inquiry, with names */
+    void (*connect)(const uint8_t *addr);   /* page and open A2DP; pairs
+                                               (SSP) if there's no key */
+    void (*disconnect)(const uint8_t *addr);
+    void (*ssp_reply)(const uint8_t *addr, bool yes);
+    void (*remove_bond)(const uint8_t *addr);
+    void (*tick)(void);         /* may be NULL: the manager's thread, at
+                                   least four times a second */
+};
+/* the GAP side: start registers its callbacks and returns its calls, stop
+ * unregisters them (no events after it returns) */
+const struct quaver_bt_gap_ops *quaver_bt_gap_start(void);
+void quaver_bt_gap_stop(void);
+/* the GAP side's events, from any thread but an interrupt */
+void quaver_bt_devices_event(const struct quaver_bt_gap_event *ev);
+
+/* Between the device manager's GAP side and A2DP (B-T08). The manager
+ * decides when to connect: A2DP never retries on its own. connect: page
+ * and open A2DP (pairing first if there's no key); disconnect: close it
+ * and the link. a2dp_state(): every A2DP connection's change, incoming
+ * ones too (headphones out of their case), from any thread but an
+ * interrupt. */
+void quaver_bt_a2dp_connect(const uint8_t *addr);
+void quaver_bt_a2dp_disconnect(const uint8_t *addr);
+void quaver_bt_devices_a2dp_state(const uint8_t *addr, bool connected);
+#endif
 
 /* Resume cards (B1-T57, apps/quaver_resume.c; the cards are B1-T58): the
  * player remembers the last music and the last podcast episode apart, across
@@ -1275,6 +1403,38 @@ bool quaver_bt_route(bool bt);
 bool quaver_bt_routed(void);
 void quaver_bt_disconnected(void);
 void quaver_bt_set_disconnect_policy(bool (*pauses)(void));
+/* B-T03, apps/quaver_bt_stack.c: the Bluetooth host stack, Espressif's
+ * Bluedroid (lib/bluedroid, docs/quaver/BLUETOOTH.md), under the Bluetooth
+ * API above (quaver_bt_power() and the rest, apps/quaver_bt.c), which
+ * starts and stops it. on(): one allocation for all of it, the controller
+ * up (bt_hci_transport.h), Bluedroid's threads and init, then GAP (the
+ * name; scan mode and security are B-T07's), AVRCP controller and target
+ * and A2DP source, with no callbacks (their owners register them after
+ * on()); blocks
+ * until done (a second or so with the patch download). 0, or a
+ * QUAVER_BT_STACK_ERR_ (BUSY: a database commit holds the memory;
+ * CONTROLLER: the transport's BT_ERR_ is logged). off(): all of it undone
+ * and the memory freed; nothing is allocated while off. Both from one
+ * thread at a time. report(): the RAM figures into fd. */
+enum quaver_bt_stack_state {
+    QUAVER_BT_STACK_OFF, QUAVER_BT_STACK_STARTING,
+    QUAVER_BT_STACK_ON, QUAVER_BT_STACK_STOPPING,
+};
+#define QUAVER_BT_STACK_ERR_BUSY        (-2)
+#define QUAVER_BT_STACK_ERR_MEMORY      (-3)
+#define QUAVER_BT_STACK_ERR_CONTROLLER  (-4)
+#define QUAVER_BT_STACK_ERR_STACK       (-5)
+int  quaver_bt_stack_on(void);
+void quaver_bt_stack_off(void);
+enum quaver_bt_stack_state quaver_bt_stack_state(void);
+void quaver_bt_stack_report(int fd);
+#ifdef SIMULATOR
+/* B-T03, apps/quaver_bt_test.c: the sim's test hook, started once by
+ * quaver_bt_init(): "on", "off" or "report" in /.quaver/bt-stack-test.txt
+ * starts or stops the stack, with the result and the RAM figures in
+ * /.quaver/bt-stack-test.out */
+void quaver_bt_test_init(void);
+#endif
 #endif
 
 #endif /* QUAVER */

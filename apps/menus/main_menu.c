@@ -615,22 +615,37 @@ MENUITEM_FUNCTION(quaver_timedate_item, MENU_FUNC_CHECK_RETVAL,
 MENUITEM_SETTING(quaver_pomodoro_end_item, &global_settings.quaver_pomodoro_end, NULL);
 /* quaver: the dial's maximum (PT-T06) */
 MENUITEM_SETTING(quaver_pomodoro_max_item, &global_settings.quaver_pomodoro_max, NULL);
+/* quaver: keep the screen on while a timer runs on its screen (PT-T16) */
+MENUITEM_SETTING(quaver_pomodoro_keep_on_item, &global_settings.quaver_pomodoro_keep_on, NULL);
 /* quaver: List Wraparound (B1-T32), stock's setting, Off by default */
 MENUITEM_SETTING(quaver_wraparound_item, &global_settings.list_wraparound, NULL);
-MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
-          &quaver_resume_item,
+/* quaver (B1-T90): Behaviour's items grouped into sub-menus, like Battery
+ * Care; the settings themselves (ids, values, defaults, config names) are
+ * unchanged. Inside a group an item drops the group's word ("End", not
+ * "Pomodoro end"): the labels in english.lang are only used here. */
+MAKE_MENU(quaver_pomodoro_menu, ID2P(LANG_QUAVER_POMODORO), NULL, Icon_NOICON,
+          &quaver_pomodoro_end_item /* PT-T01 */,
+          &quaver_pomodoro_max_item /* PT-T06 */,
+          &quaver_pomodoro_keep_on_item /* PT-T16 */);
+MAKE_MENU(quaver_screen_menu, ID2P(LANG_QUAVER_SCREEN), NULL, Icon_NOICON,
 #ifdef HAVE_BACKLIGHT_BRIGHTNESS
           &quaver_brightness_item,
 #endif
-          &quaver_backlight_item, &quaver_poweroff_item, &quaver_sleep_item,
-          &quaver_pomodoro_end_item /* PT-T01 */,
-          &quaver_pomodoro_max_item /* PT-T06 */,
-#if CONFIG_RTC
-          &quaver_timedate_item,
-#endif
-          &quaver_scrolling_item, &quaver_wraparound_item, &quaver_jump_letter_item,
+          &quaver_backlight_item);
+MAKE_MENU(quaver_power_menu, ID2P(LANG_QUAVER_POWER_BATTERY), NULL, Icon_NOICON,
+          &quaver_poweroff_item,
           &quaver_power_button_item /* quaver: power button (USA-T09) */,
           &quaver_battery_care_menu /* quaver: DB-T09 */);
+MAKE_MENU(quaver_lists_menu, ID2P(LANG_QUAVER_LISTS_SCROLLING), NULL, Icon_NOICON,
+          &quaver_scrolling_item, &quaver_wraparound_item, &quaver_jump_letter_item);
+MAKE_MENU(quaver_behaviour_menu, ID2P(LANG_QUAVER_BEHAVIOUR), NULL, Icon_Config,
+          &quaver_resume_item, &quaver_sleep_item,
+          &quaver_pomodoro_menu, &quaver_screen_menu, &quaver_power_menu,
+          &quaver_lists_menu
+#if CONFIG_RTC
+          , &quaver_timedate_item
+#endif
+          );
 
 /* --- About: version, model, storage, battery --- */
 static int quaver_about(void)
@@ -667,6 +682,19 @@ static int quaver_about(void)
 }
 MENUITEM_FUNCTION(quaver_about_item, MENU_FUNC_CHECK_RETVAL, ID2P(LANG_QUAVER_ABOUT),
                   quaver_about, NULL, Icon_NOICON);
+#ifdef QUAVER_BLUETOOTH
+/* quaver: Settings > Bluetooth (B-T02), apps/quaver_bt_ui.c: the row says
+   Off, On or Connected to <name> */
+static char *quaver_bt_item_name(int selected_item, void *data,
+                                 char *buffer, size_t buffer_len)
+{
+    (void)selected_item; (void)data;
+    return (char *)quaver_bt_menu_text(buffer, buffer_len);
+}
+MENUITEM_FUNCTION_DYNTEXT(quaver_bt_item, MENU_FUNC_CHECK_RETVAL,
+                          quaver_bt_screen, quaver_bt_item_name, NULL, NULL,
+                          NULL, Icon_NOICON);
+#endif
 
 /* --- Advanced: the stock Settings menu, then the root screens --- */
 /* Files, Plugins, Recent Bookmarks and System open in place
@@ -724,6 +752,9 @@ MAKE_MENU(main_menu_, ID2P(LANG_SETTINGS), NULL,
 #ifdef QUAVER
         /* quaver: Appearance / Behaviour / Sound / About / Advanced */
         &quaver_appearance_menu, &quaver_behaviour_menu, &quaver_sound_menu,
+#ifdef QUAVER_BLUETOOTH
+        &quaver_bt_item, /* B-T02 */
+#endif
         &quaver_about_item, &quaver_advanced);
 #else
         &sound_settings,

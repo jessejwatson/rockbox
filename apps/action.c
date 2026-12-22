@@ -563,10 +563,11 @@ static inline void button_flip_horizontally(int context, int *button)
 } /* button_flip_horizontally */
 
 #if defined(QUAVER) && !defined(BOOTLOADER) && defined(HAVE_SCROLLWHEEL)
-/* quaver: Settings > Behaviour > Scrolling (USA-T08). Natural turns the
- * wheel round in lists and menus, the contexts the RTL flip above uses.
- * Now Playing (volume), the Quickscreen, value screens with their own
- * context, the keyboard and plugins keep the wheel as it is. */
+/* quaver: Settings > Behaviour > Lists & scrolling > Scrolling (USA-T08).
+ * Natural turns the wheel round in lists and menus, the contexts the RTL
+ * flip above uses. Now Playing (volume), the Quickscreen, value screens
+ * with their own context, the keyboard and plugins keep the wheel as it
+ * is. */
 static inline void quaver_scroll_direction(int context, int *button)
 {
     if ((*button & (BUTTON_SCROLL_BACK | BUTTON_SCROLL_FWD)) &&
@@ -880,7 +881,8 @@ static inline int do_auto_softlock(action_last_t *last, action_cur_t *cur)
 #if defined(QUAVER) && !defined(HAS_BUTTON_HOLD) && defined(HAVE_BACKLIGHT) \
     && !defined(BOOTLOADER)
 /* quaver: power button (USA-T09). A short press of POWER does what
- * Settings > Behaviour > Power button says (enum quaver_power_button):
+ * Settings > Behaviour > Power & battery > Power Button says
+ * (enum quaver_power_button):
  *  - Lock buttons: the stock keylock (do_softlock), with its splash.
  *  - Turn off screen: the backlight goes off; any button lights it again.
  *  - Turn off screen and lock (default): the backlight goes off and stays

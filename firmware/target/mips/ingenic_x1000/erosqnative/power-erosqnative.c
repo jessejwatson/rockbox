@@ -158,6 +158,13 @@ static void gpio_init_hw4(void)
 {
     gpio_set_function(GPIO_BLUELIGHT_HW4, GPIOF_OUTPUT(1));
     gpio_set_function(GPIO_BT_REG_ON_HW4, GPIOF_OUTPUT(0));
+    /* quaver (B-T01): the Bluetooth UART's pins as inputs until Bluetooth
+     * is turned on (bt-erosqnative.c), so its idle-high TX doesn't feed
+     * the unpowered chip */
+    gpio_set_function(GPIO_BT_HCI_RXD, GPIOF_INPUT);
+    gpio_set_function(GPIO_BT_HCI_TXD, GPIOF_INPUT);
+    gpio_set_function(GPIO_BT_HCI_CTS, GPIOF_INPUT);
+    gpio_set_function(GPIO_BT_HCI_RTS, GPIOF_INPUT);
     gpio_set_function(GPIO_TCS1421_CFG0_HW4, GPIOF_OUTPUT(0));
 }
 

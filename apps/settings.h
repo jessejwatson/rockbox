@@ -972,6 +972,9 @@ struct user_settings
     /* quaver: big first-letter overlay while the wheel spins a list fast */
     bool quaver_jump_letter;
     int quaver_scrolling; /* quaver: enum quaver_scrolling (USA-T08) */
+#ifdef QUAVER_BLUETOOTH
+    bool quaver_bluetooth; /* quaver: Settings → Bluetooth, on (B-T02) */
+#endif
     /* quaver: the Sleep Timer, seconds (0 = off; B1-T26, was minutes).
      * Starts or stops the timer when changed; reset at boot
      * (apps/quaver.c). */
@@ -986,6 +989,8 @@ struct user_settings
     int quaver_pomodoro_mins;
     /* quaver: the Pomodoro's maximum, minutes (30..360 in 30s, PT-T06) */
     int quaver_pomodoro_max;
+    /* quaver: keep the screen on while a timer runs on its screen (PT-T16) */
+    bool quaver_pomodoro_keep_on;
 #endif
 };
 

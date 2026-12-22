@@ -8,7 +8,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -77,44 +76,6 @@ func (e *HTTPError) Error() string {
 	return s
 }
 
-// githubToken is sent to api.github.com when set: it raises the API rate
-// limit (60 requests an hour per address without it).
-func githubToken() string {
-	for _, k := range []string{"QUAVER_GITHUB_TOKEN", "GITHUB_TOKEN", "HOMEBREW_GITHUB_API_TOKEN"} {
-		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-func getJSON(ctx context.Context, hc *http.Client, url string, v any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Accept", "application/json")
-	if tok := githubToken(); tok != "" && req.URL.Host == "api.github.com" {
-		req.Header.Set("Authorization", "Bearer "+tok)
-	}
-	resp, err := hc.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		var body struct {
-			Message string `json:"message"`
-		}
-		_ = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&body)
-		return &HTTPError{URL: url, Status: resp.StatusCode, Message: body.Message}
-	}
-	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
-		return fmt.Errorf("update feed %s: %w", url, err)
-	}
-	return nil
-}
-
 var errNoFeed = errors.New("no update_feed configured (set it in ~/.config/quaver/config.yaml)")
 
 // Latest reads a Forgejo/Gitea/GitHub "latest release" JSON document (the
@@ -134,15 +95,29 @@ func Latest(ctx context.Context, hc *http.Client, feed string) (*Release, error)
 // "beta"). Beta lists the repo's releases (derived from a feed ending in
 // /releases/latest) and takes the newest non-draft one by semver,
 // prerelease or not, that has the firmware zip and SHA256SUMS.
+//
+// BRA-T12: the CDN feed first (feed.go); the API only when it can't be read.
 func ForChannel(ctx context.Context, hc *http.Client, feed, channel string) (*Release, error) {
+	if feed == "" {
+		return nil, errNoFeed
+	}
+	rel, err := fromStatic(ctx, hc, feed, channel)
+	var ns *NoStableError
+	if err == nil || errors.As(err, &ns) || ctx.Err() != nil {
+		return rel, err
+	}
+	return fromAPI(ctx, hc, feed, channel)
+}
+
+// fromAPI is the releases API: the fallback.
+func fromAPI(ctx context.Context, hc *http.Client, feed, channel string) (*Release, error) {
 	if channel != config.ChannelBeta {
 		rel, err := Latest(ctx, hc, feed)
 		var he *HTTPError
 		if errors.As(err, &he) && he.Status == http.StatusNotFound {
 			// GitHub answers 404 when there is no stable release yet.
 			if pre, perr := newest(ctx, hc, feed); perr == nil {
-				return nil, fmt.Errorf("no stable release yet (the newest release is the prerelease %s): "+
-					"use the beta channel (channel: beta in %s, or brew install quaver-beta)", pre.Tag, config.Path())
+				return nil, &NoStableError{Newest: pre.Tag}
 			}
 		}
 		return rel, err
@@ -280,7 +255,7 @@ func (j *Job) Verify(zipPath, sumsPath string) error {
 	if err != nil {
 		return fmt.Errorf("read the checksums: %w", err) // the error names the path
 	}
-	name := filepath.Base(zipPath)
+	name := ReleaseName(filepath.Base(zipPath)) // a browser's "(1)" isn't in the sums
 	want := ""
 	var listed []string
 	for _, line := range strings.Split(strings.TrimPrefix(string(b), "\ufeff"), "\n") {

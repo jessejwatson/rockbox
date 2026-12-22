@@ -53,9 +53,9 @@
 %ac%QF
 %V(216,8,56,17,2)%Vb(0F0F10)%Vf(9A9A94)
 %ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
-%V(278,10,26,13,-)%Vb(0F0F10)
+%V(278,8,26,13,-)%Vb(0F0F10)
 %xd(B)
-%V(281,13,16,7,-)%Vb(0F0F10)%Vf(9A9A94)
+%V(281,11,16,7,-)%Vb(0F0F10)%Vf(9A9A94)
 %bl(0,0,16,7,-,noborder)
 #
 # Home (B1-T35): its viewports, the whole card's text or (KM-T07) the
@@ -65,7 +65,7 @@
 # over the rows. SFS-T09: while a sound plays, the whole card's progress
 # alone (g) and no small card's text: the firmware draws the text
 %V(319,0,1,1,-)%Vb(0F0F10)
-%?if(%Lt,=,Quaver)<%?if(%Qh,=,4)<%?mp<%?QP(1)<%Vd(c)|%Vd(e)>|%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<|%Vd(c)>>|%?and(%if(%Qh,>,0),%if(%Qh,<,3))<%?mp<%Vd(h)|%?and(%if(%d(1),=,Sounds),%if(%d(2),<,1))<%Vd(g)|%Vd(h)>>>>>
+%?if(%Lt,=,Quaver)<%?if(%Qh,=,4)<%?mp<%?QP(1)<%Vd(c)|%Vd(e)>|%?and(%if(%d(1),=,Sounds),%or(%if(%d(2),<,1),%if(%ss(0,1,%d(2)),=,<)))<|%Vd(c)>>|%?and(%if(%Qh,>,0),%if(%Qh,<,3))<%?mp<%Vd(h)|%?and(%if(%d(1),=,Sounds),%or(%if(%d(2),<,1),%if(%ss(0,1,%d(2)),=,<)))<%Vd(g)|%Vd(h)>>>>>
 #
 # Home (B1-T35, KM-T07): the card's border and art, the rows and the
 # fade, drawn by the firmware in these colours: the muted text, the

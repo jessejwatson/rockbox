@@ -33,7 +33,8 @@ func TestPlayerSettingsScreen(t *testing.T) {
 	v := m.View()
 	// the player's sections and words; the times are hidden until Scheduled
 	for _, want := range []string{"Appearance", "Light / Dark", "Dark", "Colours", "Original", "Theme", "Line", "Behaviour", "Resume on Power On",
-		"Screen Brightness", "Screen Timeout", "Auto Power Off", "Jump Letter", "Sound", "Volume Limit",
+		"Behaviour › Screen", "Brightness", "Timeout", "Behaviour › Power & battery", "Auto Power Off",
+		"Behaviour › Pomodoro", "Keep screen on", "Behaviour › Lists & scrolling", "Jump Letter", "Sound", "Volume Limit",
 		"Balance", "ReplayGain", "Crossfade", "Advanced"} {
 		if !strings.Contains(v, want) {
 			t.Fatalf("no %q in\n%s", want, v)

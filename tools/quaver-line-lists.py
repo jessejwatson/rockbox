@@ -137,8 +137,10 @@ def font_width(name, text):
 HOME = '%if(%Lt,=,Quaver)'
 # SFS-T09: the track is a sound, a file right in /Sounds (as quaver_is_sound()):
 # the card's text is then the firmware's (apps/quaver_home.c), its name as the
-# Sounds screen shows it, which the skin can't make from a file name
-SOUND = '%and(%if(%d(1),=,Sounds),%if(%d(2),<,1))'
+# Sounds screen shows it, which the skin can't make from a file name. SM-T09:
+# or right in a volume's /Sounds: once dircache is built the playlist spells
+# it "/<microSD0>/Sounds/x", and %d(2) is then "<microSD0>"
+SOUND = '%and(%if(%d(1),=,Sounds),%or(%if(%d(2),<,1),%if(%ss(0,1,%d(2)),=,<)))'
 NOT_HOME = '%if(%Lt,!=,Quaver)'
 
 
@@ -443,9 +445,9 @@ def sbs(mode):
 %%ac%%QF
 %%V(216,8,56,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%ar%%?cc<%%?St(time format)<%%cH|%%cl>:%%cM|>
-%%V(278,10,26,13,-)%%Vb(%(bg)s)
+%%V(278,8,26,13,-)%%Vb(%(bg)s)
 %%xd(B)
-%%V(281,13,16,7,-)%%Vb(%(bg)s)%%Vf(%(mute)s)
+%%V(281,11,16,7,-)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%bl(0,0,16,7,-,noborder)
 #
 # Home (B1-T35): its viewports, the whole card's text or (KM-T07) the

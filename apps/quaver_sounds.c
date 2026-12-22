@@ -139,9 +139,35 @@ static const short timer_min[] = { 0, 15, 30, 45, 60, 90, 120, -1 };
 #define TIMER_COUNT ((int)ARRAYLEN(timer_min))
 #define MORNING_H   7
 
+/* SM-T09: a path without a volume's prefix. With HAVE_MULTIVOLUME (the
+ * Eros Q), once dircache is built the playlist spells its tracks from it:
+ * "/<microSD0>/Sounds/x.flac" for "/Sounds/x.flac". A copy that started
+ * after that was taken for music (the Music volume, Music's resume card,
+ * its own title) and the loop stopped topping up. */
+const char *quaver_path_unvolumed(const char *path)
+{
+    if (path && path[0] == '/' && path[1] == '<')
+    {
+        const char *end = strchr(path + 2, '>');
+        if (end && (end[1] == '/' || end[1] == '\0'))
+            return end + 1;
+    }
+    return path;
+}
+
+/* The one test of a Sound's track (its kind, Sounds' volume, Home's and
+ * Now Playing's title, kept out of Music's card): every check asks this,
+ * so it must hold whichever way the playlist spells the path */
 bool quaver_is_sound(const char *path)
 {
+    path = quaver_path_unvolumed(path);
     return path && !strncasecmp(path, SOUNDS_DIR "/", sizeof(SOUNDS_DIR));
+}
+
+/* the same file, as the card has it (case aside, as FAT's names) */
+static bool same_path(const char *a, const char *b)
+{
+    return !strcasecmp(quaver_path_unvolumed(a), quaver_path_unvolumed(b));
 }
 
 /* --- the files ----------------------------------------------------------- */
@@ -369,7 +395,7 @@ bool quaver_sounds_play_file(const char *file)
 
     snprintf(path, sizeof(path), SOUNDS_DIR "/%s", file);
     const struct mp3entry *id3 = playing_sound();
-    if (id3 && !strcmp(id3->path, path))
+    if (id3 && same_path(id3->path, path))
     {
         if (audio_status() & AUDIO_STATUS_PAUSE)
             audio_resume();
@@ -454,7 +480,7 @@ static void track_change(unsigned short id, void *data)
     if (!ev || !ev->id3 || !quaver_is_sound(ev->id3->path))
         return;
     const char *path = playlist_peek(0, cur, sizeof(cur));
-    if (!path || strcmp(path, ev->id3->path))
+    if (!path || !same_path(path, ev->id3->path))
         return;
     int added = 0;
     while (added < COPIES &&

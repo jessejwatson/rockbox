@@ -129,8 +129,9 @@ in upstream Rockbox.
 - a debug build that logs HCI to a pcap file, as the forks do, since that's how a reconnect problem gets diagnosed.
 
 **Main risks:**
-- **Licence.** Apache-2.0 code makes the firmware GPLv3 in practice. That needs an audit for GPLv2-only files and a
-  decision. Using the forks' code needs their authors' agreement. The stock `.hcd` can't simply be redistributed.
+- **Licence.** Apache-2.0 code makes the firmware GPLv3 in practice. Decided: the firmware is GPLv3 (B-T05,
+  `LICENSING.md`). The audit found three GPLv2-only files in the core to replace and four plugins to stop
+  shipping (B-T06). Using the forks' code needs their authors' agreement. The stock `.hcd` can't simply be redistributed.
 - **The chip.** Vendor quirks in the patch load, baud switch and coexistence. HW4 is proven by the forks; HW1–3 are
   unknown.
 - **No debugger.** Only logs and HCI captures on the card. Each test means a firmware build and a reboot.
@@ -238,3 +239,280 @@ was a test file whose samples count its frames, so every frame's place in the fi
   `BCM43430A1.hcd`).
 - [Apache's GPL compatibility page](https://apache.org/licenses/GPL-compatibility.html) and the FSF's licence list;
   BTstack's licence (BlueKitchen).
+
+## B-T01: bring-up (HW4)
+
+The first step, before any host stack: our own transport to the controller, and a test that proves it answers.
+Written from the HCI specification and the X1000's registers. Nothing is copied from the community forks, which have
+no licence.
+
+**Built with `QUAVER_BLUETOOTH`**, an `EXTRA_DEFINES` flag (the team's convention for all the Bluetooth work). Normal
+builds don't have it, so none of this is in them. `tools/quaver-release.sh` adds it when `QUAVER_EXTRA_DEFINES` says so,
+or when the branch has a `tools/quaver-build-defines` file, which only a `test/*` branch carries.
+
+**Transport.** `firmware/export/bt_hci_transport.h` is the seam the host stack (Bluedroid, B-T03) sits on, its shape
+agreed with Jim:
+
+| Call | What |
+| --- | --- |
+| `bt_hci_open(ops)` | Power on, reset, the patch from `/.rockbox/bluetooth/BCM43430A1.hcd`, reset, baud switch. Then whole H4 packets go to `ops->recv` from an RX thread ("bt hci rx", never an interrupt), one per call |
+| `bt_hci_close()` | Power off; the RX thread is stopped, so no callbacks come after it returns |
+| `bt_hci_send(h4, len)` | One whole H4 packet, type byte first; blocks until it's out; safe from any thread |
+| `bt_hci_can_send()` | False only while another send is in flight (`ops->can_send` is called when it's done) |
+| `bt_hci_present()` | A supported controller is fitted |
+
+For bring-up and tests, `bt_hci_open_ex()` takes options, a progress callback and the patch. Opened without `ops`,
+there's no RX thread: `bt_hci_receive()` reads one whole packet and `bt_hci_command()` sends a command and waits for its
+Command Complete or Status. `bt_hci_set_trace()` sees every packet in and out. The simulator gets a fake controller
+behind the same header (Jim, B-T03).
+
+Its implementation for HW4, `firmware/target/mips/ingenic_x1000/erosqnative/bt-erosqnative.c`:
+
+- **UART:** UART0 through the upstream X1000 driver (`uart-x1000.c`: TX by DMA, RX by interrupt, RTS/CTS in hardware).
+  A packet is read as its type byte, its header and then its length. While nobody reads, the chip waits on RTS, so
+  nothing is lost.
+- **Power:** `BT_REG_ON` low, `BT_PWR` high, 20 ms, `BT_REG_ON` high, 200 ms for the ROM to boot.
+- **Patch:** `HCI_Reset`, then the vendor Download_Minidriver (0xFC2E), 50 ms, then the `.hcd`'s records sent as they
+  are. Each record is a vendor command, Write_RAM (0xFC4C), answered with a Command Complete. The last is Launch_RAM
+  (0xFC4E), after which the controller restarts into the patch at 115200 baud, 250 ms.
+- **Baud:** `HCI_Reset` again, then the vendor Update_UART_Baud_Rate (0xFC18) to 3 Mbps, and a read of the local
+  version at the new speed to check it.
+- **Off:** `BT_REG_ON` and `BT_PWR` low, UART0 stopped and its clock gated, and its four pins set as inputs. They're
+  inputs from boot too, so an idle-high TX line never feeds the unpowered chip. Nothing powers the radio until
+  `bt_hci_open()`.
+- **Revision check:** `bt_hci_present()` is true only on HW4 (the AXP2101 PMU).
+
+**The patch** is the Raspberry Pi's `BCM43430A1.hcd`, for the same chip, unmodified, in `bluetooth/` with its Cypress
+licence and a README (source, commit, SHA-256). The licence allows reproducing and distributing it in object code
+"solely for use in connection with Cypress integrated circuit products", which the CYW43438 is. It's installed to
+`/.rockbox/bluetooth/`, only by builds with `QUAVER_BLUETOOTH`: normal zips carry no Bluetooth files. If the Pi's patch doesn't suit this module, the fallback is the stock `.hcd`, extracted from
+the user's own stock image by the companion.
+
+**The test.** *System > Debug (Keep Out) > Bluetooth test*, listed only when `/.rockbox/bluetooth/test` exists, so
+normal builds show nothing.
+- It tries four ways to open the controller, in order, until one works, and says which:
+  1. flow control, `BT_PWR`, 3 Mbps;
+  2. the same at 115200;
+  3. no flow control;
+  4. no `BT_PWR`.
+- It shows the HCI and LMP versions, the manufacturer (Broadcom is 0x000F), the address and the name.
+- It runs a 5 s inquiry listing nearby devices with their signal strength and names.
+- It powers the controller off.
+- Every HCI packet, in and out, is logged in hex to `/.rockbox/bluetooth/test-log.txt`, with each step: on the player
+  that log is the only window into what happened.
+
+### Testing it on the player (HW4)
+
+1. Check the hardware revision: *System > Debug (Keep Out) > Device data* must say "Hardware Revision: 4".
+2. Install the test build: unzip `quaver-…-erosq.zip` from the `test/bt-bringup` branch's CI run (Actions → the run →
+   Artifacts) to the card, as for any update, or with `quaver install --zip`. That branch is this one plus a
+   `tools/quaver-build-defines` file with `-DQUAVER_BLUETOOTH`, so its build has the test; normal builds don't.
+3. On the card, create an empty file `/.rockbox/bluetooth/test` (the folder is already there, with
+   `BCM43430A1.hcd` in it).
+4. On the player: *System > Debug (Keep Out) > Bluetooth test*. It takes about 10–15 s: messages show each step, then
+   a list of results. Put a Bluetooth device (headphones in pairing mode, a phone with its Bluetooth screen open) near
+   the player first, so the inquiry finds something.
+5. Send back a photo of the results list, and the file `/.rockbox/bluetooth/test-log.txt`.
+
+What to expect if it works:
+- "Open (flow, BT_PWR, 3 Mbps): OK";
+- HCI and LMP version 7 or more (4.1 or later);
+- "Manufacturer 0x000f (Broadcom)";
+- an address the same as stock's Bluetooth address;
+- the devices nearby;
+- "Powered off".
+
+If the patch is the problem, the open fails at "patch". The log then shows which record was refused, and the next step
+is the stock `.hcd`.
+
+## B-T03: the host stack (Bluedroid)
+
+**What.** Espressif's Bluedroid, from ESP-IDF v6.1.1 (the official repository, tag `v6.1.1`, commit
+`051e4c4eb20346e043cdd47bc388fde75ff8af63`), Apache-2.0, in `lib/bluedroid/`. Built only with `QUAVER_BLUETOOTH`
+(`tools/configure --quaver-bluetooth` adds just that flag); normal builds never read the directory.
+- **Imported:** only what Classic audio needs, 327 files: the HCI host, L2CAP, SDP, GAP/BTM, AVDTP and A2DP source, AVCTP
+  and AVRCP target, the SBC encoder, BTA/BTC with their GAP, A2DP and AVRCP profiles, and osi. No BLE, SMP, A2DP sink
+  or SBC decoder.
+- **Unmodified** except for three marked patches in `lib/bluedroid/patches/`: no osal table (only BLE profiles use it),
+  A2DP source only, and Just Works passed to the app (B-T07).
+- **Re-importing:** `lib/bluedroid/import.sh` rebuilds `idf/` exactly from an ESP-IDF checkout. Its README explains how to
+  move to a newer release.
+
+**The OS layer** (`lib/bluedroid/port/`) stands in for FreeRTOS and ESP-IDF, so upstream compiles as it is.
+
+| Upstream | Rockbox |
+| --- | --- |
+| FreeRTOS tasks | Rockbox threads. HCI, BTU and BTC land on priorities 8, 12 and 14: above the UI (16), below playback (5) and realtime. A task ends by returning from its thread, never `thread_exit()`, which leaked the simulator's thread contexts |
+| semaphores, mutexes, queues | Rockbox semaphores and mutexes; queues as rings guarded by both |
+| critical sections | `disable_irq_save()` |
+| `esp_timer` (Bluedroid's alarms) | one "bt timer" thread with a deadline list |
+| `malloc` and friends (renamed in every upstream file by `qbt_prefix.h`) | TLSF in one pinned buflib allocation |
+| NVS (config and link keys) | files `/.quaver/bluetooth/<namespace>.<key>`, written to a temporary file and renamed |
+| the controller's HCI driver | `bt_hci_transport.h` (B-T01's transport on the player, a fake controller in the sim) |
+| `arpa/inet.h`, `sys/queue.h`, `sys/time.h`, `unistd.h` | small shims for the player's libc (`port/libc/`) |
+
+**On and off** (`apps/quaver_bt_stack.c`, called by the Bluetooth API's `quaver_bt_power()` in `apps/quaver_bt.c`).
+- `quaver_bt_stack_on()` makes one buflib allocation (the pool) and starts the timer. It then opens the controller
+  (B-T01 loads the patch inside `bt_hci_open()`). Then Bluedroid's threads and init run over HCI. Finally GAP starts as
+  "Quaver", then AVRCP controller (absolute volume) and target (the buttons), then A2DP source.
+- **No callbacks.** ESP-IDF keeps one callback per profile, and each owner registers its own once `on()` has returned:
+  GAP is B-T07's, which also sets the scan mode and security; A2DP, AVRCP and the source's data callback are B-T08's.
+  Until B-T07 makes the player connectable, nothing can connect. Callbacks run on Bluedroid's BTC thread. The default link
+  policy (BTA's) allows role switch, hold, sniff and park.
+- `quaver_bt_stack_off()` undoes it all, waits for every thread to end, and frees the pool. **Nothing is allocated
+  while Bluetooth is off.** If a thread doesn't end, the pool stays allocated rather than be freed under it.
+- `on` refuses (BUSY) while a database commit holds the memory (B1-T81/T86).
+
+**Storage.** Bluedroid's config and the link keys live in `/.quaver/bluetooth/`, with a log in `log.txt`. The companion
+never reads or syncs that folder: it touches only its own named files in `/.quaver/`. Link keys are secrets and stay on
+the player.
+
+**RAM.**
+
+| What | Size | When |
+| --- | --- | --- |
+| Code and read-only data (Bluedroid 442 KB, TLSF, the glue) | 447 KB | always, in Bluetooth builds (code runs from RAM here) |
+| Static data and bss | 16 KB | always, in Bluetooth builds |
+| The pool, `POOL_SIZE` | 160 KB | only while on |
+| … used after on | 54.5 KB, of which 44 KB is thread stacks | |
+| … peak, on through off | 61 KB | |
+| Nothing | 0 | while off |
+
+Thread stacks (allocated from the pool), with the most each has used:
+
+| Thread | Stack | Used (sim, 64-bit) |
+| --- | --- | --- |
+| BTC_TASK | 14 KB | 7.8 KB |
+| BTU_TASK | 14 KB | 8.1 KB |
+| hciT | 8 KB | 5.7 KB |
+| bt timer | 8 KB | 5.9 KB |
+
+These figures come from:
+- **Static sizes:** the erosqnative link map, with the stack's entry points kept. Until `quaver_bt_power()` calls them,
+  the player's link drops the stack as unused.
+- **Pool and stacks:** measured in the simulator. Its threads run on these same stacks, at the same sizes
+  (`firmware/asm/thread-unix.c`). Its 64-bit pointers and frames make every figure an upper bound for the 32-bit player.
+
+The pool leaves room for a streaming connection's A2DP and L2CAP queues. Bluedroid starts no other threads. The figures
+during streaming are to be measured on the player once a headphone connects.
+
+**Testing it in the simulator.**
+1. Configure with `../tools/configure --target=erosqnative --type=s --quaver-bluetooth`, build, `make install`.
+2. Run the sim. Write `on`, `off` or `report` into `simdisk/.quaver/bt-stack-test.txt` (`apps/quaver_bt_test.c` checks it
+   every second; started by `quaver_bt_init()`).
+3. Read the result in `simdisk/.quaver/bt-stack-test.out`: the return code, the pool's used and peak bytes, and each thread's
+   stack use.
+
+The fake controller (`apps/quaver_bt_fakehci.c`) answers Bluedroid's init as a BCM4343A1 would (34 commands). It never
+connects, so the sim tests init, GAP, AVRCP and A2DP registration, and on and off. Pairing and streaming need the
+player.
+
+## B-T07: devices and reconnect
+
+The part that makes Bluetooth reliable: pairing, the remembered devices, and the reconnect policy (§4), behind
+B-T02's Settings → Bluetooth API. Built with `QUAVER_BLUETOOTH`; normal builds have none of it.
+
+**The pieces:**
+
+| File | What |
+| --- | --- |
+| `apps/quaver_bt_devices.c` | The device manager: a core state machine and its glue (a thread, the stack's events, the UI's calls under one mutex). Implements `quaver_bt_devices()`, `search()`, `connect()`, `disconnect()`, `forget()`, `pair()` and `confirm()`, and posts the UI's events |
+| `apps/quaver_bt_gap.c` | The GAP side over Bluedroid (B-T03), on the player. It owns GAP: the callback, the scan mode, security (SSP, DisplayYesNo), the 10 s page timeout, inquiry with names, the SSP and PIN answers, and the bonds. It connects through A2DP (`quaver_bt_a2dp_connect()`, B-T08's), and turns A2DP's state and GAP's ACL and authentication events into the manager's events |
+| `apps/quaver_bt_fakegap.c` | A simulated stack for the simulator (`QUAVER_BT_SIM_STACK`), so the real manager runs behind the screen |
+| `apps/quaver_bt_snoop.c` | The debug log |
+| `tools/quaver-bt-test/` | The core's tests, on the build machine (`./run.sh`): no Rockbox build, fake time, real files |
+
+`quaver.h` defines `QUAVER_BT_STACK` when the real manager is in: always on the player, and in the simulator with
+`QUAVER_BT_SIM_STACK`. Without it (the simulator by default), B-T02's fake stays.
+
+The stack's lifecycle (Pam's `quaver_bt.c`, B-T04) calls `quaver_bt_devices_start()` once the stack is up, and
+`quaver_bt_devices_stop()` before it goes down. Off leaves nothing running: the thread stopped, the found devices
+dropped, and nothing allocated. Until `quaver_bt.c` has `quaver_bt_power()`, a marked stopgap section at the end of
+`quaver_bt_devices.c` does it on the player. A short worker thread runs `quaver_bt_stack_on()` and then the manager, or
+the reverse, while the screen shows turning on or off. Turning on at boot stays B-T04's.
+
+**From Bluedroid's events to the manager's:**
+- *Connected* means A2DP open.
+- A failure's or a drop's HCI reason comes from GAP's ACL events. `esp_bt_status_t` keeps an HCI code as
+  `0x100 | code`, so a page timeout (0x04), a supervision timeout (0x08), headphones put away (0x13) and the rest
+  survive.
+- Authentication failing on a bonded device means *key missing*. Bluedroid has already dropped the bond itself.
+- When A2DP goes down, the event waits up to 600 ms for its ACL reason. With none, A2DP dropped alone (reason 0); or,
+  for a connect that never opened, it counts as a page timeout.
+- **Just Works:** upstream Bluedroid accepts it inside the stack without telling the app. B-T07's patch
+  (`lib/bluedroid/patches/0003-just-works-to-app.patch`) forwards it, flagged, so a pairing nobody asked for is refused.
+- **Legacy PIN** (headphones from before Bluetooth 2.1) is answered "0000", for the user's own pairing only.
+- **Every question gets an answer.** Bluedroid waits for one per confirm, PIN or passkey request, and a pairing with
+  none hangs until the controller gives up. So strangers are refused at once, passkey entry is refused, and a
+  comparison left on screen is refused when its pairing times out or is cancelled.
+- **Until B-T08:** A2DP's connect, disconnect and connection-state callback are in `quaver_bt_gap.c` too, in a marked
+  section that B-T08's `quaver_bt_a2dp.c` replaces (it defines `QUAVER_BT_A2DP`).
+
+**The reconnect policy:**
+- **Bluetooth on:** page the last-connected device. It gets three tries: at once, then 2 s and 5 s after a failure. Each
+  page lasts up to 10 s. A try with no answer in 15 s counts as failed and is cancelled. Then the player stays
+  connectable (page scan on, inquiry scan off), so headphones taken out of their case connect in themselves.
+- **A link lost:** a supervision or LMP timeout, or A2DP dropped with the link still up. Then the same three tries, from
+  1 s. Not when the other side ended it on purpose (0x13, put in the case or switched to a phone; 0x15, powered off),
+  and not when we did.
+- **Incoming:** a remembered device that connects in is accepted. If it connects during a reconnect to another device,
+  it wins and the reconnect stops.
+- **One device at a time:** connecting one disconnects the other.
+- **Keys:** never dropped on a timeout. Only when the device says it has lost ours (*key missing*, or an
+  authentication failure with a key) are the tries stopped. The device is then marked to pair again (`rekey`), and the
+  next Connect pairs it, with no Forget needed.
+- **Strangers:** a pairing nobody asked for here is refused, even from a remembered device. A connection from a device
+  that isn't remembered is ended.
+- **Toasts:** *Connected* and *Disconnected* always; *Couldn't connect* only for a connect the user asked for.
+- **The search waits for a reconnect:** an inquiry slows paging down. While a connect is being tried, a search is held
+  back (the screen still says searching), and it starts when the connect is done. Pairing stops a search.
+- **AirPods:** nothing Apple-specific. They pair with Just Works, and they connect in when taken out of the case,
+  because the player stays connectable and keeps the key. Role switch and sniff are left to the stack's link policy:
+  both must be allowed (B-T03).
+
+**Pairing:** Secure Simple Pairing with the IO capability DisplayYesNo:
+- **Numeric comparison** (a device with a screen) asks *Does … show 482 913?*. Yes pairs and connects.
+- **Just Works** (headphones) is accepted without a question, but only for a pairing the user started here.
+- A pairing that never finishes gives up after 60 s.
+
+**Remembered devices:** `/.quaver/bluetooth/devices.txt`. The format is `v1`, then one line a device:
+`address|profiles|order|time|name`. The profiles are `a2dp,avrcp,`, plus `rekey,` when the device must pair again. The
+order is the last connection (the highest connected last) and the time is when that was. The file is written safely:
+a temporary file, then a rename. If a save is cut short, the temporary file is read instead. It holds no keys: the link
+keys are the stack's (Bluedroid's config, beside it in `/.quaver/bluetooth/`). The companion copies nothing from
+`/.quaver/bluetooth/`, and the logs never show a key.
+
+**The debug log**, for a reconnect problem on the user's player. Create an empty file `/.rockbox/bluetooth/debug`.
+Then each time Bluetooth turns on:
+- `/.rockbox/bluetooth/hci.btsnoop` gets every HCI packet. It's btsnoop format, so Wireshark opens it; the previous
+  one is kept as `hci-old.btsnoop`, and the cap is 8 MB.
+- `/.rockbox/bluetooth/devices-log.txt` gets the manager's own lines ("connect …: try 2", "disconnected … (0x08)"),
+  with the time, up to 256 KB.
+
+Link keys and PINs are zeroed in the copy that's logged: Link Key Request Reply, PIN Code Request Reply, Write Stored
+Link Key, Link Key Notification and Return Link Keys. Packets go into a 64 KB ring buffer, allocated only while the
+log runs, and the manager's thread writes them out once a second, so the transport's RX thread never waits on the card.
+
+**Tested:**
+- **`tools/quaver-bt-test/run.sh`**, 24 tests, built with AddressSanitizer and UBSan:
+  - power-on paging with the back-off, and giving up quietly while staying connectable;
+  - link loss (supervision and LMP timeouts, a profile drop) and the reasons that mustn't page;
+  - an incoming device winning a reconnect;
+  - key missing and pairing again;
+  - numeric comparison, Just Works, refusals and the pairing timeout;
+  - one device at a time; disconnect and forget;
+  - the file: round trip, odd names, the temporary-file fallback;
+  - the table filling up; the list's order; the search held for a reconnect;
+  - the btsnoop format and its redaction.
+
+  Each test was checked to fail on a broken core.
+- **In the simulator** (`-DQUAVER_BLUETOOTH -DQUAVER_BT_SIM_STACK`), with the real manager behind the screen and the
+  simulated stack:
+  - the search found five devices;
+  - JBL Flip 5 paired with numeric comparison, then connected and was saved;
+  - Sony WH-1000XM4 paired with Just Works without a question, after JBL was disconnected first;
+  - Bluetooth off and on reconnected the last device;
+  - AirPods, busy with a phone, timed out on try 1 and connected on try 2;
+  - their link lost (0x08) 90 s later was reconnected the same way, without the user.
+- **On the player:** builds with `QUAVER_BLUETOOTH` (Bluedroid and `quaver_bt_gap.c` linked, B-T02's fake out), but
+  untested: the user can't test Bluetooth for now.

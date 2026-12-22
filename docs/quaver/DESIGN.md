@@ -51,6 +51,18 @@ seconds tick.
 
 - **Header** (`.sbs`, top 30 px), as on Now Playing: the list title (`%Lt`) on the left once the large title has
   scrolled away, the clock, and the battery at x 278, in the secondary colour.
+  - **One centre line** (B1-T89): the title, the Pomodoro time and the clock are `13-Inter-MediumCaps` in viewports at
+    y 8, so their capitals and digits ink y 10–17 (centre 13.5). The battery (`battery.bmp`, 26×13) is at y 8, so it
+    spans 8–20 (centre 14), with its level bar at (281, 11). It was at y 10 (centre 16, 2.5 px low). An exact match
+    isn't possible: 8 px of digits have a half-pixel centre, 13 px of battery a whole one. The same numbers are in
+    Now Playing's header (`.wps`), the USB screen and every accent variant: the `.sbs` from
+    `tools/quaver-line-lists.py`, the `.wps` from the light one by `tools/quaver-skins.sh` and
+    `tools/quaver-accents.py`. Before and after, zoomed: `screenshots/header-align/` (Home, the Pomodoro, Now
+    Playing, a list and USB, each with the Pomodoro time in the middle where it runs).
+
+    | | Line Dark | Line Light |
+    |---|---|---|
+    | Before / after | ![](screenshots/header-align/line-dark-zoom.png) | ![](screenshots/header-align/line-light-zoom.png) |
 - **Lists** (B1-T34): the selection stays in the middle of the screen and the list moves past it, with the list's
   title large above the first item and jump buttons at the ends. See [Line lists](#line-lists).
 - **Now Playing** (`.wps`, its own header instead of the status bar): the big-time player (B1-T28), see
@@ -1816,6 +1828,90 @@ in. It becomes `battery-care.old.log` past 16 KB. Lines from USB mode wait in me
 to 15% high while charging, some drain. In the sim, `/.quaver/battery-sim` is the battery (`PLUGGED LEVEL MILLIVOLTS`,
 such as `1 90 4020`), and the 10 minutes are 10 seconds. `tools/quaver-usb-block.py`'s last argument is the seconds to
 the next briefing.
+
+## Settings → Bluetooth (B-T02)
+
+The screen for Bluetooth, ready for when the stack is (docs/quaver/BLUETOOTH.md). It's built only with the compile-time
+flag `QUAVER_BLUETOOTH`, passed in `EXTRA_DEFINES` (the convention for all Bluetooth work). Normal builds and betas
+don't have it, so no page does nothing; theirs differ only by one unused string, `LANG_QUAVER_BLUETOOTH`, since
+english.lang can't be switched by a flag.
+
+**Settings:** a *Bluetooth* row between Sound and About (`apps/menus/main_menu.c`, one `MENUITEM_FUNCTION_DYNTEXT`).
+It reads *Bluetooth: Off*, *On*, or *Connected to <name>* (`quaver_bt_menu_text()`).
+
+**The screen** (`apps/quaver_bt_ui.c`) is a Line list (a simplelist), refreshed four times a second:
+
+| Row | OK | Hold OK |
+|---|---|---|
+| *Bluetooth: Off / On* (selected on open; *Turning on…* between) | Turns it on or off | |
+| *Uses more battery while on* (off only; a note the wheel skips) | | |
+| MY DEVICES (a heading the wheel skips) | | |
+| *AirPods Pro: Connected / Not connected / Connecting… / Disconnecting…* | Connects or disconnects | *Forget AirPods Pro?* (yes/no). B1-T83's faint mark shows it |
+| *None yet* (no remembered device; a note) | | |
+| OTHER DEVICES · SEARCHING… (a heading; the dots move while it searches) | | |
+| *JBL Flip 5* (found; *Pairing…* while it pairs) | Pairs, then connects | |
+| *None found* (a note), *Search again* (once a search has ended) | Searches again | |
+
+- **Off by default:** it uses more battery. On or off is the setting `bluetooth` (`global_settings.quaver_bluetooth`,
+  `OFFON_SETTING`, also only in the flagged build), saved as it's switched.
+- **The search** runs while the screen shows and Bluetooth is on, including when it's turned on there. It stops when
+  the screen closes.
+- **Pairing:** numeric comparison asks *Does JBL Flip 5 show 482 913?* on Quaver's yes/no panel (B1-T80), with the
+  six digits in two threes as phones show them. Yes pairs and connects; No leaves it unpaired.
+- **Messages:** a toast for *Connected to …* and *Disconnected from …*. *Couldn't connect to …* is a panel, because
+  B1-T79's message styling treats it as an error. It's only for a connection the user asked for (B-T07): an automatic
+  reconnect that gives up says nothing more, since its *Disconnected* already showed, and the player stays
+  connectable for the headphones to come back.
+- **The selection** stays on its device as rows come and go: from Other devices to My devices after pairing, and back
+  after Forget. If its row is gone, it moves to the nearest row that can be selected.
+- **BACK** leaves; hold BACK opens Now Playing; hold MENU goes Home; USB closes it, as in other lists.
+
+**The API** (`quaver.h`, under `QUAVER_BLUETOOTH`), so the stack can come in behind the screen unchanged:
+- **The stack's side:** `quaver_bt_power()` (also sets and saves the setting) and `quaver_bt_power_state()`,
+  `quaver_bt_devices()` (remembered ones first, then those found; `struct quaver_bt_device`: address, name, paired,
+  link), `quaver_bt_search()` and `quaver_bt_searching()`, and `quaver_bt_connect()`, `disconnect()`, `forget()`,
+  `pair()`, `confirm()` by address. Results come back as events and through the devices' links.
+- **The UI's side:** `quaver_bt_post()` takes an event from any thread (a queue of eight): changed, connected,
+  disconnected, failed, or a numeric comparison with its passkey. The screen shows them while it's open.
+- **Until the stack:** with `QUAVER_BT_STACK` undefined, `quaver_bt_ui.c` has a fake of the stack's side for the
+  simulator. Two remembered devices: *AirPods Pro* connects and *Car Audio*'s connection fails. A 12 s search finds
+  *JBL Flip 5*, *Sony WH-1000XM4* and *Bose SoundLink* one after another. Pairing compares 482 913. One device
+  connects at a time. Turning on takes 1.2 s.
+- **The real stack side** is B-T07's device manager, `apps/quaver_bt_devices.c` (pairing, remembered devices, the
+  reconnect policy: BLUETOOTH.md, *B-T07*), with on and off in Pam's `apps/quaver_bt.c`. `quaver.h` defines
+  `QUAVER_BT_STACK` with the Bluedroid port on the player, or with `QUAVER_BT_SIM_STACK` in the simulator (a simulated
+  stack behind the real manager), and the fake drops out.
+
+**Follow-ups, with the task that ships the stack:**
+- the companion's settings mirror (`companion/internal/devsettings`) gets `bluetooth` once the setting is in every
+  build; until then the flag-only setting would fail its check against the firmware's list, and a companion toggle
+  would do nothing;
+- messages while the screen is closed (a toast when headphones reconnect from anywhere); the queue is ready for it,
+  but only the screen takes events now;
+- turning the stack on at boot when the setting is on.
+
+**Checked in the simulator** (`build-sim-bt`, the sim build with `-DQUAVER_BLUETOOTH` added to `EXTRA_DEFINES`):
+- the row sits between Sound and About; off by default; the setting persisted across a restart (*Bluetooth: On*);
+- every state below, in dark and light. Pairing JBL Flip 5 moved it to My devices and connected it; connecting AirPods
+  Pro disconnected JBL first; Car Audio's failure showed its panel; Forget with Yes moved Car Audio to Other devices
+  (light, `screenshots/bluetooth/line-light-forgotten.png`);
+- the normal build (no flag) has no Bluetooth code at all (`quaver_bt_ui.o` isn't built).
+
+| State | Line Dark | Line Light |
+|---|---|---|
+| Settings' row, off | ![](screenshots/bluetooth/line-dark-settings-off.png) | ![](screenshots/bluetooth/line-light-settings-off.png) |
+| Off | ![](screenshots/bluetooth/line-dark-off.png) | ![](screenshots/bluetooth/line-light-off.png) |
+| Turning on | ![](screenshots/bluetooth/line-dark-turning-on.png) | ![](screenshots/bluetooth/line-light-turning-on.png) |
+| On, searching | ![](screenshots/bluetooth/line-dark-searching.png) | ![](screenshots/bluetooth/line-light-searching.png) |
+| Pairing | ![](screenshots/bluetooth/line-dark-pairing.png) | ![](screenshots/bluetooth/line-light-pairing.png) |
+| Numeric comparison | ![](screenshots/bluetooth/line-dark-pair-confirm.png) | ![](screenshots/bluetooth/line-light-pair-confirm.png) |
+| Connected (toast) | ![](screenshots/bluetooth/line-dark-toast-connected.png) | ![](screenshots/bluetooth/line-light-toast-connected.png) |
+| Connected | ![](screenshots/bluetooth/line-dark-connected.png) | ![](screenshots/bluetooth/line-light-connected.png) |
+| Connecting | ![](screenshots/bluetooth/line-dark-connecting.png) | ![](screenshots/bluetooth/line-light-connecting.png) |
+| Couldn't connect (panel) | ![](screenshots/bluetooth/line-dark-toast-failed.png) | ![](screenshots/bluetooth/line-light-toast-failed.png) |
+| Hold OK: Forget | ![](screenshots/bluetooth/line-dark-forget.png) | ![](screenshots/bluetooth/line-light-forget.png) |
+| Settings' row, connected | ![](screenshots/bluetooth/line-dark-settings-connected.png) | ![](screenshots/bluetooth/line-light-settings-connected.png) |
+| Disconnected (toast) | ![](screenshots/bluetooth/line-dark-toast-disconnected.png) | ![](screenshots/bluetooth/line-light-toast-disconnected.png) |
 
 ## Kids Mode (KM-T01)
 
@@ -4017,7 +4113,7 @@ in the accent, empty dashes in Line's divider colour. In the middle is the time 
 baseline, because *1:30:00* in the big digits is wider than the ring. *POMODORO* goes under it in
 `13-Inter-MediumCaps`, or *PAUSED* in the accent. Fonts are found loaded, as the picker's are (B1-T31). **Setting:**
 the wheel and PREV/NEXT step 5 min, from 5 min to the maximum, and the ring shows the time's place in that range. The
-maximum is *Settings → Behaviour → Pomodoro maximum* (PT-T06, `pomodoro maximum`, minutes: 30 min to 6 h in 30 min
+maximum is *Settings → Behaviour → Pomodoro → Maximum* (B1-T90; *Pomodoro maximum* before) (PT-T06, `pomodoro maximum`, minutes: 30 min to 6 h in 30 min
 steps, 2 h at first (PT-T11; 2 h 30 min before); `quaver_pomodoro_max_mins()`). Choosing it lower than the last time started lowers that
 time to it (the setting's callback, on OK). Like any setting at its default it isn't written to `config.cfg`, so a
 player that never changed it gets the new default; a last time started over it opens at the maximum. It opens at
@@ -4065,7 +4161,7 @@ when `get_action()` is called, and Now Playing waits in `get_action(TIMEOUT_BLOC
 interrupt context, does nothing but compare ticks) posts an empty `BUTTON_NONE` to the button queue once the time
 is up, and every 200 ms while the end runs. `get_action()` returns `ACTION_NONE`, the next call sends the update, and
 the end runs on time with the screen off and nothing pressed. In the simulator it was 0–1 ticks late. What happens
-is *Settings → Behaviour → Pomodoro end* (`pomodoro end`):
+is *Settings → Behaviour → Pomodoro → End* (B1-T90; *Pomodoro end* before) (`pomodoro end`):
 
 - **Chime and fade music** (the default): the chime over the music ducked, then once it has rung (3.2 s), the fade
   from there.
@@ -5079,6 +5175,41 @@ screen off with POWER on a list, the return after 30 s (the window black), then 
 list's frozen time (*24:49* over a ring at 24:10); now the clock and battery. *Stop the timer?* Yes: the clock and
 battery.
 
+## Player: keep the screen on during a Pomodoro (PT-T16)
+
+User: *"allow the user to configure no display sleep while a pomodoro is running and while on the pomodoro screen - off
+by default."* Settings → Behaviour → *Keep screen on during Pomodoro*, after *Pomodoro maximum*: No (the default) or
+Yes (`OFFON_SETTING quaver_pomodoro_keep_on`, `"pomodoro keep screen on"` in `config.cfg`; the companion's
+`pomodoro-screen-on`).
+
+**When.** Only while both: a timer runs (not paused, not stopped, not ended) and the Pomodoro screen is open.
+`keep_screen_on()` (`apps/quaver_pomodoro.c`), in the screen's loop, restarts the backlight's timeout once a second.
+The user's *Screen Timeout* itself is never changed, so nothing needs putting back: leave the screen, pause, stop, or
+let the timer end, and the timeout runs from the last restart, at most a second earlier. The end still lights the
+screen as before (PT-T07).
+
+**Through `quaver_screen_wake()`, not `backlight_on()` alone.** UTL-T25's screen-off logic (`quaver_screen_was_off()`
+in `apps/action.c`) takes the screen as off once the timeout has passed since the last button or the last
+`quaver_screen_wake()`, so that first press only wakes it. With `backlight_on()` alone, OK 5 s after the last button
+was eaten as a wake (seen in the simulator: the timer didn't pause). `quaver_screen_wake()` records the wake as well.
+
+**Not against the user.** It does nothing if the backlight is off (`is_backlight_on(true)`): a screen turned off with
+POWER (*Screen Off*), the screen opened dark by the 30 s return (PT-T02), or *Screen Timeout* Never. It also does
+nothing while the keys are locked (*Screen Off and Lock*, `is_keys_locked()`), where `quaver_screen_wake()` would light
+the screen through the lock. Without that check, the screen lit again within seconds of POWER in the simulator.
+
+**Checked** in the simulator, *Screen Timeout* 5 s:
+- Off (the default): a running timer's screen goes dark after 5 s.
+- On:
+  - Running: still lit at 12 and 22 s, and OK then pauses at once.
+  - Paused: dark within 8 s.
+  - Resumed: lit at 12 s.
+  - BACK to Home: dark within 8 s.
+  - POWER with *Screen Off and Lock*: dark, and still dark 15 s later. POWER again: lit, kept on again, and OK pauses.
+  - POWER with *Screen Off*: dark, and still dark 15 s later.
+  - A 5 min timer: lit 4 min in. After the end, the timer is idle (5:00) and the screen dark, on the usual timeout.
+- The menu row, its No / Yes (No by default). The companion: `go test ./...` (the setting's labels, values, order).
+
 ## Player: Mixes, several Sounds at once (SM-T01)
 
 A mix plays any number of Sounds at once (up to `QUAVER_MIX_MAX_LAYERS`), each at its own level (0–100), mixed live
@@ -5385,6 +5516,47 @@ those times all four played at full level throughout, across about 26 of the fir
 thousands of the others' loops. Without the fix, the same hook left the first tone alone and ended the mix. An
 ordinary stop (`audio_stop()`) still ends the mix: all four tones go silent and Sounds goes back to its list.
 
+## Player: a mix taken for music after a while (SM-T09)
+
+**The report** (beta.563, with SM-T06): a mix keeps playing, all its layers, but after a while the title becomes its
+first sound's name, the volume becomes Music's remembered one (B1-T75), and the sound is saved in Music's resume card
+(B1-T57).
+
+**The cause.** Every check of what kind of track plays asks `quaver_is_sound()`: the kind and so the volume
+(`quaver_speed_kind_of()`), Music's resume card (`music_follow()`), Home's and Now Playing's text, and Sounds' own
+loop. It looked for a path that starts with `/Sounds/`. The Eros Q is built with `HAVE_MULTIVOLUME` and with
+dircache, and once dircache is built (a while after power on) the playlist spells its tracks from it, with the
+volume's name first: `/<microSD0>/Sounds/Light rain.flac`. From the next copy change on, the first layer's track was
+no Sound any more, so it got the Music volume, it was saved as the last music (over the music that was there), its own
+tag became the title, and Sounds stopped adding copies, so the loop would have run out three copies later. The mix
+itself carried on: its engine's own test of the first layer's file already allowed a volume's prefix (SM-T06). The
+Line skins have the same test of their own (`%d(1)` is `Sounds` and there's no `%d(2)`), and with the prefix `%d(2)`
+is `<microSD0>`.
+
+The simulator has no dircache, so it never spells a path this way.
+
+**The fix.** One test, `quaver_is_sound()`, looks past a volume's prefix (`quaver_path_unvolumed()`), and so does
+everything that compares a Sound's paths: the engine's first layer, Sounds' loop and "this sound already plays".
+Everything that asks what kind plays asks that one function, so it holds however the playlist spells the path.
+Podcasts and the Daily Briefing had the same test by folder and the same fault (an episode taken for music, its
+position kept under a second name): `quaver_is_episode()`, `quaver_is_briefing()`, the `#QUAVER-KIND` list's match,
+the episodes' positions and the podcast card's last episode now look past the prefix too, so a position is kept
+under the one name whichever way it was spelt. The Line skins' `SOUND` test (`tools/quaver-line-lists.py`, and by
+hand in the two base `.wps`; the accent variants regenerated by `tools/quaver-accents.py`) also takes a `%d(2)`
+that is a volume's name (it starts with `<`).
+
+A sound already saved as the last music this way isn't shown in Music's card (`music_load()` drops a Sound, SFS-T11),
+and the next music that plays takes the card. The music that was there before it can't be brought back.
+
+**Checked** in the simulator, with a temporary hook (not committed) that adds Sounds' copies under the prefixed
+spelling, as dircache does, and a mix whose first layer is a 1 s tone, so its copy changes come every second:
+- Without the fix, the first copy so spelt was taken for music (`quaver_speed_kind_of()` Music), Sounds let go of
+  it and stopped adding copies, it was saved in `last-music.state`, and Home showed the file's name.
+- With it, 780 copy changes over 20 minutes, the screen off: still a Sound and the mix, Home's card "Test mix /
+  Sounds", Music's card its song as before, and no second of silence in the output.
+- A podcast and the briefing played from a playlist that spells them with the prefix: a podcast (speed kind 1) and
+  the briefing (2), their positions saved under `/Podcasts/...`, Music's card untouched.
+
 ## CI: test builds (SM-T04)
 
 A branch named `test/<name>` builds exactly as any other branch (the *check* mode of `.github/workflows/release.yaml`,
@@ -5399,3 +5571,102 @@ unzip it, and install the zip inside with the companion, the `SHA256SUMS` next t
 needed. Back to the beta afterwards: `quaver install <card> --force`. A `-ci` version sorts after the same version's
 betas (*ci* after *beta*), so without `--force` the companion says the card already has a newer one, and an
 automatic update doesn't replace it either.
+
+## Companion: update checks without GitHub's rate limit (BRA-T12)
+
+A user's firmware update failed with `update feed https://api.github.com/repos/jessejwatson/rockbox/releases?per_page=30:
+HTTP 403: API rate limit exceeded`. GitHub's REST API allows 60 unauthenticated requests an hour per address, shared by
+everything behind it: the agent's checks, the TUI, the CLI, and everyone else on a school's or an office's one public
+address.
+
+**The normal path: a static feed on the CDN.** CI's `feed` job (`tools/quaver-feed.sh`, `docs/quaver/RELEASING.md`)
+uploads `feed-beta.json` and `feed-stable.json` to the fixed prerelease `feed` after every publish. They're served like
+any download, from `https://github.com/<owner>/<repo>/releases/download/feed/feed-<channel>.json`, with no API limit.
+Each file is one release, in the companion's `staticFeed` (`internal/firmware/feed.go`):
+
+```json
+{"schema": 1, "channel": "beta", "newest": "v0.2.0-beta.574", "tag": "v0.2.0-beta.574",
+ "version": "0.2.0-beta.574", "zip_name": "quaver-0.2.0-beta.574-erosq.zip",
+ "zip_url": "https://github.com/…/releases/download/v0.2.0-beta.574/quaver-0.2.0-beta.574-erosq.zip",
+ "sums_url": "https://github.com/…/releases/download/v0.2.0-beta.574/SHA256SUMS", "notes_url": "…"}
+```
+
+- **Rebuilt from every release** each time, so a feed never goes backwards (as BRA-T06's tap and pruning).
+- **No stable release yet:** `"tag": ""` with `newest`. The companion says so without asking the API.
+- **The URL comes from `update_feed`**, which `config.NormalizeFeed` already turns into the API's
+  `…/repos/<o>/<r>/releases/latest` from any form. `api.github.com` becomes `github.com`; Forgejo and Gitea keep their
+  host, as they serve the same download path. Existing configs move to it with nothing changed.
+- **`TestFeedScriptContract`** runs the CI script and reads its output, so the two can't drift.
+
+**The API, only as a fallback.** When the static feed can't be read (not published yet, a 404, a bad schema, a
+network error), `ForChannel` asks the API as before, now with:
+- **a token** when there is one: `QUAVER_GITHUB_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN`, `HOMEBREW_GITHUB_API_TOKEN`, else
+  `gh auth token` (asked once per process). It's sent only to the API's `/repos/` URLs, never to downloads. It's
+  never required, stored or logged (5,000 requests an hour).
+- **conditional requests:** the last answer for each URL and its ETag, in `feed-cache.json` in the config folder.
+  `If-None-Match` is sent, and a 304, which GitHub doesn't count against the limit, is that answer.
+- **a rate-limit refusal** (403 or 429 with no requests left, or GitHub's "rate limit" message): the cached answer if
+  there is one. Otherwise a `RateLimitError`: *"GitHub is limiting update checks from this network; try again after
+  HH:MM, or install a downloaded zip with quaver install --zip"*, from `X-RateLimit-Reset` (or `Retry-After`).
+
+**Polling, bounded.**
+- **The agent's newer-companion check** wakes hourly plus up to 15 minutes of jitter, but asks the feed at most once a
+  day (`SelfCheckEvery`), an hour after a failure, and never before a rate limit's reset (`RetryAt` in
+  `update-check.json`).
+- **The automatic firmware update before a sync** asks at every plug-in (B1-T24: betas come out several times an
+  hour). With the CDN feed that costs no API request. After a failure it waits 5 minutes, or until the rate limit's
+  reset if that's later (`firmware-check.json`).
+
+**`quaver install --zip`.** The user's next attempt failed because an old `SHA256SUMS` (beta.105) sat next to the new
+zip in Downloads. Without `--sums`, `firmware.LocalSums` takes:
+1. of the `SHA256SUMS*` next to the zip (a browser saves a second as `SHA256SUMS (1)`), the newest that lists it;
+2. else that release's own `SHA256SUMS`, downloaded from `…/releases/download/v<version>/SHA256SUMS`, with the version
+   taken from the zip's name, not the API.
+
+Only if neither works does it fail. The error says which release the file next to the zip belongs to and gives the
+exact URL to download. A browser's `(1)` in the zip's own name is ignored when it's looked up in the sums
+(`ReleaseName`).
+
+## Settings: Behaviour in groups (B1-T90)
+
+User: *"I've noticed a lot of settings in Behaviour. I'd like to group these better. For example, all Pomodoro settings
+go in Behaviour > Pomodoro."* Behaviour had grown to 14 rows. Now it has 7:
+
+| Behaviour | Inside |
+|---|---|
+| Resume on Power On | |
+| Sleep Timer | |
+| **Pomodoro** ▸ | End · Maximum · Keep screen on |
+| **Screen** ▸ | Brightness · Timeout |
+| **Power & battery** ▸ | Auto Power Off · Power Button · Battery Care ▸ (Charge Limit · Status, unchanged) |
+| **Lists & scrolling** ▸ | Scrolling · List Wraparound · Jump Letter |
+| Date & Time | |
+
+- **Sub-menus** are `MAKE_MENU`s in `apps/menus/main_menu.c`, like Battery Care already was. A sub-menu row looks like
+  any other row: Quaver's Line lists have no chevron (Settings' own Appearance, Behaviour… have none).
+- **The settings are unchanged:** their ids, values, defaults and config names. Only where their rows are, and five
+  labels: inside a group an item drops the group's word (*End*, not *Pomodoro end*; *Timeout*, not *Screen Timeout*).
+  Those five strings (`LANG_QUAVER_POMODORO_END`, `_MAX`, `_KEEP_ON`, `LANG_QUAVER_SCREEN_BRIGHTNESS`, `_TIMEOUT`) are
+  used only by these rows, so their text changed in place. Three titles are new (`LANG_QUAVER_SCREEN`,
+  `_POWER_BATTERY`, `_LISTS_SCROLLING`); Pomodoro reuses Home's `LANG_QUAVER_POMODORO`.
+- **Hold OK's hint** (B1-T83) is unchanged: it marks setting rows (`MT_SETTING`), so the rows inside the groups that
+  had it still do (*End*, *Charge Limit*…). The group rows, like any sub-menu, have none.
+
+| | Behaviour | Pomodoro | Screen | Power & battery | Lists & scrolling |
+|---|---|---|---|---|---|
+| Dark | ![](screenshots/behaviour/dark-behaviour.png) | ![](screenshots/behaviour/dark-pomodoro.png) | ![](screenshots/behaviour/dark-screen.png) | ![](screenshots/behaviour/dark-power.png) | ![](screenshots/behaviour/dark-lists.png) |
+| Light | ![](screenshots/behaviour/light-behaviour.png) | ![](screenshots/behaviour/light-pomodoro.png) | ![](screenshots/behaviour/light-screen.png) | ![](screenshots/behaviour/light-power.png) | ![](screenshots/behaviour/light-lists.png) |
+
+**The companion** (`internal/devsettings/spec.go`) lists the same groups in the same order: sections *Behaviour*
+(Resume on Power On), *Behaviour › Pomodoro*, *› Screen*, *› Power & battery*, *› Lists & scrolling*, with the
+player's short labels, in the terminal UI's Player settings and `quaver settings`. Where a label stands alone (a
+`quaver settings set` confirmation, a validation error, "kept the player's newer …"), `Item.Title()` adds its group:
+*Pomodoro › Maximum: 1h*. Keys and config names are unchanged, so `quaver settings set pomodoro-max 1h` still works.
+`TestBehaviourGroups` holds the order.
+
+**Checked** in the simulator, dark and light:
+- Behaviour shows the seven rows, and each group its items.
+- *End* opens its three choices, and *Timeout* its list.
+- *Battery Care* opens from inside Power & battery.
+- Jump Letter changed from its new place is kept after a restart.
+

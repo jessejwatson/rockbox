@@ -1,32 +1,43 @@
-/* The following file is (with slight modifications for Rockbox) from dietlibc
-* version 0.31 which is licensed under the GPL version 2: */
+/***************************************************************************
+ *             __________               __   ___.
+ *   Open      \______   \ ____   ____ |  | _\_ |__   _______  ___
+ *   Source     |       _//  _ \_/ ___\|  |/ /| __ \ /  _ \  \/  /
+ *   Jukebox    |    |   (  <_> )  \___|    < | \_\ (  <_> > <  <
+ *   Firmware   |____|_  /\____/ \___  >__|_ \|___  /\____/__/\_ \
+ *                     \/            \/     \/    \/            \/
+ *
+ * Copyright (C) 2026 the Quaver contributors
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This software is distributed on an "AS IS" basis, WITHOUT WARRANTY OF ANY
+ * KIND, either express or implied.
+ *
+ ****************************************************************************/
+
+/* quaver (B-T06): written from the C standard, replacing dietlibc's
+ * (GPLv2-only). Test: tools/quaver-strtol-test/run.sh */
 
 #include <stdlib.h>
-#include <errno.h>
-#include <limits.h>
-#include <ctype.h>
-#include <gcc_extensions.h>
+#include "strtox.h"
 
-#define ABS_LONG_MIN LONG_MAX
-long int strtol(const char *nptr, char **endptr, int base)
+long int strtol(const char *ptr, char **endptr, int base)
 {
-  int neg=0;
-  unsigned long int v;
-  const char*orig=nptr;
-
-  while(UNLIKELY(isspace(*nptr))) nptr++;
-
-  if (*nptr == '-' && isalnum(nptr[1])) { neg=-1; ++nptr; }
-  v=strtoul(nptr,endptr,base);
-  if (endptr && *endptr==nptr) *endptr=(char *)orig;
-  if (UNLIKELY(v>=ABS_LONG_MIN)) {
-    if (v==ABS_LONG_MIN && neg) {
-      errno=0;
-      return v;
+    int neg, range;
+    /* the magnitude can reach LONG_MAX, or one more when negative; the
+     * sign is only known after the scan, so scan up to the larger and
+     * check the positive limit after */
+    unsigned long v = strtox_scan(ptr, endptr, base,
+                                  (unsigned long)LONG_MAX + 1, &neg, &range);
+    if (!range && !neg && v > (unsigned long)LONG_MAX) {
+        range = 1;
+        errno = ERANGE;
     }
-    errno=ERANGE;
-    return (neg?LONG_MIN:LONG_MAX);
-  }
-  return (neg?-v:v);
+    if (range)
+        return neg ? LONG_MIN : LONG_MAX;
+    /* -(LONG_MAX + 1) without signed overflow */
+    return neg ? (long)(0 - v) : (long)v;
 }
-

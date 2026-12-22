@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"syscall"
@@ -110,7 +111,9 @@ func isTerminal(f *os.File) bool {
 
 // agentUpdateNotices tells once per version, by notification, that a newer
 // quaver is available (the agent never prints the notice). It checks a
-// minute after the start, then hourly (the feed itself at most daily).
+// minute after the start, then hourly plus up to agentJitter (the feed
+// itself at most daily, and not before a rate limit's reset: BRA-T12), so
+// the computers behind one address don't all ask at once.
 func agentUpdateNotices(ctx context.Context, log *slog.Logger, notify func(title, msg string)) {
 	t := time.NewTimer(agentUpdateFirst)
 	defer t.Stop()
@@ -121,12 +124,15 @@ func agentUpdateNotices(ctx context.Context, log *slog.Logger, notify func(title
 		case <-t.C:
 		}
 		agentUpdateOnce(ctx, log, notify)
-		t.Reset(time.Hour)
+		t.Reset(time.Hour + time.Duration(rand.Int64N(int64(agentJitter))))
 	}
 }
 
 // agentUpdateFirst is the wait before the agent's first check (for tests).
 var agentUpdateFirst = time.Minute
+
+// agentJitter is the most added to the hour between the agent's checks.
+const agentJitter = 15 * time.Minute
 
 func agentUpdateOnce(ctx context.Context, log *slog.Logger, notify func(title, msg string)) {
 	c := selfCheck()

@@ -93,6 +93,7 @@ static char line[MAX_PATH + 16];
 
 bool quaver_is_briefing(const char *path)
 {
+    path = quaver_path_unvolumed(path);   /* SM-T09: dircache's spelling */
     return path && !strncasecmp(path, BRIEFING_DIR, sizeof(BRIEFING_DIR) - 1);
 }
 
@@ -121,7 +122,7 @@ static bool in_list(const char *path)
 {
     if (list_kind < 0 || !path)
         return false;
-    uint32_t crc = crc_nocase(path);
+    uint32_t crc = crc_nocase(quaver_path_unvolumed(path)); /* SM-T09 */
     for (int i = 0; i < list_count; i++)
         if (list_crc[i] == crc)
             return true;

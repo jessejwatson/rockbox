@@ -322,6 +322,9 @@ static void test_thread(void)
 
 void quaver_bt_init(void)
 {
+#ifdef SIMULATOR
+    quaver_bt_test_init();      /* B-T03: /.quaver/bt-stack-test.txt */
+#endif
     if (!read_test())
     {
         pcm_bt_set_encoder(&stub);  /* counts only */

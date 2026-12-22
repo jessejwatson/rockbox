@@ -17706,36 +17706,36 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_SCREEN_BRIGHTNESS
-  desc: quaver: Behaviour: backlight brightness
+  desc: quaver: Settings > Behaviour > Screen > Brightness (B1-T90)
   user: core
   <source>
     *: none
-    erosqnative: "Screen Brightness"
+    erosqnative: "Brightness"
   </source>
   <dest>
     *: none
-    erosqnative: "Screen Brightness"
+    erosqnative: "Brightness"
   </dest>
   <voice>
     *: none
-    erosqnative: "Screen Brightness"
+    erosqnative: "Brightness"
   </voice>
 </phrase>
 <phrase>
   id: LANG_QUAVER_SCREEN_TIMEOUT
-  desc: quaver: Behaviour: backlight timeout
+  desc: quaver: Settings > Behaviour > Screen > Timeout (B1-T90)
   user: core
   <source>
     *: none
-    erosqnative: "Screen Timeout"
+    erosqnative: "Timeout"
   </source>
   <dest>
     *: none
-    erosqnative: "Screen Timeout"
+    erosqnative: "Timeout"
   </dest>
   <voice>
     *: none
-    erosqnative: "Screen Timeout"
+    erosqnative: "Timeout"
   </voice>
 </phrase>
 <phrase>
@@ -19151,19 +19151,19 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_POMODORO_END
-  desc: quaver: Settings > Behaviour > Pomodoro end, what happens when the time is up (PT-T01)
+  desc: quaver: Settings > Behaviour > Pomodoro > End, what happens when the time is up (PT-T01; B1-T90)
   user: core
   <source>
     *: none
-    erosqnative: "Pomodoro end"
+    erosqnative: "End"
   </source>
   <dest>
     *: none
-    erosqnative: "Pomodoro end"
+    erosqnative: "End"
   </dest>
   <voice>
     *: none
-    erosqnative: "Pomodoro end"
+    erosqnative: "End"
   </voice>
 </phrase>
 <phrase>
@@ -19219,19 +19219,19 @@
 </phrase>
 <phrase>
   id: LANG_QUAVER_POMODORO_MAX
-  desc: quaver: Settings > Behaviour > Pomodoro maximum, the longest time the Pomodoro's dial goes to (PT-T06)
+  desc: quaver: Settings > Behaviour > Pomodoro > Maximum, how far the dial goes (PT-T06; B1-T90)
   user: core
   <source>
     *: none
-    erosqnative: "Pomodoro maximum"
+    erosqnative: "Maximum"
   </source>
   <dest>
     *: none
-    erosqnative: "Pomodoro maximum"
+    erosqnative: "Maximum"
   </dest>
   <voice>
     *: none
-    erosqnative: "Pomodoro maximum"
+    erosqnative: "Maximum"
   </voice>
 </phrase>
 <phrase>
@@ -19283,5 +19283,90 @@
   <voice>
     *: none
     erosqnative: "Hold OK for done"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POMODORO_KEEP_ON
+  desc: quaver: Settings > Behaviour > Pomodoro > Keep screen on while a timer runs (PT-T16; B1-T90)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Keep screen on"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Keep screen on"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Keep screen on"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_BLUETOOTH
+  desc: quaver: Settings → Bluetooth, its row and title (B-T02)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Bluetooth"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Bluetooth"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Bluetooth"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_SCREEN
+  desc: quaver: Settings > Behaviour > Screen: brightness and timeout (B1-T90)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Screen"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Screen"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Screen"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_POWER_BATTERY
+  desc: quaver: Settings > Behaviour > Power & battery: auto power off, power button, Battery Care (B1-T90)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Power & battery"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Power & battery"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Power & battery"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_LISTS_SCROLLING
+  desc: quaver: Settings > Behaviour > Lists & scrolling: scrolling, wraparound, jump letter (B1-T90)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Lists & scrolling"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Lists & scrolling"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Lists & scrolling"
   </voice>
 </phrase>

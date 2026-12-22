@@ -123,6 +123,9 @@ func TestValidate(t *testing.T) {
 		{"pomodoro maximum", "30min", "30"},
 		{"pomodoro maximum", "6h", "360"},
 		{"pomodoro maximum", "90", "90"},
+		{"pomodoro keep screen on", "Yes", "on"}, // PT-T16: the player's labels, or off/on
+		{"pomodoro keep screen on", "no", "off"},
+		{"pomodoro keep screen on", "on", "on"},
 		{"font", "/.rockbox/fonts/15-Inter.fnt", "/.rockbox/fonts/15-Inter.fnt"},
 	}
 	for _, c := range ok {
@@ -152,6 +155,7 @@ func TestValidate(t *testing.T) {
 		{"pomodoro maximum", "0"},
 		{"pomodoro maximum", "390"},
 		{"pomodoro maximum", "7h"},
+		{"pomodoro keep screen on", "always"},
 		{"foreground color", "red"},
 		{"no such setting", "1"},
 		{"font", "a\nb"},
@@ -221,7 +225,7 @@ func TestResolve(t *testing.T) {
 // and shown, never stepped to.
 func TestScrolling(t *testing.T) {
 	sc, ok := LookupItem("scrolling")
-	if !ok || sc.Name != "scrolling" || sc.Section != "Behaviour" || sc.Default != "theme" {
+	if !ok || sc.Name != "scrolling" || sc.Section != "Behaviour › Lists & scrolling" || sc.Default != "theme" {
 		t.Fatalf("scrolling item %+v", sc)
 	}
 	for in, want := range map[string]string{"Natural": "natural", "standard": "standard", "theme": "theme"} {
@@ -444,7 +448,7 @@ func TestWraparound(t *testing.T) {
 		t.Fatalf("%q %v", name, err)
 	}
 	it, ok := LookupItem("wraparound")
-	if !ok || it.Section != "Behaviour" || it.Label != "List Wraparound" || it.Quaver || it.Default != "off" {
+	if !ok || it.Section != "Behaviour › Lists & scrolling" || it.Label != "List Wraparound" || it.Quaver || it.Default != "off" {
 		t.Fatalf("%+v", it)
 	}
 	for in, want := range map[string]string{"on": "on", "On": "on", "OFF": "off"} {
@@ -463,12 +467,12 @@ func TestPowerButton(t *testing.T) {
 		t.Fatalf("%q %v", name, err)
 	}
 	it, ok := LookupItem("power-button")
-	if !ok || it.Section != "Behaviour" || it.Label != "Power Button" || !it.Quaver {
+	if !ok || it.Section != "Behaviour › Power & battery" || it.Label != "Power Button" || !it.Quaver {
 		t.Fatalf("%+v", it)
 	}
-	// after Jump Letter, as on the player
+	// after Auto Power Off, as on the player (B1-T90)
 	i := slices.IndexFunc(Items, func(x Item) bool { return x.Key == "power-button" })
-	if i < 1 || Items[i-1].Key != "jump-letter" {
+	if i < 1 || Items[i-1].Key != "auto-power-off" || Items[i+1].Key != "battery-care" {
 		t.Fatalf("at %d", i)
 	}
 	if it.Default != "screen off and lock" || it.Show("") != "" || it.Show(it.Default) != "Screen Off and Lock" ||
@@ -491,26 +495,34 @@ func TestPowerButton(t *testing.T) {
 	}
 }
 
-// PT-T01, PT-T06: Behaviour > Pomodoro end and Pomodoro maximum, after
-// Auto Power Off (the player's Sleep Timer between them isn't a .cfg
-// setting) and before Scrolling, with the player's labels and defaults, and
-// the firmware's values queued for the player.
+// PT-T01, PT-T06, PT-T16: Behaviour > Pomodoro > End, Maximum and Keep
+// screen on (B1-T90), after Resume on Power On (the player's Sleep Timer
+// between them isn't a .cfg setting) and before Screen, with the player's
+// labels and defaults, and the firmware's values queued for the player.
 func TestPomodoro(t *testing.T) {
-	for key, name := range map[string]string{"pomodoro-end": "pomodoro end", "pomodoro-max": "pomodoro maximum"} {
+	for key, name := range map[string]string{"pomodoro-end": "pomodoro end", "pomodoro-max": "pomodoro maximum",
+		"pomodoro-screen-on": "pomodoro keep screen on"} {
 		if got, err := Resolve(key); err != nil || got != name {
 			t.Fatalf("%s: %q %v", key, got, err)
 		}
 	}
 	end, ok := LookupItem("pomodoro-end")
-	if !ok || end.Section != "Behaviour" || end.Label != "Pomodoro end" || !end.Quaver {
+	if !ok || end.Section != "Behaviour › Pomodoro" || end.Label != "End" || end.Title() != "Pomodoro › End" || !end.Quaver {
 		t.Fatalf("%+v", end)
 	}
 	max, ok := LookupItem("pomodoro maximum")
-	if !ok || max.Section != "Behaviour" || max.Label != "Pomodoro maximum" || !max.Quaver {
+	if !ok || max.Section != "Behaviour › Pomodoro" || max.Label != "Maximum" || !max.Quaver {
 		t.Fatalf("%+v", max)
 	}
+	on, ok := LookupItem("pomodoro keep screen on")
+	if !ok || on.Section != "Behaviour › Pomodoro" || on.Label != "Keep screen on" || !on.Quaver ||
+		on.Default != "off" || on.Show("off") != "No" || on.Show("on") != "Yes" {
+		t.Fatalf("%+v", on)
+	}
 	i := slices.IndexFunc(Items, func(x Item) bool { return x.Key == "pomodoro-end" })
-	if i < 1 || Items[i-1].Key != "auto-power-off" || Items[i+1].Key != "pomodoro-max" || Items[i+2].Key != "scrolling" {
+	// B1-T90: right after Resume on Power On, then Screen's
+	if i < 1 || Items[i-1].Key != "resume" || Items[i+1].Key != "pomodoro-max" ||
+		Items[i+2].Key != "pomodoro-screen-on" || Items[i+3].Key != "brightness" {
 		t.Fatalf("order at %d", i)
 	}
 	if end.Default != "chime and fade" || end.Show(end.Default) != "Chime and fade music" ||
@@ -572,5 +584,39 @@ func TestReadSavedSinceBoot(t *testing.T) {
 	}
 	if v, _ := s.Current.Get("volume"); v != "-30" {
 		t.Fatal(".resume.cfg.new not read:", v)
+	}
+}
+
+// B1-T90: Behaviour's groups and order are the player's
+// (apps/menus/main_menu.c): Resume, then Pomodoro, Screen, Power & battery,
+// Lists & scrolling (Sleep Timer and Date & Time aren't settings here).
+func TestBehaviourGroups(t *testing.T) {
+	var got []string
+	for _, it := range Items {
+		if strings.HasPrefix(it.Section, "Behaviour") {
+			got = append(got, it.Section+": "+it.Label)
+		}
+	}
+	want := []string{
+		"Behaviour: Resume on Power On",
+		"Behaviour › Pomodoro: End", "Behaviour › Pomodoro: Maximum", "Behaviour › Pomodoro: Keep screen on",
+		"Behaviour › Screen: Brightness", "Behaviour › Screen: Timeout",
+		"Behaviour › Power & battery: Auto Power Off", "Behaviour › Power & battery: Power Button",
+		"Behaviour › Power & battery: Battery Care",
+		"Behaviour › Lists & scrolling: Scrolling", "Behaviour › Lists & scrolling: List Wraparound",
+		"Behaviour › Lists & scrolling: Jump Letter",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Behaviour:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// in a message, with its group
+	if it, _ := LookupItem("screen-timeout"); it.Title() != "Screen › Timeout" {
+		t.Errorf("Title %q", it.Title())
+	}
+	if it, _ := LookupItem("resume"); it.Title() != "Resume on Power On" {
+		t.Errorf("Title %q", it.Title())
+	}
+	if _, err := Validate("pomodoro maximum", "45"); err == nil || !strings.HasPrefix(err.Error(), "Pomodoro › Maximum: ") {
+		t.Errorf("error %v", err)
 	}
 }

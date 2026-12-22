@@ -374,6 +374,7 @@ static bool state_rewrite(bool (*keep)(const char *path), const char *path,
 
 static void state_set(const char *path, long pos, long len, bool played)
 {
+    path = quaver_path_unvolumed(path);   /* SM-T09: one key per episode */
     mutex_lock(&state_mtx);
     cache_load();
     state_rewrite(NULL, path, pos, len, played);
@@ -383,6 +384,7 @@ static void state_set(const char *path, long pos, long len, bool played)
 
 static bool state_get(const char *path, struct pc_state *out)
 {
+    path = quaver_path_unvolumed(path);   /* SM-T09 */
     mutex_lock(&state_mtx);
     cache_load();
     struct pc_state *st = cache_find(path_crc(path));
@@ -432,6 +434,7 @@ long quaver_podcasts_resume_pos(const char *path)
 
 static bool is_episode(const char *path)
 {
+    path = quaver_path_unvolumed(path);   /* SM-T09: dircache's spelling */
     return path && !strncasecmp(path, PODCAST_DIR "/", sizeof(PODCAST_DIR));
 }
 
