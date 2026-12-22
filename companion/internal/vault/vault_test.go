@@ -125,11 +125,14 @@ func TestTampered(t *testing.T) {
 		return must(json.Marshal(d))(t)
 	}
 	k := func(d map[string]any) map[string]any { return d["kdf"].(map[string]any) }
+	// One base64 character changed to the next in the alphabet: the field
+	// still decodes, to other bytes. (A bump in byte order could make it
+	// invalid base64, so a random salt with a '9' or '+' there made the file
+	// Damaged, not Locked, about 1 run in 32: B1-T93.)
+	const b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 	flip := func(s any) string {
 		b := []byte(s.(string))
-		if b[4]++; b[4] > 'Z' {
-			b[4] = 'A'
-		}
+		b[4] = b64[(strings.IndexByte(b64, b[4])+1)%len(b64)]
 		return string(b)
 	}
 	for name, c := range map[string]struct {
