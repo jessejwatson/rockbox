@@ -1126,15 +1126,13 @@ void quaver_bt_a2dp_get_stats(struct quaver_bt_a2dp_stats *out);
 void quaver_bt_a2dp_event(int ev);      /* UI thread, from SYS_QUAVER_BT */
 
 /* B-T08: the binding to the stack, apps/quaver_bt_av.c (ESP-IDF's A2DP and
- * AVRCP API). up(): after quaver_bt_stack_on() returned 0 (B-T04's power
- * path); down(): before quaver_bt_stack_off(). connect / disconnect: the
- * device manager's (B-T07), by address in display order; the result comes
- * back to it through quaver_bt_devices_a2dp_state(), as every A2DP
- * connection and disconnection does, the headphones' own included. */
+ * AVRCP API). up(): after quaver_bt_stack_on() returned 0, before
+ * quaver_bt_devices_start(); down(): before quaver_bt_devices_stop() and
+ * quaver_bt_stack_off(). Both from B-T04's quaver_bt_power() worker. It also has B-T07's quaver_bt_a2dp_connect() and
+ * _disconnect() (declared with the device manager's, above), and tells the
+ * manager every A2DP connection's change, the headphones' own included. */
 void quaver_bt_av_up(void);
 void quaver_bt_av_down(void);
-void quaver_bt_a2dp_connect(const uint8_t addr[6]);
-void quaver_bt_a2dp_disconnect(const uint8_t addr[6]);
 #if defined(SIMULATOR) && !defined(QUAVER_BT_STACK)
 /* the simulator's stand-in for the stack (apps/quaver_bt_avrcp.c): its
  * thread, its log; the binding's callbacks driven by "esp ..." lines, its

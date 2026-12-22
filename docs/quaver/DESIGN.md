@@ -2028,13 +2028,17 @@ B-T03).
 | `set_absvol` | `esp_avrc_ct_send_set_absolute_volume_cmd()` |
 
 - **The device manager** (B-T07) calls `quaver_bt_a2dp_connect()` and `quaver_bt_a2dp_disconnect()`. It decides when
-  to connect, so the binding never reconnects or retries itself.
+  to connect, so the binding never reconnects or retries itself. A connect or disconnect the stack refuses outright
+  is reported to it as down at once.
 - **"Connected"** for the user is A2DP up.
 - **Track info:** titles aren't sent. ESP-IDF's target answers no GetElementAttributes, so the headphones get the
   play status and a "track changed" (a track is selected, or none) but not the title.
 - **Up and down:** `quaver_bt_av_up()` after `quaver_bt_stack_on()` (ESP-IDF refuses the callbacks before Bluedroid is
   enabled) registers them, sets the target's filter and its notification capabilities, and starts a 200 ms timer
-  (the glue's and the target's polls). `quaver_bt_av_down()` before `quaver_bt_stack_off()`.
+  (the glue's and the target's polls). `quaver_bt_av_down()` before `quaver_bt_stack_off()`. B-T04's
+  `quaver_bt_power()` worker calls both: on, the stack, the binding, then the device manager
+  (`quaver_bt_devices_start()`); off, the binding, the manager, then the stack. A connect or disconnect the manager
+  asks for after the binding is down is reported to it as down at once.
 - **Absolute volume** uses the AVRCP controller role, which B-T03's `quaver_bt_stack_on()` starts (`esp_avrc_ct_init()`
   before the target and A2DP). Headphones without it send volume up and down as passthrough (software volume).
 - **Threads:** the callbacks run on Bluedroid's BTC thread and only call Quaver's any-thread functions, which queue.
@@ -2042,7 +2046,7 @@ B-T03).
 **Checked in the simulator.** Nothing connects there (the fake controller answers init only), so the stand-in drives
 the binding's callbacks with ESP-IDF's own event structures (`esp ...` lines). What would go to the stack is logged
 instead (`esp > ...`), and the headphones accept a start 100 ms after it's asked:
-- **Connect:** A2DP connected routed to Bluetooth.
+- **Connect:** A2DP connected routed to Bluetooth, and told the device manager (as on disconnect).
 - **Notifications:** registered status and track answered INTERIM *stopped* and *none*.
 - **Absolute volume:**
   - With the controller connected and the capabilities including volume, the binding took them as a taker, sent them

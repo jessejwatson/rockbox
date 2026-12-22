@@ -48,6 +48,7 @@
 #include "metadata.h"
 #include "playlist.h"
 #include "settings.h"
+#include "pcm_sink.h"
 #include "sound.h"
 #include "misc.h"
 #include "gui/wps.h"
@@ -208,19 +209,14 @@ void quaver_bt_on_volume(int vol)
     send_absvol(quaver_bt_absvol_to(vol));
 }
 
-/* B-T04's: the sink at unity while the headphones have the volume. Pam's
- * bt/sink adds it; until then (weak, absent) the sink asks
- * quaver_bt_absvol_active() */
-void pcm_bt_set_absvol(bool on) __attribute__((weak));
-
 static void absvol_state(void)
 {
     bool on = peer_absvol && streaming;
     if (on == absvol_on)
         return;
     absvol_on = on;
-    if (pcm_bt_set_absvol)
-        pcm_bt_set_absvol(on);
+    pcm_bt_set_absvol(on);  /* B-T04: the sink at 0 dB, the headphones
+                             * have the volume */
     absvol_sent = -1;
     if (on)                 /* the headphones start at the player's volume */
         send_absvol(quaver_bt_absvol_to(global_status.volume));
@@ -386,7 +382,6 @@ void quaver_bt_avrcp_poll(void)
 /* --- the simulator's stand-in for the stack ---------------------------- */
 #if defined(SIMULATOR) && !defined(QUAVER_BT_STACK)
 #include "file.h"
-#include "pcm_sink.h"
 
 #define SIM_IN  QUAVER_DATA_DIR "/bt-sim-avrcp"
 #define SIM_LOG QUAVER_DATA_DIR "/bt-sim.log"

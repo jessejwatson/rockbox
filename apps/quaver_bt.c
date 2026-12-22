@@ -360,6 +360,7 @@ static void power_worker(void)
         }
         if (r == 0)
         {
+            quaver_bt_av_up();          /* A2DP and AVRCP (B-T08) */
             quaver_bt_devices_start();
             power = QUAVER_BT_ON;
         }
@@ -373,6 +374,7 @@ static void power_worker(void)
     {
         if (quaver_bt_routed())
             quaver_bt_disconnected();   /* paused, the socket again */
+        quaver_bt_av_down();            /* before the manager (B-T08) */
         quaver_bt_devices_stop();
         quaver_bt_stack_off();
         power = QUAVER_BT_OFF;

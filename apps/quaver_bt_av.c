@@ -51,11 +51,6 @@
 #include "esp_a2dp_legacy_api.h"
 #include "esp_avrc_api.h"
 
-/* B-T07's (apps/quaver_bt_devices.c): every A2DP connect and disconnect,
- * incoming ones too. Weak until Kevin's declaration lands. */
-void quaver_bt_devices_a2dp_state(const uint8_t addr[6], bool connected)
-    __attribute__((weak));
-
 static bool up;
 static esp_timer_handle_t timer;
 static volatile bool ct_connected, tg_connected;
@@ -74,6 +69,11 @@ static uint8_t next_tl(void)
  * played back by the stand-in's lines */
 #if defined(SIMULATOR) && !defined(QUAVER_BT_STACK)
 #define SIM_AV
+static void dm_state(const uint8_t *addr, bool up)
+{
+    quaver_bt_sim_log("esp > devices_a2dp_state %02x:..:%02x %s",
+                      addr[0], addr[5], up ? "connected" : "disconnected");
+}
 static volatile int sim_audio = -1;     /* an audio state to report */
 static volatile long sim_audio_at;
 static void out_media(int cmd)
@@ -107,6 +107,16 @@ static void out_ct_register(uint8_t t)
     quaver_bt_sim_log("esp > register volume_change (tl %d)", t);
 }
 #else
+/* the device manager (B-T07), on the player; its simulated stack in the
+ * sim (QUAVER_BT_SIM_STACK) has no A2DP behind it */
+static void dm_state(const uint8_t *addr, bool up)
+{
+#ifndef SIMULATOR
+    quaver_bt_devices_a2dp_state(addr, up);
+#else
+    (void)addr; (void)up;
+#endif
+}
 static void out_media(int cmd)
 {
     esp_a2d_media_ctrl(cmd);
@@ -165,16 +175,14 @@ static void a2dp_cb(esp_a2d_cb_event_t ev, esp_a2d_cb_param_t *p)
             if (st == ESP_A2D_CONNECTION_STATE_CONNECTED)
             {
                 quaver_bt_a2dp_open(&a2dp_ops);
-                if (quaver_bt_devices_a2dp_state)
-                    quaver_bt_devices_a2dp_state(p->conn_stat.remote_bda, true);
+                dm_state(p->conn_stat.remote_bda, true);
             }
             else if (st == ESP_A2D_CONNECTION_STATE_DISCONNECTED)
             {
                 /* any reason: paused first, as a phone does when the
                  * headphones go back in their case or out of range */
                 quaver_bt_a2dp_close(true);
-                if (quaver_bt_devices_a2dp_state)
-                    quaver_bt_devices_a2dp_state(p->conn_stat.remote_bda, false);
+                dm_state(p->conn_stat.remote_bda, false);
             }
             break;
         }
@@ -199,17 +207,28 @@ static void a2dp_cb(esp_a2d_cb_event_t ev, esp_a2d_cb_param_t *p)
 }
 
 /* B-T07's: connect to or disconnect from a device's A2DP (it pages, and
- * pairs if need be); the result comes back as a connection state */
-void quaver_bt_a2dp_connect(const uint8_t addr[6])
+ * pairs if need be); the result comes back as a connection state. One the
+ * stack refuses outright is reported as down at once, as B-T07 expects. */
+void quaver_bt_a2dp_connect(const uint8_t *addr)
 {
-    if (up)
-        esp_a2d_source_connect((uint8_t *)addr);
+#ifdef SIM_AV
+    quaver_bt_sim_log("esp > a2dp connect");
+    (void)addr;
+#else
+    if (!up || esp_a2d_source_connect((uint8_t *)addr) != ESP_OK)
+        dm_state(addr, false);
+#endif
 }
 
-void quaver_bt_a2dp_disconnect(const uint8_t addr[6])
+void quaver_bt_a2dp_disconnect(const uint8_t *addr)
 {
-    if (up)
-        esp_a2d_source_disconnect((uint8_t *)addr);
+#ifdef SIM_AV
+    quaver_bt_sim_log("esp > a2dp disconnect");
+    (void)addr;
+#else
+    if (!up || esp_a2d_source_disconnect((uint8_t *)addr) != ESP_OK)
+        dm_state(addr, false);
+#endif
 }
 
 /* --- AVRCP target: the headphones' buttons, what plays ----------------- */
