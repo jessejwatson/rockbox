@@ -982,6 +982,8 @@ struct user_settings
     int quaver_eq_preset; /* quaver: enum quaver_eq_preset (USA-T02) */
     /* quaver: power button (USA-T09): enum quaver_power_button */
     int quaver_power_button;
+    /* quaver: power button double-press (B1-T92): enum quaver_power_double */
+    int quaver_power_double;
     int quaver_battery_care; /* quaver: charge limit, %; 0 off (DB-T09) */
     /* quaver: the Pomodoro (PT-T01): enum quaver_pomodoro_end, and the
      * last time started, minutes (5..360 in 5s) */

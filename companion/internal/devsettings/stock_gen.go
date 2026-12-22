@@ -228,6 +228,7 @@ var stock = []Spec{
 	{Name: "quaver sleep timer", Kind: KindInt, Min: 0, Max: 43200, Step: 30},
 	{Name: "quaver eq preset", Kind: KindChoice, Values: []string{"flat", "bass", "treble", "vocal", "custom"}},
 	{Name: "power button", Kind: KindChoice, Values: []string{"lock", "screen off", "screen off and lock"}},
+	{Name: "power button double press", Kind: KindChoice, Values: []string{"bluetooth settings", "bluetooth on off", "play pause", "sleep timer", "pomodoro", "sounds", "home", "nothing"}},
 	{Name: "battery care", Kind: KindTable, Values: []string{"off"}},
 	{Name: "pomodoro end", Kind: KindChoice, Values: []string{"chime and fade", "chime", "fade"}},
 	{Name: "pomodoro minutes", Kind: KindInt, Min: 5, Max: 360, Step: 5},

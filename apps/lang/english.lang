@@ -19370,3 +19370,122 @@
     erosqnative: "Lists & scrolling"
   </voice>
 </phrase>
+<phrase>
+  id: LANG_QUAVER_POWER_DOUBLE
+  desc: quaver: Behaviour > Power & battery: what two short presses of the power button do (B1-T92)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Power Button Double-Press"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Power Button Double-Press"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Power Button Double-Press"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DOUBLE_BT_SETTINGS
+  desc: quaver: Power Button Double-Press: open Settings > Bluetooth (B1-T92)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Bluetooth Settings"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Bluetooth Settings"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Bluetooth Settings"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DOUBLE_BT_TOGGLE
+  desc: quaver: Power Button Double-Press: turn Bluetooth on or off (B1-T92)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Turn Bluetooth On/Off"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Turn Bluetooth On/Off"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Turn Bluetooth On/Off"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DOUBLE_PLAY_PAUSE
+  desc: quaver: Power Button Double-Press: play or pause (B1-T92)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Play/Pause"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Play/Pause"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Play/Pause"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DOUBLE_SOUNDS
+  desc: quaver: Power Button Double-Press: open Sounds (B1-T92)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Sounds"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Sounds"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Sounds"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DOUBLE_HOME
+  desc: quaver: Power Button Double-Press: go Home (B1-T92)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Home"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Home"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Home"
+  </voice>
+</phrase>
+<phrase>
+  id: LANG_QUAVER_DOUBLE_NOTHING
+  desc: quaver: Power Button Double-Press: do nothing (B1-T92)
+  user: core
+  <source>
+    *: none
+    erosqnative: "Nothing"
+  </source>
+  <dest>
+    *: none
+    erosqnative: "Nothing"
+  </dest>
+  <voice>
+    *: none
+    erosqnative: "Nothing"
+  </voice>
+</phrase>

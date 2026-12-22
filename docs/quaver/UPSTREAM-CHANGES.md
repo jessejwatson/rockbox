@@ -294,6 +294,10 @@ self-contained.
 | `apps/SOURCES` | B-T03 | With `QUAVER_BLUETOOTH`: `quaver_bt_stack.c` (Bluedroid on and off), and in the sim `quaver_bt_fakehci.c` (a fake controller behind `bt_hci_transport.h`) and `quaver_bt_test.c` (the sim's test hook) |
 | `apps/apps.make` | B-T03 | With `-DQUAVER_BLUETOOTH` in `EXTRA_DEFINES`: includes `lib/bluedroid/bluedroid.make` (the stack's library, with TLSF and libsetjmp, joins `CORE_LIBS`) and gives every `apps/quaver_bt_*.c` the stack's include paths. Nothing otherwise |
 | `tools/configure` | B-T03 | `--quaver-bluetooth`: adds `-DQUAVER_BLUETOOTH` to `EXTRA_DEFINES`, nothing else |
+| `apps/action.c` | B1-T92 | Power button double-press (`quaver_power_double()`, before `quaver_power_button()` in `do_softlock()`): a short POWER press (`ACTION_STD_KEYLOCK`) that would act waits `QUAVER_POWER_DOUBLE_WINDOW` while `power button double press` isn't *nothing*; POWER down again within it makes the release a double press. A tick task posts `BUTTON_NONE` as the window ends, and `get_action_worker()` replays the press through `do_softlock()` (`quaver_power_replay()`). *Home* (and a screen it opened going Home) returns what hold MENU maps to in the caller's context (`quaver_as_hold_menu()`); the rest go to `quaver_power_double_request()` (apps/quaver.c) |
+| `apps/settings_list.c`, `apps/settings.h` | B1-T92 | `power button double press` (`quaver_power_double`): bluetooth settings (the default) and bluetooth on off only with `QUAVER_BLUETOOTH`, play pause, sleep timer, pomodoro, sounds, home, nothing (the default without Bluetooth) |
+| `apps/menus/main_menu.c` | B1-T92 | *Settings → Behaviour → Power & battery → Power Button Double-Press*, after *Power Button* |
+| `apps/lang/english.lang` | B1-T92 | Appended `LANG_QUAVER_POWER_DOUBLE` and `LANG_QUAVER_DOUBLE_BT_SETTINGS`, `_BT_TOGGLE`, `_PLAY_PAUSE`, `_SOUNDS`, `_HOME`, `_NOTHING` (`*: none` for other targets) |
 | `apps/SOURCES` | B-T07 | With `QUAVER_BLUETOOTH`: `quaver_bt_devices.c`, `quaver_bt_gap.c`, `quaver_bt_snoop.c` and `quaver_bt_fakegap.c` (each builds only where it applies) |
 
 ## Known issues

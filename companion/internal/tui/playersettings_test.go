@@ -34,6 +34,7 @@ func TestPlayerSettingsScreen(t *testing.T) {
 	// the player's sections and words; the times are hidden until Scheduled
 	for _, want := range []string{"Appearance", "Light / Dark", "Dark", "Colours", "Original", "Theme", "Line", "Behaviour", "Resume on Power On",
 		"Behaviour › Screen", "Brightness", "Timeout", "Behaviour › Power & battery", "Auto Power Off",
+		"Power Button Double-Press", "Bluetooth Settings", // B1-T92
 		"Behaviour › Pomodoro", "Keep screen on", "Behaviour › Lists & scrolling", "Jump Letter", "Sound", "Volume Limit",
 		"Balance", "ReplayGain", "Crossfade", "Advanced"} {
 		if !strings.Contains(v, want) {

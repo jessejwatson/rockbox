@@ -5906,3 +5906,54 @@ a bedtime around now, and no sounds allowed.
 - **Deleted mix.** After *Night Train* was deleted, the question said *Mixes: 1* and the list had only *Rainy Cabin*.
 - **Companion tests:** `TestMixNames`, `TestMixesAvailableAndCfg`, `TestMixesEdits`, `TestMixesOnTheCard`,
   `TestKidsMixesTravel`, `TestKidsMixesCommand` and `TestKidsMixes` (the terminal UI).
+
+## Controls: power button double-press (B1-T92)
+
+The ask: *"Is it possible for double click of the power button to be a custom action? Default it to show Bluetooth
+settings, but have it configurable in Behaviour."* *Settings → Behaviour → Power & battery → Power Button
+Double-Press*, after *Power Button*: Bluetooth Settings (default), Turn Bluetooth On/Off, Play/Pause, Sleep Timer,
+Pomodoro, Sounds, Home, Nothing. Built without Bluetooth, the two Bluetooth choices aren't compiled in and Nothing
+is the default (`enum quaver_power_double` and the setting's value list have an `#ifdef QUAVER_BLUETOOTH` each; the
+config file has words, so a card moves between builds; a Bluetooth word on a plain build is ignored and the default
+stays).
+
+- **What a double press is.** POWER's short-press release (`ACTION_STD_KEYLOCK`, as the Power Button uses) opens a
+  window of `QUAVER_POWER_DOUBLE_WINDOW`, 0.35 s; POWER going down again inside it makes the second press, and its
+  release is the double press. Measured to the second press going down, so a slow release of the second press still
+  counts. A hold on the second press (`BUTTON_REPEAT`) is a hold: nothing of the double press happens.
+- **The single press waits only when it must.** A first press that would act (turn the screen off, lock it) waits
+  out the window: it is eaten, a tick task posts `BUTTON_NONE` as the window ends so `get_action()` comes back, and
+  `quaver_power_replay()` runs the same press through `do_softlock()`, so *Lock Buttons*, *Turn Off Screen* and
+  *Screen Off and Lock* are exactly as before, just 0.35 s later. A first press that only lights or unlocks the
+  screen goes at once (there's nothing a double press would want to undo), and a quick second press after it still
+  makes a double press: two presses from a dark, locked player open Bluetooth. With *Nothing*, nothing waits.
+- **Where it runs.** `apps/action.c` only sees the presses. *Home* is done there: the next `get_action()` returns
+  what hold MENU maps to in the caller's context (`ACTION_STD_MENU` in lists, `ACTION_WPS_MENU` on Now Playing), so
+  every screen goes Home its own way, as with the button. The rest are queued (`quaver_power_double_request()`) for
+  the action update in `apps/quaver.c`, the UI thread at the next `get_action()`, like the Pomodoro's way back
+  (PT-T02): Play/Pause and Bluetooth on/off at once; a screen opens over a list that waits for a button (a menu,
+  the Library, Home, Settings, Sounds) or Now Playing (Sounds' too), not over a plugin, the USB screen, a picker, a
+  yes/no or the keyboard (the request is dropped after a second). The screen under it is redrawn after. A screen it
+  opened going Home (hold MENU) has the screen under it go Home (hold MENU again); hold BACK has a list under it go
+  to Now Playing. Not over a screen it opened itself.
+- **Kids Mode.** Only Play/Pause is honoured (`quaver_power_double_action()` is Nothing otherwise, so the single
+  press doesn't wait either). With nothing playing, Play/Pause plays what played last, through `playlist_start()`
+  and so Kids Mode's own check.
+- **Hold POWER** (power off; on Now Playing, stop first) is the button driver's and the keymap's, unchanged.
+- **Companion:** `power-double-press` (`power button double press`), *Behaviour › Power & battery*, after *Power
+  Button*, on the terminal UI's Player settings too. `stock_gen.go` regenerated from a Bluetooth build.
+
+Tested in the simulator (a Bluetooth build, and a plain one for the menu without Bluetooth):
+
+- Two quick presses on Home, in *Music*, on Sounds' Now Playing and on the music Now Playing open the chosen screen;
+  BACK comes back to the same screen, drawn again; hold MENU in the Sleep Timer picker goes Home.
+- One press: the screen stays lit for about 0.4 s, then goes off (measured from the window's brightness). With
+  *Nothing*: it starts going off at once. Two presses 0.5 s apart: two single presses.
+- Screen off and locked, two presses: the screen comes on and Bluetooth opens.
+- Turn Bluetooth On/Off: *Bluetooth: On*, then *Off*, alternately. Play/Pause: plays the last sound with nothing
+  playing, then pauses and plays.
+- Home from two levels down in *Music*: Home.
+- Hold POWER on Now Playing: the song stops and nothing opens; on Home the player turns off.
+- Kids Mode with Sounds set: two presses open nothing, and a single press acts at once. With Play/Pause: pauses and
+  plays the kids' sound on its Now Playing.
+- Companion: `TestPowerDoublePress`, the Behaviour order test, and the terminal UI's Player settings test.
