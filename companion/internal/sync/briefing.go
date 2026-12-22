@@ -18,6 +18,7 @@ import (
 // to the episode maker (briefing.Produce, DB-T03). It never fails the
 // sync: a failure is a warning. Once per sync, even after a pause.
 func (s *Session) makeBriefing(ctx context.Context) error {
+	s.learnBriefing() // BSA-T05: what the player logged, before the next one is made
 	cfg := s.Deps.Briefing
 	if s.briefingDone {
 		return nil

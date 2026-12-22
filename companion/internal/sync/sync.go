@@ -270,6 +270,7 @@ type Session struct {
 	removedEpisodes []string
 	podDownloaded   int
 	briefingDone    bool   // the briefing was made (or failed, or kept) this sync
+	learned         bool   // the briefing log was learned from (BSA-T05)
 	briefingForce   bool   // made again whatever is on the card (DB-T17: MakeBriefing)
 	briefingQuiet   bool   // its stages aren't said (a kept one's pick)
 	afterSum        string // the settings of the last pick (BriefingState.After)
