@@ -100,8 +100,15 @@ static char pool[QK_POOL];
 static unsigned int pool_used = 1;
 
 static const char * const kind_words[QUAVER_KIDS_KINDS] = {
-    "playlist", "album", "artist", "podcast", "sound", "sounds"
+    "playlist", "album", "artist", "podcast", "sound", "sounds", "mix", "mixes"
 };
+
+/* the kinds that are all of something, with no name: "allow sounds"
+ * (SFS-T05), "allow mixes" (SM-T10) */
+static bool kind_all(int kind)
+{
+    return kind == QUAVER_KIDS_SOUNDS || kind == QUAVER_KIDS_MIXES;
+}
 
 static uint64_t fnv1a(const unsigned char *p, size_t n)
 {
@@ -212,18 +219,20 @@ static bool qk_change(bool add, int kind, const char *name, const char *artist)
 }
 
 /* "playlist /Playlists/X.m3u8", what follows "allow "; edits p. SFS-T05:
- * "sound <name>", and "sounds" alone (all; "sounds Rain" isn't a line) */
+ * "sound <name>", and "sounds" alone (all; "sounds Rain" isn't a line);
+ * SM-T10: "mix <name>" and "mixes" the same */
 static void qk_allow(char *p, bool add)
 {
-    if (!strcmp(p, kind_words[QUAVER_KIDS_SOUNDS]))
-    {
-        qk_change(add, QUAVER_KIDS_SOUNDS, "", "");
-        return;
-    }
+    for (int k = 0; k < QUAVER_KIDS_KINDS; k++)
+        if (kind_all(k) && !strcmp(p, kind_words[k]))
+        {
+            qk_change(add, k, "", "");
+            return;
+        }
     for (int k = 0; k < QUAVER_KIDS_KINDS; k++)
     {
         size_t n = strlen(kind_words[k]);
-        if (k == QUAVER_KIDS_SOUNDS || strncmp(p, kind_words[k], n) || p[n] != ' ')
+        if (kind_all(k) || strncmp(p, kind_words[k], n) || p[n] != ' ')
             continue;
         char *name = p + n + 1, *artist = "";
         if (k == QUAVER_KIDS_ALBUM)
@@ -847,18 +856,33 @@ bool quaver_kids_sound_allowed(const char *name)
            (name && *name && qk_find(QUAVER_KIDS_SOUND, name, "") >= 0);
 }
 
+bool quaver_kids_mix_allowed(const char *name)
+{
+    return quaver_kids_count(QUAVER_KIDS_MIXES) > 0 ||
+           (name && *name && qk_find(QUAVER_KIDS_MIX, name, "") >= 0);
+}
+
+/* a track in /Sounds: by its display name (SFS-T05), or as an allowed
+ * mix's first layer (SM-T10), whether or not the sound is allowed */
+static bool sound_allowed(const char *path)
+{
+    char name[MAX_PATH];
+    const struct quaver_mix *mix = quaver_mix_of(path);
+    if (mix && quaver_kids_mix_allowed(mix->name))
+        return true;
+    /* SM-T09: past a volume's prefix, as quaver_is_sound() reads it */
+    const char *file = quaver_path_unvolumed(path) + sizeof("/Sounds");
+    return !strchr(file, '/') &&
+           quaver_kids_sound_allowed(quaver_sound_name(file, name, sizeof(name)));
+}
+
 static bool find_allowed(const char *path)
 {
     static struct mp3entry tags;
     struct quaver_kids_item item;
 
-    if (quaver_is_sound(path))  /* SFS-T05: by its display name, in /Sounds */
-    {
-        char name[MAX_PATH];
-        const char *file = path + sizeof("/Sounds");
-        return !strchr(file, '/') &&
-               quaver_kids_sound_allowed(quaver_sound_name(file, name, sizeof(name)));
-    }
+    if (quaver_is_sound(path))
+        return sound_allowed(path);
     if (!strncasecmp(path, "/Podcasts/", 10))
     {
         char show[MAX_PATH];
@@ -884,6 +908,10 @@ static bool find_allowed(const char *path)
 
 bool quaver_kids_allows_track(const char *path)
 {
+    /* SM-T10: a sound's answer depends on the mix playing too, and needs
+     * no tags: not kept */
+    if (quaver_is_sound(path))
+        return sound_allowed(path);
     if (seen_generation != generation || strcmp(seen, path))
     {
         seen_ok = find_allowed(path);
@@ -908,10 +936,10 @@ bool quaver_kids_edit(bool add, int kind, const char *name, const char *artist)
     int fd, r;
 
     if (active || kind < 0 || kind >= QUAVER_KIDS_KINDS || !name ||
-        (!*name && kind != QUAVER_KIDS_SOUNDS))
+        (!*name && !kind_all(kind)))
         return false;
-    if (kind == QUAVER_KIDS_SOUNDS)
-        name = "";  /* "allow sounds", nothing after it */
+    if (kind_all(kind))
+        name = "";  /* "allow sounds", "allow mixes": nothing after it */
     flat(n, name, sizeof(n));
     flat(a, artist && kind == QUAVER_KIDS_ALBUM ? artist : "", sizeof(a));
     if ((qk_find(kind, n, a) >= 0) == add)
@@ -922,8 +950,8 @@ bool quaver_kids_edit(bool add, int kind, const char *name, const char *artist)
     generation++;
     fd = open_edits();
     r = fd < 0 ? -1 :
-        kind == QUAVER_KIDS_SOUNDS ?
-        fdprintf(fd, "%c allow sounds\n", add ? '+' : '-') :
+        kind_all(kind) ?
+        fdprintf(fd, "%c allow %s\n", add ? '+' : '-', kind_words[kind]) :
         fdprintf(fd, "%c allow %s %s%s%s\n", add ? '+' : '-', kind_words[kind], a,
                  kind == QUAVER_KIDS_ALBUM ? "\t" : "", n);
     if (fd >= 0 && close(fd) < 0)
@@ -1080,7 +1108,7 @@ bool quaver_kids_leave(void)
  * turned on. True if it was answered Yes, or USB was plugged in: *usb. */
 static bool ask_turn_on(bool *usb)
 {
-    static char music[64], more[64], sounds[32];
+    static char music[64], more[64], sounds[48];
     static const char *lines[] = { ID2P(LANG_QUAVER_KIDS_CONFIRM), music, more,
                                    sounds, ID2P(LANG_QUAVER_KIDS_CONFIRM_2) };
     static const struct text_message message = { lines, 5 };
@@ -1091,12 +1119,24 @@ static bool ask_turn_on(bool *usb)
     snprintf(more, sizeof(more), "%s: %d, %s: %d",
              str(LANG_QUAVER_KIDS_ARTISTS), quaver_kids_count(QUAVER_KIDS_ARTIST),
              str(LANG_QUAVER_KIDS_PODCASTS), quaver_kids_count(QUAVER_KIDS_PODCAST));
-    /* SFS-T05: "Sounds: all" while they all are */
+    /* SFS-T05: "Sounds: all" while they all are; SM-T10: mixes the same */
+    char s[8], m[8];
     if (quaver_kids_count(QUAVER_KIDS_SOUNDS))
-        strmemccpy(sounds, "Sounds: all", sizeof(sounds));
+        strmemccpy(s, "all", sizeof(s));
     else
-        snprintf(sounds, sizeof(sounds), "Sounds: %d",
-                 quaver_kids_count(QUAVER_KIDS_SOUND));
+        snprintf(s, sizeof(s), "%d", quaver_kids_count(QUAVER_KIDS_SOUND));
+    if (quaver_kids_count(QUAVER_KIDS_MIXES))
+        strmemccpy(m, "all", sizeof(m));
+    else    /* the saved ones: a deleted or renamed mix isn't counted */
+    {
+        struct quaver_mix mix;
+        int n = 0;
+        for (int i = 0; i < quaver_mixes_count(); i++)
+            n += quaver_mixes_get(i, &mix) &&
+                 qk_find(QUAVER_KIDS_MIX, mix.name, "") >= 0;
+        snprintf(m, sizeof(m), "%d", n);
+    }
+    snprintf(sounds, sizeof(sounds), "Sounds: %s, Mixes: %s", s, m);
     enum yesno_res r = gui_syncyesno_run(&message, NULL, NULL);
     *usb = r == YESNO_USB;
     return *usb || r == YESNO_YES;

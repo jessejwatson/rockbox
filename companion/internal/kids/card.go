@@ -100,21 +100,30 @@ func (s *Settings) Cfg(gen int, onCard func(Item) bool) (b []byte, left int) {
 
 // line is the item in the card's files, after "allow ".
 func (i Item) line() string {
-	if i.Kind == Sound && i.Name == AllSounds {
-		return "sounds"
+	if i.All() { // "sounds", "mixes" (SM-T10)
+		return AllWord(i.Kind)
 	}
 	return string(i.Kind) + " " + i.Name
 }
 
+// AllWord is the card's word for all of a kind: "sounds", "mixes".
+func AllWord(k Kind) string {
+	if k == Mix {
+		return "mixes"
+	}
+	return string(k) + "s"
+}
+
 // OnCard says an item is on the card, from what's there (Available).
-// "All sounds" always is: it's for those added later too.
+// "All sounds" and "all mixes" always are: they're for those added later
+// too.
 func OnCard(avail []Item) func(Item) bool {
 	there := map[string]bool{}
 	for _, it := range avail {
 		there[it.Key()] = true
 	}
 	return func(it Item) bool {
-		return there[it.Key()] || it.Kind == Sound && it.Name == AllSounds // whichever there are
+		return there[it.Key()] || it.All() // whichever there are
 	}
 }
 
@@ -134,7 +143,8 @@ type Edit struct {
 //	<seconds> <generation> - allow <kind> <name>      taken out
 //	<seconds> <generation> pin <salt> <hash>          the PIN changed
 //
-// and "allow sounds" (or "- allow sounds") for all sounds.
+// and "allow sounds" (or "- allow sounds") for all sounds, "allow mixes"
+// for all mixes (SM-T10).
 //
 // The seconds are the player's clock, which may be anything: they're not
 // used. The generation is the one of the kids.cfg the player had loaded;
@@ -179,8 +189,10 @@ func parseEdit(line string) (Edit, bool) {
 		e.PIN = &PIN{Salt: salt, Hash: hash}
 		return e, e.PIN.Valid()
 	}
-	if op, ok := strings.CutSuffix(strings.TrimRight(rest, " "), " allow sounds"); ok {
-		rest = op + " allow " + string(Sound) + " " + AllSounds
+	for _, k := range []Kind{Sound, Mix} {
+		if op, ok := strings.CutSuffix(strings.TrimRight(rest, " "), " allow "+AllWord(k)); ok {
+			rest = op + " allow " + string(k) + " *"
+		}
 	}
 	f := strings.SplitN(rest, " ", 4)
 	if len(f) != 4 || f[1] != "allow" {
@@ -194,7 +206,7 @@ func parseEdit(line string) (Edit, bool) {
 		return Edit{}, false
 	}
 	k, err := ParseKind(f[2])
-	if err != nil || f[2] == "sounds" { // "sounds" has no name
+	if err != nil || f[2] == "sounds" || f[2] == "mixes" { // these have no name
 		return Edit{}, false
 	}
 	it, ok := Item{Kind: k, Name: f[3]}.Clean()
@@ -530,7 +542,8 @@ func ParseState(b []byte) *State {
 // Available are the items on the card at mount a child could be allowed,
 // for the TUI's pickers, the CLI and kids.cfg: its playlists, the albums
 // and artists of the songs Quaver put there (from state.json), and its
-// podcast shows, and its sounds. Sorted by kind, then label.
+// podcast shows, its sounds, and its saved mixes (SM-T10). Sorted by
+// kind, then label.
 func Available(mount string) ([]Item, error) {
 	st, err := device.LoadState(mount)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -586,6 +599,10 @@ func AvailableFrom(mount string, st *device.State) ([]Item, error) {
 			add(Sound, sounds.DisplayName(e.Name()))
 		}
 	}
+	names, _ := MixNames(mount) // one the player can't read is none
+	for _, n := range names {
+		add(Mix, n)
+	}
 	slices.SortStableFunc(out, func(a, b Item) int {
 		if a.Kind != b.Kind {
 			return slices.Index(Kinds, a.Kind) - slices.Index(Kinds, b.Kind)
@@ -616,7 +633,7 @@ func Match(avail []Item, k Kind, typed string) (Item, error) {
 	want := strings.ToLower(CleanName(typed))
 	var exact, loose []Item
 	for _, it := range avail {
-		if it.Kind != k || k == Sound && it.Name == AllSounds {
+		if it.Kind != k || it.All() {
 			continue
 		}
 		var names []string

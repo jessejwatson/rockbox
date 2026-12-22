@@ -5833,3 +5833,70 @@ player's short labels, in the terminal UI's Player settings and `quaver settings
 - *Battery Care* opens from inside Power & battery.
 - Jump Letter changed from its new place is kept after a restart.
 
+
+## Kids Mode: Sound Mixes (SM-T10)
+
+User: *"I'd like to be able to provide sound mixes to Kids Mode."* Saved mixes (SM-T02) can now be allowed one by one or
+all at once, as sounds are (SFS-T04/T05).
+
+**The files.** Two new kinds, in kids.cfg and kids-edits.txt alike:
+
+```
+allow mix Rainy Cabin        one mix, by its saved name (ignoring A-Z's case)
+allow mixes                  all of them, also those saved later
+```
+
+On the player they're `QUAVER_KIDS_MIX` and `QUAVER_KIDS_MIXES` (`kind_words` "mix", "mixes"). `kind_all()` covers
+"sounds" and "mixes": no name follows either. In the companion they're `kids.Mix`, with `AllMixes` ("*", like
+`AllSounds`) and `Item.All()` for either kind's "all". `kids.MixNames()` reads the names from the card's
+`/.quaver/mixes.cfg`: the name field only, with its escapes. So `Available` lists the saved mixes, `quaver kids allow
+mix` matches against them, and kids.cfg leaves out a mix that isn't saved (`OnCard`). That's how a deleted or renamed
+mix drops out without an error. The companion keeps it, so it comes back if the name does. The CLI also takes `allow
+mixes` / `remove mixes`. Mixes sync both ways like every other item (`cardsettings`, by key `mix:<name>`).
+
+**Playing.** A mix's first layer plays through playback as a Sound does, and its other layers play on the mix channel,
+which Kids Mode never sees. So Kids Mode only needs to allow the first layer's track:
+- **The track check.** `quaver_kids_allows_track()` allows a `/Sounds` track if its sound is allowed, or if it's the
+  first layer of an allowed mix that plays or is starting. `quaver_mix_of(path)` finds that mix with SM-T09's path rule
+  (`is_layer0()`), not by guessing from the path. "Starting" matters because `quaver_mix_play()` starts the first layer
+  (`playlist_start()` → `quaver_kids_may_start()`) before the mix becomes current. `starting` covers that moment.
+- **No cache for Sounds.** The answer for a `/Sounds` path now depends on the playing mix, so it isn't kept in the
+  one-track cache. It needs no tags, so that's cheap.
+- **Through bedtime and the daily limit.** The first layer is in `/Sounds`, so the existing `quaver_is_sound()` checks
+  (SFS-T05) let it play through both without counting its time. A mix's sounds needn't be allowed one by one.
+- **When the mix ends.** Only picking a sound alone ends a mix while its first sound plays on (`play_sound()`, which then
+  starts the new sound). If that start failed and the first sound isn't allowed itself, the next tick stops it.
+
+**The kids' Sounds list.** The allowed mixes come first, then the allowed sounds. There's no *New mix*, no hold-OK menu
+and no ⋮. The list maps its rows to the saved mixes (`mix_n`, `mix_at[]`); for a grown-up that's every mix in order, as
+before. `quaver_sounds_available()` also counts an allowed mix, so Kids Home shows *Sounds* when only mixes are allowed.
+That applies both when Home asks and after the list has been opened (`load_sounds()`; the sim showed the row vanishing
+without the second).
+
+**Kids can't change a mix.** In Kids Mode a mix's Now Playing stays on *Volume*: NEXT and PREV don't pick a sound, and
+the wheel sets the volume, which is capped by Kids Mode. `levels_save()` never saves during Kids Mode either.
+
+**The parent's quick add.** A mix's hold-OK menu (*Edit*, *Rename*, *Delete*) gains a fourth row while Kids Mode is off:
+*Add to Kids Mode* or *Remove from Kids Mode*, through the same `quaver_kids_target_*` as a sound's. The wording is the
+player's existing one, rather than "Allow in Kids Mode". With all mixes allowed, removing one turns "all" off and
+allows each other saved mix by name, as for sounds.
+
+**The question** before Kids Mode turns on says *Sounds: N, Mixes: N* (*all* for either). It counts the saved mixes
+that are allowed, so a deleted one isn't counted.
+
+| | Kids Home, a mix playing | Sounds | A mix at bedtime | Turn on? | Hold OK on a mix (Kids Mode off) |
+|---|---|---|---|---|---|
+| Dark | ![](screenshots/kids-mixes/dark-kids-home.png) | ![](screenshots/kids-mixes/dark-kids-sounds.png) | ![](screenshots/kids-mixes/dark-kids-mix-bedtime.png) | ![](screenshots/kids-mixes/dark-kids-confirm.png) | ![](screenshots/kids-mixes/dark-quick-add.png) |
+| Light | ![](screenshots/kids-mixes/light-kids-home.png) | ![](screenshots/kids-mixes/light-kids-sounds.png) | ![](screenshots/kids-mixes/light-kids-mix-bedtime.png) | ![](screenshots/kids-mixes/light-kids-confirm.png) | ![](screenshots/kids-mixes/light-quick-add.png) |
+
+**Checked in the simulator.** The card had three mixes and kids.cfg written by the companion: *allow mix Rainy Cabin*,
+a bedtime around now, and no sounds allowed.
+- **Quick add.** *Add to Kids Mode* on *Night Train* wrote `+ allow mix Night Train`. The question then said *Sounds: 0,
+  Mixes: 2*.
+- **Kids Home.** It showed *Sounds*, which listed only the two allowed mixes. Hold OK did nothing.
+- **Bedtime.** Both mixes played during bedtime and kept playing. NEXT didn't pick a sound, and the wheel moved only the
+  volume. The same key picks *Rain* for a grown-up.
+- **Daily limit.** With the limit used up, a mix played and the used time stayed the same.
+- **Deleted mix.** After *Night Train* was deleted, the question said *Mixes: 1* and the list had only *Rainy Cabin*.
+- **Companion tests:** `TestMixNames`, `TestMixesAvailableAndCfg`, `TestMixesEdits`, `TestMixesOnTheCard`,
+  `TestKidsMixesTravel` and `TestKidsMixesCommand`.

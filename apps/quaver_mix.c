@@ -774,6 +774,10 @@ void quaver_mix_test(const char *file)
 
 /* --- the contract (apps/quaver.h) ------------------------------------- */
 
+/* SM-T10: the mix quaver_mix_play() is starting, while its first layer
+ * starts (quaver_mix_of()) */
+static const struct quaver_mix *starting;
+
 bool quaver_mix_play(const struct quaver_mix *m)
 {
     if (!m || m->count < 1 || m->count > QUAVER_MIX_MAX_LAYERS)
@@ -782,7 +786,10 @@ bool quaver_mix_play(const struct quaver_mix *m)
     on = false;
     queue_post(&q, Q_STOP, 0);
     snprintf(layer0, sizeof(layer0), SOUNDS_DIR "/%s", m->layer[0].file);
-    if (!quaver_sounds_play_file(m->layer[0].file))
+    starting = m;
+    bool ok = quaver_sounds_play_file(m->layer[0].file);
+    starting = NULL;
+    if (!ok)
         return false;
     cur = *m;
     cur.name[sizeof(cur.name) - 1] = '\0';
@@ -831,4 +838,10 @@ void quaver_mix_set_level(int i, int level)
 const struct quaver_mix *quaver_mix_current(void)
 {
     return on ? &cur : NULL;
+}
+
+const struct quaver_mix *quaver_mix_of(const char *path)
+{
+    const struct quaver_mix *m = starting ? starting : on ? &cur : NULL;
+    return m && path && layer0[0] && is_layer0(path) ? m : NULL;
 }

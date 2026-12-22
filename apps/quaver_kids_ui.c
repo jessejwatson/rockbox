@@ -333,9 +333,11 @@ bool quaver_kids_target_valid(void)
 
 static bool target_listed(void)
 {
-    /* SFS-T05: a sound is in while all sounds are */
+    /* SFS-T05: a sound is in while all sounds are; SM-T10: a mix too */
     if (target.kind == QUAVER_KIDS_SOUND)
         return quaver_kids_sound_allowed(target.name);
+    if (target.kind == QUAVER_KIDS_MIX)
+        return quaver_kids_mix_allowed(target.name);
     return quaver_kids_listed(target.kind, target.name,
                               target.kind == QUAVER_KIDS_ALBUM ? target.artist : NULL);
 }
@@ -343,6 +345,18 @@ static bool target_listed(void)
 const char *quaver_kids_target_label(void)
 {
     return target_listed() ? "Remove from Kids Mode" : "Add to Kids Mode";
+}
+
+/* SM-T10: one mix out while all are in: all out, each other saved mix in
+ * by name */
+static bool mixes_remove(const char *name)
+{
+    struct quaver_mix m;
+    bool ok = quaver_kids_edit(false, QUAVER_KIDS_MIXES, "", NULL);
+    for (int i = 0; ok && i < quaver_mixes_count(); i++)
+        if (quaver_mixes_get(i, &m) && strcasecmp(m.name, name))
+            ok = quaver_kids_edit(true, QUAVER_KIDS_MIX, m.name, NULL);
+    return ok;
 }
 
 bool quaver_kids_target_toggle(void)
@@ -353,6 +367,9 @@ bool quaver_kids_target_toggle(void)
     if (!add && target.kind == QUAVER_KIDS_SOUND &&
         quaver_kids_count(QUAVER_KIDS_SOUNDS) > 0)
         ok = quaver_sounds_kids_remove(target.name);
+    else if (!add && target.kind == QUAVER_KIDS_MIX &&
+             quaver_kids_count(QUAVER_KIDS_MIXES) > 0)
+        ok = mixes_remove(target.name);     /* SM-T10: the same */
     else
         ok = quaver_kids_edit(add, target.kind, target.name,
                               target.kind == QUAVER_KIDS_ALBUM ? target.artist : NULL);

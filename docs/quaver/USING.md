@@ -445,7 +445,8 @@ the PIN; turning it on doesn't.
 
 **Turning it on.** On Home, keep turning past *Podcasts* (as for *Settings*): *Kids Mode* is the row above
 *Settings*, under *Daily Briefing* when there is one. OK on it asks whether to turn it on, with how many playlists,
-albums, artists, shows and sounds are allowed (*Sounds: all* when they all are): Yes, and Home is the kids Home. Without a PIN set in the companion it says so and stays
+albums, artists, shows, sounds and mixes are allowed (*Sounds: all*, *Mixes: all* when they all are; a mix counts
+only while it's saved): Yes, and Home is the kids Home. Without a PIN set in the companion it says so and stays
 off.
 
 **The kids Home.** While Kids Mode is on, Home has:
@@ -460,6 +461,11 @@ off.
 - **Sounds**: the allowed sounds only (see [Sounds](#sounds)), with *Timer* but no *About*. In Line it takes a place
   *Music* or *Podcasts* leaves; with both there, it's the first row past them. Allowed sounds keep playing at
   bedtime and after the daily time is used up, and the time they play isn't counted: a child can fall asleep to one.
+  Allowed **mixes** come first, as in the grown-up list, but with no *New mix*: OK plays one. A mix plays even if its
+  sounds aren't allowed one by one, through bedtime and the daily limit like a sound. A child can't make, change or
+  delete one: there's no hold-OK menu, and on its Now Playing the wheel sets only the volume (no sound's level), up to
+  Kids Mode's limit. A mix that's deleted or renamed just isn't listed any more. *Sounds* is on the kids Home when a
+  sound or a mix is allowed.
 - Hidden past *Podcasts*: **Leave Kids Mode**, which asks for the PIN. *Change PIN* is there too, after the PIN.
 
 *Music*, *Podcasts* or *Sounds* is hidden while nothing in it is allowed (or, for *Sounds*, on the card), and the
@@ -475,7 +481,9 @@ an artist (in any of Music's lists), a show (in *Podcasts*), or a sound (in *Sou
 **Remove from Kids Mode** if it's allowed already. It changes the list at once, and the companion takes the change
 into its own list at the next sync (the player writes it to `/.quaver/kids-edits.txt`). An album is allowed with its
 album artist, as *Music → Albums* shows it. A sound is allowed by the name *Sounds* shows; when the companion
-allows all sounds, each is *Remove from Kids Mode*, and removing one allows the others by name instead.
+allows all sounds, each is *Remove from Kids Mode*, and removing one allows the others by name instead. A mix's
+menu (hold OK on it in *Sounds*: *Edit*, *Rename*, *Delete*) ends with *Add to Kids Mode* or *Remove from Kids Mode*;
+it's allowed by its name, and with all mixes allowed, removing one allows the other saved mixes by name.
 
 ### Sounds
 
@@ -498,7 +506,8 @@ item is only on Home when there's at least one sound.
   (*Brown noise*, *Sounds*).
 
 **Mixes.** A mix plays several sounds at once, each at its own level: rain at 30% over ocean waves at 80%, say. Mixes
-come first in the Sounds list, then *New mix*. They're not in Kids Mode.
+come first in the Sounds list, then *New mix*. In Kids Mode the allowed ones are there too (see
+[Kids Mode](#kids-mode)).
 
 - **Make one:** *New mix*, then *Add a sound*. Pick a sound and set its level with the wheel (0 to 100%, on the
   segmented bar; OK sets it). Add more the same way, up to 6. *Add a sound* on a full mix says so.
@@ -620,6 +629,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 46 | Messages: toast and panel | *Theme*: Line, Dark. Play a song; on Now Playing open the menu, *Like*: *Liked* slides up from the bottom, stays about a second and slides away. The screen behind comes back as it was, with no flash or blank frame. Do the same at Home, in *Music* and in *Sounds*. Switch to Orbit, Light: the same, in the theme's colours. Load a large playlist: *Loading* is a panel in the middle with a bar in the accent, the rest of the screen dimmed. Hold power to switch off: *Shutting down* is a panel. Turn Kids Mode on and open an empty Podcasts: *Nothing here yet* is a toast, and nothing hangs. The music doesn't stutter while any of them shows | |
 | 47 | Yes/no questions | *Theme*: Line, Dark. Play a song. In *Music*, hold OK on a song you can lose: *Show in Files*, hold OK on the file, *Delete*. A panel asks *Delete?* with the file's path (wrapped) and **OK Yes** / **BACK No** under it, over the menu dimmed. Press BACK: the file stays. Again, press OK: *Deleting…* shows and the file goes. Leave a question up through a track change and a minute's turn of the clock: no flicker. Let the screen go dark with a question up, then press a button: the question is back as it was. Switch to Orbit, Light: the same, in the theme's look | |
 | 48 | Turning off with the screen off | *Settings → Behaviour → Power & battery → Auto Power Off*: *1 min*. Play a song, pause it at about 1:00 and note the time; wait for the screen to go off by itself (*Screen → Timeout*) and don't touch anything. Within about a minute the player turns off (the shutdown message shows). Turn it on: Home's card shows the same song at the same time, and *Player* carries on from there. Do it again with an episode, with the screen turned off by POWER (*Screen Off and Lock*), and with the *Sleep Timer* (*1min*) while it plays: each turns off and keeps its place. Hold POWER with the screen off while something plays: it turns off, and on again it shows the same place. Put *Auto Power Off* back as it was. | |
+| 49 | Mixes in Kids Mode | Sounds as in row 43, and three mixes: *Rainy Cabin*, *Night Train*, *Storm*. On the computer: a PIN, *allow mix "Rainy Cabin"* only (no sounds), a bedtime from an hour ago to an hour from now; sync. *Theme*: Line, Dark. With Kids Mode off, *Sounds*: hold OK on *Night Train*: the menu ends with *Add to Kids Mode*; OK. Home's *Kids Mode*, *Turn On*: *Sounds: 0, Mixes: 2*; Yes. The kids Home: the card and *Sounds*. *Sounds*: *Rainy Cabin*, *Night Train*, *Timer*; no *Storm*, *New mix*, sounds or ⋮; hold OK: nothing. OK on *Rainy Cabin*: it plays although it's bedtime, and still plays a minute later. On its Now Playing NEXT doesn't pick a sound and the wheel sets only the volume; the levels are as saved. BACK, BACK: Home has *Sounds* still. With a daily limit used up instead of the bedtime: it plays, and the time isn't counted. Leave Kids Mode; delete *Night Train*; turn on: *Mixes: 1*, and *Sounds* lists only *Rainy Cabin*. Sync: the companion has *Night Train* (`quaver kids list`). | |
 
 ## Companion
 
@@ -1762,6 +1772,8 @@ quaver kids allow artist "The Wiggles"
 quaver kids allow podcast "Story Time"
 quaver kids allow sound "Brown noise"
 quaver kids allow sounds                     # every sound, also those added later
+quaver kids allow mix "Rainy Cabin"          # a Sound Mix saved on the player
+quaver kids allow mixes                      # every mix, also those saved later
 quaver kids volume -20                       # dB, -74 to 0; off for no limit
 quaver kids daily 1h30m                      # a day; off for no limit
 quaver kids bedtime 19:30 06:30              # off for none
@@ -1769,7 +1781,9 @@ quaver sync
 ```
 
 `quaver kids list` shows what's allowed, and `quaver kids remove album "Abbey
-Road"` takes it out (`quaver kids remove sounds` for all sounds). `quaver kids status` shows the settings and, with the card
+Road"` takes it out (`quaver kids remove sounds` for all sounds, `quaver kids remove mixes` for all mixes). Mixes are
+made on the player, so `available` lists those saved there (the card's `/.quaver/mixes.cfg`); one allowed by a name
+that isn't saved plays once a mix with that name is. `quaver kids status` shows the settings and, with the card
 plugged in, whether Kids Mode is on and how long it played today.
 
 **In the terminal UI**, press `m` on Home, or choose *Kids Mode*. Each change
@@ -1788,6 +1802,8 @@ is saved as you make it, and the player gets it at the next sync.
 - **Allowed sounds:** *Sounds* lists the sounds on the card and those this
   computer could put there (see "Sounds"). *All sounds* also allows the ones
   added later; untick one sound, and the others stay allowed one by one.
+- **Mixes** aren't on this screen yet: allow them with `quaver kids allow mix` (or `allow mixes`), or on the player
+  with hold OK on a mix. Those allowed elsewhere are kept here and synced.
 - **PIN:** *Set PIN* (or *Change PIN*) asks for it twice, and doesn't show it.
   Without a PIN, Kids Mode can't be turned on.
 - **Limits:** space turns each one on or off, ←/→ change it, and enter lets you
