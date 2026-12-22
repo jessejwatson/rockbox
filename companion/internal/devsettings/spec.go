@@ -129,6 +129,15 @@ var Items = []Item{
 	{Key: "power-button", Name: "power button", Section: "Behaviour › Power & battery", Label: "Power Button", Quaver: true,
 		Default: "screen off and lock", Choices: []Choice{{"lock", "Lock Buttons"}, {"screen off", "Turn Off Screen"},
 			{"screen off and lock", "Screen Off and Lock"}}},
+	// B1-T92: what two short presses of the power button do (apps/action.c,
+	// apps/quaver.c). Bluetooth Settings by default on Bluetooth builds (as
+	// betas are); without Bluetooth the player has neither Bluetooth choice
+	// and Nothing is its default
+	{Key: "power-double-press", Name: "power button double press", Section: "Behaviour › Power & battery",
+		Label: "Power Button Double-Press", Quaver: true, Default: "bluetooth settings",
+		Choices: []Choice{{"bluetooth settings", "Bluetooth Settings"}, {"bluetooth on off", "Turn Bluetooth On/Off"},
+			{"play pause", "Play/Pause"}, {"sleep timer", "Sleep Timer"}, {"pomodoro", "Pomodoro"},
+			{"sounds", "Sounds"}, {"home", "Home"}, {"nothing", "Nothing"}}},
 	// DB-T09: the charge limit while plugged in (apps/quaver_battery.c);
 	// on the player it's Battery Care > Charge Limit
 	{Key: "battery-care", Name: "battery care", Section: "Behaviour › Power & battery", Label: "Battery Care", Quaver: true, Default: "off",

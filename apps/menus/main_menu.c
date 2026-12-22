@@ -595,6 +595,8 @@ MENUITEM_FUNCTION(quaver_scrolling_item, 0, ID2P(LANG_QUAVER_SCROLLING),
                   quaver_scrolling_screen, NULL, Icon_NOICON);
 /* quaver: power button (USA-T09): what a short press of POWER does */
 MENUITEM_SETTING(quaver_power_button_item, &global_settings.quaver_power_button, NULL);
+/* quaver: power button double-press (B1-T92): what two short presses do */
+MENUITEM_SETTING(quaver_power_double_item, &global_settings.quaver_power_double, NULL);
 /* quaver: Battery Care (DB-T09), the charge limit while plugged in */
 MENUITEM_SETTING(quaver_charge_limit_item, &global_settings.quaver_battery_care, NULL);
 static int quaver_battery_status_screen(void)
@@ -635,6 +637,7 @@ MAKE_MENU(quaver_screen_menu, ID2P(LANG_QUAVER_SCREEN), NULL, Icon_NOICON,
 MAKE_MENU(quaver_power_menu, ID2P(LANG_QUAVER_POWER_BATTERY), NULL, Icon_NOICON,
           &quaver_poweroff_item,
           &quaver_power_button_item /* quaver: power button (USA-T09) */,
+          &quaver_power_double_item /* quaver: double-press (B1-T92) */,
           &quaver_battery_care_menu /* quaver: DB-T09 */);
 MAKE_MENU(quaver_lists_menu, ID2P(LANG_QUAVER_LISTS_SCROLLING), NULL, Icon_NOICON,
           &quaver_scrolling_item, &quaver_wraparound_item, &quaver_jump_letter_item);

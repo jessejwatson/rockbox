@@ -54,6 +54,7 @@
 #include "backlight.h"
 #include "lcd.h"
 #include "statusbar-skinned.h"
+#include "gui/wps.h" /* B1-T92: pause_action() */
 #ifdef HAVE_TAGCACHE
 #include "tagcache.h"
 #include "pcmbuf.h"
@@ -697,6 +698,132 @@ static void pomodoro_tick(void)
     button_queue_post(BUTTON_REDRAW, 0);
 }
 
+/* B1-T92: a power button double press (apps/action.c, quaver.h), done here
+ * at the next action update. Play/Pause and Bluetooth on/off at once; a
+ * screen opens over the one waiting for a button, as pomodoro_tick()'s
+ * does: a list or Now Playing, not a plugin, the USB screen, the
+ * Quickscreen, a yes/no or a text entry (it waits a second for one, then
+ * is dropped). Not over a screen it opened. Home from that screen: the
+ * screen under it gets hold MENU; hold BACK: a list under it gets hold
+ * BACK (Now Playing). */
+static int double_what = -1;
+static long double_tick;
+static bool double_open;
+
+void quaver_power_double_request(int what)
+{
+    double_what = what;
+    double_tick = current_tick;
+}
+
+static void double_play_pause(void)
+{
+    int st = audio_status();
+    if (st & AUDIO_STATUS_PAUSE)
+        unpause_action(true);
+    else if (st & AUDIO_STATUS_PLAY)
+        pause_action(true);
+    else if (playlist_resume() != -1)   /* stopped: the last music again */
+        playlist_start(global_status.resume_index,
+                       global_status.resume_elapsed,
+                       global_status.resume_offset);
+}
+
+/* the screen under doesn't know (as quaver_kids_event()): all of it again
+ * at its next action, the theme's parts too (a splash may be over it) */
+static void redraw_under(void)
+{
+    lcd_clear_display();
+    send_event(GUI_EVENT_ACTIONUPDATE, (void *)1);
+    button_queue_post(BUTTON_REDRAW, 0);
+}
+
+static void power_double_tick(void)
+{
+    int what = double_what;
+    if (what < 0)
+        return;
+    if (TIME_AFTER(current_tick, double_tick + HZ) || double_open ||
+        (quaver_kids_active() && what != QUAVER_DOUBLE_PLAY_PAUSE))
+    {
+        double_what = -1;
+        return;
+    }
+    switch (what)
+    {
+        case QUAVER_DOUBLE_PLAY_PAUSE:
+            double_what = -1;
+            double_play_pause();
+            redraw_under();         /* resuming splashes "Loading..." */
+            return;
+#ifdef QUAVER_BLUETOOTH
+        case QUAVER_DOUBLE_BT_TOGGLE:
+        {
+            double_what = -1;
+            int p = quaver_bt_power_state();
+            bool on = !(p == QUAVER_BT_ON || p == QUAVER_BT_TURNING_ON);
+            quaver_bt_power(on);
+            splashf(HZ, "%s: %s", str(LANG_QUAVER_BLUETOOTH),
+                    str(on ? LANG_ON : LANG_OFF));
+            redraw_under();
+            return;
+        }
+#endif
+        default:
+            break;
+    }
+
+    bool list = list_waiting, player = player_waiting;
+    int activity = get_current_activity();
+    if (!(list || activity == ACTIVITY_WPS) || activity == ACTIVITY_PLUGIN ||
+        activity == ACTIVITY_USBSCREEN || activity == ACTIVITY_QUICKSCREEN)
+        return;                         /* not yet: wait for one */
+    double_what = -1;
+    list_waiting = player_waiting = false;
+    bool over_player = player || (activity == ACTIVITY_WPS && !list);
+    int ret = 0;
+
+    double_open = true;
+    if (what == QUAVER_DOUBLE_POMODORO)
+    {
+        if (!pomodoro_shown)
+        {
+            pomodoro_open(over_player);
+            if (quaver_pomodoro_np_take())
+                ret = GO_TO_WPS;
+        }
+    }
+    else
+    {
+        /* as pomodoro_open(): the status bar on, whatever was under it */
+        viewportmanager_theme_enable(SCREEN_MAIN, true, NULL);
+        switch (what)
+        {
+#ifdef QUAVER_BLUETOOTH
+            case QUAVER_DOUBLE_BT_SETTINGS:
+                ret = quaver_bt_screen();
+                break;
+#endif
+            case QUAVER_DOUBLE_SLEEP:
+                quaver_sleep_picker();  /* USB: handled, the screen goes on */
+                break;
+            case QUAVER_DOUBLE_SOUNDS:
+                ret = quaver_sounds_screen();
+                break;
+        }
+        viewportmanager_theme_undo(SCREEN_MAIN, false);
+    }
+    double_open = false;
+
+    if (quaver_home_take())             /* hold MENU there (the picker's) */
+        ret = GO_TO_ROOT;
+    if (ret == GO_TO_ROOT)
+        quaver_action_hold_menu();
+    else if (ret == GO_TO_WPS && !over_player)
+        tree_wps = true;
+    redraw_under();
+}
+
 /* PT-T04: the time left in every other screen's header (see quaver.h) */
 const char *quaver_pomodoro_left(char *buf, size_t size, int *state)
 {
@@ -801,6 +928,8 @@ static void quaver_action_update(unsigned short id, void *data)
     pending_settings_tick();
     quaver_battery_check(); /* DB-T09: the setting may have been turned on */
     pomodoro_header_tick(); /* PT-T04: the header's time each second */
+    power_double_tick();    /* B1-T92: a power button double press; it
+                               may open a screen here */
     pomodoro_tick();        /* PT-T02: back to Pomodoro's screen; last, as
                                it may open the screen here */
 }

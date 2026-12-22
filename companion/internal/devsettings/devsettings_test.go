@@ -472,7 +472,7 @@ func TestPowerButton(t *testing.T) {
 	}
 	// after Auto Power Off, as on the player (B1-T90)
 	i := slices.IndexFunc(Items, func(x Item) bool { return x.Key == "power-button" })
-	if i < 1 || Items[i-1].Key != "auto-power-off" || Items[i+1].Key != "battery-care" {
+	if i < 1 || Items[i-1].Key != "auto-power-off" || Items[i+1].Key != "power-double-press" {
 		t.Fatalf("at %d", i)
 	}
 	if it.Default != "screen off and lock" || it.Show("") != "" || it.Show(it.Default) != "Screen Off and Lock" ||
@@ -491,6 +491,54 @@ func TestPowerButton(t *testing.T) {
 		t.Fatalf("pending %q", p)
 	}
 	if err := Queue(card, File{{"power button", "sideways"}}); err == nil {
+		t.Fatal("invalid value queued")
+	}
+}
+
+// B1-T92: Behaviour > Power & battery > Power Button Double-Press, after
+// Power Button and before Battery Care, the player's words; Bluetooth
+// Settings by default (betas are built with Bluetooth)
+func TestPowerDoublePress(t *testing.T) {
+	name, err := Resolve("power-double-press")
+	if err != nil || name != "power button double press" {
+		t.Fatalf("%q %v", name, err)
+	}
+	it, ok := LookupItem("power-double-press")
+	if !ok || it.Section != "Behaviour › Power & battery" || it.Label != "Power Button Double-Press" || !it.Quaver {
+		t.Fatalf("%+v", it)
+	}
+	i := slices.IndexFunc(Items, func(x Item) bool { return x.Key == "power-double-press" })
+	if i < 1 || Items[i-1].Key != "power-button" || Items[i+1].Key != "battery-care" {
+		t.Fatalf("at %d", i)
+	}
+	// the firmware's values, in its order (stock_gen.go, a Bluetooth build)
+	spec, ok := LookupSpec(name)
+	if !ok {
+		t.Fatal("not in stock_gen.go")
+	}
+	var values []string
+	for _, c := range it.Choices {
+		values = append(values, c.Value)
+	}
+	if !slices.Equal(values, spec.Values) {
+		t.Fatalf("choices %q, firmware %q", values, spec.Values)
+	}
+	if it.Default != "bluetooth settings" || it.Show(it.Default) != "Bluetooth Settings" ||
+		it.Show("bluetooth on off") != "Turn Bluetooth On/Off" || it.Show("play pause") != "Play/Pause" ||
+		it.Show("nothing") != "Nothing" {
+		t.Fatal("labels")
+	}
+	if it.Next("nothing", 1) != "bluetooth settings" || it.Next("bluetooth settings", -1) != "nothing" {
+		t.Fatal("choices don't wrap like the player's list")
+	}
+	card := t.TempDir()
+	if err := Queue(card, File{{name, "Home"}}); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := Load(PendingPath(card)); !slices.Equal(p, File{{"power button double press", "home"}}) {
+		t.Fatalf("pending %q", p)
+	}
+	if err := Queue(card, File{{name, "triple"}}); err == nil {
 		t.Fatal("invalid value queued")
 	}
 }
@@ -602,6 +650,7 @@ func TestBehaviourGroups(t *testing.T) {
 		"Behaviour › Pomodoro: End", "Behaviour › Pomodoro: Maximum", "Behaviour › Pomodoro: Keep screen on",
 		"Behaviour › Screen: Brightness", "Behaviour › Screen: Timeout",
 		"Behaviour › Power & battery: Auto Power Off", "Behaviour › Power & battery: Power Button",
+		"Behaviour › Power & battery: Power Button Double-Press",
 		"Behaviour › Power & battery: Battery Care",
 		"Behaviour › Lists & scrolling: Scrolling", "Behaviour › Lists & scrolling: List Wraparound",
 		"Behaviour › Lists & scrolling: Jump Letter",

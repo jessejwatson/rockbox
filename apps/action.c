@@ -970,6 +970,159 @@ void quaver_screen_wake(void)
 /* quaver (PT-T02): the last button's tick, read only */
 long quaver_action_last_tick(void) { return action_last.tick; }
 
+/* quaver: power button double-press (B1-T92, quaver.h). A short press of
+ * POWER (its release, as it maps to ACTION_STD_KEYLOCK) starts the window;
+ * POWER going down again within it makes the second press, whose release
+ * is the double press. While the setting isn't Nothing, a first press that
+ * would act (not one that only lights or unlocks the screen) waits: a tick
+ * task wakes get_action() as the window ends, and quaver_power_replay()
+ * runs the press then, as do_softlock() would have. Holding POWER
+ * (power off, Now Playing's stop) is as before. UI thread, but the task. */
+static bool quaver_first;       /* a short press: the window is open */
+static long quaver_first_tick;  /* its release */
+static bool quaver_second;      /* POWER went down within the window */
+static bool quaver_deferred;    /* the first press waits */
+static bool quaver_replaying;   /* quaver_power_replay() runs it */
+static volatile bool quaver_woken; /* the task has woken get_action() */
+static bool quaver_hold_menu;   /* the next get_action(): hold MENU */
+
+void quaver_action_hold_menu(void)
+{
+    quaver_hold_menu = true;
+}
+
+int quaver_power_double_action(void)
+{
+    int what = global_settings.quaver_power_double;
+    if (what < 0 || what >= QUAVER_DOUBLE_COUNT ||
+        (quaver_kids_active() && what != QUAVER_DOUBLE_PLAY_PAUSE))
+        return QUAVER_DOUBLE_NOTHING;
+    return what;
+}
+
+static void quaver_deferred_wake(void) /* tick task */
+{
+    if (quaver_deferred && !quaver_woken && !quaver_second &&
+        !TIME_BEFORE(current_tick, quaver_first_tick + QUAVER_POWER_DOUBLE_WINDOW))
+    {
+        quaver_woken = true;
+        button_queue_post(BUTTON_NONE, 0);
+    }
+}
+
+static void quaver_defer_end(void)
+{
+    if (quaver_deferred)
+        tick_remove_task(quaver_deferred_wake);
+    quaver_deferred = false;
+}
+
+/* true when the button was handled here (cur->action set) */
+static bool quaver_power_double(action_last_t *last, action_cur_t *cur)
+{
+    int button = cur->button;
+    if (quaver_replaying)
+        return false;
+    if (button == BUTTON_POWER) /* going down */
+    {
+        quaver_second = quaver_first && TIME_BEFORE(current_tick,
+                            quaver_first_tick + QUAVER_POWER_DOUBLE_WINDOW);
+        quaver_first = false;
+        return false;
+    }
+    if (button == (BUTTON_POWER|BUTTON_REPEAT)) /* a hold: not a double */
+    {
+        quaver_second = false;
+        quaver_defer_end();
+        return false;
+    }
+    if (button != (BUTTON_POWER|BUTTON_REL) || last->button != BUTTON_POWER)
+        return false;
+
+    int what = quaver_power_double_action();
+    if (quaver_second) /* the double press */
+    {
+        quaver_second = false;
+        quaver_defer_end(); /* the first press does nothing */
+        quaver_pressed = false;
+        if (what == QUAVER_DOUBLE_NOTHING)
+            return false;
+        if (what == QUAVER_DOUBLE_HOME)
+            quaver_hold_menu = true;
+        else
+            quaver_power_double_request(what);
+        last->button = BUTTON_NONE;
+        cur->action = ACTION_NONE;
+        return true;
+    }
+    if (what == QUAVER_DOUBLE_NOTHING ||
+        (cur->action != ACTION_STD_KEYLOCK && !quaver_dark))
+        return false; /* immediate, as before */
+    quaver_first = true;
+    quaver_first_tick = current_tick;
+
+    /* would it act? Else it lights or unlocks the screen now */
+    bool acts;
+    if (quaver_dark)
+        acts = false;
+    else if (global_settings.quaver_power_button == QUAVER_POWER_LOCK)
+        acts = last->keys_locked || is_backlight_on(false); /* do_softlock */
+    else
+        acts = !(quaver_pressed ? quaver_press_off
+                                : quaver_screen_was_off(last));
+    if (!acts)
+        return false;
+    quaver_woken = false;
+    if (!quaver_deferred)
+        tick_add_task(quaver_deferred_wake);
+    quaver_deferred = true;
+    cur->action = ACTION_NONE;
+    return true;
+}
+
+static inline void do_softlock(action_last_t *last, action_cur_t *cur);
+
+/* the first press, once the window has gone by without a second: as it
+ * would have been at once. True when it ran (cur->action set). */
+static bool quaver_power_replay(action_last_t *last, action_cur_t *cur)
+{
+    if (!quaver_deferred || quaver_second ||
+        TIME_BEFORE(current_tick, quaver_first_tick + QUAVER_POWER_DOUBLE_WINDOW))
+        return false;
+    quaver_defer_end();
+    quaver_first = false;
+    cur->button = BUTTON_POWER|BUTTON_REL;
+    cur->action = ACTION_STD_KEYLOCK;
+    last->button = BUTTON_POWER;
+    update_screen_has_lock(last, cur);
+    quaver_replaying = true;
+    do_softlock(last, cur);
+    quaver_replaying = false;
+    return true;
+}
+
+/* hold MENU's action in this context (Home), without the button */
+static int quaver_as_hold_menu(action_last_t *last, action_cur_t *cur)
+{
+    quaver_hold_menu = false;
+#ifdef BUTTON_MENU
+    if (!(cur->context & CONTEXT_PLUGIN))
+    {
+        update_screen_has_lock(last, cur);
+        cur->button = BUTTON_MENU|BUTTON_REPEAT;
+        last->button = BUTTON_MENU;
+        action_code_lookup(last, cur);
+        last->button = BUTTON_NONE;
+        last->action = cur->action;
+        last->tick = current_tick;
+        return cur->action;
+    }
+#else
+    (void)last;
+#endif
+    return ACTION_NONE;
+}
+
 /* true when the button was handled here (cur->action set) */
 static bool quaver_power_button(action_last_t *last, action_cur_t *cur)
 {
@@ -1089,6 +1242,9 @@ void quaver_screen_wake(void) /* PT-T07, without the power button's modes */
 {
     backlight_on();
 }
+void quaver_action_hold_menu(void) /* B1-T92: no double press here */
+{
+}
 #endif
 
 /*****************************************************
@@ -1107,6 +1263,8 @@ static inline void do_softlock(action_last_t *last, action_cur_t *cur)
     int  action = cur->action;
 
 #if defined(QUAVER) && defined(HAVE_BACKLIGHT) && !defined(BOOTLOADER)
+    if (quaver_power_double(last, cur)) /* quaver: double-press (B1-T92) */
+        return;
     if (quaver_power_button(last, cur)) /* quaver: power button (USA-T09) */
         return;
 #endif
@@ -1371,6 +1529,15 @@ static int get_action_worker(action_last_t *last, action_cur_t *cur)
      * Now Playing) */
     if (quaver_tree_wps_take())
         return ACTION_TREE_WPS;
+#endif
+#if defined(QUAVER) && !defined(HAS_BUTTON_HOLD) && defined(HAVE_BACKLIGHT) \
+    && !defined(BOOTLOADER)
+    /* quaver: power button double-press (B1-T92): Home, or the first
+     * press once no second came */
+    if (quaver_hold_menu)
+        return quaver_as_hold_menu(last, cur);
+    if (quaver_power_replay(last, cur))
+        return update_action_last(last, cur);
 #endif
 
     /*if button = none/special; returns immediately*/

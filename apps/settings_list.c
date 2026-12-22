@@ -2692,6 +2692,30 @@ const struct settings_list settings[] = {
                    "lock,screen off,screen off and lock", NULL, QUAVER_POWER_COUNT,
                    ID2P(LANG_QUAVER_POWER_LOCK), ID2P(LANG_QUAVER_POWER_SCREEN_OFF),
                    ID2P(LANG_QUAVER_POWER_SCREEN_OFF_LOCK)),
+    /* quaver: power button double-press (B1-T92): Behaviour > Power &
+     * battery, what two short presses of POWER do (apps/action.c,
+     * apps/quaver.c); the Bluetooth choices only with QUAVER_BLUETOOTH */
+#ifdef QUAVER_BLUETOOTH
+    CHOICE_SETTING(0, quaver_power_double, LANG_QUAVER_POWER_DOUBLE,
+                   QUAVER_DOUBLE_DEFAULT, "power button double press",
+                   "bluetooth settings,bluetooth on off,play pause,sleep timer,"
+                   "pomodoro,sounds,home,nothing", NULL, QUAVER_DOUBLE_COUNT,
+                   ID2P(LANG_QUAVER_DOUBLE_BT_SETTINGS),
+                   ID2P(LANG_QUAVER_DOUBLE_BT_TOGGLE),
+                   ID2P(LANG_QUAVER_DOUBLE_PLAY_PAUSE), ID2P(LANG_SLEEP_TIMER),
+                   ID2P(LANG_QUAVER_POMODORO), ID2P(LANG_QUAVER_DOUBLE_SOUNDS),
+                   ID2P(LANG_QUAVER_DOUBLE_HOME),
+                   ID2P(LANG_QUAVER_DOUBLE_NOTHING)),
+#else
+    CHOICE_SETTING(0, quaver_power_double, LANG_QUAVER_POWER_DOUBLE,
+                   QUAVER_DOUBLE_DEFAULT, "power button double press",
+                   "play pause,sleep timer,pomodoro,sounds,home,nothing", NULL,
+                   QUAVER_DOUBLE_COUNT,
+                   ID2P(LANG_QUAVER_DOUBLE_PLAY_PAUSE), ID2P(LANG_SLEEP_TIMER),
+                   ID2P(LANG_QUAVER_POMODORO), ID2P(LANG_QUAVER_DOUBLE_SOUNDS),
+                   ID2P(LANG_QUAVER_DOUBLE_HOME),
+                   ID2P(LANG_QUAVER_DOUBLE_NOTHING)),
+#endif
     /* quaver: Battery Care (DB-T09): Behaviour > Power & battery, the charge
      * limit while plugged in (apps/quaver_battery.c) */
     TABLE_SETTING(0, quaver_battery_care, LANG_QUAVER_CHARGE_LIMIT, 0,

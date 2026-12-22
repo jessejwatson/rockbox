@@ -265,6 +265,46 @@ enum quaver_power_button {
                                        volume; POWER unlocks (default) */
     QUAVER_POWER_COUNT
 };
+/* quaver: power button double-press (B1-T92). Settings > Behaviour >
+ * Power & battery > Power Button Double-Press ("power button double press"
+ * in config.cfg): two short presses of POWER, the second pressed within
+ * QUAVER_POWER_DOUBLE_WINDOW of the first's release. While it isn't
+ * Nothing, a single short press waits that long before it does what Power
+ * Button says (a press that only lights or unlocks the screen doesn't
+ * wait). In Kids Mode only Play/Pause is done. Without QUAVER_BLUETOOTH the
+ * Bluetooth choices aren't there and Nothing is the default. apps/action.c
+ * sees the presses; Home goes as hold MENU does, the rest run in the action
+ * update (apps/quaver.c), over whatever screen waits for a button. */
+#define QUAVER_POWER_DOUBLE_WINDOW (HZ * 35 / 100)
+enum quaver_power_double {
+#ifdef QUAVER_BLUETOOTH
+    QUAVER_DOUBLE_BT_SETTINGS = 0,  /* Settings > Bluetooth (default) */
+    QUAVER_DOUBLE_BT_TOGGLE,        /* Bluetooth on or off, with a splash */
+    QUAVER_DOUBLE_PLAY_PAUSE,
+#else
+    QUAVER_DOUBLE_PLAY_PAUSE = 0,
+#endif
+    QUAVER_DOUBLE_SLEEP,            /* the Sleep Timer picker */
+    QUAVER_DOUBLE_POMODORO,         /* the Pomodoro screen */
+    QUAVER_DOUBLE_SOUNDS,           /* Sounds */
+    QUAVER_DOUBLE_HOME,             /* as hold MENU */
+    QUAVER_DOUBLE_NOTHING,          /* default without Bluetooth */
+    QUAVER_DOUBLE_COUNT
+};
+#ifdef QUAVER_BLUETOOTH
+#define QUAVER_DOUBLE_DEFAULT QUAVER_DOUBLE_BT_SETTINGS
+#else
+#define QUAVER_DOUBLE_DEFAULT QUAVER_DOUBLE_NOTHING
+#endif
+/* the setting as it applies now: Nothing in Kids Mode but Play/Pause */
+int quaver_power_double_action(void);
+/* apps/quaver.c: a double press asked for this (not Home), done in the
+ * next action update; UI thread */
+void quaver_power_double_request(int what);
+/* apps/action.c: the next get_action() gets what hold MENU gives in its
+ * context (Home), as a screen the double press opened went Home */
+void quaver_action_hold_menu(void);
+
 /* Unlock and light the screen if POWER turned it off (USB, power off,
  * reboot: apps/misc.c) */
 void quaver_power_wake(void);

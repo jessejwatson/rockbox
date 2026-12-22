@@ -99,7 +99,7 @@ back to Home); the update carries on.
 | Menu | Has |
 |------|-----|
 | **Appearance** | *Light / Dark* (with *Light from* and *Dark from* when it's Scheduled), *Colours*, *Theme* (see below) |
-| **Behaviour** | *Resume on Power On*, *Sleep Timer*, then four groups and *Date & Time*. **Pomodoro**: *End* (*Chime and fade music*, the default, *Chime only* or *Fade music only*), *Maximum* (how far the Pomodoro's dial goes: 30 min to 6 h, 2 h at first; from your computer `quaver settings set pomodoro-max 1h`), *Keep screen on* (No at first. Yes: while a timer runs and the Pomodoro screen is open, the screen doesn't time out. Paused, stopped, ended or on another screen, *Screen → Timeout* applies again. POWER still turns the screen off; `quaver settings set pomodoro-screen-on yes`). **Screen**: *Brightness*, *Timeout*. **Power & battery**: *Auto Power Off*, *Power Button* (see [Controls](#controls)), *Battery Care* (see [Battery care](#battery-care)). **Lists & scrolling**: *Scrolling*, *List Wraparound*, *Jump Letter* |
+| **Behaviour** | *Resume on Power On*, *Sleep Timer*, then four groups and *Date & Time*. **Pomodoro**: *End* (*Chime and fade music*, the default, *Chime only* or *Fade music only*), *Maximum* (how far the Pomodoro's dial goes: 30 min to 6 h, 2 h at first; from your computer `quaver settings set pomodoro-max 1h`), *Keep screen on* (No at first. Yes: while a timer runs and the Pomodoro screen is open, the screen doesn't time out. Paused, stopped, ended or on another screen, *Screen → Timeout* applies again. POWER still turns the screen off; `quaver settings set pomodoro-screen-on yes`). **Screen**: *Brightness*, *Timeout*. **Power & battery**: *Auto Power Off*, *Power Button* and *Power Button Double-Press* (see [Controls](#controls)), *Battery Care* (see [Battery care](#battery-care)). **Lists & scrolling**: *Scrolling*, *List Wraparound*, *Jump Letter* |
 | **Sound** | *Volume Limit*, *EQ Preset*, *Balance*, *ReplayGain* (Track, Album, Track Gain if Shuffling (the default) or Off), *Crossfade* |
 | **Bluetooth** | On or off (off at first), your devices and the ones nearby (see [Bluetooth](#bluetooth)). In betas only, for now |
 | **About** | Quaver and Rockbox versions, the model, storage used and free, battery |
@@ -347,6 +347,35 @@ full at 2.5x; in Line the bar of segments fills from the left.
   timer, *Auto Power Off* or a low battery, so you see the shutdown message.
 - The setting is kept when you turn the player off. You can also set it from your computer: `quaver settings set
   power-button lock`. The values are `lock`, `screen off` and `screen off and lock`.
+
+#### Power button double-press
+
+Press POWER twice quickly (the second press within about a third of a second) to do what *Settings → Behaviour →
+Power & battery → Power Button Double-Press* says:
+
+| Power Button Double-Press | Two quick presses of POWER |
+|---------------------------|----------------------------|
+| **Bluetooth Settings** (default) | Opens *Settings → Bluetooth* |
+| **Turn Bluetooth On/Off** | Turns Bluetooth on or off, and says which (*Bluetooth: On*) |
+| **Play/Pause** | Plays or pauses; with nothing playing, plays what played last |
+| **Sleep Timer** | Opens the Sleep Timer |
+| **Pomodoro** | Opens the Pomodoro |
+| **Sounds** | Opens *Sounds* |
+| **Home** | Goes Home, as holding MENU does |
+| **Nothing** | Nothing: each press is a single press |
+
+- A screen opens over the one you're on, from a list (a menu, *Music*, Home, Settings) or Now Playing. BACK closes it
+  and you're where you were; hold MENU there goes Home. In a picker, a question, a text box or a plugin nothing
+  opens.
+- While it isn't *Nothing*, a single press of POWER waits that third of a second before it does what *Power Button*
+  says, to see whether a second press follows. With *Nothing* it's at once, as before.
+- With the screen off (by itself, or by POWER), the first press turns the screen on (and unlocks it) at once; a quick
+  second press then does the double-press too.
+- Holding POWER still turns the player off (and on Now Playing stops first), whatever this says.
+- In Kids Mode only *Play/Pause* works; with any other setting the presses are single presses.
+- Players built without Bluetooth have neither Bluetooth choice, and *Nothing* is their default.
+- From your computer: `quaver settings set power-double-press home`. The values are `bluetooth settings`,
+  `bluetooth on off`, `play pause`, `sleep timer`, `pomodoro`, `sounds`, `home` and `nothing`.
 
 #### When the screen is off
 
@@ -660,6 +689,7 @@ Run through this after installing a new release on a real player. Restart the pl
 | 47 | Yes/no questions | *Theme*: Line, Dark. Play a song. In *Music*, hold OK on a song you can lose: *Show in Files*, hold OK on the file, *Delete*. A panel asks *Delete?* with the file's path (wrapped) and **OK Yes** / **BACK No** under it, over the menu dimmed. Press BACK: the file stays. Again, press OK: *Deleting…* shows and the file goes. Leave a question up through a track change and a minute's turn of the clock: no flicker. Let the screen go dark with a question up, then press a button: the question is back as it was. Switch to Orbit, Light: the same, in the theme's look | |
 | 48 | Turning off with the screen off | *Settings → Behaviour → Power & battery → Auto Power Off*: *1 min*. Play a song, pause it at about 1:00 and note the time; wait for the screen to go off by itself (*Screen → Timeout*) and don't touch anything. Within about a minute the player turns off (the shutdown message shows). Turn it on: Home's card shows the same song at the same time, and *Player* carries on from there. Do it again with an episode, with the screen turned off by POWER (*Screen Off and Lock*), and with the *Sleep Timer* (*1min*) while it plays: each turns off and keeps its place. Hold POWER with the screen off while something plays: it turns off, and on again it shows the same place. Put *Auto Power Off* back as it was. | |
 | 49 | Mixes in Kids Mode | Sounds as in row 43, and three mixes: *Rainy Cabin*, *Night Train*, *Storm*. On the computer: a PIN, *allow mix "Rainy Cabin"* only (no sounds), a bedtime from an hour ago to an hour from now; sync. *Theme*: Line, Dark. With Kids Mode off, *Sounds*: hold OK on *Night Train*: the menu ends with *Add to Kids Mode*; OK. Home's *Kids Mode*, *Turn On*: *Sounds: 0, Mixes: 2*; Yes. The kids Home: the card and *Sounds*. *Sounds*: *Rainy Cabin*, *Night Train*, *Timer*; no *Storm*, *New mix*, sounds or ⋮; hold OK: nothing. OK on *Rainy Cabin*: it plays although it's bedtime, and still plays a minute later. On its Now Playing NEXT doesn't pick a sound and the wheel sets only the volume; the levels are as saved. BACK, BACK: Home has *Sounds* still. With a daily limit used up instead of the bedtime: it plays, and the time isn't counted. Leave Kids Mode; delete *Night Train*; turn on: *Mixes: 1*, and *Sounds* lists only *Rainy Cabin*. Sync: the companion has *Night Train* (`quaver kids list`). | |
+| 50 | Power button double-press | *Settings → Behaviour → Power & battery → Power Button Double-Press* shows *Bluetooth Settings*. In *Music*, press POWER twice quickly: *Bluetooth* opens; BACK: *Music*. Press POWER once: the screen goes off a moment later, not at once. With the screen off press POWER twice quickly: it comes on and *Bluetooth* opens. Hold POWER on Now Playing while a song plays: it stops, and nothing opens. Set each other choice and press POWER twice on Home, in *Music* and on Now Playing: *Turn Bluetooth On/Off* says *Bluetooth: On*, then *Off*; *Play/Pause* pauses and plays; *Sleep Timer*, *Pomodoro* and *Sounds* open over the screen and BACK comes back to it; hold MENU in one goes Home; *Home* goes Home. Set *Nothing*: one press turns the screen off at once, and two do nothing more. Set *Sounds* and turn Kids Mode on: two presses open nothing; set *Play/Pause*: they pause and play a sound. | |
 
 ## Companion
 
@@ -2199,7 +2229,8 @@ and words as the player's own *Settings*:
   - **Behaviour › Pomodoro:** End, Maximum, Keep screen on.
   - **Behaviour › Screen:** Brightness, Timeout.
   - **Behaviour › Power & battery:** Auto Power Off, Power Button (Lock Buttons, Turn Off Screen or Screen Off and
-    Lock), Battery Care.
+    Lock), Power Button Double-Press (Bluetooth Settings, Turn Bluetooth On/Off, Play/Pause, Sleep Timer, Pomodoro,
+    Sounds, Home or Nothing), Battery Care.
   - **Behaviour › Lists & scrolling:** Scrolling (Natural or Standard; *Standard (default)* until you pick one, see
     [Controls](#controls)), List Wraparound (Off or On), Jump Letter.
 
