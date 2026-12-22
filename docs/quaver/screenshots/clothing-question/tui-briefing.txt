@@ -1,52 +1,53 @@
-                                                                                             
-  ♪ Quaver  Home › Daily Briefing                                                            
-                                                                                             
-                                                                                             
-  When                                                                                       
-    Make one when syncing    on                                                              
-    Once per day             on  one for each day it covers                                  
-    Covers tomorrow from     18:00                                                           
-    Time zone                not set                                                         
-    Scheduled run            off  only when syncing                                          
-    A schedule makes it at a set time too, for a card left plugged in overnight.             
-    Make again now  a new one on the card plugged in, in place of the day's                  
-                                                                                             
-  Sections                                                                                   
-    [x] 1. Weather  no place set                                                             
-    [x] 2. New on your player                                                                
-    + Add a section                                                                          
-                                                                                             
-  About me                                                                                   
-    About me                 not set: what you do, what matters to you, what to leave out    
-    Name                     not set                                                         
-    Commute                  not set                                                         
-    Leave at                 not set                                                         
-    Work hours               not set                                                         
-    Clothing advice          not set                                                         
-                                                                                             
-  Writer                                                                                     
-    Writer                   template (no AI)                                                
-    Test the writer  writes a sample briefing and times it                                   
-                                                                                             
-  Voice                                                                                      
-    Voice                    default                                                         
-    Engine                   not set                                                         
-    Speed                    1.0×                                                            
-    Play a sample                                                                            
-                                                                                             
-  After the briefing                                                                         
-    Then play                nothing  the player stops after it                              
-                                                                                             
-  Learning                                                                                   
-  › Ask about clothing       on  the player asks if the advice was right, and learns         
-    What Quaver has learned  from the briefing and the music after it: see, change or reset  
-                                                                                             
-  Preview                                                                                    
-    Preview now  fetch the facts and write the script, with each section's status            
-                                                                                             
-    Unsaved changes: press ctrl+s or w to save                                               
-                                                                                             
-                                                                                             
-                                                                                             
-  ? help · q quit                                                                            
-                                                                                             
+                                                                                                                            
+  ♪ Quaver  Home › Daily Briefing                                                                                           
+                                                                                                                            
+                                                                                                                            
+  When                                                                                                                      
+    Make one when syncing    on                                                                                             
+    Once per day             on  one for each day it covers                                                                 
+    Covers tomorrow from     18:00                                                                                          
+    Time zone                not set                                                                                        
+    Scheduled run            off  only when syncing                                                                         
+    A schedule makes it at a set time too, for a card left plugged in overnight.                                            
+    Make again now  a new one on the card plugged in, in place of the day's                                                 
+                                                                                                                            
+  Sections                                                                                                                  
+    [x] 1. Weather  no place set                                                                                            
+    [x] 2. New on your player                                                                                               
+    + Add a section                                                                                                         
+    All new stories          off  the stories you tend to listen to, each feed's most; on: every new story from your feeds  
+                                                                                                                            
+  About me                                                                                                                  
+    About me                 not set: what you do, what matters to you, what to leave out                                   
+    Name                     not set                                                                                        
+    Commute                  not set                                                                                        
+    Leave at                 not set                                                                                        
+    Work hours               not set                                                                                        
+    Clothing advice          not set                                                                                        
+                                                                                                                            
+  Writer                                                                                                                    
+    Writer                   template (no AI)                                                                               
+    Test the writer  writes a sample briefing and times it                                                                  
+                                                                                                                            
+  Voice                                                                                                                     
+    Voice                    default                                                                                        
+    Engine                   not set                                                                                        
+    Speed                    1.0×                                                                                           
+    Play a sample                                                                                                           
+                                                                                                                            
+  After the briefing                                                                                                        
+    Then play                nothing  the player stops after it                                                             
+                                                                                                                            
+  Learning                                                                                                                  
+  › Ask about clothing       on  the player asks if the advice was right, and learns                                        
+    What Quaver has learned  from the briefing and the music after it: see, change or reset                                 
+                                                                                                                            
+  Preview                                                                                                                   
+    Preview now  fetch the facts and write the script, with each section's status                                           
+                                                                                                                            
+    Unsaved changes: press ctrl+s or w to save                                                                              
+                                                                                                                            
+                                                                                                                            
+                                                                                                                            
+  ? help · q quit                                                                                                           
+                                                                                                                            
