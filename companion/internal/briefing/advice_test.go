@@ -4,11 +4,15 @@ package briefing
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"quaver/internal/briefing/learn"
 )
 
 // wx is one hour's weather for a test: temperature, rain chance, UV.
@@ -274,5 +278,110 @@ func TestComfortDefaults(t *testing.T) {
 	}
 	if d := DefaultComfort(); d.JacketBelowC != 18 || d.LayersSwingC != 10 {
 		t.Errorf("%+v", d)
+	}
+}
+
+// BSA-T07: the sentence the clothing question quotes, from the comfort.
+func TestClothingAdvice(t *testing.T) {
+	// 17 degrees at 7am, 21 the rest of the day
+	f := adviceFacts(with(map[int]wx{7: {17, 0, 1}, 8: {17, 0, 1}}), "")
+	if got := ClothingAdvice(f, Profile{}, Comfort{}, time.Time{}); !strings.Contains(got, "jacket") {
+		t.Errorf("at the default 18: %q", got)
+	}
+	if got := ClothingAdvice(f, Profile{}, Comfort{JacketBelowC: 16}, time.Time{}); got != "" {
+		t.Errorf("learned 16: %q", got)
+	}
+	// the profile's own temperature still wins over what's learned
+	if got := ClothingAdvice(f, Profile{Clothing: "a jacket if under 18"}, Comfort{JacketBelowC: 16}, time.Time{}); !strings.Contains(got, "jacket") {
+		t.Errorf("profile's 18 over learned 16: %q", got)
+	}
+}
+
+// learn starts a learned temperature from these; it can't import briefing.
+func TestLearnDefaultsAgree(t *testing.T) {
+	d := DefaultComfort()
+	if d.JacketBelowC != learn.DefaultJacketC || d.HotAtC != learn.DefaultHotC {
+		t.Errorf("DefaultComfort %+v; learn starts from %v and %v", d, learn.DefaultJacketC, learn.DefaultHotC)
+	}
+}
+
+// learnedTooWarm writes a card whose log has two too-warm answers and runs
+// the learners on it, as a sync does.
+func learnedTooWarm(t *testing.T, now time.Time) string {
+	t.Helper()
+	mount := t.TempDir()
+	path := filepath.Join(mount, filepath.FromSlash(learn.LogPath))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log := learn.LogHeader + "\n" +
+		"clothing\t1766520100\t2026-12-21\ttoo-warm\n" +
+		"clothing\t1766606500\t2026-12-22\ttoo-warm\n"
+	if err := os.WriteFile(path, []byte(log), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := learn.Run(mount, now); err != nil || !r.Consumed {
+		t.Fatalf("learn.Run: %+v %v", r, err)
+	}
+	return mount
+}
+
+// The card's preferences first; with no card, or one whose file can't be
+// read, this computer's copy (BSA-T06's SaveCopy).
+func TestLearnedComfort(t *testing.T) {
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	if c := LearnedComfort(t.TempDir(), now); c != (Comfort{}) {
+		t.Errorf("nothing learned: %+v", c)
+	}
+	mount := learnedTooWarm(t, now)
+	want := Comfort{JacketBelowC: 16, HotAtC: 28}
+	if c := LearnedComfort(mount, now); c != want {
+		t.Errorf("from the card: %+v, want %+v", c, want)
+	}
+	if c := LearnedComfort("", now); c != (Comfort{}) {
+		t.Errorf("no copy yet: %+v", c)
+	}
+	p, _, err := learn.Load(mount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SaveCopy(); err != nil {
+		t.Fatal(err)
+	}
+	if c := LearnedComfort("", now); c != want {
+		t.Errorf("from this computer's copy: %+v, want %+v", c, want)
+	}
+	if err := os.WriteFile(filepath.Join(mount, filepath.FromSlash(learn.PrefsPath)), []byte("{bad"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if c := LearnedComfort(mount, now); c != want {
+		t.Errorf("bad card file: %+v, want the copy %+v", c, want)
+	}
+}
+
+// Through learn.Run, as the sync calls it: two too-warm answers and the
+// next day's jacket advice is gone.
+func TestLearnedComfortChangesAdvice(t *testing.T) {
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	mount := learnedTooWarm(t, now)
+	// a day out from 7am with a coldest hour of 17 degrees
+	covers := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	var hours []Item
+	for h := 0; h < 24; h++ {
+		temp := "21"
+		if h <= 9 {
+			temp = "17"
+		}
+		hours = append(hours, Item{Time: covers.Add(time.Duration(h) * time.Hour),
+			Fields: map[string]string{"hour": fmt.Sprintf("%02d:00", h), "temp_c": temp, "rain_pct": "0"}})
+	}
+	f := Facts{Covers: covers, Location: "UTC",
+		Sections: []Section{{ID: "weather", Kind: KindWeather, Hours: hours}}}
+	before := ClothingAdvice(f, Profile{}, Comfort{}, time.Time{})
+	after := ClothingAdvice(f, Profile{}, LearnedComfort(mount, now), time.Time{})
+	if !strings.Contains(before, "jacket") || after != "" {
+		t.Errorf("advice before learning %q, after two too-warm %q (jacket now below 16)", before, after)
 	}
 }

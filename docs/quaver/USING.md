@@ -1322,6 +1322,20 @@ Other details go in your profile: `quaver briefing set profile name Jesse`,
 and likewise `commute` (bike, train, …), `commute_time` (07:45),
 `work_hours` (08:30-17:00) and `clothing` ("suggest a jacket under 15°C").
 
+**The clothing question.** After a day whose briefing gave clothing advice
+("Take a jacket"), the player asks once what it was like: *Too warm*, *Right*
+or *Too cold*. It asks the next time you use it, or before the next briefing
+plays. Turn the wheel to choose and press OK; BACK (*Not now*) dismisses it. It
+doesn't ask while Kids Mode is on. Your answers tune the advice:
+- *Too cold* suggests a jacket from a degree warmer, and dressing light only
+  when it's a degree hotter;
+- *Too warm* does the opposite;
+- *Right* keeps it as it is.
+
+The temperatures stay within sensible limits, and a temperature in your
+profile's `clothing` ("a jacket under 15°C") always wins. `quaver briefing set
+clothing_question off` stops the question; the advice keeps what it has learned.
+
 **Preview.** `quaver briefing preview` fetches everything now and prints the
 facts, the script and the show notes. It makes no audio and writes nothing to
 the card. `--at "2026-12-17 19:00"` previews a briefing made at another time,
@@ -1855,8 +1869,9 @@ companion learns from those notes, then empties them. What it learns is kept
 on the card, in `/.quaver/preferences.json`, so every computer you sync with
 uses the same.
 
-To see it, open `quaver` → Daily Briefing → **What Quaver has learned**. It's
-in three groups:
+To see it, open `quaver` → Daily Briefing → **What Quaver has learned**. Above
+it, while the briefing is on, *Ask about clothing* turns the clothing question
+on or off. The screen is in three groups:
 - **News:** the feeds (by their names in your briefing), topics and
   headline words you listen to (liked) and skip (skipped), with why. For
   example, "skipped 9 of 10 crypto stories".

@@ -183,6 +183,22 @@ func loadNews(env *Env, now time.Time) *learn.NewsView {
 	return learn.LoadCopy().NewsView(now)
 }
 
+// LearnedComfort is the comfort learned from the clothing question's
+// answers (BSA-T07, learn/comfort.go): from preferences.json on the card at
+// mount, or, with mount "" or a card whose file can't be read, this
+// computer's copy of the last card's (loadNews saves it). Zero fields are
+// the defaults. Run and MakeFor use it when Env.Comfort is unset.
+func LearnedComfort(mount string, now time.Time) Comfort {
+	if mount != "" {
+		// a file it had to recover from (unreadable) has lost what was
+		// learned: the copy still has it
+		if p, recovered, err := learn.Load(mount); err == nil && recovered == nil {
+			return Comfort(learn.ComfortOf(p, now))
+		}
+	}
+	return Comfort(learn.ComfortOf(learn.LoadCopy(), now))
+}
+
 // newsView is the news preferences chooseNews uses: none (nothing
 // learned, nothing told) outside a briefing's Gather unless Env.News is
 // set.
@@ -264,7 +280,10 @@ func MakeFor(ctx context.Context, cfg *Config, env *Env, w Writer, now, covers t
 		return f, Script{}, err
 	}
 	env.stage(StageWriting, 0, 0)
-	s, err := w.Write(ctx, f, cfg.Profile, Options{Now: now, Writer: cfg.Writer})
+	if env.Comfort == (Comfort{}) {
+		env.Comfort = LearnedComfort("", now) // no card here: this computer's copy
+	}
+	s, err := w.Write(ctx, f, cfg.Profile, Options{Now: now, Writer: cfg.Writer, Comfort: env.Comfort})
 	return f, s, err
 }
 
@@ -284,9 +303,15 @@ func Run(ctx context.Context, cfg *Config, env *Env, mount string, now time.Time
 		env.Log.Warn("briefing: the template writer stands in", "err", err)
 		w = TemplateWriter{}
 	}
+	if env.Comfort == (Comfort{}) {
+		env.Comfort = LearnedComfort(mount, now) // BSA-T07: the card's
+	}
 	f, s, err := Make(ctx, cfg, env, w, now)
 	if err != nil {
 		return err
+	}
+	if env.Advised != nil {
+		env.Advised(f.Covers.Format("2006-01-02"), ClothingAdvice(f, cfg.Profile, env.Comfort, now))
 	}
 	words := 0
 	for _, sec := range s.Sections {

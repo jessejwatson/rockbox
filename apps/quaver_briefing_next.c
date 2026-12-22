@@ -67,6 +67,7 @@
 #include "file.h"
 #include "crc32.h"
 #include "misc.h"
+#include "quaver_briefing_ask.h"
 #include "audio.h"
 #include "appevents.h"
 #include "playback.h"
@@ -316,6 +317,7 @@ void quaver_briefing_forget(void)
 
 int quaver_briefing_play(void)
 {
+    quaver_briefing_ask();      /* BSA-T07: yesterday's clothing first */
     quaver_briefing_forget();   /* read again: Files may have deleted it */
     if (!quaver_briefing_available())
         return GO_TO_ROOT;

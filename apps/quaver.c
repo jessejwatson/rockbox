@@ -40,6 +40,7 @@
 #include "string-extra.h"
 #include "misc.h"
 #include "quaver.h"
+#include "quaver_briefing_ask.h"
 #include "menu.h"
 #include "eq.h"
 #include "menus/eq_menu.h"
@@ -908,6 +909,8 @@ bool quaver_resume_after_commit(void)
     return quaver_resume_wait();
 }
 
+static bool home_open; /* Home is open (quaver_home_open()) */
+
 static void quaver_action_update(unsigned short id, void *data)
 {
     (void)id;
@@ -928,6 +931,7 @@ static void quaver_action_update(unsigned short id, void *data)
     pending_settings_tick();
     quaver_battery_check(); /* DB-T09: the setting may have been turned on */
     pomodoro_header_tick(); /* PT-T04: the header's time each second */
+    quaver_briefing_ask_tick(home_open); /* BSA-T07: may open the question */
     power_double_tick();    /* B1-T92: a power button double press; it
                                may open a screen here */
     pomodoro_tick();        /* PT-T02: back to Pomodoro's screen; last, as
@@ -982,8 +986,7 @@ const char *quaver_sleep_left(char *buf, size_t size)
     return buf;
 }
 
-/* Home opening or closing (see quaver.h) */
-static bool home_open;
+/* Home opening or closing (see quaver.h); declared above */
 
 void quaver_home_open(bool open)
 {
@@ -1476,6 +1479,7 @@ void quaver_pending_settings_after_usb(void)
     quaver_kids_after_usb(); /* KM-T01: kids.cfg may be a new one */
     quaver_resume_after_usb(); /* B1-T57: songs or episodes a sync removed */
     quaver_briefing_forget(); /* DB-T14: a sync may have made a new one */
+    quaver_briefing_ask_forget(); /* BSA-T07: and a clothing question */
     quaver_sounds_forget(); /* SFS-T01: a sync may have added or removed sounds */
     quaver_mixes_forget(); /* SM-T02: mixes.cfg may be a new one */
 }

@@ -2817,6 +2817,11 @@ bar (`current`, `total`) and an optional `footer` line in the accent under the t
 choices). The dimming (`layer_*`), colours (`get_colours()`), fonts (`font_of()`) and text (`text_clean()`,
 `text_layout()`) are separate functions, so a yes/no screen can use them without a `va_list`.
 
+A third form, `quaver_choices()` (BSA-T07), puts up to four options in a row of pills, with the selected one in the
+accent and **BACK** with its label under them. The wheel moves the selection and OK picks it. It runs its own input
+loop and turns the skinned status bar off while it's up. The briefing's clothing question uses it; see "Briefing:
+the clothing question (BSA-T07)".
+
 ### Yes/no questions (B1-T80)
 
 Every yes/no question (`gui_syncyesno_run()`, `_w_title()`, `_w_tmo()`, `yesno_pop()`, `yesno_pop_confirm()`) is the
@@ -5424,6 +5429,94 @@ Learning still records skips while it's on, so turning it off later uses them.
   between them could repeat a story.
 - **Delivery before the learner:** a briefing delivered (DB-T07) before the next sync learns replaces the previous
   sidecar. The previous briefing's log lines then find no stories and are passed over.
+
+## Briefing: the clothing question (BSA-T07)
+
+After a day whose briefing gave clothing advice, the player asks once whether it was right: *Too warm*, *Right* or
+*Too cold*. The answers tune the temperatures the advice is worked out from (`briefing.Comfort`).
+
+**The question file** (`/.quaver/briefing-ask.txt`, `sync.AskPath`) is one line, its fields separated by a tab:
+`clothing⇥2026-12-23⇥Take a jacket: it's 13 degrees at 7am.`, the day the advice was for and its sentence
+(`briefing.ClothingAdvice`, the clothing advice `Advise` gave). The sync writes it, and the player removes it.
+- **The sync writes it** when all three are true: the briefing gave clothing advice, the briefing is on, and
+  `clothing_question` is on. Otherwise it makes sure there's none: a briefing with no clothing advice, the briefing
+  off (`Enabled` false or no briefing.yaml), or the question off. A briefing made at the sync tells it through
+  `Env.Advised`. For one prepared ahead (DB-T07), the advice is worked out again from its `facts.json`, as of when
+  they were fetched.
+- **A question still waiting about an earlier day is kept**, even when the new briefing has no advice, so an answer
+  is always about a day that was lived. A question more than `AskStaleDays` (2) days older than the new briefing gives
+  way. One about the same day (an earlier briefing for it) is replaced. Nothing is written in a dry run.
+- **The player** asks only when the file is there, and only once its day is over: the first time it's used on a
+  later day, or before a briefing for a later day plays. The answer is a `clothing` line in the briefing log
+  (`clothing⇥<time>⇥<day>⇥too-warm|right|too-cold`). Answered or dismissed, the file is removed, so the question
+  isn't asked again. Details in "The player's question" below.
+
+**The player's question** (`apps/quaver_briefing_ask.c`):
+- **When:** at Home (`quaver_briefing_ask_tick()`, from quaver.c's action update), once after start and once after
+  each USB connection, since a sync may have written a new file. It's also asked at the top of
+  `quaver_briefing_play()`, so Home's *Daily Briefing* asks about yesterday before today's plays. The file isn't read
+  at other times. A question that has to wait (its day isn't over, Kids Mode is on, the clock isn't set, another
+  message is up) is looked at again after 10 minutes at Home, so a player left on overnight asks in the morning.
+  Kids Mode waits because a child holding the player shouldn't answer for a grown-up.
+- **What:** B1-T80's panel through `quaver_choices()` (`apps/quaver_splash.c`), a generic form of the yes/no
+  question. The title is *Yesterday's clothing advice was…*, or *The clothing advice on 20 Dec was…* for an older
+  day, with the advice under it. Under a line come three options in pills, *Too warm · Right · Too cold*, with
+  *Right* selected at first and the selected one filled in the accent. Under them is **BACK Not now**, in the
+  yes/no's chip style. The wheel (or PREV and NEXT) moves the selection, OK picks it, and BACK dismisses.
+- **The skinned status bar is off while it's up**, as for the Sleep Timer picker, because Home's card is drawn by
+  the status-bar skin and would draw over the panel. It comes back with a full redraw, and the screen under the panel
+  is put back at once.
+- **The answer** goes through BSA-T04's writer, `quaver_briefing_log_clothing(day, answer)`, then the file is
+  removed. If the write fails (a full card), the file is kept and the question isn't asked again until the next USB
+  connection, so the answer isn't lost.
+- **Not this theme:** `quaver_choices()` returns `QUAVER_CHOICES_STOCK` on another theme, another screen type, or
+  with another thread's message up. The file then stays for later; nothing is asked in stock's look.
+
+Screenshots (`screenshots/clothing-question/`): the question in each look, *Too cold* selected, Home after the
+answer, an older day's wording, the question before the Daily Briefing plays, and the TUI's Briefing screen (`tui-briefing.txt`).
+
+| Line Light | Line Dark | Orbit Light | Orbit Dark |
+|---|---|---|---|
+| ![](screenshots/clothing-question/line-light.png) | ![](screenshots/clothing-question/line-dark.png) | ![](screenshots/clothing-question/orbit-light.png) | ![](screenshots/clothing-question/orbit-dark.png) |
+
+| *Too cold* selected | After OK | An older day |
+|---|---|---|
+| ![](screenshots/clothing-question/line-light-too-cold.png) | ![](screenshots/clothing-question/line-light-after.png) | ![](screenshots/clothing-question/line-light-earlier-day.png) |
+
+Before the briefing: with the file written after start (so Home had nothing to ask), OK on *Daily Briefing* asks
+first. *Right* was logged, the file removed, then the briefing played.
+
+| OK on Daily Briefing | After *Right* |
+|---|---|
+| ![](screenshots/clothing-question/line-light-before-briefing.png) | ![](screenshots/clothing-question/line-light-briefing-plays.png) |
+
+**The setting:** `clothing_question` in briefing.yaml, on when unset (`Config.AskClothing`). It's set with `quaver
+briefing set clothing_question on|off` and the TUI's *Ask about clothing* (under Learning, next to *What Quaver has learned*). Both show it only while
+the briefing is on. It's a shared card setting, like the rest of briefing.yaml.
+
+**The learner** (`learn/comfort.go`, registered as `comfort` for `KindClothing`) works from each day's last answer,
+oldest first:
+
+| Answer | `jacket_below_c` | `hot_at_c` |
+| --- | --- | --- |
+| `too-cold`: dressed too lightly | +1 (a jacket from a warmer day) | +1 (dress light only when hotter) |
+| `too-warm` | −1 | −1 |
+| `right` | unchanged, counted (`n`, for confidence) | unchanged, counted |
+
+- **Bounds:** `jacket_below_c` stays within 10–26 °C and `hot_at_c` within 22–38 °C. Dressing light always starts at
+  least 6 °C above the jacket temperature.
+- **No fading:** the values are kept with `Scores.Set`, so they don't fade.
+- **Manual values win:** a value the person set (`Scores.Manual`) is never changed, and is used as set, even outside
+  the bounds. The profile's own *a jacket if under 15* still wins over both in `Advise`.
+
+**Where Advise gets it:** `briefing.LearnedComfort` reads `preferences.json` on the card (`learn.ComfortOf`, whose
+`learn.Comfort` converts to `briefing.Comfort`). `briefing.Run` uses it for a briefing made at a sync. A briefing
+prepared when the player isn't plugged in (`MakeFor`, from the scheduler) uses this computer's copy of the last card's
+preferences (BSA-T06's `briefing-preferences.json`, saved by `loadNews`), as does a card whose file can't be read.
+`Env.Comfort`, if set, comes first. `learn` doesn't import `briefing`, so the learner starts from its own copies of
+the defaults (`learn.DefaultJacketC`, `DefaultHotC`), which a test checks against `DefaultComfort`. The other three
+keys, `layers_swing_c`, `uv_high_at` and `rain_pct` (BSA-T09's screen can set them), are read too and used as they
+are. Nothing learns them.
 
 ## Companion: the sync's progress (DB-T15)
 

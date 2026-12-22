@@ -554,3 +554,15 @@ func sameDay(a, b time.Time) bool {
 	b = b.In(a.Location())
 	return a.Year() == b.Year() && a.YearDay() == b.YearDay()
 }
+
+// ClothingAdvice is the briefing's clothing advice sentence (AdviceClothing)
+// for f, "" if Advise gives none: what the player's clothing question
+// quotes (BSA-T07).
+func ClothingAdvice(f Facts, p Profile, c Comfort, now time.Time) string {
+	for _, a := range Advise(f, p, c, now) {
+		if a.Kind == AdviceClothing {
+			return a.Text
+		}
+	}
+	return ""
+}

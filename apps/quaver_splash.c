@@ -28,6 +28,8 @@
 #include "usb.h"
 #include "viewport.h"
 #include "settings.h"
+#include "action.h"
+#include "misc.h"
 #include "quaver.h"
 
 #if LCD_DEPTH == 16 && NB_SCREENS == 1
@@ -436,6 +438,11 @@ struct panel_parts {
     const struct panel_choice *yes, *no;
     int secs;
     bool secs_yes;
+    /* or a row of options to pick from (quaver_choices, BSA-T07): the one
+     * selected filled in the accent, and under them the dismiss button */
+    const char *const *opts;
+    int nopts, sel;
+    const struct panel_choice *dismiss;
 };
 
 /* --- the choices (B1-T80) ------------------------------------------------ */
@@ -508,6 +515,60 @@ static int choice_draw(const struct choices *cs, const struct colours *c,
     return x;
 }
 
+/* --- a row of options (BSA-T07) ----------------------------------------- */
+
+#define OPT_PAD_X   10      /* in a pill */
+#define OPT_PAD_Y   4
+#define OPT_GAP     8       /* between them */
+#define OPT_ROW_GAP 10      /* the options to the dismiss button */
+
+static int opt_w(const struct choices *cs, const char *s)
+{
+    return text_w(s, strlen(s), cs->body_font) + 2 * OPT_PAD_X;
+}
+
+static int opts_w(const struct choices *cs, const struct panel_parts *p)
+{
+    int w = 0;
+    for (int i = 0; i < p->nopts; i++)
+        w += opt_w(cs, p->opts[i]) + (i ? OPT_GAP : 0);
+    return w;
+}
+
+static int opts_h(const struct choices *cs, const struct panel_parts *p)
+{
+    int h = font_get(cs->body_font)->height + 2 * OPT_PAD_Y;
+    if (p->dismiss)
+        h += OPT_ROW_GAP + cs->h;
+    return h;
+}
+
+/* the options centred at y in vp, then the dismiss button under them */
+static void opts_draw(const struct choices *cs, const struct colours *c,
+                      struct viewport *vp, int y, const struct panel_parts *p)
+{
+    int ph = font_get(cs->body_font)->height + 2 * OPT_PAD_Y;
+    int x = (vp->width - opts_w(cs, p)) / 2;
+    vp->font = cs->body_font;
+    for (int i = 0; i < p->nopts; i++)
+    {
+        int w = opt_w(cs, p->opts[i]);
+        bool on = i == p->sel;
+        fill_rrect(vp->x + x, vp->y + y, w, ph, ph / 2, on ? c->acc : c->track,
+                   0, LCD_HEIGHT);
+        lcd_set_drawmode(DRMODE_FG);
+        lcd_set_foreground(on ? c->surface : c->text);
+        lcd_putsxy(x + OPT_PAD_X, y + OPT_PAD_Y, p->opts[i]);
+        x += w + OPT_GAP;
+    }
+    if (p->dismiss)
+    {
+        int dy = y + ph + OPT_ROW_GAP;
+        int dx = (vp->width - choice_w(cs, p->dismiss, false)) / 2;
+        choice_draw(cs, c, vp, dx, dy, p->dismiss, false, false);
+    }
+}
+
 static int panel_maxw, panel_maxh;  /* it doesn't shrink while it's up */
 
 /* Draws the panel, centred under the status bar, over the screen dimmed.
@@ -526,11 +587,17 @@ static bool draw_panel(struct text *t, const struct panel_parts *p)
     int inner_max = PANEL_MAX_W - 2 * PANEL_PAD;
     struct choices cs;
     bool choices = p->yes && p->no;
+    bool opts = p->nopts > 0;
     int foot_h = 0;
     if (choices)
     {
         choices_setup(&cs, p);
         foot_h = PANEL_PAD + cs.h;
+    }
+    else if (opts)
+    {
+        choices_setup(&cs, p);
+        foot_h = PANEL_PAD + opts_h(&cs, p);
     }
     int under = (bar ? BAR_GAP + BAR_H : 0) + foot_h;
     int fit = area_h - 2 * PANEL_PAD - under;
@@ -544,6 +611,8 @@ static bool draw_panel(struct text *t, const struct panel_parts *p)
     int w = MAX(t->w + 2 * PANEL_PAD, PANEL_MIN_W);
     if (choices)    /* a time left is kept room for, so it doesn't jitter */
         w = MAX(w, choices_w(&cs, p) + 2 * PANEL_PAD);
+    else if (opts)
+        w = MAX(w, opts_w(&cs, p) + 2 * PANEL_PAD);
     int h = text_h(t) + 2 * PANEL_PAD + under;
     w = panel_maxw = MIN(MAX(w, panel_maxw), PANEL_MAX_W);
     h = panel_maxh = MIN(MAX(h, panel_maxh), area_h);
@@ -568,6 +637,13 @@ static bool draw_panel(struct text *t, const struct panel_parts *p)
                          p->secs >= 0 && p->secs_yes);
         choice_draw(&cs, &c, &vp, cx + CHOICE_GAP, cy, p->no, false,
                     p->secs >= 0 && !p->secs_yes);
+    }
+    else if (opts)  /* a line above them, then the row, centred */
+    {
+        int oh = opts_h(&cs, p);
+        int ly = vp.y + vp.height - oh - PANEL_PAD / 2 - 1;
+        fill_rrect(x + 1, ly, w - 2, 1, 0, c.border, 0, LCD_HEIGHT);
+        opts_draw(&cs, &c, &vp, vp.height - oh, p);
     }
     lcd_set_viewport_ex(last, 0);
     if (bar)
@@ -706,7 +782,8 @@ bool quaver_splash(int ticks, int current, int total, const char *fmt, va_list a
             done = show_toast(&t, ticks);
         else
         {
-            struct panel_parts parts = { current, total, NULL, NULL, -1, false };
+            struct panel_parts parts = { current, total, NULL, NULL, -1, false,
+                                         NULL, 0, 0, NULL };
             done = draw_panel(&t, &parts);
             if (done && ticks > 0)
                 sleep(ticks);
@@ -757,7 +834,8 @@ bool quaver_yesno(const char **lines, int n, int tmo_default, long end_tick)
         return false;
     busy = true;
     yn_text.n = 0;  /* grows only, as the time left changes */
-    struct panel_parts parts = { 0, 0, &yes, &no, -1, tmo_default == 1 };
+    struct panel_parts parts = { 0, 0, &yes, &no, -1, tmo_default == 1,
+                                 NULL, 0, 0, NULL };
     if (tmo_default == 1 || tmo_default == 2)
         parts.secs = MAX(0, (int)(end_tick - current_tick + HZ - 1) / HZ);
     /* as stock: the screen's viewport is dirty, so it's drawn again after */
@@ -800,7 +878,7 @@ bool quaver_yesno_result(const char **lines, int n)
     }
     else
     {
-        struct panel_parts parts = { 0, 0, NULL, NULL, -1, false };
+        struct panel_parts parts = { 0, 0, NULL, NULL, -1, false, NULL, 0, 0, NULL };
         yn_text.n = 1;  /* its own size, not the question's */
         done = draw_panel(&yn_text, &parts);
     }
@@ -809,7 +887,97 @@ bool quaver_yesno_result(const char **lines, int n)
     return done;
 }
 
+/* --- a choice of a few (BSA-T07) ---------------------------------------- */
+
+/* The question's lines on the panel, with up to QUAVER_CHOICES_MAX options
+ * in a row under them and "BACK <dismiss>" below: the wheel (or PREV and
+ * NEXT) moves the selection, OK picks it, BACK dismisses. Drawn again
+ * every half second (the status bar) taking in only what changed under it,
+ * as a yes/no is. The index picked, QUAVER_CHOICES_DISMISSED (BACK, or
+ * USB), or QUAVER_CHOICES_STOCK if it can't be drawn here (the caller asks
+ * another way). */
+int quaver_choices(const char **lines, int n, const char *const *opts,
+                   int nopts, int selected, const char *dismiss)
+{
+    static const struct panel_choice no_label = { "BACK", "" };
+    struct panel_choice back = no_label;
+    if (nopts < 1 || nopts > QUAVER_CHOICES_MAX)
+        return QUAVER_CHOICES_STOCK;
+    if (busy || !lines_text(&yn_text, lines, n))
+        return QUAVER_CHOICES_STOCK;
+    back.label = dismiss ? dismiss : "";
+    int sel = MAX(0, MIN(selected, nopts - 1));
+    int result = QUAVER_CHOICES_DISMISSED;
+    bool drawn = false;
+    yn_text.n = 0;  /* a new panel */
+    /* The skinned status bar off while it's up, as the Sleep Timer picker
+     * does: its updates would draw Home's card (part of the skin) over the
+     * panel. Back on with a full redraw. */
+    viewportmanager_theme_enable(SCREEN_MAIN, false, NULL);
+    while (true)
+    {
+#if defined(HAVE_LCD_ENABLE) || defined(HAVE_LCD_SLEEP)
+        if (lcd_active())   /* asleep: drawn again once it wakes */
+#endif
+        {
+            busy = true;
+            struct panel_parts parts = { 0, 0, NULL, NULL, -1, false,
+                                         opts, nopts, sel, dismiss ? &back : NULL };
+            struct viewport *last = lcd_set_viewport_ex(NULL, VP_FLAG_VP_DIRTY);
+            bool ok = draw_panel(&yn_text, &parts);
+            lcd_set_viewport_ex(last, 0);
+            busy = false;
+            if (!ok && !drawn)
+            {
+                viewportmanager_theme_undo(SCREEN_MAIN, false);
+                return QUAVER_CHOICES_STOCK;
+            }
+            drawn = true;
+        }
+        int action = get_action(CONTEXT_STD, HZ / 2);
+        switch (action)
+        {
+            case ACTION_STD_PREV:
+            case ACTION_STD_PREVREPEAT:
+                sel = MAX(0, sel - 1);
+                break;
+            case ACTION_STD_NEXT:
+            case ACTION_STD_NEXTREPEAT:
+                sel = MIN(nopts - 1, sel + 1);
+                break;
+            case ACTION_STD_OK:
+                result = sel;
+                goto done;
+            case ACTION_STD_CANCEL:
+                goto done;
+            case ACTION_NONE:
+                break;
+            default:
+                if (default_event_handler(action) == SYS_USB_CONNECTED)
+                    goto done;
+                break;
+        }
+    }
+done:
+    if (drawn && panel.live)    /* what was under it, at once */
+    {
+        layer_sync(&panel, panel.y0, panel.y1);
+        layer_put(&panel, false, false);
+        lcd_update_rect(0, panel.y0, LCD_WIDTH, panel.y1 - panel.y0);
+    }
+    panel.live = false; /* and the screen's viewport is dirty: it draws itself */
+    viewportmanager_theme_undo(SCREEN_MAIN, true);
+    return result;
+}
+
 #else /* another screen: the stock box */
+
+int quaver_choices(const char **lines, int n, const char *const *opts,
+                   int nopts, int selected, const char *dismiss)
+{
+    (void)lines, (void)n, (void)opts, (void)nopts, (void)selected, (void)dismiss;
+    return QUAVER_CHOICES_STOCK;
+}
 
 bool quaver_splash(int ticks, int current, int total, const char *fmt, va_list ap)
 {

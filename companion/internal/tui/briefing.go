@@ -492,6 +492,15 @@ func (s *briefingScreen) rows(m *Model) []brow {
 	// After the briefing (DB-T12)
 	s.afterRows(m, add)
 
+	if c.Enabled { // BSA-T07: only while there's a briefing to ask about
+		add(brow{group: "Learning", label: "Ask about clothing", value: func() string {
+			if c.AskClothing() {
+				return "on" + sDim.Render("  the player asks if the advice was right, and learns")
+			}
+			return "off" + sDim.Render("  the advice uses what it has learned so far")
+		}, change: func(int) { c.SetAskClothing(!c.AskClothing()) }})
+	}
+
 	// What Quaver has learned (BSA-T09)
 	add(brow{group: "Learning", value: func() string {
 		return sAccent.Render("What Quaver has learned") + sDim.Render("  from the briefing and the music after it: see, change or reset")

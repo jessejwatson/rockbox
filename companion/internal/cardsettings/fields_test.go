@@ -103,6 +103,7 @@ sync_about_to_card: true
 enabled: true
 once_per_day: false
 news_all_new: true
+clothing_question: false
 timezone: Australia/Sydney
 cutoff_hour: 17
 sections:
@@ -265,11 +266,12 @@ var fieldClasses = map[string]fieldClass{
 	"config.sync_settings_to_card":             {here, "says whether this computer's settings travel at all"},
 	"config.sync_about_to_card":                {here, "says whether About me may leave this computer"},
 
-	"briefing.enabled":      {shared, ""},
-	"briefing.once_per_day": {shared, ""},
-	"briefing.news_all_new": {shared, ""}, // BSA-T06
-	"briefing.timezone":     {shared, ""},
-	"briefing.cutoff_hour":  {shared, ""},
+	"briefing.enabled":           {shared, ""},
+	"briefing.once_per_day":      {shared, ""},
+	"briefing.news_all_new":      {shared, ""}, // BSA-T06
+	"briefing.clothing_question": {shared, ""}, // BSA-T07
+	"briefing.timezone":          {shared, ""},
+	"briefing.cutoff_hour":       {shared, ""},
 
 	"briefing.sections[].id":             {shared, ""},
 	"briefing.sections[].kind":           {shared, ""},

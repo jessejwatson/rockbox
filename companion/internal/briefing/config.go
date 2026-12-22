@@ -53,6 +53,9 @@ type Config struct {
 	// decode them (Settings.Decode).
 	After    Settings `yaml:"after,omitempty"`
 	Schedule Settings `yaml:"schedule,omitempty"`
+	// ClothingQuestion: the player asks whether the day's clothing advice
+	// was right, and the answers tune it (BSA-T07). nil is on.
+	ClothingQuestion *bool `yaml:"clothing_question,omitempty"`
 }
 
 // DefaultCutoffHour is the hour from which a briefing covers tomorrow.
@@ -241,6 +244,13 @@ type Env struct {
 	// sync's progress): StageSources with how many sources are done of
 	// how many, then StageWriting.
 	Stage func(stage string, done, total int)
+	// Comfort is the temperatures the advice uses; zero: LearnedComfort's
+	// (BSA-T07), else the defaults.
+	Comfort Comfort
+	// Advised, if set, is told the briefing's clothing advice once it's
+	// written: the day it covers (YYYY-MM-DD) and the sentence, "" if it
+	// gave none (BSA-T07: the sync asks the player about it).
+	Advised func(day, clothing string)
 }
 
 // The stages Env.Stage is told of (DB-T15).
@@ -343,6 +353,13 @@ func DefaultConfig() *Config {
 		{ID: "new-on-card", Kind: KindNewOnCard, Enabled: true},
 	}}
 }
+
+// AskClothing says the player asks about the clothing advice
+// (ClothingQuestion).
+func (c *Config) AskClothing() bool { return c.ClothingQuestion == nil || *c.ClothingQuestion }
+
+// SetAskClothing sets ClothingQuestion, always written out.
+func (c *Config) SetAskClothing(on bool) { c.ClothingQuestion = &on }
 
 // Once says only one briefing is made for each day (OncePerDay).
 func (c *Config) Once() bool { return c.OncePerDay == nil || *c.OncePerDay }
