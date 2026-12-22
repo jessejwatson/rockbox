@@ -3604,7 +3604,7 @@ briefing.yaml → Gather (sources, at once) → Facts → Writer → Script → 
 | `Item` | `Text` (the fact as the template says it), `Time`/`End`, `URL`, `Fields` (the exact values, by name, for a writer's fact check) and `Detail` (an article's text in summary mode) |
 | `Profile` | `About` ("About me"), `Name`, `Commute`, `CommuteTime`, `WorkHours`, `Clothing` |
 | `Writer` | `Write(ctx, Facts, Profile, Options) (Script, error)`. `Options` holds `Now`, `MaxWords` and `Writer` (the writer's config) |
-| `Script` | `Sections []ScriptSection{ID, Title, Text}` (one chapter each, plus `intro` and `outro`), `Notes` (show notes with links) and `Writer` (which wrote it) |
+| `Script` | `Sections []ScriptSection{ID, Title, Text}` (one chapter each, plus `intro` and `outro`; a news section's stories one each, BSA-T03), `Notes` (show notes with links) and `Writer` (which wrote it) |
 | `Voice` | `Speak(ctx, text, voiceID) (path, duration, error)` (DB-T03) |
 | `Source` | `Fetch(ctx, SectionConfig, *Env, covers) (Section, error)`. `Sources` maps each kind to its source |
 
@@ -3877,6 +3877,7 @@ each section's speech.
 /Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.mp3        the day it covers (Facts.Covers)
 /Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.chapters   B1-T61 format, one chapter a spoken section (title, else id)
 /Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.txt        B1-T59 format: "Daily Briefing", "<date> · <duration>", blank, Script.Notes
+/Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.stories.json  the chapters that are news stories (BSA-T03, below)
 ```
 
 `state.json` records it as `briefing` (`device.BriefingState`):
@@ -3897,8 +3898,8 @@ episode of a feed to keep or remove.
   recorded. Only then are the previous briefing's files removed, so a failure
   part-way leaves yesterday's.
 - **The same day** (only with once per day off, DB-T17): the file has the same name and is replaced, unless `sum`
-  (a checksum of the engine, voice, rate, section titles and texts, and
-  notes) is unchanged. Then it isn't spoken again.
+  (a checksum of the engine, voice, rate, section titles and texts,
+  notes, and the stories sidecar's content if there are stories) is unchanged. Then it isn't spoken again.
 - **Files Quaver didn't write:** a file there that isn't recorded as
   Quaver's, the audio or `cover.jpg`, is never replaced. A `cover.jpg` that a
   subscribed show's art wrote to the same folder is left to it.
@@ -3922,8 +3923,8 @@ shows "Daily Briefing".
   and `briefing.Deliver` are set in the sync package's `init`, and are nil
   if no voice is linked.
   - `Prepare(ctx, f, s, cfg, dir, log)` speaks the script into `dir`, off
-    the card. It writes `briefing.mp3`, then `briefing.chapters` and
-    `briefing.txt` if they have anything in them, then `prepared.json`
+    the card. It writes `briefing.mp3`, then `briefing.chapters`,
+    `briefing.txt` and `briefing.stories.json` if they have anything in them, then `prepared.json`
     (`briefing.Prepared`: `covers`, `made`, `sum`, `engine`, `voice`,
     `duration_ms`). `prepared.json` is written last: a dir is ready only
     once it's there. Preparing the dir again removes it first, so a failed
@@ -4758,7 +4759,8 @@ The user message is JSON: the day, `made_at`, the place, the profile (About me, 
 hours, clothing rule), the sections (id, kind, title, instruction, relevant_only, mode, and items with text,
 fields and summary) and the `advice` list (`{section, text}`). It never includes URLs, so the model can't read one out. The show notes add the facts' links
 afterwards. The reply is `{"sections":[{"id","text"}]}`. Only ids from the facts, plus `intro` and `outro`, are
-kept, in the facts' order, with the facts' titles, so the chapters line up.
+kept, in the facts' order, with the facts' titles, so the chapters line up. A news section's entries are per story
+(BSA-T03, below).
 
 **Advice** (BSA-T01, `briefing.Advise(f, p, comfort, now) []Advice`, `advice.go`). Each `Advice` is a finished
 spoken sentence, the id of the section it's said with, its kind and its values (`Fields`). Both writers use it: the
@@ -4848,6 +4850,68 @@ test. Rerunning `TestRealOllama` on real hardware (the Mac timings, a home serve
   `ai.PrivacyNotice` with `Settings.Where()`, and a *Sending it* row that asks y/N before setting `cloud_consent`.
   Changing the provider or the address deletes `cloud_consent` from the edited config, so the three-way save
   writes that as the user's edit.
+
+## Companion: one chapter per news story (BSA-T03)
+
+A skip on the player should say which story was skipped, so each news story is its own chapter of the briefing.
+
+**Story ids.** A news section with items (`briefing.HasStories`: `Kind == news`) is said story by story. Each story's
+script id is `briefing.StoryID(section, i)`: `"<section id>#<i>"`, where `i` is the item's 0-based index in the facts.
+`ParseStoryID` reads one back, and `Facts.Story(id)` finds its section and item. Other kinds, an empty news section,
+Instapaper and `url` feeds stay one part each.
+
+**The script.** A news section is an optional short **lead-in** with the section's own id, then one `ScriptSection`
+per story with its `StoryID`. The story's title is `briefing.StoryTitle`: the headline, cut at a word to 60 bytes
+with "…".
+- **Template writer:** the lead-in is the section's title ("Local news."), and each story is what the section used to
+  say for that item (the headline; the headline and sentence; or the headline and the article's first sentences).
+  Said in a row, it's the same speech as before.
+- **AI writer:** each news item in the prompt carries its `id`. The SECTIONS paragraph of the system prompt says: one
+  entry per story kept, with its id, in the items' order, optionally after a short lead-in with the section's id.
+  `parseReply` keeps the stories in the facts' order (unknown indices are dropped). A lead-in over 20 words
+  (`maxLeadIn`) is taken to be the whole section in one entry and is dropped, so its stories count as missing.
+- **Per-story checks.** The fact check runs on each script part, so a story's problems name the story
+  (`(in news#1)`). `missing` asks for each story by id ("the story news#1 is missing"). The exception is a section
+  that lets the model choose: with `relevant_only` or an instruction, some stories may be left out, but not all of
+  them. After the retry, each story still wrong or missing takes the **template's text for that story only**. The
+  section's other stories and the lead-in stay the model's. If all of a section's stories are the template's and the
+  model gave no lead-in, the template's lead-in is used too.
+- **Show notes:** each story's part lists its own link.
+
+**Chapters.** `voice.SectionsWithIDs` (and `voice.Sections`) join a lead-in to the story after it: the lead-in's text
+is said at the start of the first story's chapter, so there is no chapter for a section title alone. A lead-in with
+no story after it stays a chapter of its own. `voice.Episode.ChapterSections` gives each chapter's index in the
+sections spoken (a part with no text has no chapter). So two news sections of three stories are six chapters, each
+titled by its headline.
+
+**The stories sidecar** (`sync/briefingepisode.go`): `<YYYY-MM-DD> Daily Briefing.stories.json` beside the episode
+(`sync.StoriesPath`). It is written only when there are stories, and is a JSON array of `sync.BriefingStory`, one for
+each chapter that is a story:
+
+```json
+[{"chapter": 3, "section": "news", "feed": "https://example.com/news.rss", "source": "Hunter News",
+  "title": "Bridge reopens after repairs", "url": "https://example.com/a/bridge",
+  "categories": ["Transport"], "published": "2026-12-16T09:00:00Z"}]
+```
+
+- **`chapter`:** the chapter's 0-based index, the line number in the `.chapters` file, counted from 0.
+- **`section`:** the briefing section's id.
+- **`feed`:** the feed's URL (`Section.Feed`, set for news sections only).
+- **`source`:** the feed's title.
+- **`title`:** the headline, uncut.
+- **`url`:** the article.
+- **`categories`:** the item's RSS `<category>` values, plus Dublin Core `<dc:subject>`; for Atom, the category's
+  `term`, else its `label`. HTML is cleaned out and repeats dropped (`FeedItem.Categories`, `Item.Categories`).
+- **`published`:** RFC 3339, if the feed gives a date.
+
+News learning (later tasks) reads it with the player's log: a skip in chapter N is a skip of that story.
+
+**Moving and removing it.** It moves like the `.chapters` and `.txt` sidecars: prepared into the work folder as
+`briefing.stories.json`, removed first when a folder is prepared again, and copied beside the audio on delivery. It
+isn't recorded in `state.json`: its path follows from the audio's, so `device.BriefingState` is unchanged. When the
+next briefing is delivered, the previous briefing's sidecar is removed with its audio. A briefing made again for the
+same day without stories removes that day's old sidecar. The stories go into `sum` (only when there are any, so a
+briefing without news keeps the sum it had), so the same words about other articles are a new briefing.
 
 ## Companion: after the briefing (DB-T05)
 

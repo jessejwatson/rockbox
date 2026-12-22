@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"quaver/internal/briefing"
 )
 
 // The fact check: every time, temperature, percentage, number and proper
@@ -29,13 +31,17 @@ func (p Problem) String() string {
 		where = " (in " + p.Section + ")"
 	}
 	if p.Kind == KindMissing {
+		if _, _, story := briefing.ParseStoryID(p.Section); story {
+			return fmt.Sprintf("the story %s is missing", p.Section)
+		}
 		return fmt.Sprintf("the %s section is missing", p.Section)
 	}
 	return fmt.Sprintf("%s %q isn't in the facts%s", p.Kind, p.Value, where)
 }
 
 // KindMissing is a Problem's Kind for a section of facts the script left
-// out (a model that answers with the introduction only).
+// out (a model that answers with the introduction only), or a news story
+// (its StoryID, BSA-T03).
 const KindMissing = "missing"
 
 // Sources is what the output may draw on, indexed for the check.

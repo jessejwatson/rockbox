@@ -24,7 +24,7 @@ ABOUT ME IS CONTEXT, NOT FACTS. Use it to decide what matters to them. Never rep
 
 ADVICE IS WORKED OUT FOR YOU. The "advice" list has the conclusions drawn across sections: when rain is likely, the weather when they leave and head home, what to wear, rain or heat during an event, free time, clashing events, dark before an evening event. Say the advice given, where it belongs: in the section its "section" id names, usually next to the item it's about. Keep its times and numbers exactly. Don't invent other advice, and don't work out your own from the facts.
 
-SECTIONS. Write one entry per section you keep, using its id. Follow each section's instruction exactly; it overrides these defaults. Leave out a section with nothing worth saying (no events, no relevant news) rather than saying "nothing to report", unless its instruction asks for it. When relevant_only is true, keep only items that matter to this person given About me, and leave the section out if none do. News modes: "headlines" means the headline only; "one-sentence" means the headline in one sentence; "summary" means two or three sentences from the item's summary. Don't repeat the section's title as its first words; the chapter already has it.
+SECTIONS. Write one entry per section you keep, using its id. Follow each section's instruction exactly; it overrides these defaults. Leave out a section with nothing worth saying (no events, no relevant news) rather than saying "nothing to report", unless its instruction asks for it. When relevant_only is true, keep only items that matter to this person given About me, and leave the section out if none do. News modes: "headlines" means the headline only; "one-sentence" means the headline in one sentence; "summary" means two or three sentences from the item's summary. Don't repeat the section's title as its first words; the chapter already has it. A news section is one entry per story you keep, each with the story's own id (the item's "id", "<section id>#<n>"), in the items' order; it may start with a short lead-in entry (a few words) with the section's id.
 
 Add an "intro" entry (one short greeting with the day; use their name if given) and an "outro" entry only if there's something useful to end on; otherwise make the outro a few words.
 
@@ -62,6 +62,7 @@ type reply struct {
 // promptItem and promptSection are the facts as the model sees them:
 // compact, with what it needs and nothing it might read out (URLs).
 type promptItem struct {
+	ID      string            `json:"id,omitempty"` // a news story's (BSA-T03)
 	Text    string            `json:"text"`
 	Fields  map[string]string `json:"fields,omitempty"`
 	Summary string            `json:"summary,omitempty"`
@@ -106,6 +107,9 @@ func userPrompt(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, 
 		ps := promptSection{ID: s.ID, Kind: s.Kind, Title: s.Title, Instruction: s.Instruction, RelevantOnly: s.RelevantOnly, Mode: s.Mode, Items: []promptItem{}}
 		for i, it := range s.Items {
 			pi := promptItem{Text: it.Text, Fields: it.Fields}
+			if briefing.HasStories(s) {
+				pi.ID = briefing.StoryID(s.ID, i)
+			}
 			if s.Mode == briefing.ModeSummary {
 				pi.Summary = summaries[s.ID][i]
 			}

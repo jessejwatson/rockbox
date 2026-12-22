@@ -118,6 +118,7 @@ func newTestWriter(p *fakeProvider, s Settings) *Writer {
 
 const goodWeather = "Showers today, top of 24, and a 70% chance of rain around 3 pm."
 const goodCalendar = "Soccer training is 4 to 5:30 at Adcock Park, right after the rain, so pack Ava a jacket."
+const goodM1 = "Flooding closed two lanes of the M1 near Kariong."
 
 func TestWriteGood(t *testing.T) {
 	f, p := testFacts()
@@ -129,7 +130,10 @@ func TestWriteGood(t *testing.T) {
 			"calendar", goodCalendar,
 			"weather", goodWeather,
 			"bogus", "Not a section.",
-			"news", "The Reserve Bank kept the cash rate at 3.85 per cent.",
+			"news#1", goodM1,
+			"news#7", "Not a story.",
+			"news", "In the news.",
+			"news#0", "The Reserve Bank kept the cash rate at 3.85 per cent.",
 		)},
 	}
 	w := newTestWriter(fp, Settings{MaxArticles: 1})
@@ -141,7 +145,7 @@ func TestWriteGood(t *testing.T) {
 	for _, sec := range s.Sections {
 		ids = append(ids, sec.ID+"="+sec.Title)
 	}
-	if got := strings.Join(ids, ","); got != "intro=Introduction,weather=Weather,calendar=Calendar,news=News,outro=That's all" {
+	if got := strings.Join(ids, ","); got != "intro=Introduction,weather=Weather,calendar=Calendar,news=News,news#0=Reserve Bank holds rates,news#1=Rain closes the M1,outro=That's all" {
 		t.Errorf("sections %s", got)
 	}
 	if s.Writer != "ai:fake" {
@@ -155,10 +159,13 @@ func TestWriteGood(t *testing.T) {
 		t.Fatalf("requests %d", len(fp.requests))
 	}
 	u := fp.requests[1].User
-	for _, want := range []string{"Adcock Park", "kept the cash rate", "about_me", "Friday 18 December"} {
+	for _, want := range []string{"Adcock Park", "kept the cash rate", "about_me", "Friday 18 December", `"id": "news#1"`} {
 		if !strings.Contains(u, want) {
 			t.Errorf("prompt lacks %q", want)
 		}
+	}
+	if !strings.Contains(fp.requests[1].System, `"<section id>#<n>"`) {
+		t.Error("the system prompt doesn't give the story ids")
 	}
 	if strings.Contains(u, "https://") {
 		t.Error("the prompt shouldn't carry URLs")
@@ -195,12 +202,13 @@ func TestWriteFallsBackPerSection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// weather the AI's; calendar (wrong twice) and news (left out) the template's
-	if len(s.Sections) != 3 || s.Sections[0].Text != goodWeather {
+	// weather the AI's; calendar (wrong twice) and news (left out: its
+	// lead-in and stories) the template's
+	if len(s.Sections) != 5 || s.Sections[0].Text != goodWeather {
 		t.Fatalf("sections %+v", s.Sections)
 	}
 	tmpl, _ := briefing.TemplateWriter{}.Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
-	for i, id := range []string{"calendar", "news"} {
+	for i, id := range []string{"calendar", "news", "news#0", "news#1"} {
 		want, _ := find(tmpl, id)
 		if got := s.Sections[i+1]; got.ID != id || got.Text != want.Text || got.Title != want.Title {
 			t.Errorf("%s %+v, want the template's %+v", id, got, want)
@@ -220,14 +228,14 @@ func TestWriteMissingSections(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(fp.main()) != 2 || !strings.Contains(fp.main()[1].User, "These sections are missing") ||
-		!strings.Contains(fp.main()[1].User, "- calendar\n") {
+		!strings.Contains(fp.main()[1].User, "- calendar\n") || !strings.Contains(fp.main()[1].User, "- news#1\n") {
 		t.Fatalf("%d requests; retry:\n%s", len(fp.main()), fp.main()[len(fp.main())-1].User)
 	}
 	var ids []string
 	for _, sec := range s.Sections {
 		ids = append(ids, sec.ID)
 	}
-	if strings.Join(ids, " ") != briefing.IntroID+" weather calendar news" || s.Sections[0].Text != "Here's your briefing." {
+	if strings.Join(ids, " ") != briefing.IntroID+" weather calendar news news#0 news#1" || s.Sections[0].Text != "Here's your briefing." {
 		t.Fatalf("%q %+v", ids, s.Sections)
 	}
 }
@@ -397,5 +405,119 @@ func TestFactTextsAdvice(t *testing.T) {
 	src = NewSources(factTexts(f, p, nil, nil), p.About)
 	if probs := src.Check("weather", "It's 13 degrees when you leave at 7:45."); len(probs) == 0 {
 		t.Error("without the advice, 13 degrees should fail")
+	}
+}
+
+// BSA-T03: a story the model gets wrong twice is the template's; the
+// section's other stories and its lead-in stay the model's.
+func TestWriteStoryFallsBack(t *testing.T) {
+	f, p := testFacts()
+	reply := script("weather", goodWeather, "calendar", goodCalendar,
+		"news", "Two stories.",
+		"news#0", "The Reserve Bank kept the cash rate at 3.85 per cent.",
+		"news#1", "Flooding closed the M1 at Wyong.")
+	fp := &fakeProvider{replies: []string{reply, reply}}
+	s, err := newTestWriter(fp, Settings{}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fp.main()) != 2 || !strings.Contains(fp.main()[1].User, `name "Wyong" isn't in the facts (in news#1)`) {
+		t.Fatalf("%d requests", len(fp.main()))
+	}
+	tmpl, _ := briefing.TemplateWriter{}.Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	t1, _ := find(tmpl, "news#1")
+	want := map[string]string{"news": "Two stories.", "news#0": "The Reserve Bank kept the cash rate at 3.85 per cent.", "news#1": t1.Text}
+	got := map[string]string{}
+	for _, sec := range s.Sections {
+		got[sec.ID] = sec.Text
+	}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("%s: %q, want %q", id, got[id], w)
+		}
+	}
+	if !strings.Contains(s.Notes, "\nRain closes the M1\n"+t1.Text+"\n- Rain closes the M1 https://example.com/m1\n") {
+		t.Errorf("notes:\n%s", s.Notes)
+	}
+}
+
+// The reply's stories: in the facts' order, known ones only, titled by
+// headline; a lead-in too long to be one is dropped (the model wrote the
+// section in one), so its stories are missing.
+func TestParseReplyStories(t *testing.T) {
+	f, _ := testFacts()
+	f.Sections[2].Items[1].Fields["title"] = "Rain closes the M1 between Kariong and Somersby for the third time this month after the storm"
+	secs, err := parseReply(script("news#1", "B.", "news#2", "No such story.", "news", "A.", "news#0", "C.", "news#0", "Again."), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range secs {
+		got = append(got, s.ID+"|"+s.Title+"|"+s.Text)
+	}
+	if want := "news|News|A. news#0|Reserve Bank holds rates|C. news#1|Rain closes the M1 between Kariong and Somersby for the…|B."; strings.Join(got, " ") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
+	}
+	long := "The Reserve Bank kept the cash rate at 3.85 per cent, and flooding closed two lanes of the M1 near Kariong overnight, so allow time."
+	secs, _ = parseReply(script("weather", goodWeather, "news", long), f)
+	if len(secs) != 1 || secs[0].ID != "weather" {
+		t.Errorf("a whole-section news entry was kept: %+v", secs)
+	}
+	if probs := missing(f, secs); len(probs) != 3 || probs[1].Section != "news#0" || probs[2].Section != "news#1" ||
+		probs[2].String() != "the story news#1 is missing" {
+		t.Errorf("missing %v", probs)
+	}
+}
+
+// A section that lets the model choose (relevant_only, an instruction)
+// may leave stories out, but not all of them.
+func TestMissingStoriesChosen(t *testing.T) {
+	f, _ := testFacts()
+	one := []briefing.ScriptSection{{ID: "weather"}, {ID: "calendar"}, {ID: "news#1"}}
+	if probs := missing(f, one); len(probs) != 1 || probs[0].Section != "news#0" {
+		t.Errorf("plain: %v", probs)
+	}
+	f.Sections[2].RelevantOnly = true
+	if probs := missing(f, one); len(probs) != 0 {
+		t.Errorf("relevant only: %v", probs)
+	}
+	if probs := missing(f, one[:2]); len(probs) != 2 {
+		t.Errorf("relevant only, none said: %v", probs)
+	}
+	f.Sections[2].RelevantOnly = false
+	f.Sections[2].Instruction = "skip anything about rates"
+	if probs := missing(f, one); len(probs) != 0 {
+		t.Errorf("instruction: %v", probs)
+	}
+}
+
+// Two news sections of three stories: six story parts, each titled by its
+// headline, in order.
+func TestWriteSixStories(t *testing.T) {
+	f, p := testFacts()
+	f.Sections = f.Sections[:2]
+	kv := []string{"weather", goodWeather, "calendar", goodCalendar}
+	for _, id := range []string{"world", "local"} {
+		sec := briefing.Section{ID: id, Kind: briefing.KindNews, Title: id, Mode: briefing.ModeHeadlines}
+		for i := 0; i < 3; i++ {
+			h := fmt.Sprintf("Headline %s %d", id, i)
+			sec.Items = append(sec.Items, briefing.Item{Text: h, Fields: map[string]string{"title": h}})
+			kv = append(kv, briefing.StoryID(id, i), h+".")
+		}
+		f.Sections = append(f.Sections, sec)
+	}
+	fp := &fakeProvider{replies: []string{script(kv...)}}
+	s, err := newTestWriter(fp, Settings{}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, sec := range s.Sections {
+		if _, _, ok := briefing.ParseStoryID(sec.ID); ok {
+			got = append(got, sec.ID+"="+sec.Title)
+		}
+	}
+	if want := "world#0=Headline world 0 world#1=Headline world 1 world#2=Headline world 2 local#0=Headline local 0 local#1=Headline local 1 local#2=Headline local 2"; strings.Join(got, " ") != want || len(fp.main()) != 1 {
+		t.Errorf("%d requests: %s", len(fp.main()), strings.Join(got, " "))
 	}
 }

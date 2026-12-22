@@ -17,7 +17,10 @@ package briefing
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Facts are what a briefing is about: everything the writer may say, and
@@ -71,6 +74,9 @@ type Section struct {
 	// for working out advice (Advise): never said or sent to the AI
 	// writer, which gets the advice instead. Fields as the hours' items.
 	Hours []Item `json:"hours,omitempty"`
+	// Feed is the news feed's URL (KindNews), for the stories sidecar
+	// (BSA-T03); "" for other kinds.
+	Feed string `json:"feed,omitempty"`
 }
 
 // Item is one fact: an hour's weather, an event, a headline, an episode.
@@ -94,6 +100,9 @@ type Item struct {
 	// ModeSummary, extracted from its page), for the writer to summarise;
 	// "" otherwise.
 	Detail string `json:"detail,omitempty"`
+	// Categories are a news item's RSS <category> values (Atom's term),
+	// if the feed gives any, for the stories sidecar (BSA-T03).
+	Categories []string `json:"categories,omitempty"`
 }
 
 // The section kinds (Section.Kind, SectionConfig.Kind).
@@ -168,9 +177,12 @@ type Script struct {
 	Writer string `json:"writer"`
 }
 
-// ScriptSection is one spoken part: one chapter of the episode.
+// ScriptSection is one spoken part: one chapter of the episode. A news
+// section's stories are a part each (BSA-T03), with StoryID ids, after an
+// optional short lead-in with the section's own id, which the chapters
+// join to the first story (voice.Sections).
 type ScriptSection struct {
-	ID    string `json:"id"`    // the Facts section's id, or IntroID / OutroID
+	ID    string `json:"id"`    // the Facts section's id, a story's StoryID, or IntroID / OutroID
 	Title string `json:"title"` // the chapter's title
 	Text  string `json:"text"`  // what's said, plain text, no markup
 }
@@ -195,4 +207,65 @@ type Source interface {
 	// covers (midnight in the briefing's location). An error leaves the
 	// section out of the briefing (a warning), never fails it.
 	Fetch(ctx context.Context, sc SectionConfig, env *Env, covers time.Time) (Section, error)
+}
+
+// BSA-T03: one chapter per news story, so a skip says which story.
+
+// HasStories reports whether a section is said story by story: a news
+// section with items.
+func HasStories(sec Section) bool { return sec.Kind == KindNews && len(sec.Items) > 0 }
+
+// StoryID is the script id of a section's item i (0-based, the facts'
+// index): "<section id>#<i>".
+func StoryID(section string, i int) string { return section + "#" + strconv.Itoa(i) }
+
+// ParseStoryID is a StoryID's section and index; ok false for any other id.
+func ParseStoryID(id string) (section string, i int, ok bool) {
+	k := strings.LastIndexByte(id, '#')
+	if k <= 0 {
+		return "", 0, false
+	}
+	n, err := strconv.Atoi(id[k+1:])
+	if err != nil || n < 0 || strconv.Itoa(n) != id[k+1:] {
+		return "", 0, false
+	}
+	return id[:k], n, true
+}
+
+// Story is the section and item a StoryID names in f.
+func (f Facts) Story(id string) (Section, Item, bool) {
+	sid, i, ok := ParseStoryID(id)
+	if !ok {
+		return Section{}, Item{}, false
+	}
+	for _, sec := range f.Sections {
+		if sec.ID == sid && HasStories(sec) && i < len(sec.Items) {
+			return sec, sec.Items[i], true
+		}
+	}
+	return Section{}, Item{}, false
+}
+
+// MaxStoryTitle is the longest a story's chapter title is (bytes).
+const MaxStoryTitle = 60
+
+// StoryTitle is a story's chapter title: its headline, cut at a word to
+// MaxStoryTitle with an ellipsis.
+func StoryTitle(it Item) string {
+	t := it.Fields["title"]
+	if t == "" {
+		t = it.Text
+	}
+	t = strings.Join(strings.Fields(t), " ")
+	if len(t) <= MaxStoryTitle {
+		return t
+	}
+	cut := strings.LastIndexByte(t[:MaxStoryTitle-len("…")+1], ' ')
+	if cut < MaxStoryTitle/2 {
+		cut = MaxStoryTitle - len("…")
+		for cut > 0 && !utf8.RuneStart(t[cut]) {
+			cut--
+		}
+	}
+	return strings.TrimRight(t[:cut], " ,;:-–—") + "…"
 }

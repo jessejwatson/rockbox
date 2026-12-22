@@ -31,6 +31,7 @@ import (
 //	/Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.mp3   (the day it covers)
 //	/Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.chapters   one chapter a section (B1-T61)
 //	/Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.txt        the script's notes (B1-T59)
+//	/Podcasts/Daily Briefing/<YYYY-MM-DD> Daily Briefing.stories.json  the chapters that are news stories (BSA-T03)
 //
 // It's recorded in state.json (State.Briefing), and only those files are
 // ever changed: a new briefing replaces the one before (one on the card).
@@ -239,6 +240,7 @@ type briefingPlan struct {
 	log      *slog.Logger
 	ch       voice.Choice
 	sections []voice.Section
+	ids      []string // the sections' script ids
 	f        briefing.Facts
 	notes    string
 	covers   string // YYYY-MM-DD
@@ -257,9 +259,61 @@ func planBriefing(engines []voice.Engine, f briefing.Facts, sc briefing.Script, 
 	if ch.Warning != "" {
 		log.Warn("briefing: "+ch.Warning, "configured", vc.EngineName())
 	}
-	sections := voice.Sections(sc)
-	return &briefingPlan{log: log, ch: ch, sections: sections, f: f, notes: sc.Notes,
-		covers: f.Covers.Format("2006-01-02"), sum: briefingSum(ch, sections, sc.Notes)}, nil
+	sections, ids := voice.SectionsWithIDs(sc)
+	p := &briefingPlan{log: log, ch: ch, sections: sections, ids: ids, f: f, notes: sc.Notes, covers: f.Covers.Format("2006-01-02")}
+	from := make([]int, len(sections))
+	for i := range from {
+		from[i] = i
+	}
+	sum := sc.Notes
+	if st := p.stories(from); len(st) > 0 { // what they're about too (a briefing without stories keeps its sum)
+		b, _ := json.Marshal(st)
+		sum += "\x00" + string(b)
+	}
+	p.sum = briefingSum(ch, sections, sum)
+	return p, nil
+}
+
+// BriefingStory is one news story's chapter, in the episode's stories
+// sidecar (BSA-T03): what was said in it, for news learning to read with
+// the player's log (a skip of chapter N is a skip of that story).
+type BriefingStory struct {
+	Chapter    int      `json:"chapter"`              // its index in the .chapters file, from 0
+	Section    string   `json:"section"`              // the briefing section's id ("news-2")
+	Feed       string   `json:"feed"`                 // the feed's URL
+	Source     string   `json:"source,omitempty"`     // the feed's title
+	Title      string   `json:"title"`                // the headline, whole
+	URL        string   `json:"url,omitempty"`        // the article
+	Categories []string `json:"categories,omitempty"` // the item's RSS <category> values
+	Published  string   `json:"published,omitempty"`  // RFC 3339, if the feed says
+}
+
+// stories are the chapters that are news stories; from is each chapter's
+// index in p.sections (voice.Episode.ChapterSections).
+func (p *briefingPlan) stories(from []int) []BriefingStory {
+	var out []BriefingStory
+	for ch, i := range from {
+		if i < 0 || i >= len(p.ids) {
+			continue
+		}
+		sec, it, ok := p.f.Story(p.ids[i])
+		if !ok {
+			continue
+		}
+		out = append(out, BriefingStory{Chapter: ch, Section: sec.ID, Feed: sec.Feed, Source: it.Fields["source"],
+			Title: or(it.Fields["title"], it.Text), URL: it.URL, Categories: it.Categories, Published: it.Fields["published"]})
+	}
+	return out
+}
+
+// StoriesPath is the stories sidecar of the briefing episode at p: its
+// name with .stories.json for the audio extension ("" if too long).
+func StoriesPath(p string) string {
+	n := strings.TrimSuffix(p, path.Ext(p)) + ".stories.json"
+	if len(n) > MaxPath {
+		return ""
+	}
+	return n
 }
 
 // The files of a prepared dir, besides briefing.PreparedFile.
@@ -267,6 +321,7 @@ const (
 	preparedAudio    = "briefing.mp3"
 	preparedChapters = "briefing.chapters"
 	preparedNotes    = "briefing.txt"
+	preparedStories  = "briefing.stories.json"
 )
 
 // prepare speaks the plan into dir (briefing.Prepare's files), its
@@ -276,7 +331,7 @@ func (p *briefingPlan) prepare(ctx context.Context, dir string, now time.Time, p
 		return nil, err
 	}
 	// not ready until it's all there again
-	for _, n := range []string{briefing.PreparedFile, preparedChapters, preparedNotes} {
+	for _, n := range []string{briefing.PreparedFile, preparedChapters, preparedNotes, preparedStories} {
 		if err := os.Remove(filepath.Join(dir, n)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
@@ -302,6 +357,15 @@ func (p *briefingPlan) prepare(ctx context.Context, dir string, now time.Time, p
 	}
 	if len(ep.Chapters) > 1 {
 		if err := config.WriteAtomic(filepath.Join(dir, preparedChapters), []byte(podcast.ChaptersText(ep.Chapters)), 0o644); err != nil {
+			return nil, err
+		}
+	}
+	if st := p.stories(ep.ChapterSections); len(st) > 0 {
+		b, err := json.MarshalIndent(st, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		if err := config.WriteAtomic(filepath.Join(dir, preparedStories), append(b, '\n'), 0o644); err != nil {
 			return nil, err
 		}
 	}
@@ -374,12 +438,14 @@ func (s *Session) deliverBriefing(dir string) error {
 	if old != nil {
 		st.Cover = old.Cover
 	}
+	stories := "" // not in state.json: by the audio's name, like the others (StoriesPath)
 	for _, sc := range []struct {
 		from, to, what string
 		into           *string
 	}{
 		{preparedNotes, NotesPath(dest), "the show notes", &st.Notes},
 		{preparedChapters, ChaptersPath(dest), "the chapters", &st.Chapters},
+		{preparedStories, StoriesPath(dest), "the stories", &stories},
 	} {
 		b, err := os.ReadFile(filepath.Join(dir, sc.from))
 		if errors.Is(err, fs.ErrNotExist) || sc.to == "" {
@@ -400,10 +466,15 @@ func (s *Session) deliverBriefing(dir string) error {
 	s.State.Briefing = st
 	s.mu.Unlock()
 	if old != nil { // the one before, but not what this one just wrote
-		for _, p := range []string{old.Path, old.Notes, old.Chapters} {
-			if p != "" && p != st.Path && p != st.Notes && p != st.Chapters {
+		for _, p := range []string{old.Path, old.Notes, old.Chapters, StoriesPath(old.Path)} {
+			if p != "" && p != st.Path && p != st.Notes && p != st.Chapters && p != stories {
 				os.Remove(s.abs(p))
 			}
+		}
+	}
+	if p := StoriesPath(dest); stories == "" && p != "" && old != nil && old.Path == dest { // made again without stories: not the last one's
+		if err := os.Remove(s.abs(p)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			s.Log.Warn("briefing: an old stories sidecar wasn't removed", "path", p, "err", err)
 		}
 	}
 	s.Log.Info("briefing: on the card", "path", dest, "duration", (time.Duration(rec.DurationMS) * time.Millisecond).Round(time.Second).String(),

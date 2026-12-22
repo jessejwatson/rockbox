@@ -13,7 +13,8 @@ import (
 // available, and what the AI writer falls back to. It says each item's
 // Text (an empty new-on-card section is left out), then the section's
 // advice (Advise); it ignores Instruction and RelevantOnly (the AI
-// writer's), and for a summary it reads the article's first sentences.
+// writer's), and for a summary it reads the article's first sentences. A
+// news section is a lead-in (its title) and a part per story (BSA-T03).
 type TemplateWriter struct{}
 
 // SummarySentences are how many of an article's sentences the template
@@ -53,7 +54,14 @@ func (TemplateWriter) Write(ctx context.Context, f Facts, p Profile, o Options) 
 			text += " " + strings.Join(a, " ")
 		}
 		fmt.Fprintf(&notes, "\n%s\n", sec.Title)
-		s.Sections = append(s.Sections, ScriptSection{ID: sec.ID, Title: sec.Title, Text: text})
+		if HasStories(sec) {
+			s.Sections = append(s.Sections, ScriptSection{ID: sec.ID, Title: sec.Title, Text: sec.Title + "."})
+			for i, it := range sec.Items {
+				s.Sections = append(s.Sections, ScriptSection{ID: StoryID(sec.ID, i), Title: StoryTitle(it), Text: storyText(sec, it)})
+			}
+		} else {
+			s.Sections = append(s.Sections, ScriptSection{ID: sec.ID, Title: sec.Title, Text: text})
+		}
 		if len(sec.Items) == 0 {
 			fmt.Fprintf(&notes, "- %s\n", text)
 		}
@@ -111,13 +119,7 @@ func sectionText(sec Section, day string) string {
 			if i > 0 {
 				b.WriteString(" ")
 			}
-			switch sec.Mode {
-			case ModeSummary:
-				b.WriteString(it.Fields["title"] + ". ")
-				b.WriteString(firstSentences(or(it.Detail, it.Fields["sentence"]), SummarySentences))
-			default:
-				b.WriteString(strings.TrimSuffix(it.Text, ".") + ".")
-			}
+			b.WriteString(storyText(sec, it))
 		}
 	default:
 		for i, it := range sec.Items {
@@ -128,6 +130,14 @@ func sectionText(sec Section, day string) string {
 		}
 	}
 	return strings.TrimSpace(b.String())
+}
+
+// storyText is what's said of one news-like item, by the section's Mode.
+func storyText(sec Section, it Item) string {
+	if sec.Mode == ModeSummary {
+		return strings.TrimSpace(it.Fields["title"] + ". " + firstSentences(or(it.Detail, it.Fields["sentence"]), SummarySentences))
+	}
+	return strings.TrimSuffix(it.Text, ".") + "."
 }
 
 // firstSentences is a text's first n sentences.
