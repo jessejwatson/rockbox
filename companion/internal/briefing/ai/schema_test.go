@@ -202,7 +202,7 @@ func TestProvidersGetTheSchema(t *testing.T) {
 func TestWriteObjectShape(t *testing.T) {
 	f, p := testFacts()
 	reply, _ := json.Marshal(map[string]string{"intro": "Good morning.", "weather": goodWeather, "calendar": goodCalendar,
-		"news#0": "The Reserve Bank held rates.", "news#1": goodM1, "outro": "That's all."})
+		"news#0": "The Reserve Bank left the cash rate at 3.85 per cent on Tuesday.", "news#1": goodM1, "outro": "That's all."})
 	fp := &fakeProvider{replies: []string{string(reply)}}
 	s, err := newTestWriter(fp, Settings{MaxArticles: 0}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
 	if err != nil {

@@ -385,3 +385,19 @@ func TestLearnedComfortChangesAdvice(t *testing.T) {
 		t.Errorf("advice before learning %q, after two too-warm %q (jacket now below 16)", before, after)
 	}
 }
+
+// Event-weather advice is required (BSA-T16), said by what to take in
+// any of its words.
+func TestEventAdviceRequired(t *testing.T) {
+	f := adviceFacts(with(map[int]wx{12: {31, 50, 7}}), "", ev("Fete", 12, 30, 13, 0, ""))
+	for _, a := range Advise(f, Profile{}, Comfort{}, evening) {
+		if a.Kind != AdviceEvent {
+			continue
+		}
+		if !a.Required || !reflect.DeepEqual(a.Says, []string{"umbrella|jacket|raincoat|poncho|rain gear", "water|drink", "sunscreen|sunblock|sun cream|hat"}) {
+			t.Errorf("%+v", a)
+		}
+		return
+	}
+	t.Error("no event advice")
+}

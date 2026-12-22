@@ -4992,6 +4992,26 @@ none. Now:
   wrote the news in one entry rather than per story twice, so both stories fell back. That's why the fallback uses
   the summary.
 
+**Filling in what's left out** (BSA-T16). After T12 and T15 the stories came through. But in run after run, phi4-mini
+left the commute advice out of the weather twice, so the whole weather section went to the template. It also often
+dropped the soccer umbrella (not required then) and sometimes said a summary-mode story as its headline alone. So a
+piece the model leaves out no longer costs it the section. Each "left out" problem carries its own `Fill`, text
+that's already a fact:
+
+| Problem | Fill |
+|---------|------|
+| `KindAdvice`: required advice not said (the rain window, the commute, and now an event's weather) | the advice's own sentence (`Advice.Text`) |
+| `KindEvent`: a calendar event not named | the event's item text ("Staff meeting, 08:30 to 09:15, Library.") |
+| `KindShort`: a summary-mode story that's only its headline (`onlyHeadline`: one sentence naming the title, at most two words more) | its checked summary, else the article's first sentences (`brief`) |
+
+They're still asked for by name in the retry. After the retry, a section with only these problems keeps the model's
+text, with each `Fill` added once, in order, as sentences after it (`fill`). It's logged as "filled in what the model
+left out", with each section and kind. Only a section with a problem without a fill (a wrong fact, a story too long,
+a travel word or advice in the intro or outro), or one left out entirely, takes the template's. Event-weather advice
+is now `Required`. Its `Says` are what to take, in any of its words (`umbrella|jacket|raincoat…`, `water|drink`,
+`sunscreen|…|hat`; `saysValue` takes `a|b` as either). It isn't required in a calendar section that may choose its
+events. `TestRealOllama`'s table has a *filled* column.
+
 **Intro and outro.** The same run ended "Drive safely home, Sam." to someone who bikes. The prompt now says the intro
 and outro are only a greeting and a goodbye: no advice, and nothing about how they travel or how their day will go.
 The check (`KindTravel`) finds a word for a way of travelling (*drive, traffic, bike, train, bus, tram, ferry,

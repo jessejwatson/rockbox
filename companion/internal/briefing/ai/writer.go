@@ -106,7 +106,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	probs, words := check(src, first, free)
 	probs = append(probs, missing(f, first)...)
 	probs = append(probs, unsaid(f, advice, first, now)...)
-	probs = append(probs, shapeProblems(f, p, first)...)
+	probs = append(probs, shapeProblems(f, p, first, summaries)...)
 	final := first
 	if len(probs) > 0 || words > maxWords {
 		w.log().Info("briefing: the AI writer's script failed the check; asking again", "model", prov.Name(), "problems", fmt.Sprint(probs), "words", words)
@@ -124,7 +124,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 			probs, words = check(src, second, free)
 			probs = append(probs, missing(f, second)...)
 			probs = append(probs, unsaid(f, advice, second, now)...)
-			probs = append(probs, shapeProblems(f, p, second)...)
+			probs = append(probs, shapeProblems(f, p, second, summaries)...)
 		case ctx.Err() != nil:
 			return briefing.Script{}, err
 		default:
@@ -132,9 +132,17 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 		}
 	}
 
-	// Sections still wrong: the template's text for them.
+	// Sections still wrong: the template's text for them. A piece still
+	// left out (a problem with a Fill) is added to the model's text
+	// instead (BSA-T16): only what the model got wrong, or a section left
+	// out, takes the template's.
 	bad := map[string]bool{}
+	fills := map[string][]Problem{}
 	for _, p := range probs {
+		if p.Fill != "" {
+			fills[p.Section] = append(fills[p.Section], p)
+			continue
+		}
 		bad[p.Section] = true
 	}
 	for _, s := range f.Sections { // stories all the template's: its lead-in too, if the model gave none
@@ -186,14 +194,29 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 				}
 			}
 		}
+		if !bad[id] && ok {
+			s.Text = fill(s.Text, fills[id])
+		}
 		out.Sections = append(out.Sections, s)
+	}
+	if n := filled(fills, bad); n > 0 {
+		var what []string
+		for _, id := range order(f) {
+			if bad[id] {
+				continue
+			}
+			for _, p := range fills[id] {
+				what = append(what, p.Section+": "+p.Kind)
+			}
+		}
+		w.log().Info("briefing: filled in what the model left out", "model", prov.Name(), "filled", what)
 	}
 	if words > maxWords {
 		out.Sections = capWords(out.Sections, maxWords, free)
 		w.log().Warn("briefing: the AI writer's script was over the length cap; cut", "words", words, "max", maxWords)
 	}
 	out.Notes = notes(f, out)
-	w.log().Info("briefing: AI writer done", "model", prov.Name(), "took", time.Since(start).Round(100*time.Millisecond), "words", countWords(out.Sections), "template_sections", len(bad))
+	w.log().Info("briefing: AI writer done", "model", prov.Name(), "took", time.Since(start).Round(100*time.Millisecond), "words", countWords(out.Sections), "template_sections", len(bad), "filled", filled(fills, bad))
 	return out, nil
 }
 

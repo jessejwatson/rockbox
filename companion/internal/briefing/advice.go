@@ -28,13 +28,13 @@ type Advice struct {
 	// Fields are its values ("rain_peak_pct": "80"), facts for the AI
 	// writer's fact check like an Item's.
 	Fields map[string]string `json:"fields,omitempty"`
-	// Required advice must be said (BSA-T10): the rain window and the
-	// commute. The AI writer's check asks again for a section whose text
+	// Required advice must be said (BSA-T10): the rain window, the
+	// commute, and an event's weather (BSA-T16). The AI writer's check asks again for a section whose text
 	// leaves it out, then has the template say that section.
 	Required bool `json:"required,omitempty"`
 	// Says are the values that show the advice was said, from Fields
 	// ("15:00", "80"): a time is found however it's written ("3 pm"), a
-	// number as a number.
+	// number as a number, words in any case; "a|b" is either.
 	Says []string `json:"says,omitempty"`
 }
 
@@ -402,6 +402,13 @@ func eventsOf(s Section, past func(time.Time) bool) []event {
 	return out
 }
 
+// takeWords are the ways of saying what to take, for Advice.Says.
+var takeWords = map[string]string{
+	"umbrella":  "umbrella|jacket|raincoat|poncho|rain gear",
+	"water":     "water|drink",
+	"sunscreen": "sunscreen|sunblock|sun cream|hat",
+}
+
 // online: an event with nowhere to go to (no weather advice for it).
 var online = regexp.MustCompile(`(?i)zoom|teams|meet\.google|online|webex|https?://`)
 
@@ -439,7 +446,12 @@ func eventWeather(sec string, e event, hrs []hour, c Comfort) (Advice, bool) {
 		return Advice{}, false
 	}
 	text := fmt.Sprintf("%s at %s: %s, so take %s.", e.title, Spoken(e.start), list(facts), list(take))
-	return Advice{Section: sec, Kind: AdviceEvent, Text: text, Fields: f}, true
+	// required (BSA-T16): said when what to take is, in any of its words
+	var says []string
+	for _, t := range take {
+		says = append(says, takeWords[t[strings.LastIndexByte(t, ' ')+1:]])
+	}
+	return Advice{Section: sec, Kind: AdviceEvent, Text: text, Fields: f, Required: true, Says: says}, true
 }
 
 // freeUntil: the morning free before a first event at FreeFromHour or later.

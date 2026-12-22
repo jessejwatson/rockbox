@@ -131,7 +131,7 @@ func TestShapeProblems(t *testing.T) {
 		{ID: "outro", Text: "Drive safely home, Sam. Don't forget to stay hydrated."},
 	}
 	var got []string
-	for _, pr := range shapeProblems(f, p, secs) {
+	for _, pr := range shapeProblems(f, p, secs, nil) {
 		got = append(got, pr.String())
 	}
 	want := []string{"the story news#1 is 5 sentences, longer than its mode allows",

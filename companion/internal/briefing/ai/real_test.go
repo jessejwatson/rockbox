@@ -69,7 +69,7 @@ func TestRealOllama(t *testing.T) {
 				t.Errorf("%s %s: %v", model, run, err)
 				continue
 			}
-			retries, template, calls, tokens := 0, 0, 0, 0
+			retries, template, calls, tokens, filled := 0, 0, 0, 0, 0
 			stories := map[string]bool{}
 			var gen time.Duration
 			for l := range strings.Lines(logs.String()) {
@@ -87,6 +87,9 @@ func TestRealOllama(t *testing.T) {
 							template++
 						}
 					}
+				case msg == "briefing: filled in what the model left out": // BSA-T16
+					f, _ := e["filled"].([]any)
+					filled += len(f)
 				case msg == "briefing: AI reply":
 					calls++
 					n, _ := e["tokens"].(float64)
@@ -103,12 +106,12 @@ func TestRealOllama(t *testing.T) {
 			if gen > 0 {
 				tps = float64(tokens) / gen.Seconds()
 			}
-			rows = append(rows, fmt.Sprintf("| %s | %s | %.0f s | %d | %d | %.1f | %d | %d | %d | %d |", model, run, took.Seconds(), calls, tokens, tps, words, retries, template, len(stories)))
+			rows = append(rows, fmt.Sprintf("| %s | %s | %.0f s | %d | %d | %.1f | %d | %d | %d | %d | %d |", model, run, took.Seconds(), calls, tokens, tps, words, retries, template, len(stories), filled))
 			if out != "" {
 				name := strings.NewReplacer(":", "_", "/", "_").Replace(model) + "-" + run + ".txt"
 				os.WriteFile(filepath.Join(out, name), []byte(s.Text()+"\n\n-- "+s.Writer+"\n"+logs.String()), 0o644)
 			}
 		}
 	}
-	t.Log("\n| model | run | took | calls | tokens out | tokens/s | words | retries | template sections | story fallbacks |\n|---|---|---|---|---|---|---|---|---|---|\n" + strings.Join(rows, "\n"))
+	t.Log("\n| model | run | took | calls | tokens out | tokens/s | words | retries | template sections | story fallbacks | filled |\n|---|---|---|---|---|---|---|---|---|---|---|\n" + strings.Join(rows, "\n"))
 }
