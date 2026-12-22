@@ -91,6 +91,25 @@ func TestComfortManualWins(t *testing.T) {
 	}
 }
 
+// briefing.Comfort's other keys, set on BSA-T09's screen, reach Advise as
+// they are; with none, the defaults.
+func TestComfortOtherKeys(t *testing.T) {
+	p := New()
+	if c := ComfortOf(p, ct0); c != (Comfort{}) {
+		t.Errorf("empty: %+v, want zero (the defaults)", c)
+	}
+	p.Comfort.Manual(KeyLayersSwing, 8, ct0)
+	p.Comfort.Manual(KeyUVHighAt, 4, ct0)
+	p.Comfort.Manual(KeyRainPct, 60, ct0)
+	c := ComfortOf(p, ct0)
+	if c.LayersSwingC != 8 || c.UVHighAt != 4 || c.RainPct != 60 {
+		t.Errorf("ComfortOf: %+v", c)
+	}
+	if c.JacketBelowC != 0 || c.HotAtC != 0 {
+		t.Errorf("unset jacket/hot: %+v, want zero", c)
+	}
+}
+
 func TestComfortLastAnswerPerDay(t *testing.T) {
 	p := New()
 	learnAnswers(t, p, answer("2026-12-22", TooCold), answer("2026-12-22", TooWarm))

@@ -22,6 +22,14 @@ const (
 	KeyHotAt       = "hot_at_c"
 )
 
+// briefing.Comfort's other keys, with the same names (BSA-T09's screen
+// can set them). Nothing learns them; a value there is used as it is.
+const (
+	KeyLayersSwing = "layers_swing_c"
+	KeyUVHighAt    = "uv_high_at"
+	KeyRainPct     = "rain_pct"
+)
+
 // ComfortStep is how far one answer moves a temperature, in °C.
 const ComfortStep = 1.0
 
@@ -151,7 +159,16 @@ func ComfortOf(p *Preferences, now time.Time) Comfort {
 		}
 		return clamp(sc.Value, lo, hi)
 	}
+	asSet := func(key string) float64 {
+		if sc, ok := p.Comfort[key]; ok && sc != nil && sc.Value > 0 {
+			return sc.Value
+		}
+		return 0 // the default
+	}
 	c.JacketBelowC = get(KeyJacketBelow, JacketMin, JacketMax)
 	c.HotAtC = get(KeyHotAt, HotMin, HotMax)
+	c.LayersSwingC = asSet(KeyLayersSwing)
+	c.UVHighAt = asSet(KeyUVHighAt)
+	c.RainPct = asSet(KeyRainPct)
 	return c
 }
