@@ -1215,11 +1215,15 @@ kept, and the sync says so. See *The newest change wins (USA-T12)* under the kno
   - `appearance`: light, dark or auto.
   - `appearance light from` / `appearance dark from`: 0–1410, in steps of 30.
   - `jump letter`: on or off.
+  - `bluetooth`: on or off (B-T12; in a firmware with Bluetooth, betas for now; one without it refuses it as unknown).
+    Only the switch: pairing keys (`/.quaver/bluetooth/`) never leave the player, and no sync reads or copies them.
   - `quaver eq preset`: flat, bass, treble or vocal from the Mac; `custom` is shown but not sent.
   - `quaver sleep timer`: 0–43200 (seconds, B1-T26; it was minutes, 0–120).
 - **Stock Rockbox settings by name**, with their values where the source lists them: choices, ranges and colours.
   The list is `companion/internal/devsettings/stock_gen.go`. `tools/quaver-settings-list.py [build dir]` generates
-  it from `apps/settings_list.c`, run through the erosqnative build's preprocessor so its `#if`s match the H2.
+  it from `apps/settings_list.c`, run through the erosqnative build's preprocessor so its `#if`s match the H2. That
+  build has to be configured with Bluetooth (`--quaver-bluetooth`, as betas are, B-T12), or the list loses
+  `bluetooth`.
   Re-run it after changing settings, and `go test ./internal/devsettings` checks the companion's Settings screen
   against it.
 - **Sound ranges:** the H2's sound ranges (Volume −74 to −2 dB in steps of 2, Bass and Treble ±24, Balance ±100)

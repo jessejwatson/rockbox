@@ -50,6 +50,13 @@ Every release has three assets:
 
 The firmware's `.rockbox/quaver.version` reads `<v>+<git short hash>`.
 
+**Bluetooth (B-T12).** Betas, and the build of every other branch, are built with `-DQUAVER_BLUETOOTH`. The workflow
+sets `QUAVER_EXTRA_DEFINES` for every branch except `quaver`, so a feature branch tests what a beta ships. Their zip
+then also has `.rockbox/bluetooth/`: the controller's `.hcd` patch, its licence and a README. On the player it's off
+until turned on (*Settings → Bluetooth*). Stables don't have it yet. Once the device test has passed, removing the
+condition on `env.STABLE_BRANCH` in the two `QUAVER_EXTRA_DEFINES` lines of `release.yaml` turns it on there too. A
+`test/*` branch's `tools/quaver-build-defines` adds its own defines on top.
+
 ## What a run does
 
 A run has four jobs: **build**, then **publish**, then **tap** and (stable only) **bump**.
@@ -399,5 +406,6 @@ lost):
 ## Building locally
 
 `tools/quaver-release.sh <version>` produces the same `dist/` on any machine with the toolchain (see
-[BUILDING.md](BUILDING.md)). `tools/quaver-version.txt` is only the fallback version for a plain `make zip`. CI always
+[BUILDING.md](BUILDING.md)). For a beta's firmware, with Bluetooth, run it as
+`QUAVER_EXTRA_DEFINES=-DQUAVER_BLUETOOTH tools/quaver-release.sh <version>`. `tools/quaver-version.txt` is only the fallback version for a plain `make zip`. CI always
 passes the version explicitly.

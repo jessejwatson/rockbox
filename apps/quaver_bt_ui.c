@@ -32,6 +32,7 @@
 #include "misc.h"
 #include "splash.h"
 #include "gui/list.h"
+#include "screen_access.h"
 #include "gui/yesno.h"
 #include "root_menu.h"
 #include "string-extra.h"
@@ -567,9 +568,20 @@ static int row_action(int action, struct gui_synclist *l)
         }
         case ACTION_NONE:                       /* four times a second */
         case ACTION_REDRAW:
-            events_show();
             ui.dots = (ui.dots + 1) % 4;
             refresh(l);
+            if (ev_count)
+            {
+                /* B-T12: the rows on the screen first, then the toast
+                 * over them. The toast updates only its own strip, so a
+                 * row drawn but not yet shown stays "Pairing…" above
+                 * "Connected to …" until the toast has gone */
+                gui_synclist_draw(l);
+                FOR_NB_SCREENS(i)
+                    screens[i].update();
+                events_show();
+                refresh(l);                     /* what a question changed */
+            }
             return ACTION_REDRAW;
     }
     return action;

@@ -51,13 +51,13 @@ if [ ! -f Makefile ]; then
     "$ROOT/tools/configure" --target=erosqnative --type=n >/dev/null
 fi
 grep -q 'erosqnative' Makefile || { echo "$BUILD is not an erosqnative build" >&2; exit 1; }
-# Extra defines for a feature still in development (B-T01), e.g.
-# -DQUAVER_BLUETOOTH: from QUAVER_EXTRA_DEFINES, or the file
-# tools/quaver-build-defines, which only a test/* branch carries. Added to
-# the build directory's EXTRA_DEFINES once.
+# Extra defines (B-T01): QUAVER_EXTRA_DEFINES (CI sets -DQUAVER_BLUETOOTH
+# for every branch but the stable one, B-T12), and the file
+# tools/quaver-build-defines, which only a test/* branch carries: both,
+# each added to the build directory's EXTRA_DEFINES once.
 EXTRA=${QUAVER_EXTRA_DEFINES:-}
-if [ -z "$EXTRA" ] && [ -f "$ROOT/tools/quaver-build-defines" ]; then
-    EXTRA=$(grep -v '^#' "$ROOT/tools/quaver-build-defines" | tr '\n' ' ')
+if [ -f "$ROOT/tools/quaver-build-defines" ]; then
+    EXTRA="$EXTRA $(grep -v '^#' "$ROOT/tools/quaver-build-defines" | tr '\n' ' ')"
 fi
 for d in $EXTRA; do
     case "$d" in -D[A-Za-z_]*) ;; *) echo "bad define '$d'" >&2; exit 1 ;; esac
@@ -92,6 +92,13 @@ for f in .rockbox/quaver.version .rockbox/rockbox.erosq $themes .rockbox/fonts/1
          .rockbox/tagnavi.config; do
     printf '%s\n' "$names" | grep -qx "$f" || { echo "rockbox.zip is missing $f" >&2; exit 1; }
 done
+# a build with Bluetooth (betas, B-T12) ships the controller's patch and its licence
+if grep -q '^export EXTRA_DEFINES=.*-DQUAVER_BLUETOOTH' Makefile; then
+    for f in .rockbox/bluetooth/BCM43430A1.hcd .rockbox/bluetooth/LICENCE.cypress.txt; do
+        printf '%s\n' "$names" | grep -qx "$f" || { echo "rockbox.zip is missing $f (a Bluetooth build)" >&2; exit 1; }
+    done
+    echo "Bluetooth: on (.rockbox/bluetooth/ in the zip)"
+fi
 unzip -p rockbox.zip .rockbox/tagnavi.config | grep -q "Quaver database views" \
     || { echo "rockbox.zip has the upstream tagnavi.config, not Quaver's" >&2; exit 1; }
 echo "quaver.version: $(unzip -p rockbox.zip .rockbox/quaver.version)"
