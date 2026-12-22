@@ -427,9 +427,11 @@ B-T02's Settings → Bluetooth API. Built with `QUAVER_BLUETOOTH`; normal builds
 
 The stack's lifecycle (Pam's `quaver_bt.c`, B-T04) calls `quaver_bt_devices_start()` once the stack is up, and
 `quaver_bt_devices_stop()` before it goes down. Off leaves nothing running: the thread stopped, the found devices
-dropped, and nothing allocated. Until `quaver_bt.c` has `quaver_bt_power()`, a marked stopgap section at the end of
-`quaver_bt_devices.c` does it on the player. A short worker thread runs `quaver_bt_stack_on()` and then the manager, or
-the reverse, while the screen shows turning on or off. Turning on at boot stays B-T04's.
+dropped, and nothing allocated. On the player, `quaver_bt_power()` (in `quaver_bt.c`, B-T04) saves the setting and a
+short worker thread runs `quaver_bt_stack_on()` and then the manager, or the reverse, while the screen shows turning on
+or off. Turning off with the sound on Bluetooth first pauses it and sends it back to the socket, as a disconnect does.
+A stack that's BUSY (a database commit holds the memory) is tried again every 5 s, for up to ten minutes, while it's
+still meant to be on. At start, `quaver_bt_init()` turns it on if the setting is on. The simulator keeps its fakes.
 
 **From Bluedroid's events to the manager's:**
 - *Connected* means A2DP open.
