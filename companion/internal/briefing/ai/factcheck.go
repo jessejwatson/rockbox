@@ -32,6 +32,10 @@ func (p Problem) String() string {
 		where = " (in " + p.Section + ")"
 	}
 	switch p.Kind {
+	case KindLong:
+		return fmt.Sprintf("the story %s is %s sentences, longer than its mode allows", p.Section, p.Value)
+	case KindTravel:
+		return fmt.Sprintf("%q in the %s assumes how they travel", p.Value, p.Section)
 	case KindMissing:
 		if _, _, story := briefing.ParseStoryID(p.Section); story {
 			return fmt.Sprintf("the story %s is missing", p.Section)

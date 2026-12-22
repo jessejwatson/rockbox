@@ -135,13 +135,14 @@ func sectionText(sec Section, day string) string {
 // storyText is what's said of one news-like item, by the section's Mode.
 func storyText(sec Section, it Item) string {
 	if sec.Mode == ModeSummary {
-		return strings.TrimSpace(it.Fields["title"] + ". " + firstSentences(or(it.Detail, it.Fields["sentence"]), SummarySentences))
+		return strings.TrimSpace(it.Fields["title"] + ". " + FirstSentences(or(it.Detail, it.Fields["sentence"]), SummarySentences))
 	}
 	return strings.TrimSuffix(it.Text, ".") + "."
 }
 
-// firstSentences is a text's first n sentences.
-func firstSentences(t string, n int) string {
+// FirstSentences is a text's first n sentences (BSA-T12: exported for the
+// AI writer's summaries).
+func FirstSentences(t string, n int) string {
 	t = strings.Join(strings.Fields(t), " ")
 	var out []string
 	for i := 0; i < n && t != ""; i++ {
