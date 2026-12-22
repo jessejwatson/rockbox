@@ -1,0 +1,3 @@
+# test/bt-phase1 only (B-T11): the defines tools/quaver-release.sh adds to the
+# build. Bluetooth phase 1 for the user's device test. Never merged.
+-DQUAVER_BLUETOOTH
