@@ -4968,6 +4968,82 @@ line there, so it starts from the beginning, and the firmware drops the old line
 as the last name in the folder, so it needs no change. Numbers aren't used again that day: the old line may still be
 there.
 
+## Briefing: learning
+
+*BSA-T05: the base the learning tasks build on. News (BSA-T06), comfort (BSA-T07) and music (BSA-T08) each add a learner
+to it; none of them edits the sync.* Package `companion/internal/briefing/learn`.
+
+**The briefing log** (`/.quaver/briefing-log.txt`, written by the player, BSA-T04). It's UTF-8 and starts with
+`# quaver briefing log 1`, then one line per event, its fields separated by a tab. Times are unix seconds (UTC), when the
+line was written; durations are whole milliseconds.
+
+| Kind | Fields after the kind | How it was left |
+| --- | --- | --- |
+| `chapter` (a Daily Briefing chapter) | time, episode file name (no folder), chapter index from 0, listened ms, chapter length ms, how | `end`, `skip`, `back`, `stop` |
+| `track` (from `/.quaver/briefing-next.m3u8`) | time, card path from the root (`/Music/…`), played ms, length ms, how | `end`, `skip`, `stop` |
+| `clothing` (BSA-T07's question) | time, the day the advice was for (`YYYY-MM-DD`), answer | `too-warm`, `right`, `too-cold` |
+
+For example: `chapter⇥1766436612⇥2026-12-23 Daily Briefing.mp3⇥4⇥2310⇥41870⇥skip`. Fields after the known ones are
+passed over, so a later player can add some. The player keeps the file under about 64 KiB by dropping its oldest
+half, so after a cut it may start without its header; that's read as usual.
+- `ReadLog(mount)` reads it.
+  - No file is an empty log.
+  - Blank lines and `#` comments are passed over.
+  - A line of an unknown kind, or one its kind can't parse, is skipped and counted. A newer companion's kinds don't
+    stop an older one.
+  - Only whole lines are read: a last line without its newline is one the player was cut off writing, and it waits.
+  - A header with a newer version (`# quaver briefing log 2`) reads nothing and is left alone.
+- `Log.Mount` is the card it was read from, for a learner's own lookups (the episode's stories, the after pick's tags).
+- `Consume(mount, log, kinds…)` takes out the lines of the kinds learned from, after learning.
+  - Those lines go, bad ones of those kinds too, along with blank lines and comments.
+  - Every other line stays for a learner still to come: a kind no learner reads yet, or one a later player added. So
+    when the player starts logging before a learner exists, those first days aren't lost.
+  - Anything written after the read is kept, and the header is put back first.
+  - It writes safely (a temporary file, then a rename).
+
+**The preferences** (`/.quaver/preferences.json`). They're on the card, because the player is the master copy: every
+computer that syncs it learns into the same file.
+
+```json
+{
+  "version": 1,
+  "news":    {"scores": {"science": {"value": 2.4, "n": 5, "updated": "2026-12-20T07:12:00Z", "reason": "listened to the end"}}},
+  "comfort": {"jacket_below_c": {"value": 14, "n": 3, "updated": "…", "reason": "too cold at 15"},
+              "layers_swing_c": {"value": 8, "n": 1, "updated": "…"}},
+  "music":   {"scores": {"…": {"value": 1, "n": 1, "updated": "…"}}},
+  "seen_stories": ["…"]
+}
+```
+
+- **A score** is `{value, n, updated, reason, manual}`: what was learned, how many times, when, and the last reason (for
+  the TUI's "What Quaver has learned", BSA-T09).
+- **Bump(key, delta, reason, now)** learns a liking. The old value fades first, halving every `HalfLife` (30 days) since
+  it was updated; then the delta is added.
+- **Set(key, value, reason, now)** learns a value that doesn't fade towards zero, such as a comfort temperature.
+- **Manual(key, value, now)** is the person's own choice. Learning never changes it (Bump and Set leave it and return
+  false), and it doesn't fade. Unset forgets one key.
+- **Reset(section)**: `news`, `comfort`, `music`, `seen_stories` or `all`, manual values included.
+- **Fields a newer companion added** are kept when an older one saves.
+- **A damaged file** (not JSON, wrong types, no version) is kept as `preferences.json.bak`, and learning starts afresh.
+  The sync logs a warning.
+- **A newer version** is never written over: learning skips that sync.
+
+**The hook.** A learner is `func(log *Log, p *Preferences, now time.Time) error`. It's registered with
+`learn.Register(name, fn, kinds…)`, from its package's `init`, with the kinds of line it reads (`learn.KindChapter`,
+`KindTrack`, `KindClothing`); learners run in name order. The sync runs `learn.Run` once
+per sync, at the start of the Daily Briefing's step (`sync/briefinglearn.go`), so the next briefing is made from what
+was just learned. It isn't run in a dry run, and a resumed sync doesn't run it again (`Session.learned`). The order
+makes a sync cut short learn each entry once and lose none:
+1. read the log and the preferences;
+2. run every learner. An error or a panic is logged, and the others still run;
+3. save the preferences;
+4. only then, take the lines of the kinds the learners read out of the log.
+
+- **No learner registered:** nothing is read or emptied, and the log waits for the first one.
+- **A kind no learner reads:** its lines stay in the log until one does.
+- **The save fails:** the log is kept, to learn from at the next sync.
+- **It never fails the sync:** a problem is a warning in the sync's log.
+
 ## Companion: the sync's progress (DB-T15)
 
 Before DB-T15 the player's percentage was the downloads' bytes, so it sat at 100% through the Daily Briefing, which
