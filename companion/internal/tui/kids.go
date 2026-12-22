@@ -191,7 +191,7 @@ func (s *kidsScreen) rows(m *Model) []brow {
 		{"Allowed music", "Artists", kids.Artist},
 		{"Allowed podcasts", "Shows", kids.Podcast},
 		{"Allowed sounds", "Sounds", kids.Sound},
-		{"Allowed sounds", "Mixes", kids.Mix}, // SM-T10: saved on the player
+		{"Allowed mixes", "Mixes", kids.Mix}, // SM-T10: saved on the player
 	} {
 		rs = append(rs, brow{group: g.group, label: g.label, value: func() string {
 			if g.kind == kids.Sound && k.AllowsSound(kids.AllSounds) {

@@ -5852,7 +5852,7 @@ On the player they're `QUAVER_KIDS_MIX` and `QUAVER_KIDS_MIXES` (`kind_words` "m
 `/.quaver/mixes.cfg`: the name field only, with its escapes. So `Available` lists the saved mixes, `quaver kids allow
 mix` matches against them, and kids.cfg leaves out a mix that isn't saved (`OnCard`). That's how a deleted or renamed
 mix drops out without an error. The companion keeps it, so it comes back if the name does. The CLI also takes `allow
-mixes` / `remove mixes`. The terminal UI's Kids Mode screen has a *Mixes* row under *Allowed sounds*, with *All mixes*
+mixes` / `remove mixes`. The terminal UI's Kids Mode screen has an *Allowed mixes* row, with *All mixes*
 and the mixes saved on the plugged-in cards. It uses the same picker as *Sounds* (`allPicker`), without this
 computer's own sounds. Mixes sync both ways like every other item (`cardsettings`, by key `mix:<name>`).
 

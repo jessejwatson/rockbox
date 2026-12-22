@@ -437,7 +437,7 @@ func TestKidsMixes(t *testing.T) {
 	os.WriteFile(filepath.Join(f.card, ".quaver", kids.MixesFile),
 		[]byte("# Quaver mixes\nRainy Cabin|01 Fire.flac:60\nNight Train|01 Fire.flac:20\n"), 0o644)
 	kidsRow(t, m, "Mixes")
-	contains(t, plain(m.View()), "Allowed sounds", "Mixes")
+	contains(t, plain(m.View()), "Allowed mixes", "Mixes")
 	bpress(t, m, "enter")
 	v := plain(m.View())
 	contains(t, v, "0 allowed of 2", "[ ] All mixes  also those saved later", "[ ] Night Train", "[ ] Rainy Cabin")

@@ -1802,7 +1802,7 @@ is saved as you make it, and the player gets it at the next sync.
 - **Allowed sounds:** *Sounds* lists the sounds on the card and those this
   computer could put there (see "Sounds"). *All sounds* also allows the ones
   added later; untick one sound, and the others stay allowed one by one.
-- **Mixes** (under *Allowed sounds*) lists the Sound Mixes saved on the card: they're made on the player, so plug it
+- **Allowed mixes:** *Mixes* lists the Sound Mixes saved on the card: they're made on the player, so plug it
   in to see them. *All mixes* also allows those saved later; untick one mix, and the others stay allowed one by one.
 - **PIN:** *Set PIN* (or *Change PIN*) asks for it twice, and doesn't show it.
   Without a PIN, Kids Mode can't be turned on.
