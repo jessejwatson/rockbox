@@ -99,7 +99,11 @@ func briefingLearnedCmd(w io.Writer, args []string) error {
 		fmt.Fprintf(w, "The card's preferences.json was damaged (%v): it's kept as preferences.json.bak, and learning starts afresh.\n\n", recovered)
 	}
 	if section == "" {
-		showLearned(w, p, mount)
+		cfg, err := briefingLoad() // for the feeds' titles; without it, their hosts
+		if err != nil {
+			cfg = nil
+		}
+		showLearned(w, p, mount, learnedView(cfg))
 		return nil
 	}
 	if err := p.Reset(section); err != nil {
@@ -128,19 +132,28 @@ func learnedTitle(section string) string {
 	return section
 }
 
-// learnedDefaults are the briefing's own comfort temperatures, shown
-// until one is learned or set.
-func learnedDefaults() map[string]float64 {
+// learnedView is how the lines are shown: the briefing's own comfort
+// temperatures until one is learned or set, and each news feed's title
+// in briefing.yaml, by URL (a feed:<url> key, BSA-T06).
+func learnedView(cfg *briefing.Config) learn.View {
 	d := briefing.DefaultComfort()
-	return map[string]float64{"jacket_below_c": d.JacketBelowC, "layers_swing_c": d.LayersSwingC,
-		"hot_at_c": d.HotAtC, "uv_high_at": d.UVHighAt, "rain_pct": d.RainPct}
+	v := learn.View{ComfortDefaults: map[string]float64{"jacket_below_c": d.JacketBelowC, "layers_swing_c": d.LayersSwingC,
+		"hot_at_c": d.HotAtC, "uv_high_at": d.UVHighAt, "rain_pct": d.RainPct}, FeedNames: map[string]string{}}
+	if cfg != nil {
+		for _, sc := range cfg.Sections {
+			if sc.URL != "" && sc.Title != "" {
+				v.FeedNames[sc.URL] = sc.Title
+			}
+		}
+	}
+	return v
 }
 
-func showLearned(w io.Writer, p *learn.Preferences, mount string) {
+func showLearned(w io.Writer, p *learn.Preferences, mount string, view learn.View) {
 	fmt.Fprintf(w, "What Quaver has learned, from the card at %s:\n", mount)
 	for _, sec := range []string{learn.SectionNews, learn.SectionComfort, learn.SectionMusic} {
 		fmt.Fprintf(w, "\n%s\n", learnedTitle(sec))
-		lines := p.Lines(sec, briefingNow(), learnedDefaults())
+		lines := p.Lines(sec, briefingNow(), view)
 		if len(lines) == 0 {
 			fmt.Fprintln(w, "  nothing learned yet")
 		}

@@ -8,16 +8,29 @@ import (
 	"strings"
 	"testing"
 
+	"quaver/internal/briefing"
 	"quaver/internal/briefing/learn"
 )
 
-// learnedPrefs puts what the learners would have learned on the card.
+const (
+	abcFeed      = "https://www.abc.net.au/news/feed/51120/rss.xml" // titled in briefing.yaml
+	guardianFeed = "https://www.theguardian.com/au/rss"             // not: shown by its host
+)
+
+// learnedPrefs puts what the learners would have learned on the card, with
+// BSA-T06's news keys, BSA-T07's comfort and BSA-T08's music; and gives
+// the briefing a news feed with a title, by which its key is named.
 func learnedPrefs(t *testing.T, m *Model, card string) {
 	t.Helper()
+	if s, ok := m.top().(*briefingScreen); ok {
+		s.cfg.Sections = append(s.cfg.Sections, briefing.SectionConfig{ID: "abc", Kind: briefing.KindNews, Enabled: true,
+			Title: "ABC News", URL: abcFeed})
+	}
 	now := m.env.Now()
 	p := learn.New()
-	p.News.Bump("topic:crypto", -4, "skipped 9 of 10 crypto stories", now)
-	p.News.Bump("feed:ABC News", 2, "listened to 7 of 8 ABC News stories", now)
+	p.News.Bump("cat:crypto", -4, "skipped 9 of 10 crypto stories", now)
+	p.News.Bump("feed:"+abcFeed, 2, "listened to 7 of 8 stories from ABC News", now)
+	p.News.Bump("feed:"+guardianFeed, 1, "listened to 3 of 4 stories from The Guardian", now)
 	p.News.Bump("word:budget", 0.2, "", now) // neutral: not listed on the screen
 	p.Comfort.Set("jacket_below_c", 15, "too cold at 16", now)
 	p.Music.Bump("artist:Big Thief", 3, "played 3 of 3 after-briefing tracks by Big Thief to the end", now)
@@ -79,7 +92,8 @@ func TestLearnedLists(t *testing.T) {
 	for _, want := range []string{
 		"What Quaver has learned",
 		"learns only from the Daily Briefing and the music played after it",
-		"News", "ABC News (feed)", "liked  listened to 7 of 8 ABC News stories",
+		"News", "ABC News (feed)", "liked  listened to 7 of 8 stories from ABC News",
+		"theguardian.com (feed)",
 		"crypto (topic)", "skipped  skipped 9 of 10 crypto stories",
 		"… and 1 more, nearer neutral",
 		"Clothing", "A jacket below", "15 °C  too cold at 16", "Layers when the day swings by", "10 °C (the default)", "40% (the default)",
@@ -104,14 +118,14 @@ func TestLearnedListsTheTopAndBottomFew(t *testing.T) {
 	m, f := newBriefingModel(t)
 	p := learn.New()
 	for i := range 12 {
-		p.News.Bump(fmt.Sprintf("topic:liked%02d", i), float64(1+i), "", m.env.Now())
-		p.News.Bump(fmt.Sprintf("topic:skipped%02d", i), -float64(1+i), "", m.env.Now())
+		p.News.Bump(fmt.Sprintf("cat:liked%02d", i), float64(1+i), "", m.env.Now())
+		p.News.Bump(fmt.Sprintf("cat:skipped%02d", i), -float64(1+i), "", m.env.Now())
 	}
-	p.News.Manual("topic:mine", learn.ManualNeutral, m.env.Now())
+	p.News.Manual("word:mine", learn.ManualNeutral, m.env.Now())
 	p.Save(f.card)
 	openLearned(t, m)
 	v := plain(m.View())
-	for _, want := range []string{"liked11", "liked04", "skipped11", "skipped04", "mine (topic)", "neutral (set by you)", "… and 8 more"} {
+	for _, want := range []string{"liked11", "liked04", "skipped11", "skipped04", "“mine” (word)", "neutral (set by you)", "… and 8 more"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("no %q:\n%s", want, v)
 		}
@@ -146,7 +160,7 @@ func TestLearnedManualSetAndClear(t *testing.T) {
 
 	toLine(t, m, s, "crypto")
 	bpress(t, m, "l")
-	sc := cardPrefs(t, f.card).News["topic:crypto"]
+	sc := cardPrefs(t, f.card).News["cat:crypto"]
 	if sc == nil || !sc.Manual || sc.Value != learn.ManualLike {
 		t.Fatalf("liked: %+v", sc)
 	}
@@ -155,18 +169,18 @@ func TestLearnedManualSetAndClear(t *testing.T) {
 	}
 	// learning leaves it
 	p := cardPrefs(t, f.card)
-	if p.News.Bump("topic:crypto", -9, "skipped", m.env.Now()) {
+	if p.News.Bump("cat:crypto", -9, "skipped", m.env.Now()) {
 		t.Error("learning changed a line set on the screen")
 	}
 
 	toLine(t, m, s, "crypto")
 	bpress(t, m, "d")
-	if sc := cardPrefs(t, f.card).News["topic:crypto"]; sc.Value != learn.ManualDislike || !sc.Manual {
+	if sc := cardPrefs(t, f.card).News["cat:crypto"]; sc.Value != learn.ManualDislike || !sc.Manual {
 		t.Fatalf("disliked: %+v", sc)
 	}
 	toLine(t, m, s, "crypto")
 	bpress(t, m, "n")
-	if sc := cardPrefs(t, f.card).News["topic:crypto"]; sc.Value != learn.ManualNeutral || !sc.Manual {
+	if sc := cardPrefs(t, f.card).News["cat:crypto"]; sc.Value != learn.ManualNeutral || !sc.Manual {
 		t.Fatalf("neutral: %+v", sc)
 	}
 	if !strings.Contains(plain(m.View()), "neutral (set by you)") {
@@ -174,14 +188,14 @@ func TestLearnedManualSetAndClear(t *testing.T) {
 	}
 	toLine(t, m, s, "crypto")
 	bpress(t, m, "c")
-	if _, ok := cardPrefs(t, f.card).News["topic:crypto"]; ok {
+	if _, ok := cardPrefs(t, f.card).News["cat:crypto"]; ok {
 		t.Fatal("cleared, but still there")
 	}
 
 	// a learned line: nothing of yours to clear
 	toLine(t, m, s, "ABC News")
 	bpress(t, m, "c")
-	if cardPrefs(t, f.card).News["feed:ABC News"] == nil || !strings.Contains(plain(m.View()), "isn't set by you") {
+	if cardPrefs(t, f.card).News["feed:"+abcFeed] == nil || !strings.Contains(plain(m.View()), "isn't set by you") {
 		t.Error("clearing a learned line")
 	}
 	// music the same way
@@ -249,7 +263,7 @@ func TestLearnedResetsAsk(t *testing.T) {
 		t.Fatal(plain(m.View()))
 	}
 	bpress(t, m, "n")
-	if p := cardPrefs(t, f.card); len(p.News) != 3 || !strings.Contains(plain(m.View()), "Nothing reset.") {
+	if p := cardPrefs(t, f.card); len(p.News) != 4 || !strings.Contains(plain(m.View()), "Nothing reset.") {
 		t.Fatalf("no reset asked for: %v", p.News)
 	}
 	toLine(t, m, s, "crypto")

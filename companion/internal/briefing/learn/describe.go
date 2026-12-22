@@ -5,6 +5,7 @@ package learn
 import (
 	"cmp"
 	"fmt"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,14 +84,50 @@ func (c ComfortKey) Format(v float64) string {
 	return s + " " + c.Unit
 }
 
-// Name is a news or music key in plain words: "Big Thief (artist)",
-// "crypto (topic)", or the key itself when it has no kind.
-func Name(key string) string {
-	kind, v, ok := strings.Cut(key, ":")
-	if !ok || v == "" || kind == "" {
+// A View is what the lines are shown with, from the briefing's settings.
+type View struct {
+	// ComfortDefaults are the briefing's own comfort temperatures
+	// (briefing.DefaultComfort), shown until one is learned or set.
+	ComfortDefaults map[string]float64
+	// FeedNames are the news feeds' titles in briefing.yaml, by URL.
+	FeedNames map[string]string
+}
+
+// Name is a news or music key in plain words (Name with no feed names).
+func Name(key string) string { return View{}.Name(key) }
+
+// Name is a news or music key in plain words:
+//   - news (BSA-T06): "feed:<url>" is the feed's title in briefing.yaml,
+//     else its host ("ABC News (feed)", "abc.net.au (feed)"); "cat:<x>"
+//     is "x (topic)"; "word:<x>" is "“x” (word)";
+//   - music (BSA-T08): "Big Thief (artist)", "… (album)", "… (genre)";
+//   - another "kind:value" is "value (kind)", and a key without one
+//     itself.
+func (v View) Name(key string) string {
+	kind, val, ok := strings.Cut(key, ":")
+	if !ok || val == "" || kind == "" {
 		return key
 	}
-	return v + " (" + kind + ")"
+	switch kind {
+	case "feed":
+		return feedName(val, v.FeedNames) + " (feed)"
+	case "cat":
+		return val + " (topic)"
+	case "word":
+		return "“" + val + "” (word)"
+	}
+	return val + " (" + kind + ")"
+}
+
+// feedName is a feed's title, else the host of its URL, else the URL.
+func feedName(u string, names map[string]string) string {
+	if n := strings.TrimSpace(names[u]); n != "" {
+		return n
+	}
+	if p, err := url.Parse(u); err == nil && p.Host != "" {
+		return strings.TrimPrefix(p.Hostname(), "www.")
+	}
+	return u
 }
 
 // A Line is one thing learned, as the screen and the CLI show it.
@@ -132,8 +169,9 @@ func (l Line) Text() string {
 //   - news and music: every key, liked first (most liked first), then the
 //     neutral, then the skipped (most skipped last);
 //   - comfort: ComfortKeys in order, each learned, set, or else its value
-//     in defaults (left out with no default), then any other keys.
-func (p *Preferences) Lines(section string, now time.Time, defaults map[string]float64) []Line {
+//     in view.ComfortDefaults (left out with no default), then any other
+//     keys.
+func (p *Preferences) Lines(section string, now time.Time, view View) []Line {
 	var scores Scores
 	switch section {
 	case SectionNews:
@@ -141,14 +179,14 @@ func (p *Preferences) Lines(section string, now time.Time, defaults map[string]f
 	case SectionMusic:
 		scores = p.Music
 	case SectionComfort:
-		return p.comfortLines(defaults)
+		return p.comfortLines(view.ComfortDefaults)
 	default:
 		return nil
 	}
 	out := make([]Line, 0, len(scores))
 	for key, sc := range scores {
 		v := sc.Decayed(now)
-		out = append(out, Line{Section: section, Key: key, Name: Name(key), Value: v, Feeling: FeelingOf(v),
+		out = append(out, Line{Section: section, Key: key, Name: view.Name(key), Value: v, Feeling: FeelingOf(v),
 			Reason: sc.Reason, Manual: sc.Manual, Known: true})
 	}
 	slices.SortFunc(out, func(a, b Line) int { return cmp.Or(cmp.Compare(b.Value, a.Value), strings.Compare(a.Key, b.Key)) })

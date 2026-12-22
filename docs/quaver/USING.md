@@ -1829,8 +1829,9 @@ uses the same.
 
 To see it, open `quaver` → Daily Briefing → **What Quaver has learned**. It's
 in three groups:
-- **News:** the feeds, topics and words you listen to (liked) and skip
-  (skipped), with why. For example, "skipped 9 of 10 crypto stories".
+- **News:** the feeds (by their names in your briefing), topics and
+  headline words you listen to (liked) and skip (skipped), with why. For
+  example, "skipped 9 of 10 crypto stories".
 - **Clothing:** the temperatures the clothing advice uses: when you need a
   jacket, layers, when it counts as hot, sunscreen from which UV index, and
   what chance counts as rain. Each is what was learned from your answers to

@@ -13,8 +13,17 @@ func TestFeelingAndName(t *testing.T) {
 			t.Errorf("FeelingOf(%v) = %s, want %s", v, got, want)
 		}
 	}
-	for key, want := range map[string]string{"artist:Big Thief": "Big Thief (artist)", "topic:a:b": "a:b (topic)", "crypto": "crypto", "topic:": "topic:"} {
-		if got := Name(key); got != want {
+	v := View{FeedNames: map[string]string{"https://www.abc.net.au/news/feed/51120/rss.xml": "ABC News"}}
+	for key, want := range map[string]string{
+		"artist:Big Thief": "Big Thief (artist)", "genre:Folk": "Folk (genre)",
+		"feed:https://www.abc.net.au/news/feed/51120/rss.xml": "ABC News (feed)",
+		"feed:https://www.theguardian.com/au/rss":             "theguardian.com (feed)",
+		"feed:not a url": "not a url (feed)",
+		"cat:crypto":     "crypto (topic)",
+		"word:budget":    "“budget” (word)",
+		"other:a:b":      "a:b (other)", "crypto": "crypto", "cat:": "cat:",
+	} {
+		if got := v.Name(key); got != want {
 			t.Errorf("Name(%q) = %q, want %q", key, got, want)
 		}
 	}
@@ -22,26 +31,26 @@ func TestFeelingAndName(t *testing.T) {
 
 func TestLines(t *testing.T) {
 	p := New()
-	p.News.Bump("topic:crypto", -4, "skipped 9 of 10 crypto stories", t0)
-	p.News.Bump("feed:ABC", 2, "", t0)
+	p.News.Bump("cat:crypto", -4, "skipped 9 of 10 crypto stories", t0)
+	p.News.Bump("feed:https://abc.example/rss", 2, "", t0)
 	p.News.Manual("word:budget", ManualDislike, t0)
 	p.Comfort.Set("jacket_below_c", 15, "too cold at 16", t0)
 	p.Comfort.Manual("uv_high_at", 4, t0)
 	p.Comfort.Set("later_key", 3, "", t0) // a key a later companion added
 
 	var got []string
-	for _, l := range p.Lines(SectionNews, t0.Add(HalfLife), nil) {
+	for _, l := range p.Lines(SectionNews, t0.Add(HalfLife), View{}) {
 		got = append(got, l.Name+"="+l.Text())
 	}
-	if strings.Join(got, "|") != "ABC (feed)=liked|crypto (topic)=skipped|budget (word)=disliked (set by you)" {
+	if strings.Join(got, "|") != "abc.example (feed)=liked|crypto (topic)=skipped|“budget” (word)=disliked (set by you)" {
 		t.Errorf("news %q", got)
 	}
-	if l := p.Lines(SectionNews, t0.Add(HalfLife), nil)[1]; l.Value != -2 || l.Reason != "skipped 9 of 10 crypto stories" {
+	if l := p.Lines(SectionNews, t0.Add(HalfLife), View{})[1]; l.Value != -2 || l.Reason != "skipped 9 of 10 crypto stories" {
 		t.Errorf("faded %+v", l)
 	}
 
 	got = nil
-	for _, l := range p.Lines(SectionComfort, t0, map[string]float64{"layers_swing_c": 10, "rain_pct": 40}) {
+	for _, l := range p.Lines(SectionComfort, t0, View{ComfortDefaults: map[string]float64{"layers_swing_c": 10, "rain_pct": 40}}) {
 		got = append(got, l.Name+"="+l.Text())
 	}
 	// hot_at_c: no default given, not learned: left out
@@ -50,7 +59,7 @@ func TestLines(t *testing.T) {
 	if strings.Join(got, "|") != want {
 		t.Errorf("comfort\n%q\nwant\n%q", strings.Join(got, "|"), want)
 	}
-	if len(p.Lines(SectionMusic, t0, nil)) != 0 || p.Lines("weather", t0, nil) != nil {
+	if len(p.Lines(SectionMusic, t0, View{})) != 0 || p.Lines("weather", t0, View{}) != nil {
 		t.Error("music should be empty, weather nothing")
 	}
 }

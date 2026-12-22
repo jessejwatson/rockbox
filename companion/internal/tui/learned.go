@@ -42,12 +42,22 @@ func groupTitle(section string) string {
 	return "everything"
 }
 
-// comfortDefaults are the briefing's own comfort temperatures, shown
-// until one is learned or set (BSA-T01's briefing.DefaultComfort).
-func comfortDefaults() map[string]float64 {
+// learnView is how the lines are shown, from the briefing's settings: its
+// own comfort temperatures until one is learned or set (BSA-T01's
+// briefing.DefaultComfort), and each news feed's title, by URL (a
+// feed:<url> key, BSA-T06). cfg nil: the defaults only.
+func learnView(cfg *briefing.Config) learn.View {
 	d := briefing.DefaultComfort()
-	return map[string]float64{"jacket_below_c": d.JacketBelowC, "layers_swing_c": d.LayersSwingC,
-		"hot_at_c": d.HotAtC, "uv_high_at": d.UVHighAt, "rain_pct": d.RainPct}
+	v := learn.View{ComfortDefaults: map[string]float64{"jacket_below_c": d.JacketBelowC, "layers_swing_c": d.LayersSwingC,
+		"hot_at_c": d.HotAtC, "uv_high_at": d.UVHighAt, "rain_pct": d.RainPct}, FeedNames: map[string]string{}}
+	if cfg != nil {
+		for _, sc := range cfg.Sections {
+			if sc.URL != "" && sc.Title != "" {
+				v.FeedNames[sc.URL] = sc.Title
+			}
+		}
+	}
+	return v
 }
 
 // An lrow is one of the screen's rows.
@@ -61,6 +71,7 @@ type lrow struct {
 
 type learnedScreen struct {
 	list
+	show    learn.View // how the lines are named
 	mount   string
 	prefs   *learn.Preferences
 	err     error  // no card, or a file this Quaver can't change: nothing to edit
@@ -68,7 +79,7 @@ type learnedScreen struct {
 	confirm string // a section to reset, or learn.SectionAll, asked
 }
 
-func newLearned() *learnedScreen { return &learnedScreen{} }
+func newLearned(cfg *briefing.Config) *learnedScreen { return &learnedScreen{show: learnView(cfg)} }
 
 func (s *learnedScreen) title() string { return "What Quaver has learned" }
 
@@ -153,7 +164,7 @@ func (s *learnedScreen) rows(m *Model) []lrow {
 	now := m.env.Now()
 	var rs []lrow
 	for _, g := range learnedGroups {
-		lines := s.prefs.Lines(g.section, now, comfortDefaults())
+		lines := s.prefs.Lines(g.section, now, s.show)
 		hidden := 0
 		if g.section != learn.SectionComfort {
 			lines, hidden = shown(lines)

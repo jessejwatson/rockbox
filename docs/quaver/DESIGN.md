@@ -5274,14 +5274,19 @@ path found in neither is passed over. A podcast pick, an empty one, or the after
 from the Briefing screen (`tui/learned.go`), and `quaver briefing learned` (`cmd/quaver/briefing_learned.go`).*
 
 **In plain words** (`learn/describe.go`, shared by both).
-- `Preferences.Lines(section, now, defaults)` is one section as lines: name, value, feeling, reason, and whether it's
-  manual or a default.
+- `Preferences.Lines(section, now, view)` is one section as lines: name, value, feeling, reason, and whether it's
+  manual or a default. The `View` carries what the names need from `briefing.yaml`.
 - **News and music:** every key, most liked first.
-  - A `kind:value` key reads "value (kind)", for example "Big Thief (artist)" or "crypto (topic)".
+  - **News keys (BSA-T06):** `feed:<url>` reads as the feed's title in `briefing.yaml` (the section with that `url`),
+    else its host, for example "ABC News (feed)" or "theguardian.com (feed)". `cat:<category>` reads "crypto (topic)",
+    and `word:<word>` reads "“budget” (word)".
+  - **Music keys (BSA-T08):** "Big Thief (artist)", "… (album)", "… (genre)".
+  - **Any other key:** `kind:value` reads "value (kind)", and a key without a kind is shown as it is.
   - A score of +0.5 or more (faded to now) is *liked*, −0.5 or less *skipped*, and between them *neutral*.
 - **Comfort:** the five keys of the briefing's `Comfort` (`jacket_below_c`, `layers_swing_c`, `hot_at_c`,
   `uv_high_at`, `rain_pct`), each with a label and unit. A key not learned or set shows `briefing.DefaultComfort`'s
-  value, marked "(the default)"; the caller passes the defaults, so `learn` doesn't import `briefing`. Keys the companion
+  value, marked "(the default)". The caller passes the defaults (and the feeds' titles), so `learn` doesn't import
+`briefing`. Keys the companion
   doesn't know are listed after.
 
 **The screen.**
