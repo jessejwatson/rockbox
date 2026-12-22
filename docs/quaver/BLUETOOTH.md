@@ -338,8 +338,9 @@ is the stock `.hcd`.
 - **Imported:** only what Classic audio needs, 327 files: the HCI host, L2CAP, SDP, GAP/BTM, AVDTP and A2DP source, AVCTP
   and AVRCP target, the SBC encoder, BTA/BTC with their GAP, A2DP and AVRCP profiles, and osi. No BLE, SMP, A2DP sink
   or SBC decoder.
-- **Unmodified** except for three marked patches in `lib/bluedroid/patches/`: no osal table (only BLE profiles use it),
-  A2DP source only, and Just Works passed to the app (B-T07).
+- **Unmodified** except for the marked patches in `lib/bluedroid/patches/` (its README lists them): no osal table (only
+  BLE profiles use it), A2DP source only, Just Works passed to the app (B-T07), and since then B-T10's, B-T13's and
+  B-T14's (the AVRCP target's play status).
 - **Re-importing:** `lib/bluedroid/import.sh` rebuilds `idf/` exactly from an ESP-IDF checkout. Its README explains how to
   move to a newer release.
 
@@ -657,14 +658,20 @@ pause.
   about 6 s the AirPods saw a stream, so their Play was a Pause, which a paused player ignores. Later presses then
   depended on timing.
 
-**The fix, in Quaver's files.**
+**The fix.**
+- **Play status reaches the headphones** (`lib/bluedroid/patches/0007-avrc-tg-play-status.patch`). The target allows
+  play status and track change (`0x2006`), and `btc_avrc_tg_send_rn_rsp()` fills in their answers. B-T08's answers
+  then go out as written: *interim* when the headphones register, *changed* within 200 ms of the player's change.
+  Get Play Status is still rejected (it would need a new callback); headphones register for the notification instead.
 - **The stream follows the player** (`apps/quaver_bt_a2dp.c`). When the player has been paused or stopped for 0.5 s
   and only silence is queued, the stream suspends: about 1 s after the press, the fade included. While it's held,
   the mixer's padding is dropped as it comes, so the sink runs on to its idle stop, and any other sound (a voice
   prompt) starts the stream again. Within ±4 counts (−78 dBFS) is silence: the sink's padding comes out as −1s.
 - Play, from the headphones or the player, unpauses, and the stream starts within 200 ms of the sink playing, as
   before. A pause and Play within half a second never suspend.
-- `quaver_bt_av_up()` logs when the stack refuses the notifications.
+- `quaver_bt_av_up()` checks the notifications are accepted (`logf` if not), so a re-import that loses the patch shows
+  in a logf build.
+- With both, headphones that go by play status and those that go by the stream see the same thing.
 
 **Tested in the simulator** (`-DQUAVER_BLUETOOTH`, the stand-in), with injected AVRCP keys:
 
@@ -676,3 +683,8 @@ pause.
 | Pause for 10 s, then Play | one suspend, resumed, stream started |
 
 The rate stayed at 44,099.9 Hz with 0 short reads.
+
+With the real stack in the sim (`-DQUAVER_BT_SIM_STACK`), `esp_avrc_tg_set_rn_evt_cap()` returned
+`ESP_ERR_NOT_SUPPORTED` (0x106) without patch 0007 and `ESP_OK` with it. The fake controller has no AVRCP peer, so
+the answers on the air need the player: a `hci.btsnoop` (debug file) shows them as AVRCP *interim* and *changed*
+responses to Register Notification, event 0x01.
