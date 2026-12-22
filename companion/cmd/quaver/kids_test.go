@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +32,17 @@ func TestKidsCommand(t *testing.T) {
 	if err := st.Save(card); err != nil {
 		t.Fatal(err)
 	}
+	// B1-T95: it failed once in a full go test ./... and never since, with
+	// only the FAIL line kept. On a failure, every command, its output and
+	// error, and kids.yaml are shown, so the next one names its cause.
+	var transcript strings.Builder
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		b, err := os.ReadFile(kids.Path())
+		t.Logf("commands run:\n%s\nkids.yaml (%v):\n%s", transcript.String(), err, b)
+	})
 	run := func(in string, args ...string) (string, error) {
 		t.Helper()
 		old := kidsIn
@@ -38,6 +50,7 @@ func TestKidsCommand(t *testing.T) {
 		defer func() { kidsIn = old }()
 		var w bytes.Buffer
 		err := kidsCmd(&w, args)
+		fmt.Fprintf(&transcript, "$ quaver kids %s\n%s(error: %v)\n", strings.Join(args, " "), w.String(), err)
 		return w.String(), err
 	}
 	ok := func(in string, args ...string) string {
