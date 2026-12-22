@@ -18,6 +18,10 @@
  * B-T16: "aap [<sound>]" plays <sound> to fake AirPods and takes their
  * buds out and back in, line by line: the pause and resume rules, other
  * headphones (no AAP), and AirPods that refuse it (audio unharmed).
+ * B-T17: one step at a time, for trying a screen by hand: "connect
+ * [<sound>]" connects fake AirPods (both buds in) and plays <sound>; "ear
+ * <p> <s>" puts their buds in (0) or out (1); "key play|pause|stop|next|
+ * prev" is their button (AVRCP, as the stack hands it on); "disconnect".
  * Its own thread, not a tick task: a tick runs in interrupt context, where
  * files can't be read and the stack's on and off, which block, can't run.
  * SIMULATOR && QUAVER_BLUETOOTH only.
@@ -330,6 +334,58 @@ static int cycles(int fd, int n, const char *sound)
     }
     return failed;
 }
+
+/* B-T17: one step at a time (see the top) */
+static int step(int fd, const char *cmd)
+{
+    static const struct { const char *name; int key; } keys[] = {
+        { "play", QUAVER_BT_KEY_PLAY }, { "pause", QUAVER_BT_KEY_PAUSE },
+        { "stop", QUAVER_BT_KEY_STOP }, { "next", QUAVER_BT_KEY_NEXT },
+        { "prev", QUAVER_BT_KEY_PREV },
+    };
+    if (!strncmp(cmd, "connect", 7) && (!cmd[7] || cmd[7] == ' '))
+    {
+        aap_fails = 0;
+        if (quaver_bt_stack_on() != 0)
+            return fdprintf(fd, "connect: the stack didn't start\n"), 1;
+        quaver_bt_av_up();
+        connect_as(fd, 1, cmd[7] ? cmd + 8 : "");
+        check(fd, "AAP opened", wait_for(aap_asked, 5 * HZ));
+        sleep(2 * HZ);          /* the first count, past the debounce */
+        return aap_fails;
+    }
+    if (!strcmp(cmd, "disconnect"))
+    {
+        disconnect();
+        quaver_bt_av_down();
+        quaver_bt_stack_off();
+        return 0;
+    }
+    if (!strncmp(cmd, "ear ", 4))
+    {
+        char *end;
+        int p = strtol(cmd + 4, &end, 10);
+        int q = strtol(end, NULL, 10);
+        ear(p, q);
+        fdprintf(fd, "ear %d %d: %s\n", p, q,
+                 is_playing() ? "playing" : is_paused() ? "paused" : "stopped");
+        return 0;
+    }
+    if (!strncmp(cmd, "key ", 4))
+    {
+        for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++)
+            if (!strcmp(cmd + 4, keys[i].name))
+            {
+                quaver_bt_avrcp_key(keys[i].key, true);
+                quaver_bt_avrcp_key(keys[i].key, false);
+                sleep(HZ);
+                fdprintf(fd, "key %s: %s\n", keys[i].name, is_playing() ?
+                         "playing" : is_paused() ? "paused" : "stopped");
+                return 0;
+            }
+    }
+    return -1;
+}
 #endif /* QUAVER_BT_STACK */
 
 static void run(const char *cmd)
@@ -346,6 +402,17 @@ static void run(const char *cmd)
         int failed = aap_test(fd, sound);
         fdprintf(fd, "== %s: %d failed (%ld s)\n", cmd, failed,
                  (current_tick - start) / HZ);
+        close(fd);
+        return;
+    }
+    if (!strncmp(cmd, "connect", 7) || !strncmp(cmd, "ear ", 4) ||
+        !strncmp(cmd, "key ", 4) || !strcmp(cmd, "disconnect"))
+    {
+        int fd = open(OUT_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
+        if (fd < 0)
+            return;
+        int r = step(fd, cmd);
+        fdprintf(fd, "== %s: %d\n", cmd, r);
         close(fd);
         return;
     }

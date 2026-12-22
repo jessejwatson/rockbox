@@ -82,3 +82,32 @@ Build the simulator first ([BUILDING.md](BUILDING.md#4-simulator)). In it:
      the simulator's window, or `pkill -TERM rockboxui`, which shuts it down cleanly) during the briefing does the same.
    - **The cap**: fill the file to just under 64 KiB (old lines), then play. It drops to about 32 KiB, starting with the
      header and then a whole line, and keeps the newest lines.
+
+## Bluetooth: pause and play from the headphones, on any screen (B-T17)
+
+Taking an AirPod out, putting it back, and the headphones' Pause and Play must pause and resume on any screen. Only
+the screen that's showing is drawn: never the player over another one.
+
+1. **Build** the simulator with the Bluetooth stack (`build-sim-bt`: `--define=QUAVER_BLUETOOTH
+   --define=QUAVER_BT_SIM_STACK`). Run it with `SDL_AUDIODRIVER=dummy` if the machine has no sound device.
+2. **Play something long.** A playlist with one 20-minute WAV works: Home → *Music* → *Playlists*.
+3. **Connect fake AirPods.** Write a line to `/.quaver/bt-stack-test.txt` on the sim's disk. The results are added to
+   `/.quaver/bt-stack-test.out`, one `== ` line per command:
+
+   ```sh
+   echo connect > build-sim-bt/simdisk/.quaver/bt-stack-test.txt
+   ```
+
+4. **On each screen,** send these four, a few seconds apart, and look at the screen after each one:
+   `ear 1 0` (a bud out: pauses), `ear 0 0` (back in: resumes), `key pause`, `key play`.
+
+   | Screen | How to get there | Expected |
+   |---|---|---|
+   | Now Playing | Play the playlist | The play/pause icon changes (Orbit theme), the time stops and goes on |
+   | Pomodoro over the player | Start a Pomodoro from Home, go to Now Playing, hold BACK | Only the timer; it keeps counting |
+   | Pomodoro from Home | Home → *Pomodoro* | Only the timer; it keeps counting |
+   | Sounds | Home → *Sounds* | Only the list |
+   | A menu | Home → *Settings* | Only the menu |
+
+5. **Disconnect:** `disconnect`. B-T16's `aap` test (`aap /Music/<file>`) must still pass.
+

@@ -2121,6 +2121,19 @@ and the tests).
 - **Sim:** the fake controller (`quaver_bt_fakehci.c`) plays AirPods (`quaver_bt_fake_apple()`, `_ear()`), and
   `quaver_bt_test.c`'s `aap` runs the rules over the real stack. The stand-in sim takes `esp aap ...` lines.
 
+**Never a screen that isn't showing (B-T17).** The ear rule and the headphones' Play and Pause (B-T08) call
+`pause_action(false)` / `unpause_action(false)`: they pause and resume, but don't refresh the WPS.
+- **Why.** They run in whatever screen is open (`SYS_QUAVER_BT`). `wps_do_action()`'s refresh goes by the activity, and
+  Pomodoro opened over the player (hold BACK in Now Playing, or the 30 s return) runs inside the WPS's loop, so the
+  activity is still `ACTIVITY_WPS`. With `true`, taking a bud out drew the player's skin over the timer.
+- **Who draws instead.** Each screen repaints itself after the event. The WPS's loop gets `SYS_QUAVER_BT` in its
+  default case, which sets `update`, so its play/pause icon changes at once (the Orbit theme's shows it). Other screens
+  and the status bar repaint at their next action.
+- **The same pattern** is in `quaver.c`'s `double_play_pause()` (the power button's double press), which wasn't part of
+  B-T17.
+- **In the sim:** `quaver_bt_test.c` takes `connect [<sound>]`, `ear <p> <s>`, `key play|pause|stop|next|prev` and
+  `disconnect` one at a time, for trying a screen by hand (TESTING.md, *Bluetooth*).
+
 ## Kids Mode (KM-T01)
 
 Only the music and podcasts a parent allowed, with a volume cap, a daily time limit and a bedtime. Turning it on is

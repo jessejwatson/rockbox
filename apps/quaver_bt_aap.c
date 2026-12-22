@@ -196,7 +196,10 @@ void quaver_bt_aap_ear(int in)
         if (!rule.paused && playing() && setting_on())
         {
             LOG("%d in, was %d: pause", in, was);
-            pause_action(true);
+            /* B-T17: no WPS refresh from here; this runs in whatever
+             * screen is open (Pomodoro over the player is still the WPS's
+             * activity), and each one repaints itself after the event */
+            pause_action(false);
             rule.paused = true;
             rule.worn_before = was;
             rule.paused_at = current_tick;
@@ -220,7 +223,7 @@ void quaver_bt_aap_ear(int in)
         LOG("%d in: %s%s (changes %u)", in, why ? "stay paused: " : "resume",
             why ? why : "", since);
         if (!why)
-            unpause_action(true);
+            unpause_action(false);      /* B-T17: as the pause */
     }
 }
 
