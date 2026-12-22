@@ -1,7 +1,8 @@
 /* Quaver (B-T07): a simulated Bluetooth stack for the simulator, built with
- * QUAVER_BT_SIM_STACK. It stands in for the stack's GAP side and its on/off
- * (on the player: apps/quaver_bt_gap.c over Bluedroid, and quaver_bt.c's
- * lifecycle), so the real device manager (apps/quaver_bt_devices.c), its
+ * QUAVER_BT_SIM_STACK. It stands in for the stack's GAP side (on the
+ * player: apps/quaver_bt_gap.c over Bluedroid); on and off are quaver_bt.c's
+ * (B-T09), over Bluedroid on the simulator's fake controller, so the real
+ * device manager (apps/quaver_bt_devices.c), its
  * reconnect policy and its file run behind B-T02's screen, in real time.
  *
  * The world, each device showing a part of the policy:
@@ -64,8 +65,6 @@ static struct event_queue queue;
 static unsigned int thread_id;
 static long stack[DEFAULT_STACK_SIZE * 2 / sizeof(long)];
 static bool connectable;
-static int power = -1;          /* enum quaver_bt_power; -1 not read */
-static long power_due;
 static int searching;           /* 0 no; else the found count */
 static long search_start;
 static int pairing = -1;        /* the device being paired */
@@ -281,51 +280,6 @@ void quaver_bt_gap_stop(void)
     thread_id = 0;
     queue_delete(&queue);
     connectable = false;
-}
-
-/* --- on and off (on the player: quaver_bt.c's) -------------------------- */
-
-void quaver_bt_power(bool on)
-{
-    int now = quaver_bt_power_state();
-    if (on == (now == QUAVER_BT_ON || now == QUAVER_BT_TURNING_ON))
-        return;
-    if (on)
-    {
-        power = QUAVER_BT_TURNING_ON;   /* the controller's patch and reset */
-        power_due = current_tick + HZ;
-    }
-    else
-    {
-        power = QUAVER_BT_TURNING_OFF;
-        quaver_bt_devices_stop();
-        power = QUAVER_BT_OFF;
-    }
-    global_settings.quaver_bluetooth = on;
-    settings_save();
-    struct quaver_bt_event ev = { .kind = QUAVER_BT_EV_CHANGED };
-    quaver_bt_post(&ev);
-}
-
-int quaver_bt_power_state(void)
-{
-    if (power < 0)
-    {
-        power = QUAVER_BT_OFF;
-        if (global_settings.quaver_bluetooth)
-        {
-            power = QUAVER_BT_TURNING_ON;
-            power_due = current_tick;
-        }
-    }
-    if (power == QUAVER_BT_TURNING_ON && TIME_AFTER(current_tick, power_due))
-    {
-        quaver_bt_devices_start();
-        power = QUAVER_BT_ON;
-        struct quaver_bt_event ev = { .kind = QUAVER_BT_EV_CHANGED };
-        quaver_bt_post(&ev);
-    }
-    return power;
 }
 
 #endif

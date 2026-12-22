@@ -1512,6 +1512,11 @@ bool quaver_bt_route(bool bt);
 bool quaver_bt_routed(void);
 void quaver_bt_disconnected(void);
 void quaver_bt_set_disconnect_policy(bool (*pauses)(void));
+/* B-T09: USB connected, shutdown (apps/misc.c's system_flush()): Bluetooth
+ * off there and then, the setting kept; resume (system_restore()): on
+ * again if the setting is on. quaver_bt_power() (above) is the toggle's. */
+void quaver_bt_suspend(void);
+void quaver_bt_resume(void);
 /* B-T03, apps/quaver_bt_stack.c: the Bluetooth host stack, Espressif's
  * Bluedroid (lib/bluedroid, docs/quaver/BLUETOOTH.md), under the Bluetooth
  * API above (quaver_bt_power() and the rest, apps/quaver_bt.c), which
