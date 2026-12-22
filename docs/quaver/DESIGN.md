@@ -5302,6 +5302,43 @@ path found in neither is passed over. A podcast pick, an empty one, or the after
 
   A podcast pick gets none of this.
 
+## Briefing: what Quaver has learned (BSA-T09)
+
+*Seeing, changing and resetting the card's `preferences.json` (BSA-T05): the TUI's "What Quaver has learned", reached
+from the Briefing screen (`tui/learned.go`), and `quaver briefing learned` (`cmd/quaver/briefing_learned.go`).*
+
+**In plain words** (`learn/describe.go`, shared by both).
+- `Preferences.Lines(section, now, view)` is one section as lines: name, value, feeling, reason, and whether it's
+  manual or a default. The `View` carries what the names need from `briefing.yaml`.
+- **News and music:** every key, most liked first.
+  - **News keys (BSA-T06):** `feed:<url>` reads as the feed's title in `briefing.yaml` (the section with that `url`),
+    else its host, for example "ABC News (feed)" or "theguardian.com (feed)". `cat:<category>` reads "crypto (topic)",
+    and `word:<word>` reads "“budget” (word)".
+  - **Music keys (BSA-T08):** "Big Thief (artist)", "… (album)", "… (genre)".
+  - **Any other key:** `kind:value` reads "value (kind)", and a key without a kind is shown as it is.
+  - A score of +0.5 or more (faded to now) is *liked*, −0.5 or less *skipped*, and between them *neutral*.
+- **Comfort:** the five keys of the briefing's `Comfort` (`jacket_below_c`, `layers_swing_c`, `hot_at_c`,
+  `uv_high_at`, `rain_pct`), each with a label and unit. A key not learned or set shows `briefing.DefaultComfort`'s
+  value, marked "(the default)". The caller passes the defaults (and the feeds' titles), so `learn` doesn't import
+`briefing`. Keys the companion
+  doesn't know are listed after.
+
+**The screen.**
+- **What it lists:** in each group, the eight most liked, every manual line, then the eight most skipped (the most
+  skipped first). A count says how many neutral or further-down lines aren't shown; the CLI lists all.
+- **Setting a line:** `l`, `n` and `d` store `Manual` with `ManualLike` (+5), `ManualNeutral` (0) or `ManualDislike`
+  (−5). Learning never changes a manual line, and T08's pick leaves out any manual dislike.
+- **Comfort:** `enter` types a temperature, and `←`/`→` change it by one; both store it as manual.
+- **Clearing:** `c` removes a manual line (`Unset`), so learning starts on it afresh; a comfort temperature shows the
+  default until then.
+- **Resetting:** `r` resets the cursor's group and `R` everything, each only after a `y`. Seen stories aren't touched
+  by a News reset: they keep old stories from being repeated.
+- **Saving:** each change is saved to the card at once. With no card, a newer `preferences.json` (left alone), or an
+  unreadable one, the screen says so and changes nothing. A damaged one is noted (it was kept as `.bak`).
+
+**The CLI.** `quaver briefing learned` lists, and `reset news|clothing|music|all` resets a group; `all` needs `--yes`.
+Both take `--device` or `--card`. Changing single lines is left to the screen.
+
 ## Companion: the sync's progress (DB-T15)
 
 Before DB-T15 the player's percentage was the downloads' bytes, so it sat at 100% through the Daily Briefing, which

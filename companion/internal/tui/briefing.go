@@ -486,6 +486,11 @@ func (s *briefingScreen) rows(m *Model) []brow {
 	// After the briefing (DB-T12)
 	s.afterRows(m, add)
 
+	// What Quaver has learned (BSA-T09)
+	add(brow{group: "Learning", value: func() string {
+		return sAccent.Render("What Quaver has learned") + sDim.Render("  from the briefing and the music after it: see, change or reset")
+	}, open: func(m *Model) tea.Cmd { return m.push(newLearned(s.cfg)) }})
+
 	// Preview
 	add(brow{group: "Preview", value: func() string {
 		return sAccent.Render("Preview now") + sDim.Render("  fetch the facts and write the script, with each section's status")
