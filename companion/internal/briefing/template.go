@@ -17,8 +17,9 @@ import (
 // news section is a lead-in (its title) and a part per story (BSA-T03).
 type TemplateWriter struct{}
 
-// SummarySentences are how many of an article's sentences the template
-// writer reads in ModeSummary.
+// SummarySentences are how many sentences a story's summary has: the
+// template writer's headline and the article's first sentences, and the
+// AI writer's summaries (BSA-T12).
 const SummarySentences = 3
 
 func (TemplateWriter) Write(ctx context.Context, f Facts, p Profile, o Options) (Script, error) {
@@ -135,13 +136,16 @@ func sectionText(sec Section, day string) string {
 // storyText is what's said of one news-like item, by the section's Mode.
 func storyText(sec Section, it Item) string {
 	if sec.Mode == ModeSummary {
-		return strings.TrimSpace(it.Fields["title"] + ". " + firstSentences(or(it.Detail, it.Fields["sentence"]), SummarySentences))
+		// the headline and the article's first sentences: SummarySentences
+		// in all, as a summary is said (BSA-T12)
+		return strings.TrimSpace(it.Fields["title"] + ". " + FirstSentences(or(it.Detail, it.Fields["sentence"]), SummarySentences-1))
 	}
 	return strings.TrimSuffix(it.Text, ".") + "."
 }
 
-// firstSentences is a text's first n sentences.
-func firstSentences(t string, n int) string {
+// FirstSentences is a text's first n sentences (BSA-T12: exported for the
+// AI writer's summaries).
+func FirstSentences(t string, n int) string {
 	t = strings.Join(strings.Fields(t), " ")
 	var out []string
 	for i := 0; i < n && t != ""; i++ {

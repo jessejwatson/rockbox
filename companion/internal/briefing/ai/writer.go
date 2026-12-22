@@ -106,6 +106,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	probs, words := check(src, first, free)
 	probs = append(probs, missing(f, first)...)
 	probs = append(probs, unsaid(f, advice, first, now)...)
+	probs = append(probs, shapeProblems(f, p, first)...)
 	final := first
 	if len(probs) > 0 || words > maxWords {
 		w.log().Info("briefing: the AI writer's script failed the check; asking again", "model", prov.Name(), "problems", fmt.Sprint(probs), "words", words)
@@ -123,6 +124,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 			probs, words = check(src, second, free)
 			probs = append(probs, missing(f, second)...)
 			probs = append(probs, unsaid(f, advice, second, now)...)
+			probs = append(probs, shapeProblems(f, p, second)...)
 		case ctx.Err() != nil:
 			return briefing.Script{}, err
 		default:
@@ -170,6 +172,13 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 				s = t // left out: the template's, with its title
 			}
 			s.Text = t.Text
+			// a story with a checked summary: its headline and the summary,
+			// shorter than the template's sentences of the article (BSA-T12)
+			if sec, it, story := f.Story(id); story && sec.Mode == briefing.ModeSummary {
+				if _, i, _ := briefing.ParseStoryID(id); summaries[sec.ID][i] != "" {
+					s.Text = strings.TrimSuffix(briefing.StoryTitle(it), ".") + ". " + summaries[sec.ID][i]
+				}
+			}
 		}
 		out.Sections = append(out.Sections, s)
 	}
@@ -488,6 +497,13 @@ func (w *Writer) summarise(ctx context.Context, prov Provider, f briefing.Facts)
 				w.log().Warn("briefing: article summary failed the fact check; using the item's text", "title", title, "problems", fmt.Sprint(probs), "summary", sum)
 				continue
 			}
+			// at most its sentences and words: a model may copy out a short
+			// article whole (BSA-T12)
+			if b := brief(sum); b != sum {
+				w.log().Debug("briefing: article summary cut", "title", title, "words", len(strings.Fields(sum)), "kept", len(strings.Fields(b)))
+				sum = b
+			}
+			w.log().Debug("briefing: article summary", "title", title, "took", res.Elapsed, "words", len(strings.Fields(sum)))
 			if out[s.ID] == nil {
 				out[s.ID] = map[int]string{}
 			}
