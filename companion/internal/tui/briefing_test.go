@@ -4,6 +4,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -425,7 +426,11 @@ func TestBriefingPreview(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/rss":
-			w.Write([]byte(`<rss><channel><title>Wire</title>` + strings.Repeat(`<item><title>Big news</title><description>It happened. More soon.</description></item>`, 8) + `</channel></rss>`))
+			items := ""
+			for i := range 8 { // eight stories (the same headline twice is one, BSA-T06)
+				items += fmt.Sprintf(`<item><title>Big news %d</title><description>It happened. More soon.</description></item>`, i+1)
+			}
+			w.Write([]byte(`<rss><channel><title>Wire</title>` + items + `</channel></rss>`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -587,5 +592,29 @@ func TestBriefingOnceAndRemake(t *testing.T) {
 			t.Fatalf("%v %+v", err, st.Briefing)
 		}
 		m.push(s)
+	}
+}
+
+// BSA-T06: "All new stories" is off by default, and the toggle saves
+// news_all_new.
+func TestBriefingAllNewStories(t *testing.T) {
+	m, _ := newBriefingModel(t)
+	if loadBriefing(t).NewsAllNew {
+		t.Fatal("on by default")
+	}
+	toRow(t, m, "All new stories")
+	if v := capture(t, m, "8-briefing-all-new"); !strings.Contains(v, "All new stories          off") || !strings.Contains(v, "the stories you tend to listen to") {
+		t.Fatal(v)
+	}
+	bpress(t, m, "space", "w")
+	if !loadBriefing(t).NewsAllNew {
+		t.Fatal("not on")
+	}
+	if v := plain(m.View()); !strings.Contains(v, "every new story from your feeds, not just the ones you tend to listen to") {
+		t.Fatal(v)
+	}
+	bpress(t, m, "space", "w")
+	if loadBriefing(t).NewsAllNew {
+		t.Fatal("not off")
 	}
 }

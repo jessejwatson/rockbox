@@ -46,6 +46,9 @@ type Facts struct {
 	// Failed are the same failures by section id (the error alone), for
 	// a per-section status (the TUI's preview).
 	Failed map[string]string `json:"failed,omitempty"`
+	// AllNew is news_all_new (BSA-T06): every new story is told, and the
+	// writer's length cap doesn't cut news stories.
+	AllNew bool `json:"all_new,omitempty"`
 }
 
 // Section is one part of the briefing: one source's facts.
@@ -103,6 +106,10 @@ type Item struct {
 	// Categories are a news item's RSS <category> values (Atom's term),
 	// if the feed gives any, for the stories sidecar (BSA-T03).
 	Categories []string `json:"categories,omitempty"`
+	// Interest is a news story's learned score (BSA-T06: what the user
+	// tends to listen to; 0 unknown or neutral), a hint for the AI
+	// writer's relevant_only: never a fact, never said.
+	Interest float64 `json:"interest,omitempty"`
 }
 
 // The section kinds (Section.Kind, SectionConfig.Kind).

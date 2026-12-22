@@ -102,6 +102,7 @@ sync_about_to_card: true
 	"briefing": `
 enabled: true
 once_per_day: false
+news_all_new: true
 timezone: Australia/Sydney
 cutoff_hour: 17
 sections:
@@ -266,6 +267,7 @@ var fieldClasses = map[string]fieldClass{
 
 	"briefing.enabled":      {shared, ""},
 	"briefing.once_per_day": {shared, ""},
+	"briefing.news_all_new": {shared, ""}, // BSA-T06
 	"briefing.timezone":     {shared, ""},
 	"briefing.cutoff_hour":  {shared, ""},
 

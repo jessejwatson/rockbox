@@ -352,7 +352,7 @@ func TestBriefingEndToEnd(t *testing.T) {
 			t.Errorf("yesterday's %s is still on the card", p)
 		}
 	}
-	for _, p := range []string{st2.Path, st2.Chapters, st2.Notes, st2.Cover, StoriesPath(st2.Path)} {
+	for _, p := range []string{st2.Path, st2.Chapters, st2.Notes, st2.Cover} {
 		if !e.exists(p) {
 			t.Errorf("no %s", p)
 		}
@@ -364,10 +364,15 @@ func TestBriefingEndToEnd(t *testing.T) {
 	if !strings.Contains(said, "Soccer training") || strings.Contains(said, "Dentist") {
 		t.Errorf("not tomorrow's calendar:\n%s", said)
 	}
+	// BSA-T06: the feed hasn't changed, and its stories were told today:
+	// not again, so no stories and no sidecar
+	if strings.Contains(said, "Bridge reopens") || strings.Contains(said, "Library hours") || e.exists(StoriesPath(st2.Path)) {
+		t.Errorf("yesterday's stories told again:\n%s", said)
+	}
 	if !strings.HasPrefix(e.read(st2.Notes), "Daily Briefing\n2026-12-18 · ") {
 		t.Errorf("notes:\n%s", e.read(st2.Notes))
 	}
-	if eps, _ := os.ReadDir(e.card + "/" + dir); len(eps) != 5 { // the mp3, chapters, notes, stories and cover
+	if eps, _ := os.ReadDir(e.card + "/" + dir); len(eps) != 4 { // the mp3, chapters, notes and cover
 		var names []string
 		for _, f := range eps {
 			names = append(names, f.Name())

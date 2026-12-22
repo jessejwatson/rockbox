@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"quaver/internal/briefing/learn"
 	"strings"
 	"time"
 
@@ -34,6 +35,11 @@ type Config struct {
 	// CutoffHour: a briefing made at or after this hour (local) covers
 	// tomorrow, before it today. nil is DefaultCutoffHour.
 	CutoffHour *int `yaml:"cutoff_hour,omitempty"`
+	// NewsAllNew says every story new since the last briefing, from every
+	// news feed (BSA-T06): not ranked by what the user listens to, no
+	// max_items, and news isn't cut for length (max_words), so the
+	// briefing grows. Off by default: the learned ranking.
+	NewsAllNew bool `yaml:"news_all_new,omitempty"`
 	// Sections are the briefing's parts, in the order they're said.
 	Sections []SectionConfig `yaml:"sections"`
 	// Profile is "About me" and the rest the writer knows of the user.
@@ -218,6 +224,19 @@ type Env struct {
 	// to its session's: speaking, the files, state.json, progress); it
 	// comes before the package's Produce.
 	Produce func(ctx context.Context, f Facts, s Script) error
+	// Mount is the card the briefing is for ("" when made away from it:
+	// scheduled ahead, a preview); its preferences.json ranks the news
+	// (BSA-T06), else this computer's copy of the last card's.
+	Mount string
+	// News, if set, is the news preferences to use in place of Mount's
+	// (tests).
+	News *learn.NewsView
+
+	// set by GatherFor: news is chosen across feeds there (chooseNews),
+	// news_all_new, and the briefing's time
+	gathering bool
+	allNew    bool
+	now       time.Time
 	// Stage, if set, is told where the briefing is (DB-T15, for the
 	// sync's progress): StageSources with how many sources are done of
 	// how many, then StageWriting.

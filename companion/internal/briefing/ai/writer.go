@@ -91,7 +91,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 		System:    systemPrompt,
 		User:      userPrompt(f, p, advice, now, maxWords, summaries),
 		Schema:    scriptSchema,
-		MaxTokens: maxWords*3 + 300, // words → tokens, plus the JSON around them
+		MaxTokens: maxWords*3 + 300 + freeTokens(f), // words → tokens, plus the JSON around them
 	}
 	first, err := w.generate(ctx, prov, req, f)
 	if err != nil && !errors.Is(err, ErrUnavailable) && ctx.Err() == nil {
@@ -102,7 +102,8 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	if err != nil {
 		return briefing.Script{}, err
 	}
-	probs, words := check(src, first, maxWords)
+	free := uncapped(f)
+	probs, words := check(src, first, free)
 	probs = append(probs, missing(f, first)...)
 	probs = append(probs, unsaid(f, advice, first, now)...)
 	final := first
@@ -119,7 +120,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 		switch {
 		case err == nil:
 			final = second
-			probs, words = check(src, second, maxWords)
+			probs, words = check(src, second, free)
 			probs = append(probs, missing(f, second)...)
 			probs = append(probs, unsaid(f, advice, second, now)...)
 		case ctx.Err() != nil:
@@ -173,7 +174,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 		out.Sections = append(out.Sections, s)
 	}
 	if words > maxWords {
-		out.Sections = capWords(out.Sections, maxWords)
+		out.Sections = capWords(out.Sections, maxWords, free)
 		w.log().Warn("briefing: the AI writer's script was over the length cap; cut", "words", words, "max", maxWords)
 	}
 	out.Notes = notes(f, out)
@@ -251,13 +252,54 @@ func parseReply(text string, f briefing.Facts) ([]briefing.ScriptSection, error)
 // maxLeadIn is the most words a news section's lead-in may have.
 const maxLeadIn = 20
 
-// check fact-checks every section and counts the words.
-func check(src *Sources, secs []briefing.ScriptSection, maxWords int) ([]Problem, int) {
+// check fact-checks every section and counts the words the length cap
+// counts (not free's).
+func check(src *Sources, secs []briefing.ScriptSection, free func(id string) bool) ([]Problem, int) {
 	var probs []Problem
+	words := 0
 	for _, s := range secs {
 		probs = append(probs, src.Check(s.ID, s.Text)...)
+		if !free(s.ID) {
+			words += len(strings.Fields(s.Text))
+		}
 	}
-	return probs, countWords(secs)
+	return probs, words
+}
+
+// uncapped says which parts the length cap doesn't count or cut: with
+// news_all_new (Facts.AllNew, BSA-T06), the news stories and their
+// sections' lead-ins; else none.
+func uncapped(f briefing.Facts) func(id string) bool {
+	if !f.AllNew {
+		return func(string) bool { return false }
+	}
+	news := map[string]bool{}
+	for _, s := range f.Sections {
+		if briefing.HasStories(s) {
+			news[s.ID] = true
+		}
+	}
+	return func(id string) bool {
+		if sid, _, ok := briefing.ParseStoryID(id); ok {
+			id = sid
+		}
+		return news[id]
+	}
+}
+
+// freeTokens is the reply's room for the news stories that don't count
+// towards max_words (news_all_new): about 60 words each.
+func freeTokens(f briefing.Facts) int {
+	if !f.AllNew {
+		return 0
+	}
+	n := 0
+	for _, s := range f.Sections {
+		if briefing.HasStories(s) {
+			n += len(s.Items)
+		}
+	}
+	return n * 60 * 3
 }
 
 func countWords(secs []briefing.ScriptSection) int {
@@ -269,11 +311,20 @@ func countWords(secs []briefing.ScriptSection) int {
 }
 
 // capWords cuts the script to max words at a sentence end, dropping what
-// follows (the outro is kept if it fits).
-func capWords(secs []briefing.ScriptSection, max int) []briefing.ScriptSection {
+// follows (the outro is kept if it fits). The parts free says are free
+// aren't counted, cut or dropped (news_all_new's stories).
+func capWords(secs []briefing.ScriptSection, max int, free func(id string) bool) []briefing.ScriptSection {
 	var out []briefing.ScriptSection
 	left := max
+	full := false
 	for _, s := range secs {
+		if free(s.ID) {
+			out = append(out, s)
+			continue
+		}
+		if full {
+			continue
+		}
 		n := len(strings.Fields(s.Text))
 		if n <= left {
 			out = append(out, s)
@@ -284,7 +335,7 @@ func capWords(secs []briefing.ScriptSection, max int) []briefing.ScriptSection {
 			s.Text = cut
 			out = append(out, s)
 		}
-		break
+		full = true
 	}
 	return out
 }

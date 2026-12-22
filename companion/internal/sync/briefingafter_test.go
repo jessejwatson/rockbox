@@ -227,8 +227,8 @@ func TestSyncLearnsFromTheMusicAfter(t *testing.T) {
 			t.Errorf("%s: %+v, want learned down", key, sc)
 		}
 	}
-	// the track lines are learned from; the chapter waits for news
-	if b, _ := os.ReadFile(filepath.Join(e.card, learn.LogPath)); string(b) != learn.LogHeader+"\n"+chapter {
+	// the track lines are learned from, and the chapter by news (BSA-T06)
+	if b, _ := os.ReadFile(filepath.Join(e.card, learn.LogPath)); string(b) != learn.LogHeader+"\n" {
 		t.Errorf("log after: %q", b)
 	}
 	// and the next pick is another album

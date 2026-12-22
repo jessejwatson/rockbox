@@ -422,10 +422,11 @@ func TestSyncDeliversPrepared(t *testing.T) {
 // again without news, the day's sidecar goes; the next day's replaces it.
 func TestBriefingStoryChapters(t *testing.T) {
 	b := newBriefingEnv(t)
+	edition := "" // the next day's stories are new ones
 	feed := func(title, cat string, n int, u string) string {
 		var items strings.Builder
 		for i := range n {
-			fmt.Fprintf(&items, `<item><title>%s story %d</title><link>%s/a/%s-%d</link><category>%s</category><category><![CDATA[<b>Local</b>]]></category>`+
+			fmt.Fprintf(&items, `<item><title>`+edition+`%s story %d</title><link>%s/a/`+edition+`%s-%d</link><category>%s</category><category><![CDATA[<b>Local</b>]]></category>`+
 				`<pubDate>Wed, 16 Dec 2026 0%d:00:00 +0000</pubDate></item>`, title, i, u, cat, i, cat, i)
 		}
 		return `<?xml version="1.0"?><rss version="2.0"><channel><title>` + title + ` News</title>` + items.String() + `</channel></rss>`
@@ -501,11 +502,13 @@ func TestBriefingStoryChapters(t *testing.T) {
 	}
 
 	// the next day, with news: yesterday's files go, today's sidecar is there
+	// (BSA-T06: the first one's stories are told now; World's fourth isn't)
 	news = true
-	b.sync() // the same day once more, with stories again
-	if !b.exists(side) {
-		t.Fatal("no sidecar")
+	b.sync()
+	if st, _ := readStories(b, side); len(st) != 1 || st[0].Title != "World story 3" {
+		t.Fatalf("stories %+v", st)
 	}
+	edition = "Later "
 	b.now = b.now.Add(24 * time.Hour)
 	b.sync()
 	nst := b.state().Briefing
@@ -515,6 +518,12 @@ func TestBriefingStoryChapters(t *testing.T) {
 	if entries, _ := os.ReadDir(b.card + "/Podcasts/Daily Briefing"); len(entries) != 5 { // mp3, chapters, notes, stories, cover
 		t.Fatalf("%d files in the show folder", len(entries))
 	}
+}
+
+func readStories(b *briefingEnv, p string) ([]BriefingStory, error) {
+	var st []BriefingStory
+	err := json.Unmarshal([]byte(b.read(p)), &st)
+	return st, err
 }
 
 func cat2src(section string) string {

@@ -5,6 +5,7 @@ package ai
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -26,7 +27,7 @@ ADVICE IS WORKED OUT FOR YOU. A section's "advice" has the conclusions drawn acr
 
 SAY EVERY EVENT. In a calendar section, say each event by its title, with its time, and put its advice with it. Advice is said as well as the events, never instead of them.
 
-SECTIONS. Write one entry per section you keep, using its id. Follow each section's instruction exactly; it overrides these defaults. Leave out a section with nothing worth saying (no events, no relevant news) rather than saying "nothing to report", unless its instruction asks for it. When relevant_only is true, keep only items that matter to this person given About me, and leave the section out if none do. News modes: "headlines" means the headline only; "one-sentence" means the headline in one sentence; "summary" means two or three sentences from the item's summary. Don't repeat the section's title as its first words; the chapter already has it. A news section is one entry per story you keep, each with the story's own id (the item's "id", "<section id>#<n>"), in the items' order; it may start with a short lead-in entry (a few words) with the section's id.
+SECTIONS. Write one entry per section you keep, using its id. Follow each section's instruction exactly; it overrides these defaults. Leave out a section with nothing worth saying (no events, no relevant news) rather than saying "nothing to report", unless its instruction asks for it. When relevant_only is true, keep only items that matter to this person given About me, and leave the section out if none do. News modes: "headlines" means the headline only; "one-sentence" means the headline in one sentence; "summary" means two or three sentences from the item's summary. Don't repeat the section's title as its first words; the chapter already has it. A news section is one entry per story you keep, each with the story's own id (the item's "id", "<section id>#<n>"), in the items' order; it may start with a short lead-in entry (a few words) with the section's id. A story's "listener_interest" is how much this person tends to listen to stories like it (above 0 more, below 0 less): it's for choosing and weighing stories (relevant_only), never to be said.
 
 Add an "intro" entry (one short greeting with the day; use their name if given) and an "outro" entry only if there's something useful to end on; otherwise make the outro a few words.
 
@@ -64,10 +65,14 @@ type reply struct {
 // promptItem and promptSection are the facts as the model sees them:
 // compact, with what it needs and nothing it might read out (URLs).
 type promptItem struct {
-	ID      string            `json:"id,omitempty"` // a news story's (BSA-T03)
-	Text    string            `json:"text"`
-	Fields  map[string]string `json:"fields,omitempty"`
-	Summary string            `json:"summary,omitempty"`
+	ID string `json:"id,omitempty"` // a news story's (BSA-T03)
+	// Interest is a news story's learned score (BSA-T06), a hint for
+	// choosing; 0 (unknown, neutral) is left out. It isn't a fact: said
+	// aloud, the fact check catches it as an unknown number.
+	Interest float64           `json:"listener_interest,omitempty"`
+	Text     string            `json:"text"`
+	Fields   map[string]string `json:"fields,omitempty"`
+	Summary  string            `json:"summary,omitempty"`
 }
 
 type promptSection struct {
@@ -114,6 +119,7 @@ func userPrompt(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, 
 			pi := promptItem{Text: it.Text, Fields: it.Fields}
 			if briefing.HasStories(s) {
 				pi.ID = briefing.StoryID(s.ID, i)
+				pi.Interest = math.Round(it.Interest*10) / 10
 			}
 			if s.Mode == briefing.ModeSummary {
 				pi.Summary = summaries[s.ID][i]
@@ -136,6 +142,9 @@ func userPrompt(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, 
 		"sections":     secs,
 	}
 	b, _ := json.MarshalIndent(in, "", " ")
+	if f.AllNew {
+		return fmt.Sprintf("Write the briefing from these facts. At most %d words besides the news stories, which don't count: say every news story, each briefly. Fewer is better when there's less to say.\n\n%s", maxWords, b)
+	}
 	return fmt.Sprintf("Write the briefing from these facts. At most %d words in all; fewer is better when there's less to say.\n\n%s", maxWords, b)
 }
 
