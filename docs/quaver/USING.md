@@ -1165,7 +1165,8 @@ or `w`, as on the card screens.
     feeds, not just the ones you tend to listen to, so the briefing gets longer.
 - **About me:** enter opens a multi-line editor (ctrl+s keeps it, esc leaves it
   as it was). Below it are *Name*, *Commute*, *Leave at*, *Work hours* and
-  *Clothing advice*.
+  *Clothing advice*. While the briefing is on, *Ask about clothing* turns the
+  clothing question on or off.
 - **Writer:** *template (no AI)* or *AI*. For AI: *Where* (local on this
   computer, or a cloud provider), the *Model*, and the server's *Address*.
   - With a cloud provider, the screen says that the briefing's facts and your
@@ -1321,6 +1322,19 @@ writer uses it. `--text "…"` sets it without an editor, and `--show` prints it
 Other details go in your profile: `quaver briefing set profile name Jesse`,
 and likewise `commute` (bike, train, …), `commute_time` (07:45),
 `work_hours` (08:30-17:00) and `clothing` ("suggest a jacket under 15°C").
+
+**The clothing question.** After a day whose briefing gave clothing advice
+("Take a jacket"), the player asks once what it was like: *Too warm*, *Right*
+or *Too cold*. It asks the next time you use it, or before the next briefing
+plays. You can dismiss it. Your answers tune the advice:
+- *Too cold* suggests a jacket from a degree warmer, and dressing light only
+  when it's a degree hotter;
+- *Too warm* does the opposite;
+- *Right* keeps it as it is.
+
+The temperatures stay within sensible limits, and a temperature in your
+profile's `clothing` ("a jacket under 15°C") always wins. `quaver briefing set
+clothing_question off` stops the question; the advice keeps what it has learned.
 
 **Preview.** `quaver briefing preview` fetches everything now and prints the
 facts, the script and the show notes. It makes no audio and writes nothing to
