@@ -170,8 +170,13 @@ func TestWriteFixesShape(t *testing.T) {
 			t.Errorf("retry lacks %q:\n%s", want, retry)
 		}
 	}
+	// the story falls back to its headline and checked summary, not the
+	// template's sentences of the article
+	if got, _ := find(s, "news#0"); got.Text != "Light rail extension to Newcastle Beach approved. The light rail will be extended 2.1 kilometres to Newcastle Beach." {
+		t.Errorf("news#0 %q, want the headline and its summary", got.Text)
+	}
 	tmpl, _ := briefing.TemplateWriter{}.Write(context.Background(), f, p, briefing.Options{Now: now})
-	for _, id := range []string{"news#0", "outro"} {
+	for _, id := range []string{"outro"} {
 		got, _ := find(s, id)
 		want, _ := find(tmpl, id)
 		if got.Text != want.Text {

@@ -4943,7 +4943,12 @@ none. Now:
 - **Headlines mode:** items lose their `sentence` field, so a headline is all there is to say.
 - **The length check** (`shapeProblems`, `KindLong`): a story says at most one sentence in `headlines` and
   `one-sentence` modes, and the summary's three plus the headline in `summary` mode, as the template says it.
-  Longer is a problem: the retry, then the template's story.
+  Longer is a problem: the retry, then a fallback. A story that falls back is its headline and its checked summary
+  when there is one (shorter than the article's sentences), else the template's. The template says a summary-mode
+  story as its headline and the article's first two sentences: `SummarySentences` (3) in all.
+- **A preview run** (`phi4-mini`, before T10 was in the branch) logged the summaries cut to 39 and 32 words. It still
+  wrote the news in one entry rather than per story twice, so both stories fell back. That's why the fallback uses
+  the summary.
 
 **Intro and outro.** The same run ended "Drive safely home, Sam." to someone who bikes. The prompt now says the intro
 and outro are only a greeting and a goodbye: no advice, and nothing about how they travel or how their day will go.

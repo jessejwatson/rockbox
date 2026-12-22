@@ -172,6 +172,13 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 				s = t // left out: the template's, with its title
 			}
 			s.Text = t.Text
+			// a story with a checked summary: its headline and the summary,
+			// shorter than the template's sentences of the article (BSA-T12)
+			if sec, it, story := f.Story(id); story && sec.Mode == briefing.ModeSummary {
+				if _, i, _ := briefing.ParseStoryID(id); summaries[sec.ID][i] != "" {
+					s.Text = strings.TrimSuffix(briefing.StoryTitle(it), ".") + ". " + summaries[sec.ID][i]
+				}
+			}
 		}
 		out.Sections = append(out.Sections, s)
 	}

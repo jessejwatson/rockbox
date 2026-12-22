@@ -53,7 +53,7 @@ func TestTemplateWriter(t *testing.T) {
 			"Every second day at 5pm: 70% chance of rain, so take an umbrella.",
 		"news": "Local news.",
 		"news#0": "Bridge reopens after repairs. The Stockton bridge reopened on Thursday after three months of repairs costing $12 million. " +
-			"Council said the new deck would last fifty years, and cyclists get a wider lane. Traffic was heavy in the morning but cleared by nine.",
+			"Council said the new deck would last fifty years, and cyclists get a wider lane.",
 		"news#1":      "Knights win the final. A sport story. Rugby league.",
 		"news-2":      "Hunter News.",
 		"news-2#0":    "Rates held at 3.6%.", // the bridge is news's (BSA-T06: one story, told once)
