@@ -67,6 +67,10 @@ type Section struct {
 	Mode string `json:"mode,omitempty"`
 	// Items are the facts, in the order to say them.
 	Items []Item `json:"items"`
+	// Hours are every hour of the day's weather (a weather section only),
+	// for working out advice (Advise): never said or sent to the AI
+	// writer, which gets the advice instead. Fields as the hours' items.
+	Hours []Item `json:"hours,omitempty"`
 }
 
 // Item is one fact: an hour's weather, an event, a headline, an episode.
@@ -143,6 +147,9 @@ type Options struct {
 	Now time.Time
 	// MaxWords is a guide to the whole script's length (0: no limit).
 	MaxWords int
+	// Comfort is the user's temperatures for advice (Advise); zero
+	// fields are DefaultComfort's.
+	Comfort Comfort
 	// Writer is the writer's own config (briefing.yaml writer:), for the
 	// AI writer: model, endpoint and the rest (DB-T2).
 	Writer WriterConfig

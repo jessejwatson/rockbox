@@ -6,9 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -336,5 +338,64 @@ func TestCloudNeedsConsent(t *testing.T) {
 	}
 	if _, err := Load(briefing.WriterConfig{Settings: briefing.Settings{"provider": "gemini"}}); err == nil {
 		t.Error("an unknown provider loaded")
+	}
+}
+
+// TestWriteAdvice: the prompt carries Go's advice (BSA-T01) with its
+// section ids, but not the hours it came from, and the advice's numbers
+// pass the fact check though no item states them.
+func TestWriteAdvice(t *testing.T) {
+	f, p := testFacts()
+	loc, _ := time.LoadLocation(f.Location)
+	for h, temp := range map[int]string{7: "13", 12: "20", 15: "22", 18: "19"} {
+		rain := "10"
+		if h >= 15 {
+			rain = "70"
+		}
+		f.Sections[0].Hours = append(f.Sections[0].Hours, briefing.Item{Time: time.Date(2026, 12, 18, h, 0, 0, 0, loc),
+			Fields: map[string]string{"hour": fmt.Sprintf("%02d:00", h), "temp_c": temp, "rain_pct": rain, "uv": "3"}})
+	}
+	sort.Slice(f.Sections[0].Hours, func(i, j int) bool { return f.Sections[0].Hours[i].Time.Before(f.Sections[0].Hours[j].Time) })
+	weather := "Showers from 3 pm, 70% chance. It's 13 degrees at 7 am, so take a jacket."
+	fp := &fakeProvider{summaries: []string{"The Reserve Bank kept the cash rate at 3.85 per cent."},
+		replies: []string{script("weather", weather, "calendar", goodCalendar, "news", "The Reserve Bank held rates.")}}
+	w := newTestWriter(fp, Settings{MaxArticles: 1})
+	s, err := w.Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fp.main()) != 1 {
+		t.Fatalf("asked %d times; the advice's numbers should pass the check:\n%s", len(fp.main()), fp.main()[len(fp.main())-1].User)
+	}
+	if sec, _ := find(s, "weather"); sec.Text != weather {
+		t.Errorf("weather %q", sec.Text)
+	}
+	u := fp.main()[0].User
+	for _, want := range []string{`"advice": [`, `"section": "weather"`, "Take a jacket: it's 13 degrees at 7am.",
+		`"section": "calendar"`, "Soccer training at 4pm: 70% chance of rain, so take an umbrella."} {
+		if !strings.Contains(u, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, u)
+		}
+	}
+	if strings.Contains(u, `"hours"`) {
+		t.Error("the prompt shouldn't carry the hours")
+	}
+	if !strings.Contains(fp.main()[0].System, "Say the advice given, where it belongs") ||
+		!strings.Contains(fp.main()[0].System, "Don't invent other advice") {
+		t.Error("the system prompt lacks the advice rule")
+	}
+}
+
+// TestFactTextsAdvice: advice text and fields are facts.
+func TestFactTextsAdvice(t *testing.T) {
+	f, p := testFacts()
+	adv := []briefing.Advice{{Section: "weather", Text: "When you leave at 7:45am it'll be 13 degrees.", Fields: map[string]string{"leaves_at": "07:45", "temp_c": "13"}}}
+	src := NewSources(factTexts(f, p, adv, nil), p.About)
+	if probs := src.Check("weather", "It's 13 degrees when you leave at 7:45."); len(probs) > 0 {
+		t.Errorf("advice numbers rejected: %v", probs)
+	}
+	src = NewSources(factTexts(f, p, nil, nil), p.About)
+	if probs := src.Check("weather", "It's 13 degrees when you leave at 7:45."); len(probs) == 0 {
+		t.Error("without the advice, 13 degrees should fail")
 	}
 }

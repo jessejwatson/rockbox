@@ -10,7 +10,9 @@ import (
 
 // SampleFacts are a made-up day for `quaver briefing writer setup`'s test
 // generation and the docs' sample outputs: rain in the afternoon before an
-// outdoor event, a commute, and two news stories to summarise.
+// outdoor event, a commute, and two news stories to summarise. Its advice
+// (briefing.Advise): the rain window, the ride in and home, and an
+// umbrella for soccer.
 func SampleFacts(now time.Time) (briefing.Facts, briefing.Profile) {
 	loc := now.Location()
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
@@ -23,11 +25,12 @@ func SampleFacts(now time.Time) (briefing.Facts, briefing.Profile) {
 		Sections: []briefing.Section{
 			{ID: "weather", Kind: briefing.KindWeather, Title: "Weather", Items: []briefing.Item{
 				{Text: "Morning sun, afternoon showers. High 26, low 17. Rain chance up to 80% around 15:00.",
-					Fields: map[string]string{"place": "Newcastle", "summary": "afternoon showers", "max_c": "26.3", "min_c": "17.1", "rain_max_pct": "80", "rain_mm": "6", "wind_max_kmh": "28", "uv_max": "9", "wettest_hour": "15:00"}},
+					Fields: map[string]string{"place": "Newcastle", "summary": "afternoon showers", "max_c": "26.3", "min_c": "17.1", "rain_max_pct": "80", "rain_mm": "6", "wind_max_kmh": "28", "uv_max": "9", "wettest_hour": "15:00", "sunrise": "05:41", "sunset": "19:58"}},
 				{Text: "07:00: sunny, 19 degrees, rain 5%.", Time: at(7, 0), Fields: map[string]string{"hour": "07:00", "temp_c": "19", "rain_pct": "5", "summary": "sunny"}},
 				{Text: "12:00: cloudy, 25 degrees, rain 30%.", Time: at(12, 0), Fields: map[string]string{"hour": "12:00", "temp_c": "25", "rain_pct": "30", "summary": "cloudy"}},
 				{Text: "15:00: showers, 22 degrees, rain 80%.", Time: at(15, 0), Fields: map[string]string{"hour": "15:00", "temp_c": "22", "rain_pct": "80", "summary": "showers"}},
 				{Text: "18:00: light rain, 20 degrees, rain 60%.", Time: at(18, 0), Fields: map[string]string{"hour": "18:00", "temp_c": "20", "rain_pct": "60", "summary": "light rain"}},
+				{Text: "21:00: cloudy, 18 degrees, rain 20%.", Time: at(21, 0), Fields: map[string]string{"hour": "21:00", "temp_c": "18", "rain_pct": "20", "summary": "cloudy"}},
 			}},
 			{ID: "calendar", Kind: briefing.KindCalendar, Title: "Calendar", Items: []briefing.Item{
 				{Text: "Staff meeting, 08:30 to 09:15, Library.", Time: at(8, 30), End: at(9, 15),
