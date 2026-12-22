@@ -214,8 +214,9 @@ func (l *Log) add(kind string, f []string) bool {
 // counting local wall-clock time in l.loc (BSA-T11). The wall clock is
 // read as such and placed in the zone, so the zone's offset on that day
 // counts, DST included (a time a DST change skips or repeats is one of
-// its readings). Unlike scrobble.Time, which takes the offset at the
-// seconds read as UTC, it's right in the hours either side of a change.
+// its readings). Unlike the play log reader's conversion, which takes
+// the offset at the seconds read as UTC, it's right in the hours either
+// side of a change.
 func (l *Log) time(s string) (time.Time, bool) {
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil || n < 946684800 {
