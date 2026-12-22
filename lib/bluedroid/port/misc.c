@@ -57,12 +57,18 @@ int gettimeofday(struct timeval *tv, void *tz)
 }
 #endif
 
-/* btc_av.c's: false from esp_a2d_source_init() until its clean_up() */
-extern bool g_a2dp_on_deinit;
+/* btc_av.c's: false from esp_a2d_source_init()'s work in BTC until its
+ * clean_up(); and true from that work until then */
+extern bool g_a2dp_on_deinit, g_a2dp_on_init;
 
 bool qbt_a2dp_deinit_done(void)
 {
     return g_a2dp_on_deinit;
+}
+
+bool qbt_a2dp_init_done(void)
+{
+    return g_a2dp_on_init;
 }
 
 /* btc_profile_queue.c: the connect queue (A2DP's connects wait in it)

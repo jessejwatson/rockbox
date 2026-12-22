@@ -12,7 +12,9 @@
  * with the data Bluedroid's init reads (version, address, buffer sizes,
  * supported commands and features, as a BCM4343A1 reports them) and
  * success for the rest. Link control commands get a Command Status, as a
- * real controller's do; nothing ever connects. Answers go out from its own
+ * real controller's do. A page times out, unless B-T10's fake headphones
+ * are on (quaver_bt_fake_headset()): then it connects to an A2DP sink
+ * that answers SDP and AVDTP and takes the stream. Answers go out from its own
  * thread, as B-T01's RX thread delivers them, never from inside send().
  * Its buffers are static, not in Bluetooth's pool: on the player, the
  * transport's aren't either. Simulator only.
@@ -29,14 +31,17 @@
 #include <stdio.h>
 #include <string.h>
 #include "bt_hci_transport.h"
+#include "quaver.h"
 
-#define EVENTS      16      /* answers waiting */
+#define EVENTS      32      /* answers waiting */
 #define EVENT_MAX   (2 + 255)
 #define STACK_SIZE  (16 * 1024)
-/* nothing answers a page here: Create Connection ends as a real
- * controller's does when the device isn't there, with Page Timeout, but
- * sooner than B-T07's 10 s */
+/* with the headphones off, Create Connection ends as a real controller's
+ * does when the device isn't there, with Page Timeout, but sooner than
+ * B-T07's 10 s; with them on, it connects after a short page */
 #define PAGE_TIME   (3 * HZ)
+#define PAGE_FOUND  (HZ / 5)
+#define HS_HANDLE   0x0040
 
 struct event { uint16_t len; uint8_t data[1 + EVENT_MAX]; };
 
@@ -54,6 +59,22 @@ static struct fake {
     long page_due;              /* a page in progress, if page_addr[6] */
     uint8_t page_addr[7];
 } f;
+
+/* B-T10's fake headphones: one A2DP sink. On or off across controller
+ * restarts (the test sets it); the link's state goes with the controller */
+static volatile bool hs_on;
+#define CHANS 6
+static struct hs {
+    bool link;
+    uint8_t addr[6];
+    struct { bool used; uint16_t psm, cid, host_cid; } chan[CHANS];
+    uint16_t next_cid;
+    uint8_t sig_id;             /* our L2CAP signalling identifiers */
+    bool avdtp_open, streaming;
+    uint8_t acl[1024];          /* an L2CAP frame being put together */
+    size_t acl_len, acl_want;
+} hs;
+static volatile unsigned long hs_media, hs_connects, hs_streams;
 static struct event ring_buf[EVENTS];
 static long fake_stack[STACK_SIZE / sizeof(long)];
 
@@ -168,6 +189,452 @@ static void answer(uint16_t opcode, const uint8_t *p, uint8_t plen)
     command_complete(opcode, r, n);
 }
 
+/* --- B-T10's fake headphones ------------------------------------------ *
+ * Enough of a pair of A2DP headphones for Bluedroid to connect, configure
+ * and start a stream, and for a power-off to find a link to take down:
+ * the link (authentication and encryption just succeed: no keys here),
+ * L2CAP's signalling, an SDP record for an A2DP sink, AVDTP's signals
+ * for one SBC sink endpoint, and the media packets, counted and dropped.
+ * AVRCP (AVCTP) is refused. Called under f.lock. */
+
+static void event(uint8_t code, const uint8_t *p, size_t n)
+{
+    uint8_t ev[3 + 255];
+    ev[0] = BT_H4_EVENT;
+    ev[1] = code;
+    ev[2] = n;
+    memcpy(ev + 3, p, n);
+    queue_event(ev, 3 + n);
+}
+
+static void put16(uint8_t *p, uint16_t v)
+{
+    p[0] = v & 0xff;
+    p[1] = v >> 8;
+}
+
+static uint16_t get16(const uint8_t *p)
+{
+    return p[0] | (p[1] << 8);
+}
+
+/* an L2CAP frame to the host, in one ACL packet */
+static void hs_send(uint16_t cid, const uint8_t *p, size_t n)
+{
+    uint8_t pkt[1 + 4 + 4 + 200];
+    if (n > 200)
+        return;
+    pkt[0] = BT_H4_ACL;
+    put16(pkt + 1, HS_HANDLE | (0x2 << 12));    /* start, flushable */
+    put16(pkt + 3, 4 + n);
+    put16(pkt + 5, n);
+    put16(pkt + 7, cid);
+    memcpy(pkt + 9, p, n);
+    queue_event(pkt, 9 + n);
+}
+
+static void hs_signal(uint8_t code, uint8_t id, const uint8_t *p, size_t n)
+{
+    uint8_t s[4 + 64];
+    s[0] = code;
+    s[1] = id;
+    put16(s + 2, n);
+    memcpy(s + 4, p, n);
+    hs_send(0x0001, s, 4 + n);
+}
+
+static void hs_reset(void)
+{
+    memset(&hs, 0, sizeof hs);
+    hs.next_cid = 0x0040;
+}
+
+static void hs_link_up(const uint8_t *addr)
+{
+    hs_reset();
+    hs.link = true;
+    memcpy(hs.addr, addr, 6);
+    hs_connects++;
+    uint8_t p[11] = { 0 };
+    put16(p + 1, HS_HANDLE);
+    memcpy(p + 3, addr, 6);
+    p[9] = 1;                   /* ACL */
+    event(0x03, p, sizeof p);   /* Connection Complete */
+}
+
+static void hs_link_down(uint8_t reason)
+{
+    if (!hs.link)
+        return;
+    uint8_t p[4] = { 0 };
+    put16(p + 1, HS_HANDLE);
+    p[3] = reason;
+    hs_reset();
+    event(0x05, p, sizeof p);   /* Disconnection Complete */
+}
+
+/* the link's commands; false: not ours, answer() does it */
+static bool hs_command(uint16_t op, const uint8_t *p, uint8_t n)
+{
+    uint8_t e[16] = { 0 };
+    bool ours = n >= 2 && (get16(p) & 0x0fff) == HS_HANDLE && hs.link;
+    switch (op)
+    {
+        case 0x0406:    /* Disconnect */
+            if (!ours)
+                return false;
+            command_status(op, 0);
+            hs_link_down(0x16); /* by the local host */
+            return true;
+        case 0x0411:    /* Authentication Requested */
+            if (!ours)
+                return false;
+            command_status(op, 0);
+            put16(e + 1, HS_HANDLE);
+            event(0x06, e, 3);  /* Authentication Complete */
+            return true;
+        case 0x0413:    /* Set Connection Encryption */
+            if (!ours)
+                return false;
+            command_status(op, 0);
+            put16(e + 1, HS_HANDLE);
+            e[3] = n >= 3 ? p[2] : 1;
+            event(0x08, e, 4);  /* Encryption Change */
+            return true;
+        case 0x041b:    /* Read Remote Supported Features */
+            if (!ours)
+                return false;
+            command_status(op, 0);
+            put16(e + 1, HS_HANDLE);
+            memcpy(e + 3, features, 8);
+            event(0x0b, e, 11);
+            return true;
+        case 0x041c:    /* Read Remote Extended Features */
+            if (!ours)
+                return false;
+            command_status(op, 0);
+            put16(e + 1, HS_HANDLE);
+            e[3] = n >= 3 ? p[2] : 0;
+            e[4] = 1;
+            if (e[3] == 0)
+                memcpy(e + 5, features, 8);
+            else
+                e[5] = 0x01;    /* host SSP */
+            event(0x23, e, 13);
+            return true;
+        case 0x041d:    /* Read Remote Version Information */
+            if (!ours)
+                return false;
+            command_status(op, 0);
+            put16(e + 1, HS_HANDLE);
+            e[3] = 0x07;
+            put16(e + 4, 0x000f);
+            event(0x0c, e, 8);
+            return true;
+        case 0x0419:    /* Remote Name Request */
+        {
+            if (n < 6 || !hs.link || memcmp(p, hs.addr, 6))
+                return false;
+            command_status(op, 0);
+            uint8_t r[1 + 6 + 248] = { 0 };
+            memcpy(r + 1, hs.addr, 6);
+            strcpy((char *)r + 7, "Fake Headphones");
+            event(0x07, r, sizeof r);
+            return true;
+        }
+        case 0x080b:    /* Switch Role */
+            if (n < 7 || !hs.link)
+                return false;
+            command_status(op, 0);
+            memcpy(e + 1, hs.addr, 6);
+            e[7] = p[6];
+            event(0x12, e, 8);  /* Role Change */
+            return true;
+        case 0x0803:    /* Sniff Mode */
+        case 0x0804:    /* Exit Sniff Mode */
+            if (!ours)
+                return false;
+            command_status(op, 0);
+            put16(e + 1, HS_HANDLE);
+            e[3] = op == 0x0803 ? 2 : 0;
+            put16(e + 4, op == 0x0803 ? 0x0320 : 0);
+            event(0x14, e, 6);  /* Mode Change */
+            return true;
+        default:
+            return false;
+    }
+}
+
+static int hs_chan_by_cid(uint16_t cid)
+{
+    for (int i = 0; i < CHANS; i++)
+        if (hs.chan[i].used && hs.chan[i].cid == cid)
+            return i;
+    return -1;
+}
+
+/* SDP: one record, an A2DP sink (AVDTP 1.3, A2DP 1.3, headphones) */
+static void hs_sdp(int c, const uint8_t *p, size_t n)
+{
+    if (n < 5 || p[0] != 0x06)  /* ServiceSearchAttributeRequest only */
+        return;
+    bool sink = false;
+    for (size_t i = 5; i + 2 < n; i++)
+        if (p[i] == 0x19 && p[i + 1] == 0x11 && p[i + 2] == 0x0b)
+            sink = true;
+    static uint8_t rec[] = {
+        0x35, 0,                        /* the lists */
+        0x35, 0,                        /* the record */
+        0x09, 0x00, 0x00, 0x0a, 0x00, 0x01, 0x00, 0x01,  /* handle */
+        0x09, 0x00, 0x01, 0x35, 0x03, 0x19, 0x11, 0x0b,  /* AudioSink */
+        0x09, 0x00, 0x04, 0x35, 0x10,                    /* protocols */
+            0x35, 0x06, 0x19, 0x01, 0x00, 0x09, 0x00, 0x19,  /* L2CAP 25 */
+            0x35, 0x06, 0x19, 0x00, 0x19, 0x09, 0x01, 0x03,  /* AVDTP 1.3 */
+        0x09, 0x00, 0x09, 0x35, 0x08,                    /* profiles */
+            0x35, 0x06, 0x19, 0x11, 0x0d, 0x09, 0x01, 0x03,  /* A2DP 1.3 */
+    };
+    rec[1] = sizeof rec - 2;
+    rec[3] = sizeof rec - 4;
+    static const uint8_t none[] = { 0x35, 0x00 };
+    const uint8_t *l = sink ? rec : none;
+    size_t ln = sink ? sizeof rec : sizeof none;
+    uint8_t r[5 + 2 + sizeof rec + 1];
+    r[0] = 0x07;
+    r[1] = p[1];                /* transaction */
+    r[2] = p[2];
+    r[3] = (2 + ln + 1) >> 8;
+    r[4] = (2 + ln + 1) & 0xff;
+    r[5] = ln >> 8;
+    r[6] = ln & 0xff;
+    memcpy(r + 7, l, ln);
+    r[7 + ln] = 0;              /* no continuation */
+    hs_send(hs.chan[c].host_cid, r, 8 + ln);
+}
+
+/* AVDTP's signals, one SBC sink endpoint (SEID 1) */
+static void hs_avdtp(int c, const uint8_t *p, size_t n)
+{
+    if (n < 2)
+        return;
+    uint8_t tl = p[0] & 0xf0, sig = p[1] & 0x3f;
+    if ((p[0] & 0x03) != 0)     /* not a command (or fragmented) */
+        return;
+    uint8_t r[2 + 16] = { tl | 0x02, sig };    /* accept */
+    size_t rn = 2;
+    switch (sig)
+    {
+        case 0x01:  /* DISCOVER */
+            r[2] = 1 << 2;                      /* SEID 1, not in use */
+            r[3] = (0 << 4) | (1 << 3);         /* audio, sink */
+            rn = 4;
+            break;
+        case 0x02:  /* GET_CAPABILITIES */
+        case 0x0c:  /* GET_ALL_CAPABILITIES */
+        {
+            static const uint8_t caps[] = {
+                0x01, 0x00,                     /* media transport */
+                0x07, 0x06, 0x00, 0x00,         /* codec: audio, SBC */
+                0xff, 0xff, 2, 53,              /* everything, bitpool */
+            };
+            memcpy(r + 2, caps, sizeof caps);
+            rn = 2 + sizeof caps;
+            break;
+        }
+        case 0x06:  /* OPEN */
+            hs.avdtp_open = true;
+            break;
+        case 0x07:  /* START */
+            hs.streaming = true;
+            hs_streams++;
+            break;
+        case 0x09:  /* SUSPEND */
+            hs.streaming = false;
+            break;
+        case 0x08:  /* CLOSE */
+        case 0x0a:  /* ABORT */
+            hs.avdtp_open = hs.streaming = false;
+            break;
+        default:    /* SET_CONFIGURATION, DELAYREPORT, the rest: accepted */
+            break;
+    }
+    hs_send(hs.chan[c].host_cid, r, rn);
+}
+
+static void hs_l2cap_signal(const uint8_t *p, size_t n)
+{
+    while (n >= 4)
+    {
+        uint8_t code = p[0], id = p[1];
+        uint16_t len = get16(p + 2);
+        const uint8_t *d = p + 4;
+        if (4u + len > n)
+            return;
+        uint8_t r[16] = { 0 };
+        switch (code)
+        {
+            case 0x02:  /* Connection Request: PSM, source CID */
+            {
+                uint16_t psm = get16(d), scid = get16(d + 2);
+                int c = -1;
+                for (int i = 0; i < CHANS && c < 0; i++)
+                    if (!hs.chan[i].used)
+                        c = i;
+                bool ok = c >= 0 && (psm == 0x0001 || psm == 0x0019);
+                put16(r + 2, scid);
+                if (ok)
+                {
+                    hs.chan[c].used = true;
+                    hs.chan[c].psm = psm;
+                    hs.chan[c].cid = hs.next_cid++;
+                    hs.chan[c].host_cid = scid;
+                    put16(r, hs.chan[c].cid);
+                }
+                put16(r + 4, ok ? 0 : 0x0002);  /* else PSM not supported */
+                hs_signal(0x03, id, r, 8);
+                if (ok)
+                {
+                    uint8_t q[4] = { 0 };       /* our configuration: none */
+                    put16(q, scid);
+                    hs_signal(0x04, ++hs.sig_id, q, 4);
+                }
+                break;
+            }
+            case 0x04:  /* Configuration Request: ours, flags, options */
+            {
+                int c = hs_chan_by_cid(get16(d));
+                put16(r, c >= 0 ? hs.chan[c].host_cid : 0);
+                hs_signal(0x05, id, r, 6);      /* success, no options */
+                break;
+            }
+            case 0x06:  /* Disconnection Request: ours, theirs */
+            {
+                int c = hs_chan_by_cid(get16(d));
+                memcpy(r, d, 4);
+                hs_signal(0x07, id, r, 4);
+                if (c >= 0)
+                {
+                    if (hs.chan[c].psm == 0x0019)
+                        hs.avdtp_open = hs.streaming = false;
+                    hs.chan[c].used = false;
+                }
+                break;
+            }
+            case 0x08:  /* Echo Request */
+                hs_signal(0x09, id, NULL, 0);
+                break;
+            case 0x0a:  /* Information Request */
+            {
+                uint16_t type = get16(d);
+                put16(r, type);
+                put16(r + 2, 0);                /* success */
+                size_t rn = 4;
+                if (type == 2)
+                    rn = 8;                     /* no extended features */
+                else if (type == 3)
+                {
+                    r[4] = 0x02;                /* signalling only */
+                    rn = 12;
+                }
+                else
+                    put16(r + 2, 1);            /* not supported */
+                hs_signal(0x0b, id, r, rn);
+                break;
+            }
+            default:    /* responses to ours, and the rest: ignored */
+                break;
+        }
+        p += 4 + len;
+        n -= 4 + len;
+    }
+}
+
+static void hs_frame(const uint8_t *p, size_t n)
+{
+    if (n < 4)
+        return;
+    uint16_t cid = get16(p + 2);
+    p += 4;
+    n -= 4;
+    if (cid == 0x0001)
+    {
+        hs_l2cap_signal(p, n);
+        return;
+    }
+    int c = hs_chan_by_cid(cid);
+    if (c < 0)
+        return;
+    if (hs.chan[c].psm == 0x0001)
+        hs_sdp(c, p, n);
+    else
+    {
+        /* AVDTP: the first channel signals, the next one is the media */
+        int first = -1;
+        for (int i = 0; i < CHANS; i++)
+            if (hs.chan[i].used && hs.chan[i].psm == 0x0019 &&
+                (first < 0 || hs.chan[i].cid < hs.chan[first].cid))
+                first = i;
+        if (c == first)
+            hs_avdtp(c, p, n);
+        else
+            hs_media++;
+    }
+}
+
+/* an ACL packet from the host: its credit back, then the frame */
+static void hs_acl(const uint8_t *p, size_t n)
+{
+    uint16_t hdr = get16(p);
+    size_t len = get16(p + 2);
+    uint8_t e[5] = { 1 };
+    put16(e + 1, hdr & 0x0fff);
+    put16(e + 3, 1);
+    event(0x13, e, 5);          /* Number Of Completed Packets */
+    if ((hdr & 0x0fff) != HS_HANDLE || !hs.link)
+        return;
+    p += 4;
+    if (((hdr >> 12) & 0x3) != 0x1)     /* a start */
+    {
+        hs.acl_len = 0;
+        hs.acl_want = len >= 2 ? 4 + get16(p) : 0;
+    }
+    if (hs.acl_len + len > sizeof hs.acl)
+    {
+        hs.acl_want = 0;        /* too big for us (media): counted only */
+        hs_media++;
+        return;
+    }
+    memcpy(hs.acl + hs.acl_len, p, len);
+    hs.acl_len += len;
+    if (hs.acl_want && hs.acl_len >= hs.acl_want)
+    {
+        hs_frame(hs.acl, hs.acl_want);
+        hs.acl_want = 0;
+    }
+    (void)n;
+}
+
+/* the test's: the headphones on or off, and what they've seen */
+void quaver_bt_fake_headset(bool on)
+{
+    hs_on = on;
+    if (!on && f.thread)
+    {
+        mutex_lock(&f.lock);
+        hs_link_down(0x13);     /* the remote user ended it */
+        mutex_unlock(&f.lock);
+    }
+}
+
+void quaver_bt_fake_headset_stats(struct quaver_bt_fake_stats *s)
+{
+    s->link = hs.link;
+    s->open = hs.avdtp_open;
+    s->streaming = hs.streaming;
+    s->media = hs_media;
+    s->connects = hs_connects;
+    s->streams = hs_streams;
+}
+
 static void fake_thread(void)
 {
     while (!f.stopping)
@@ -179,6 +646,13 @@ static void fake_thread(void)
         if (f.page_addr[6])
         {
             long left = f.page_due - current_tick;
+            if (left <= 0 && hs_on)
+            {
+                f.page_addr[6] = 0;
+                hs_link_up(f.page_addr);
+                mutex_unlock(&f.lock);
+                continue;
+            }
             if (left <= 0)
             {
                 memcpy(timed_out, f.page_addr, 6);
@@ -231,6 +705,7 @@ int bt_hci_open(const struct bt_hci_ops *ops)
     if (f.thread)
         return BT_ERR_STATE;
     memset(&f, 0, sizeof f);
+    hs_reset();
     f.ring = ring_buf;
     f.ops = ops;
     mutex_init(&f.lock);
@@ -256,6 +731,7 @@ void bt_hci_close(void)
     thread_wait(f.thread);
     printf("bt fake: controller off after %lu commands\n", f.commands);
     memset(&f, 0, sizeof f);
+    hs_reset();
 }
 
 bool bt_hci_can_send(void)
@@ -269,12 +745,28 @@ int bt_hci_send(const uint8_t *h4, size_t len)
         return BT_ERR_STATE;
     if (len < 1)
         return BT_ERR_FORMAT;
+    if (h4[0] == BT_H4_ACL)
+    {
+        if (len < 5 || len < 5u + (h4[3] | (h4[4] << 8)))
+            return BT_ERR_FORMAT;
+        mutex_lock(&f.lock);
+        hs_acl(h4 + 1, len - 1);
+        mutex_unlock(&f.lock);
+        return 0;
+    }
     if (h4[0] != BT_H4_COMMAND)
-        return 0;               /* ACL/SCO: no link, dropped */
+        return 0;               /* SCO: none here, dropped */
     if (len < 4 || len < 4u + h4[3])
         return BT_ERR_FORMAT;
     uint16_t opcode = h4[1] | (h4[2] << 8);
     f.commands++;
+    mutex_lock(&f.lock);
+    bool done = hs_command(opcode, h4 + 4, h4[3]);
+    mutex_unlock(&f.lock);
+    if (done)
+        return 0;
+    if (opcode == 0x0c35)       /* Host Number Of Completed Packets: */
+        return 0;               /* the host's credits, no answer */
     /* the rest of link control (OGF 1) answers with a status: the result
      * would come later, in its own event, and here never does */
     if (opcode == 0x0405 && h4[3] >= 6)     /* Create Connection */
@@ -283,7 +775,7 @@ int bt_hci_send(const uint8_t *h4, size_t len)
         mutex_lock(&f.lock);
         memcpy(f.page_addr, h4 + 4, 6);
         f.page_addr[6] = 1;
-        f.page_due = current_tick + PAGE_TIME;
+        f.page_due = current_tick + (hs_on ? PAGE_FOUND : PAGE_TIME);
         mutex_unlock(&f.lock);
         semaphore_release(&f.ready);    /* the thread times it */
         return 0;

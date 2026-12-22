@@ -1556,8 +1556,19 @@ void quaver_bt_stack_report(int fd);
 /* B-T03, apps/quaver_bt_test.c: the sim's test hook, started once by
  * quaver_bt_init(): "on", "off" or "report" in /.quaver/bt-stack-test.txt
  * starts or stops the stack, with the result and the RAM figures in
- * /.quaver/bt-stack-test.out */
+ * /.quaver/bt-stack-test.out. B-T10: "cycles <n>" runs n power cycles
+ * through the stack and B-T08's A2DP side, idle, connected and streaming
+ * in turn (QUAVER_BT_SIM_STACK builds, for B-T08's real A2DP path) */
 void quaver_bt_test_init(void);
+
+/* B-T10, apps/quaver_bt_fakehci.c: the fake controller's headphones. On,
+ * a page connects to them (an A2DP sink); off, a page times out */
+struct quaver_bt_fake_stats {
+    bool link, open, streaming;
+    unsigned long media, connects, streams;
+};
+void quaver_bt_fake_headset(bool on);
+void quaver_bt_fake_headset_stats(struct quaver_bt_fake_stats *s);
 #endif
 #endif
 

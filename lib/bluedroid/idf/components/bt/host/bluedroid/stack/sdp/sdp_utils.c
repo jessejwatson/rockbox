@@ -122,7 +122,7 @@ tCONN_CB *sdpu_allocate_ccb (void)
             btu_free_timer(&p_ccb->timer_entry);
             memset (p_ccb, 0, sizeof (tCONN_CB));
 
-            p_ccb->timer_entry.param = (UINT32) p_ccb;
+            p_ccb->timer_entry.param = (TIMER_PARAM_TYPE) p_ccb; /* quaver (B-T10): a pointer, whole on 64-bit */
 
             return (p_ccb);
         }
