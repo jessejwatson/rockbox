@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	_ "time/tzdata" // the zones below, on any computer
 
 	"quaver/internal/device"
 	"quaver/internal/fakesub"
@@ -115,5 +116,70 @@ func TestPlaybackLog(t *testing.T) {
 	arch, _ := os.ReadDir(filepath.Join(m, ".quaver", "scrobbles", "archive"))
 	if len(arch) != 2 {
 		t.Fatal("archive", len(arch))
+	}
+}
+
+// B1-T94: a stamp without "#TZ/UTC" is the player's wall clock; it's
+// exact on both sides of a daylight-saving change. Each case is a wall
+// time and the instant it was, in UTC. Before, the zone's offset was
+// taken at the wrong instant: the hours before a change east of UTC
+// (Sydney) and after one west of it (New York) were an hour out.
+func TestTimeAcrossDST(t *testing.T) {
+	syd, err := time.LoadLocation("Australia/Sydney")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	wall := func(y int, mo time.Month, d, h, mi int) int64 {
+		return time.Date(y, mo, d, h, mi, 0, 0, time.UTC).Unix()
+	}
+	for _, c := range []struct {
+		name string
+		loc  *time.Location
+		ts   int64
+		want time.Time
+	}{
+		// Sydney: AEST +10, AEDT +11; summer time starts 4 Oct 2026 02:00, ends 5 Apr 2026 03:00
+		{"sydney before start", syd, wall(2026, 10, 4, 1, 30), time.Date(2026, 10, 3, 15, 30, 0, 0, time.UTC)},
+		{"sydney after start", syd, wall(2026, 10, 4, 3, 30), time.Date(2026, 10, 3, 16, 30, 0, 0, time.UTC)},
+		{"sydney before end", syd, wall(2026, 4, 5, 1, 0), time.Date(2026, 4, 4, 14, 0, 0, 0, time.UTC)},
+		{"sydney after end", syd, wall(2026, 4, 5, 9, 0), time.Date(2026, 4, 4, 23, 0, 0, 0, time.UTC)},
+		{"sydney the evening before start", syd, wall(2026, 10, 3, 20, 0), time.Date(2026, 10, 3, 10, 0, 0, 0, time.UTC)},
+		// New York: EST -5, EDT -4; summer time starts 8 Mar 2026 02:00, ends 1 Nov 2026 02:00
+		{"new york after start", ny, wall(2026, 3, 8, 3, 30), time.Date(2026, 3, 8, 7, 30, 0, 0, time.UTC)},
+		{"new york before start", ny, wall(2026, 3, 8, 1, 30), time.Date(2026, 3, 8, 6, 30, 0, 0, time.UTC)},
+		{"new york after end", ny, wall(2026, 11, 1, 2, 30), time.Date(2026, 11, 1, 7, 30, 0, 0, time.UTC)},
+		{"new york before end", ny, wall(2026, 10, 31, 23, 0), time.Date(2026, 11, 1, 3, 0, 0, 0, time.UTC)},
+		{"new york in winter", ny, wall(2026, 1, 15, 12, 0), time.Date(2026, 1, 15, 17, 0, 0, 0, time.UTC)},
+		{"sydney in winter", syd, wall(2026, 7, 1, 12, 0), time.Date(2026, 7, 1, 2, 0, 0, 0, time.UTC)},
+	} {
+		got, ok := timeIn(c.ts, false, now, c.loc)
+		if !ok || !got.Equal(c.want) {
+			t.Errorf("%s: %v %v, want %v", c.name, got.UTC(), ok, c.want)
+		}
+		if w := got.In(c.loc); w.Format("2006-01-02 15:04") != time.Unix(c.ts, 0).UTC().Format("2006-01-02 15:04") {
+			t.Errorf("%s: shows %s on the wall clock", c.name, w)
+		}
+		// "#TZ/UTC": the stamp is the instant, whatever the zone
+		if got, ok := timeIn(c.ts, true, now, c.loc); !ok || got.Unix() != c.ts {
+			t.Errorf("%s with #TZ/UTC: %v", c.name, got.UTC())
+		}
+	}
+	// a wall time the change skips (02:30 on 4 Oct) or repeats (02:30 on
+	// 5 Apr) is still a time near it
+	for _, c := range []struct {
+		ts     int64
+		lo, hi time.Time
+	}{
+		{wall(2026, 10, 4, 2, 30), time.Date(2026, 10, 3, 15, 30, 0, 0, time.UTC), time.Date(2026, 10, 3, 16, 30, 0, 0, time.UTC)},
+		{wall(2026, 4, 5, 2, 30), time.Date(2026, 4, 4, 15, 30, 0, 0, time.UTC), time.Date(2026, 4, 4, 16, 30, 0, 0, time.UTC)},
+	} {
+		if got, ok := timeIn(c.ts, false, now, syd); !ok || got.Before(c.lo) || got.After(c.hi) {
+			t.Errorf("%v: %v %v, want %v to %v", time.Unix(c.ts, 0).UTC(), got.UTC(), ok, c.lo, c.hi)
+		}
 	}
 }
