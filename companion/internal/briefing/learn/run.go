@@ -16,25 +16,34 @@ import (
 // other learners still run and the preferences are still saved.
 type Learner func(log *Log, p *Preferences, now time.Time) error
 
+type learner struct {
+	fn    Learner
+	kinds []string
+}
+
 var (
 	learnersMu gosync.Mutex
-	learners   = map[string]Learner{}
+	learners   = map[string]learner{}
 )
 
-// Register adds a learner under its name, from the learning task's init;
-// a second one with the same name replaces it (and nil removes it, for
-// tests). Learners run in name order.
-func Register(name string, fn Learner) {
+// Register adds a learner under its name, from the learning task's init,
+// with the kinds of log line it reads (KindChapter, KindTrack,
+// KindClothing): once learned from, only those kinds' lines leave the log,
+// so a kind no learner reads yet waits for one. A second learner with the
+// same name replaces it (and nil removes it, for tests). Learners run in
+// name order.
+func Register(name string, fn Learner, kinds ...string) {
 	learnersMu.Lock()
 	defer learnersMu.Unlock()
 	if fn == nil {
 		delete(learners, name)
 		return
 	}
-	learners[name] = fn
+	learners[name] = learner{fn, kinds}
 }
 
-func registered() ([]string, []Learner) {
+// registered is the learners in name order, and the kinds they read
+func registered() ([]string, []Learner, []string) {
 	learnersMu.Lock()
 	defer learnersMu.Unlock()
 	names := make([]string, 0, len(learners))
@@ -43,10 +52,18 @@ func registered() ([]string, []Learner) {
 	}
 	sort.Strings(names)
 	fns := make([]Learner, len(names))
+	seen := map[string]bool{}
+	var kinds []string
 	for i, n := range names {
-		fns[i] = learners[n]
+		fns[i] = learners[n].fn
+		for _, k := range learners[n].kinds {
+			if !seen[k] {
+				seen[k] = true
+				kinds = append(kinds, k)
+			}
+		}
 	}
-	return names, fns
+	return names, fns, kinds
 }
 
 // Report is what Run did, for the sync's log.
@@ -57,20 +74,22 @@ type Report struct {
 	Failed    []string // those that returned an error or panicked
 	Recovered error    // preferences.json was damaged and started afresh
 	Saved     bool     // preferences.json was written
-	Consumed  bool     // the log was emptied
+	Consumed  bool     // the lines learned from left the log
 }
 
 // Run is the sync's hook, once per sync (sync/briefinglearn.go): it reads
 // the briefing log and the preferences, runs every registered learner,
-// saves the preferences, then empties the log, in that order, so a sync
-// cut short at any point learns each entry once and loses none:
+// saves the preferences, then takes the lines of the kinds they read out
+// of the log, in that order, so a sync cut short at any point learns each
+// entry once and loses none:
 //   - no learners registered: nothing is read or changed, and the log
 //     waits for the first learner;
+//   - a kind no learner reads stays in the log for the one that will;
 //   - preferences.json from a newer companion: nothing is changed;
 //   - the save fails: the log is kept, to learn from again next time.
 func Run(mount string, now time.Time) (Report, error) {
 	var r Report
-	names, fns := registered()
+	names, fns, kinds := registered()
 	if len(fns) == 0 {
 		return r, nil
 	}
@@ -94,7 +113,7 @@ func Run(mount string, now time.Time) (Report, error) {
 		return r, fmt.Errorf("preferences: %w", err)
 	}
 	r.Saved = true
-	if err := Consume(mount, log); err != nil {
+	if err := Consume(mount, log, kinds...); err != nil {
 		return r, fmt.Errorf("briefing log: %w", err)
 	}
 	r.Consumed = true

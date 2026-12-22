@@ -14,28 +14,31 @@ import (
 
 // BSA-T05: a learner registered with learn.Register runs once in each
 // sync, with the card's briefing log and preferences; what it learns is
-// saved to the card, and the log is emptied after.
+// saved to the card, and then the lines of the kinds it reads leave the
+// log (the rest wait for their learners).
 func TestSyncRunsLearnersOncePerSync(t *testing.T) {
 	e := newEnv(t)
 	logPath := filepath.Join(e.card, learn.LogPath)
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(logPath, []byte(learn.LogHeader+"\nweather\tsunny\n"), 0o644)
-	calls, skipped := 0, -1
+	chapter := "chapter\t1766436612\t2026-12-23 Daily Briefing.mp3\t4\t2310\t41870\tskip\n"
+	os.WriteFile(logPath, []byte(learn.LogHeader+"\nweather\tsunny\n"+chapter+
+		"clothing\t1766520100\t2026-12-23\ttoo-cold\n"), 0o644)
+	calls, skipped, mount := 0, -1, ""
 	learn.Register("sync-test", func(l *learn.Log, p *learn.Preferences, now time.Time) error {
 		calls++
-		skipped = l.Skipped
+		skipped, mount = l.Skipped, l.Mount
 		p.News.Bump("science", 1, "test", now)
 		return nil
-	})
+	}, learn.KindClothing)
 	t.Cleanup(func() { learn.Register("sync-test", nil) })
 
 	e.mustSync()
-	if calls != 1 || skipped != 1 {
-		t.Fatalf("learner ran %d times, saw %d skipped lines; want once, 1", calls, skipped)
+	if calls != 1 || skipped != 1 || mount != e.card {
+		t.Fatalf("learner ran %d times, saw %d skipped lines, mount %q; want once, 1, the card", calls, skipped, mount)
 	}
-	if b, _ := os.ReadFile(logPath); string(b) != learn.LogHeader+"\n" {
+	if b, _ := os.ReadFile(logPath); string(b) != learn.LogHeader+"\nweather\tsunny\n"+chapter {
 		t.Errorf("the log after the sync: %q", b)
 	}
 	p, _, err := learn.Load(e.card)
@@ -67,7 +70,7 @@ func TestDryRunLearnsNothing(t *testing.T) {
 	body := learn.LogHeader + "\nweather\tsunny\n"
 	os.WriteFile(logPath, []byte(body), 0o644)
 	calls := 0
-	learn.Register("sync-test", func(*learn.Log, *learn.Preferences, time.Time) error { calls++; return nil })
+	learn.Register("sync-test", func(*learn.Log, *learn.Preferences, time.Time) error { calls++; return nil }, learn.KindTrack)
 	t.Cleanup(func() { learn.Register("sync-test", nil) })
 
 	s, err := Open(context.Background(), e.card, e.srv.Client(), e.deps(), true)

@@ -4928,8 +4928,13 @@ half, so after a cut it may start without its header; that's read as usual.
     stop an older one.
   - Only whole lines are read: a last line without its newline is one the player was cut off writing, and it waits.
   - A header with a newer version (`# quaver briefing log 2`) reads nothing and is left alone.
-- `Consume(mount, log)` empties it after learning: the header stays, and anything written after the read is kept. It
-  writes safely (a temporary file, then a rename).
+- `Log.Mount` is the card it was read from, for a learner's own lookups (the episode's stories, the after pick's tags).
+- `Consume(mount, log, kinds…)` takes out the lines of the kinds learned from, after learning.
+  - Those lines go, bad ones of those kinds too, along with blank lines and comments.
+  - Every other line stays for a learner still to come: a kind no learner reads yet, or one a later player added. So
+    when the player starts logging before a learner exists, those first days aren't lost.
+  - Anything written after the read is kept, and the header is put back first.
+  - It writes safely (a temporary file, then a rename).
 
 **The preferences** (`/.quaver/preferences.json`). They're on the card, because the player is the master copy: every
 computer that syncs it learns into the same file.
@@ -4959,16 +4964,18 @@ computer that syncs it learns into the same file.
 - **A newer version** is never written over: learning skips that sync.
 
 **The hook.** A learner is `func(log *Log, p *Preferences, now time.Time) error`. It's registered with
-`learn.Register(name, fn)`, from its package's `init`, and learners run in name order. The sync runs `learn.Run` once
+`learn.Register(name, fn, kinds…)`, from its package's `init`, with the kinds of line it reads (`learn.KindChapter`,
+`KindTrack`, `KindClothing`); learners run in name order. The sync runs `learn.Run` once
 per sync, at the start of the Daily Briefing's step (`sync/briefinglearn.go`), so the next briefing is made from what
 was just learned. It isn't run in a dry run, and a resumed sync doesn't run it again (`Session.learned`). The order
 makes a sync cut short learn each entry once and lose none:
 1. read the log and the preferences;
 2. run every learner. An error or a panic is logged, and the others still run;
 3. save the preferences;
-4. only then, empty the log.
+4. only then, take the lines of the kinds the learners read out of the log.
 
 - **No learner registered:** nothing is read or emptied, and the log waits for the first one.
+- **A kind no learner reads:** its lines stay in the log until one does.
 - **The save fails:** the log is kept, to learn from at the next sync.
 - **It never fails the sync:** a problem is a warning in the sync's log.
 

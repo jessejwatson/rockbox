@@ -5,6 +5,7 @@ package learn
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -52,7 +53,7 @@ func TestReadLogNewerFormatReadsNothing(t *testing.T) {
 	if err != nil || !l.Newer || l.Len() != 0 {
 		t.Fatalf("%+v %v", l, err)
 	}
-	if err := Consume(dir, l); err != nil {
+	if err := Consume(dir, l, KindChapter); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "# quaver briefing log 2\nchapter\tx\n" {
@@ -60,32 +61,57 @@ func TestReadLogNewerFormatReadsNothing(t *testing.T) {
 	}
 }
 
-func TestConsumeEmptiesWhatWasRead(t *testing.T) {
+func TestConsumeTakesOnlyTheKindsLearned(t *testing.T) {
 	dir := t.TempDir()
-	path := writeLog(t, dir, LogHeader+"\nweather\tsunny\n")
+	clothing := "clothing\t1766520100\t2026-12-23\ttoo-cold\n"
+	path := writeLog(t, dir, LogHeader+"\n# a comment\n\n"+trackLine+chapterLine+"track\tbad\n"+"weather\tsunny\n"+clothing+trackLine)
 	l, _ := ReadLog(dir)
+	if l.Mount != dir {
+		t.Errorf("mount %q", l.Mount)
+	}
 	if err := Consume(dir, l); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(path); string(b) != LogHeader+"\n" {
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), trackLine) {
+		t.Error("no kinds given: the log changed")
+	}
+	if err := Consume(dir, l, KindTrack, KindClothing); err != nil {
+		t.Fatal(err)
+	}
+	// tracks (the bad one too) and clothing go; chapter and the unknown stay
+	if b, _ := os.ReadFile(path); string(b) != LogHeader+"\n"+chapterLine+"weather\tsunny\n" {
 		t.Errorf("after Consume: %q", b)
 	}
-	if err := Consume(t.TempDir(), l); err != nil {
+	if err := Consume(t.TempDir(), l, KindTrack); err != nil {
 		t.Errorf("no log to consume: %v", err)
 	}
 }
 
 func TestConsumeKeepsWhatCameAfter(t *testing.T) {
 	dir := t.TempDir()
-	read := LogHeader + "\nweather\tsunny\n"
-	path := writeLog(t, dir, read+"weather\thal") // a line being written
+	read := LogHeader + "\n" + trackLine
+	path := writeLog(t, dir, read+"track\t17664") // a line being written
 	l, _ := ReadLog(dir)
 	// written after the read: the rest of that line, and another
-	os.WriteFile(path, []byte(read+"weather\thalf\nweather\train\n"), 0o644)
-	if err := Consume(dir, l); err != nil {
+	later := "track\t1766437999\t/Music/b.flac\t1\t2\tend\n"
+	os.WriteFile(path, []byte(read+later+chapterLine), 0o644)
+	if err := Consume(dir, l, KindTrack, KindChapter); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(path); string(b) != LogHeader+"\nweather\thalf\nweather\train\n" {
+	if b, _ := os.ReadFile(path); string(b) != LogHeader+"\n"+later+chapterLine {
+		t.Errorf("after Consume: %q", b)
+	}
+}
+
+// the player's cut leaves no header: Consume puts it back
+func TestConsumeAfterACut(t *testing.T) {
+	dir := t.TempDir()
+	path := writeLog(t, dir, chapterLine+trackLine)
+	l, _ := ReadLog(dir)
+	if err := Consume(dir, l, KindTrack); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != LogHeader+"\n"+chapterLine {
 		t.Errorf("after Consume: %q", b)
 	}
 }

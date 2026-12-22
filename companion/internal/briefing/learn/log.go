@@ -86,9 +86,10 @@ type Log struct {
 	Chapters []Chapter
 	Tracks   []Track
 	Clothing []Clothing
-	Skipped  int  // lines skipped: bad, or a kind this companion doesn't know
-	Newer    bool // the file's format is newer than LogVersion: nothing read
-	size     int  // the bytes read (Consume keeps anything after them)
+	Skipped  int    // lines skipped: bad, or a kind this companion doesn't know
+	Newer    bool   // the file's format is newer than LogVersion: nothing read
+	Mount    string // the card it was read from, for a learner's own lookups
+	size     int    // the bytes read (Consume keeps anything after them)
 }
 
 // Len is how many events were read.
@@ -101,12 +102,14 @@ func (l *Log) Len() int { return len(l.Chapters) + len(l.Tracks) + len(l.Clothin
 func ReadLog(mount string) (*Log, error) {
 	b, err := os.ReadFile(filepath.Join(mount, LogPath))
 	if errors.Is(err, os.ErrNotExist) {
-		return &Log{}, nil
+		return &Log{Mount: mount}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return parseLog(b), nil
+	l := parseLog(b)
+	l.Mount = mount
+	return l, nil
 }
 
 func parseLog(b []byte) *Log {
@@ -226,13 +229,17 @@ func headerVersion(line string) (int, bool) {
 	return v, err == nil
 }
 
-// Consume empties the log once what l read has been learned and saved:
-// the header stays, and any whole lines written after l was read are kept
-// (the player doesn't write while the card is mounted, but nothing is
-// lost if it did). Written safely, as preferences.json is. A log of a
-// newer format is left alone.
-func Consume(mount string, l *Log) error {
-	if l == nil || l.Newer {
+// Consume takes out of the log the lines of kinds, once what l read has
+// been learned and saved: the kinds the registered learners read. Their
+// lines go, bad ones too, with blank lines and comments; every other line
+// read stays for a learner still to come (a kind none reads yet, or one a
+// later player added), as does anything written after l was read (the
+// player doesn't write while the card is mounted, but nothing is lost if
+// it did). The header is put back first. Written safely, as
+// preferences.json is. A log of a newer format is left alone, and no
+// kinds changes nothing.
+func Consume(mount string, l *Log, kinds ...string) error {
+	if l == nil || l.Newer || len(kinds) == 0 {
 		return nil
 	}
 	path := filepath.Join(mount, LogPath)
@@ -243,11 +250,24 @@ func Consume(mount string, l *Log) error {
 	if err != nil {
 		return err
 	}
-	rest := []byte{}
+	read, rest := b, []byte{}
 	if len(b) >= l.size {
-		rest = b[l.size:]
+		read, rest = b[:l.size], b[l.size:]
 	}
-	out := append([]byte(LogHeader+"\n"), rest...)
+	drop := map[string]bool{}
+	for _, k := range kinds {
+		drop[k] = true
+	}
+	out := []byte(LogHeader + "\n")
+	for line := range bytes.Lines(read) {
+		t := strings.TrimRight(string(line), "\r\n")
+		kind, _, _ := strings.Cut(t, "\t")
+		if strings.TrimSpace(t) == "" || strings.HasPrefix(t, "#") || drop[kind] {
+			continue
+		}
+		out = append(out, line...)
+	}
+	out = append(out, rest...)
 	if bytes.Equal(out, b) {
 		return nil
 	}
