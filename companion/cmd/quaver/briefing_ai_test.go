@@ -128,8 +128,9 @@ func TestBriefingSetup(t *testing.T) {
 	pulled := false
 	reply, _ := json.Marshal(map[string]any{"sections": []map[string]string{
 		{"id": "intro", "text": "Morning, Sam."},
-		{"id": "weather", "text": "Sunny this morning, showers from about 3 pm with an 80% chance, top of 26."},
-		{"id": "calendar", "text": "Soccer training is 4 to 5:30 at No. 2 Sportsground, so pack a jacket."},
+		// every event and the required advice (the rain window, the ride in and home) said (BSA-T10)
+		{"id": "weather", "text": "Sunny this morning, showers from about 3 pm with an 80% chance, top of 26. It's 19 degrees when you leave at 7:45, and wet heading home at 3:30."},
+		{"id": "calendar", "text": "Staff meeting at 8:30 in the Library. Soccer training is 4 to 5:30 at No. 2 Sportsground, so pack an umbrella."},
 		{"id": "news#0", "text": "The light rail will be extended 2.1 kilometres to Newcastle Beach."},
 		{"id": "news#1", "text": "There's a heatwave warning for the Hunter."},
 	}})

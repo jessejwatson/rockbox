@@ -22,7 +22,9 @@ FACTS ARE THE ONLY SOURCE. Every time, temperature, percentage, number, place, p
 
 ABOUT ME IS CONTEXT, NOT FACTS. Use it to decide what matters to them. Never report anything from About me as if it were happening today.
 
-ADVICE IS WORKED OUT FOR YOU. The "advice" list has the conclusions drawn across sections: when rain is likely, the weather when they leave and head home, what to wear, rain or heat during an event, free time, clashing events, dark before an evening event. Say the advice given, where it belongs: in the section its "section" id names, usually next to the item it's about. Keep its times and numbers exactly. Don't invent other advice, and don't work out your own from the facts.
+ADVICE IS WORKED OUT FOR YOU. A section's "advice" has the conclusions drawn across sections: when rain is likely, the weather when they leave and head home, what to wear, rain or heat during an event, free time, clashing events, dark before an evening event. Say every piece of a section's advice in that section, next to the item it's about, keeping its times and numbers exactly. Don't invent other advice, and don't work out your own from the facts. Don't read the weather out hour by hour: the day's forecast and the advice are enough.
+
+SAY EVERY EVENT. In a calendar section, say each event by its title, with its time, and put its advice with it. Advice is said as well as the events, never instead of them.
 
 SECTIONS. Write one entry per section you keep, using its id. Follow each section's instruction exactly; it overrides these defaults. Leave out a section with nothing worth saying (no events, no relevant news) rather than saying "nothing to report", unless its instruction asks for it. When relevant_only is true, keep only items that matter to this person given About me, and leave the section out if none do. News modes: "headlines" means the headline only; "one-sentence" means the headline in one sentence; "summary" means two or three sentences from the item's summary. Don't repeat the section's title as its first words; the chapter already has it. A news section is one entry per story you keep, each with the story's own id (the item's "id", "<section id>#<n>"), in the items' order; it may start with a short lead-in entry (a few words) with the section's id.
 
@@ -76,12 +78,8 @@ type promptSection struct {
 	RelevantOnly bool         `json:"relevant_only,omitempty"`
 	Mode         string       `json:"mode,omitempty"`
 	Items        []promptItem `json:"items"`
-}
-
-// promptAdvice is one piece of advice as the model sees it.
-type promptAdvice struct {
-	Section string `json:"section"`
-	Text    string `json:"text"`
+	// Advice is the section's advice (briefing.Advise), to be said in it.
+	Advice []string `json:"advice,omitempty"`
 }
 
 type promptProfile struct {
@@ -94,8 +92,12 @@ type promptProfile struct {
 }
 
 // userPrompt is the facts, profile, advice and limits for one briefing.
-// summaries are the article summaries by section id and item index.
-// Section.Hours stay out: the advice is what the model needs of them.
+// summaries are the article summaries by section id and item index. Each
+// section carries its own advice (BSA-T10: phi4-mini ignored a list of
+// it beside the sections). The weather's hours stay out, the key hours
+// (its hourly items) as well as Section.Hours: the model read them out as
+// a list, and the advice says what matters of them. They're still facts
+// for the fact check (factTexts).
 func userPrompt(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, now time.Time, maxWords int, summaries map[string]map[int]string) string {
 	loc := now.Location()
 	if l, err := time.LoadLocation(f.Location); err == nil && f.Location != "" {
@@ -106,6 +108,9 @@ func userPrompt(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, 
 	for _, s := range f.Sections {
 		ps := promptSection{ID: s.ID, Kind: s.Kind, Title: s.Title, Instruction: s.Instruction, RelevantOnly: s.RelevantOnly, Mode: s.Mode, Items: []promptItem{}}
 		for i, it := range s.Items {
+			if s.Kind == briefing.KindWeather && it.Fields["hour"] != "" {
+				continue
+			}
 			pi := promptItem{Text: it.Text, Fields: it.Fields}
 			if briefing.HasStories(s) {
 				pi.ID = briefing.StoryID(s.ID, i)
@@ -115,11 +120,12 @@ func userPrompt(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, 
 			}
 			ps.Items = append(ps.Items, pi)
 		}
+		for _, a := range advice {
+			if a.Section == s.ID {
+				ps.Advice = append(ps.Advice, a.Text)
+			}
+		}
 		secs = append(secs, ps)
-	}
-	adv := []promptAdvice{}
-	for _, a := range advice {
-		adv = append(adv, promptAdvice{a.Section, a.Text})
 	}
 	day := briefing.DayName(f.Covers, now)
 	in := map[string]any{
@@ -128,7 +134,6 @@ func userPrompt(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, 
 		"place":        f.Place,
 		"profile":      promptProfile{p.Name, p.About, p.Commute, p.CommuteTime, p.WorkHours, p.Clothing},
 		"sections":     secs,
-		"advice":       adv,
 	}
 	b, _ := json.MarshalIndent(in, "", " ")
 	return fmt.Sprintf("Write the briefing from these facts. At most %d words in all; fewer is better when there's less to say.\n\n%s", maxWords, b)
@@ -138,11 +143,14 @@ func userPrompt(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, 
 func retryPrompt(first string, probs []Problem, tooLong int, maxWords int) string {
 	var b strings.Builder
 	b.WriteString("Your briefing had problems. Rewrite it, keeping everything else the same.\n")
-	var wrong, missing []Problem
+	var wrong, missing, unsaid []Problem
 	for _, p := range probs {
-		if p.Kind == KindMissing {
+		switch p.Kind {
+		case KindMissing:
 			missing = append(missing, p)
-		} else {
+		case KindEvent, KindAdvice:
+			unsaid = append(unsaid, p)
+		default:
 			wrong = append(wrong, p)
 		}
 	}
@@ -156,6 +164,12 @@ func retryPrompt(first string, probs []Problem, tooLong int, maxWords int) strin
 		b.WriteString("These sections are missing. Write one for each, with its id, from its facts:\n")
 		for _, p := range missing {
 			b.WriteString("- " + p.Section + "\n")
+		}
+	}
+	if len(unsaid) > 0 {
+		b.WriteString("These were left out. Say each in its section:\n")
+		for _, p := range unsaid {
+			b.WriteString("- " + p.Section + ": " + p.Value + "\n")
 		}
 	}
 	if tooLong > 0 {

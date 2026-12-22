@@ -4861,15 +4861,20 @@ and 90 s cloud, over the whole briefing) does the same.
 and only as long as the information takes. Then come the rules, in capitals so a 3B model keeps them:
 - **Facts are the only source:** no invented, estimated or calculated numbers, times, names or events.
 - **About me is context, not facts:** it's used for relevance, and never reported as news.
-- **Advice is worked out for you:** say the advice given, where it belongs (its section id), with its times and
-  numbers; don't invent other advice. (Until BSA-T01 the model was asked to combine sections itself. `phi4-mini`, a
-  3.8B model on a CPU, did that badly, so Go does it now; see *Advice* below.)
+- **Advice is worked out for you:** say every piece of a section's advice in that section, with its times and
+  numbers; don't invent other advice, and don't read the weather out hour by hour. (Until BSA-T01 the model was
+  asked to combine sections itself. `phi4-mini`, a 3.8B model on a CPU, did that badly, so Go does it now; see
+  *Advice* below.)
+- **Say every event:** each calendar event by its title and time, with its advice; advice as well as the events,
+  never instead of them (BSA-T10).
 - **Sections:** follow each section's instruction, drop a section with nothing worth saying, honour
   `relevant_only`, and the news modes (headlines, one sentence, or a summary from the item's summary).
 
 The user message is JSON: the day, `made_at`, the place, the profile (About me, name, commute, leave time, work
 hours, clothing rule), the sections (id, kind, title, instruction, relevant_only, mode, and items with text,
-fields and summary) and the `advice` list (`{section, text}`). It never includes URLs, so the model can't read one out. The show notes add the facts' links
+fields and summary, and the section's `advice`, its sentences). The weather section's hourly items are left out:
+`phi4-mini` read them out as a list, and its advice says what matters of them; they stay facts for the fact check.
+It never includes URLs, so the model can't read one out. The show notes add the facts' links
 afterwards. The reply is `{"sections":[{"id","text"}]}`. Only ids from the facts, plus `intro` and `outro`, are
 kept, in the facts' order, with the facts' titles, so the chapters line up. A news section's entries are per story
 (BSA-T03, below).
@@ -4901,6 +4906,24 @@ sample) use the items, and an event or leave time between them takes the hour be
 
 The advice's text and fields are added to the fact check's sources (`factTexts`), so its numbers ("13 degrees at
 7am", worked out from hours the model never saw) are facts, not "calculated".
+
+**Advice inside its section** (BSA-T10). With the advice in one list beside the sections (BSA-T01), the real
+`phi4-mini` run ignored it and read the hourly weather items out as a list. With each section's advice inside it and
+no hourly items, it said the advice. But at first it said only the advice in the calendar section, dropping the events,
+and it left the rain window out. So the rain window and the commute are `Required`, with `Says` the values that show
+they were said (the rain's start time and peak percent, the leave or home time). The writer's `unsaid` check finds,
+in each section the reply does say:
+
+- **a calendar event not yet over whose title isn't said** (`KindEvent`). A clear part of the title counts: at least
+  half its words of three letters or more, one of them not a common word like *meeting* or *call*, ignoring case,
+  plurals and *'s*. So *Soccer* names *Soccer training*, but *the meeting* doesn't name *Staff meeting*. A calendar
+  section with an instruction or `relevant_only` may choose its events.
+- **required advice whose values aren't all in the text** (`KindAdvice`). A time counts however it's written
+  (*3 pm*, *15:00*, a bare *3*), and a number as a number.
+
+Each is a problem like a wrong fact. The retry lists them ("These were left out. Say each in its section: - calendar:
+Staff meeting"), and a section still leaving one out takes the template's text, which says every event and the
+advice.
 
 **Article summaries.** Each item with `Detail` in a `summary`-mode section gets its own call, with a summary
 prompt and 200 tokens, up to `max_articles` per briefing (3 local, 8 cloud). Each summary is fact-checked against

@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -349,9 +350,10 @@ func TestCloudNeedsConsent(t *testing.T) {
 	}
 }
 
-// TestWriteAdvice: the prompt carries Go's advice (BSA-T01) with its
-// section ids, but not the hours it came from, and the advice's numbers
-// pass the fact check though no item states them.
+// TestWriteAdvice: each section in the prompt carries its own advice
+// (BSA-T01, BSA-T10), without the hours it came from or the weather's
+// hourly items, and the advice's numbers pass the fact check though no
+// item states them.
 func TestWriteAdvice(t *testing.T) {
 	f, p := testFacts()
 	loc, _ := time.LoadLocation(f.Location)
@@ -378,19 +380,37 @@ func TestWriteAdvice(t *testing.T) {
 	if sec, _ := find(s, "weather"); sec.Text != weather {
 		t.Errorf("weather %q", sec.Text)
 	}
+	// each section's advice in it (BSA-T10)
+	var in struct {
+		Sections []promptSection `json:"sections"`
+	}
 	u := fp.main()[0].User
-	for _, want := range []string{`"advice": [`, `"section": "weather"`, "Take a jacket: it's 13 degrees at 7am.",
-		`"section": "calendar"`, "Soccer training at 4pm: 70% chance of rain, so take an umbrella."} {
-		if !strings.Contains(u, want) {
-			t.Errorf("prompt lacks %q:\n%s", want, u)
+	if err := json.Unmarshal([]byte(u[strings.Index(u, "{"):]), &in); err != nil {
+		t.Fatal(err)
+	}
+	adv := map[string][]string{}
+	for _, sec := range in.Sections {
+		adv[sec.ID] = sec.Advice
+		if sec.ID == "weather" && len(sec.Items) != 1 {
+			t.Errorf("the weather's hourly items went to the model: %+v", sec.Items)
 		}
 	}
-	if strings.Contains(u, `"hours"`) {
-		t.Error("the prompt shouldn't carry the hours")
+	want := map[string][]string{
+		"weather":  {"Rain is likely from 3pm, 70% chance, for the rest of the day.", "Take a jacket: it's 13 degrees at 7am."},
+		"calendar": {"You're free until 4pm, when Soccer training starts.", "Soccer training at 4pm: 70% chance of rain, so take an umbrella."},
+		"news":     nil,
 	}
-	if !strings.Contains(fp.main()[0].System, "Say the advice given, where it belongs") ||
-		!strings.Contains(fp.main()[0].System, "Don't invent other advice") {
-		t.Error("the system prompt lacks the advice rule")
+	if !reflect.DeepEqual(adv, want) {
+		t.Errorf("advice %q, want %q", adv, want)
+	}
+	if strings.Contains(u, `"hours"`) || strings.Contains(u, `"advice": [`) && strings.Contains(u, `"section": "weather"`) {
+		t.Error("the prompt shouldn't carry the hours, or a list of advice beside the sections")
+	}
+	for _, rule := range []string{"Say every piece of a section's advice in that section", "Don't invent other advice",
+		"Don't read the weather out hour by hour", "say each event by its title"} {
+		if !strings.Contains(fp.main()[0].System, rule) {
+			t.Errorf("the system prompt lacks %q", rule)
+		}
 	}
 }
 
