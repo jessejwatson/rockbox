@@ -320,11 +320,118 @@ static void test_thread(void)
     }
 }
 
+/* --- on and off (the player's; the simulator's are its fakes) ------------
+ *
+ * quaver_bt_power(): the "bluetooth" setting saved, then a short worker
+ * thread does the change, as both directions block for seconds (the
+ * controller's patch download): on, Bluedroid (B-T03), then the device
+ * manager (B-T07); off, the reverse, with the sound back to the socket
+ * first if it was Bluetooth's (paused, as a disconnect). BUSY (a database
+ * commit holds the memory) is tried again every few seconds, for a while,
+ * while it's still turning on. One change at a time. */
+#if defined(QUAVER_BT_STACK) && !defined(SIMULATOR)
+
+#include "settings.h"
+
+#define BUSY_RETRY      (5 * HZ)
+#define BUSY_TRIES      120         /* ten minutes */
+
+static volatile int power = QUAVER_BT_OFF;
+static unsigned int worker_id;
+static long worker_stack[(DEFAULT_STACK_SIZE + 0x1000) / sizeof(long)];
+
+static void power_changed(void)
+{
+    struct quaver_bt_event ev = { .kind = QUAVER_BT_EV_CHANGED };
+    quaver_bt_post(&ev);
+}
+
+static void power_worker(void)
+{
+    if (power == QUAVER_BT_TURNING_ON)
+    {
+        int r = quaver_bt_stack_on();
+        for (int t = 0; r == QUAVER_BT_STACK_ERR_BUSY && t < BUSY_TRIES &&
+                        global_settings.quaver_bluetooth; t++)
+        {
+            sleep(BUSY_RETRY);
+            r = quaver_bt_stack_on();
+        }
+        if (r == 0)
+        {
+            quaver_bt_devices_start();
+            power = QUAVER_BT_ON;
+        }
+        else
+        {
+            DEBUGF("bt: on failed (%d)\n", r);
+            power = QUAVER_BT_OFF;
+        }
+    }
+    else if (power == QUAVER_BT_TURNING_OFF)
+    {
+        if (quaver_bt_routed())
+            quaver_bt_disconnected();   /* paused, the socket again */
+        quaver_bt_devices_stop();
+        quaver_bt_stack_off();
+        power = QUAVER_BT_OFF;
+    }
+    power_changed();
+    thread_exit();
+}
+
+static void power_start(bool on)
+{
+    int now = power;
+    if (worker_id)
+        thread_wait(worker_id);     /* the last one has finished */
+    power = on ? QUAVER_BT_TURNING_ON : QUAVER_BT_TURNING_OFF;
+    worker_id = create_thread(power_worker, worker_stack,
+                              sizeof(worker_stack), 0, "bt power"
+                              IF_PRIO(, PRIORITY_SYSTEM) IF_COP(, CPU));
+    if (!worker_id)
+        power = now;
+    power_changed();
+}
+
+void quaver_bt_power(bool on)
+{
+    int now = power;
+    if (now == QUAVER_BT_TURNING_ON || now == QUAVER_BT_TURNING_OFF)
+        return;                     /* one change at a time */
+    if (on == (now == QUAVER_BT_ON))
+        return;
+    if (global_settings.quaver_bluetooth != on)
+    {
+        global_settings.quaver_bluetooth = on;
+        settings_save();
+    }
+    power_start(on);
+}
+
+int quaver_bt_power_state(void)
+{
+    return power;
+}
+
+/* at start: on again if it was on */
+static void power_boot(void)
+{
+    if (global_settings.quaver_bluetooth)
+        power_start(true);
+}
+#else
+static void power_boot(void)
+{
+}
+#endif /* QUAVER_BT_STACK && !SIMULATOR */
+
 void quaver_bt_init(void)
 {
 #ifdef SIMULATOR
     quaver_bt_test_init();      /* B-T03: /.quaver/bt-stack-test.txt */
 #endif
+    power_boot();
     if (!read_test())
     {
         pcm_bt_set_encoder(&stub);  /* counts only */
