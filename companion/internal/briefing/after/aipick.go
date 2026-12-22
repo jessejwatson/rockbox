@@ -15,6 +15,7 @@ import (
 
 	"quaver/internal/briefing"
 	"quaver/internal/briefing/ai"
+	"quaver/internal/briefing/learn"
 )
 
 // Context is what the model knows of the day: the facts (for the weather
@@ -48,7 +49,7 @@ func Choose(ctx context.Context, s Settings, c Candidates, in Context, prov ai.P
 	if s.Mode == ModePlaylist || prov == nil || s.Pick == "rules" {
 		return RulePick(s, c, in.Now, in.BriefingShow)
 	}
-	p, err := aiPick(ctx, s, c, in, prov)
+	p, err := aiPick(ctx, s, c.wanted(in.Now), in, prov)
 	if err == nil && !p.Empty() {
 		log.Info("briefing: picked what plays after", "by", p.By, "pick", p.Label, "reason", p.Reason)
 		return p, nil
@@ -216,6 +217,72 @@ func partOfDay(t time.Time) string {
 	return "evening"
 }
 
+// wanted is c without the songs whose artist, album or genre the person
+// marked not wanted (a manual score below zero), unless that's all of
+// them: a manual mark wins over the model too.
+func (c Candidates) wanted(now time.Time) Candidates {
+	if len(c.Music) == 0 {
+		return c
+	}
+	var keep []Song
+	for _, so := range c.Songs {
+		if c.liking(now, so.Artist, so.Album, so.Genre).Tier >= 0 {
+			keep = append(keep, so)
+		}
+	}
+	if len(keep) > 0 {
+		c.Songs = keep
+	}
+	return c
+}
+
+// summaryKeys is how many liked and how many skipped keys the prompt names.
+const summaryKeys = 5
+
+// musicSummary is what the music after past briefings taught, for the
+// model: the few most liked and most skipped artists, albums and genres
+// ("" when nothing's been learned), and the variety rule.
+func musicSummary(scores learn.Scores, now time.Time) string {
+	type kv struct {
+		key string
+		v   float64
+	}
+	var all []kv
+	for key, sc := range scores {
+		v := sc.Decayed(now)
+		if sc.Manual {
+			v *= 100 // their own marks come first
+		}
+		if v > 0.25 || v < -0.25 {
+			all = append(all, kv{key, v})
+		}
+	}
+	if len(all) == 0 {
+		return ""
+	}
+	slices.SortFunc(all, func(a, b kv) int { return cmp.Or(cmp.Compare(b.v, a.v), strings.Compare(a.key, b.key)) })
+	var likes, skips []string
+	for _, x := range all {
+		if x.v > 0 && len(likes) < summaryKeys {
+			likes = append(likes, learn.KeyName(x.key))
+		}
+	}
+	for i := len(all) - 1; i >= 0; i-- {
+		if x := all[i]; x.v < 0 && len(skips) < summaryKeys {
+			skips = append(skips, learn.KeyName(x.key))
+		}
+	}
+	var b strings.Builder
+	if len(likes) > 0 {
+		b.WriteString("Likes after the briefing: " + strings.Join(likes, ", ") + "\n")
+	}
+	if len(skips) > 0 {
+		b.WriteString("Tends to skip after the briefing: " + strings.Join(skips, ", ") + "\n")
+	}
+	b.WriteString("Lean towards what they like, but keep some variety: about one pick in five should be something not named here.\n")
+	return b.String()
+}
+
 func aiPick(ctx context.Context, s Settings, c Candidates, in Context, prov ai.Provider) (Pick, error) {
 	l, _ := ParseLength(s.Length)
 	var list listing
@@ -253,6 +320,9 @@ func aiPick(ctx context.Context, s Settings, c Candidates, in Context, prov ai.P
 	}
 	if a := strings.TrimSpace(in.Profile.About); a != "" {
 		u.WriteString("About me: " + a + "\n")
+	}
+	if s.Mode == ModeMusic {
+		u.WriteString(musicSummary(c.Music, in.Now))
 	}
 	u.WriteString(dayContext(in))
 	u.WriteString("\nThe list (id | what | details):\n" + strings.Join(list.lines, "\n"))

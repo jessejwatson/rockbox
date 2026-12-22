@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"quaver/internal/briefing/learn"
 )
 
 // Song is a song on the card.
@@ -53,6 +55,102 @@ type Candidates struct {
 	Songs     []Song
 	Episodes  []Episode
 	Playlists []Playlist
+	// Music is what the music after past briefings taught (BSA-T08):
+	// preferences.json's music scores, by learn.MusicKeys. nil: nothing.
+	Music learn.Scores
+}
+
+// A liking is what's been learned of an album or song from its artist,
+// album and genre scores: Value their sum (faded to now); Tier +1 when the
+// person marked one of them liked, -1 when they marked one not wanted,
+// else 0. A manual mark always wins over what was learned.
+type liking struct {
+	Tier  int
+	Value float64
+}
+
+func (c Candidates) liking(now time.Time, artist, album, genre string) liking {
+	var l liking
+	for _, key := range learn.MusicKeys(artist, album, genre) {
+		sc := c.Music[key]
+		if sc == nil {
+			continue
+		}
+		v := sc.Decayed(now)
+		l.Value += v
+		if sc.Manual {
+			switch {
+			case v < 0:
+				l.Tier = -1
+			case v > 0 && l.Tier == 0:
+				l.Tier = 1
+			}
+		}
+	}
+	return l
+}
+
+// Variety: about one pick in VarietyEvery is from what's unscored or
+// scored low, so a few likes don't become all that ever plays.
+const VarietyEvery = 5
+
+// varietyLow is the band a variety pick comes from: unscored, or scored
+// near zero (not something skipped hard, which fades back in time).
+func (l liking) varietyLow() bool { return l.Tier == 0 && l.Value > -1 && l.Value < 1 }
+
+// rank orders xs by what's liked (manual likes first, then by learned
+// value), then by keep's order (least recently played, by day); what's
+// marked not wanted goes, unless that's all there is. Then it blends in
+// variety: each VarietyEvery-th place, varying by day, is the next of
+// those unscored or low. With nothing learned the order is keep's.
+func rank[T any](xs []T, like func(T) liking, keep func(a, b T) int, now time.Time) []T {
+	var ok []T
+	for _, x := range xs {
+		if like(x).Tier >= 0 {
+			ok = append(ok, x)
+		}
+	}
+	if len(ok) == 0 {
+		ok = slices.Clone(xs)
+	}
+	slices.SortStableFunc(ok, keep)
+	likes := make([]liking, len(ok))
+	byLike := make([]int, len(ok)) // indexes into ok
+	var low []int                  // the variety band, in keep's order
+	for i, x := range ok {
+		likes[i], byLike[i] = like(x), i
+		if likes[i].varietyLow() {
+			low = append(low, i)
+		}
+	}
+	slices.SortStableFunc(byLike, func(a, b int) int {
+		return cmp.Or(cmp.Compare(likes[b].Tier, likes[a].Tier), cmp.Compare(likes[b].Value, likes[a].Value))
+	})
+	used := make([]bool, len(ok))
+	next := func(list []int, i *int) (int, bool) {
+		for *i < len(list) && used[list[*i]] {
+			*i++
+		}
+		if *i < len(list) {
+			return list[*i], true
+		}
+		return 0, false
+	}
+	start := int(seed(now, "variety") % VarietyEvery)
+	out := make([]T, 0, len(ok))
+	li, wi := 0, 0
+	for k := 0; len(out) < len(ok); k++ {
+		j, found := 0, false
+		if (k+start)%VarietyEvery == VarietyEvery-1 {
+			j, found = next(low, &wi)
+		}
+		if !found {
+			j, _ = next(byLike, &li)
+		}
+		used[j] = true
+		out = append(out, ok[j])
+	}
+	return out
 }
 
 // Album is the card's songs of one album, in disc and track order.
@@ -138,9 +236,11 @@ func seed(day time.Time, s string) uint64 {
 }
 
 // RulePick is the pick without AI:
-//   - music: the album played least recently (never played first; ties
-//     differ by day), then more albums or songs to the length; Christmas
-//     music only in December
+//   - music: the album liked most after past briefings (BSA-T08: its
+//     artist, album and genre scores; a manual mark wins), then the one
+//     played least recently (never played first; ties differ by day); about
+//     one in five from the unscored or low instead, for variety; then more
+//     albums or songs to the length; Christmas music only in December
 //   - podcast: the newest unplayed episode (one, or several to the length
 //     in minutes)
 //   - playlist: the named playlist (cut to the length when one is given)
@@ -172,11 +272,12 @@ func ruleMusic(c Candidates, l Length, now time.Time) Pick {
 	if len(albums) == 0 {
 		return Pick{}
 	}
-	slices.SortStableFunc(albums, func(a, b Album) int {
-		return cmp.Or(a.Played.Compare(b.Played), cmp.Compare(seed(now, a.ID), seed(now, b.ID)))
-	})
+	albums = rank(albums, func(a Album) liking { return c.liking(now, a.Artist, a.Name, a.Genre) },
+		func(a, b Album) int {
+			return cmp.Or(a.Played.Compare(b.Played), cmp.Compare(seed(now, a.ID), seed(now, b.ID)))
+		}, now)
 	if l.Songs > 0 {
-		return songsPick(albums, l, now, "rules")
+		return songsPick(c, albums, l, now, "rules")
 	}
 	if l.Minutes > 0 {
 		// Whole albums while they fit, the first one at least.
@@ -198,9 +299,10 @@ func ruleMusic(c Candidates, l Length, now time.Time) Pick {
 	return albumsPick(albums[:min(n, len(albums))], "rules")
 }
 
-// songsPick: songs from the least recently played albums, shuffled by
-// day, skipping songs played in the last week, to the length.
-func songsPick(albums []Album, l Length, now time.Time, by string) Pick {
+// songsPick: songs from the albums, skipping songs played in the last
+// week, the liked first (with variety) and otherwise shuffled by day, to
+// the length.
+func songsPick(c Candidates, albums []Album, l Length, now time.Time, by string) Pick {
 	var pool []Song
 	for _, a := range albums {
 		for _, s := range a.Songs {
@@ -210,7 +312,8 @@ func songsPick(albums []Album, l Length, now time.Time, by string) Pick {
 			pool = append(pool, s)
 		}
 	}
-	slices.SortStableFunc(pool, func(a, b Song) int { return cmp.Compare(seed(now, a.ID+a.Path), seed(now, b.ID+b.Path)) })
+	pool = rank(pool, func(s Song) liking { return c.liking(now, s.Artist, s.Album, s.Genre) },
+		func(a, b Song) int { return cmp.Compare(seed(now, a.ID+a.Path), seed(now, b.ID+b.Path)) }, now)
 	return songsTo(pool, l, by)
 }
 
