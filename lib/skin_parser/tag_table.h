@@ -355,6 +355,8 @@ enum skin_token_type {
     SKIN_TOKEN_QUAVER_KIDS,
     /* quaver (PT-T04): the Pomodoro's time left */
     SKIN_TOKEN_QUAVER_POMODORO,
+    /* quaver (B1-T91): Bluetooth, the status bar's icon */
+    SKIN_TOKEN_QUAVER_BLUETOOTH,
 };
 
 /*

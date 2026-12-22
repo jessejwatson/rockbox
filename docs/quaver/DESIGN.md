@@ -63,6 +63,22 @@ seconds tick.
     | | Line Dark | Line Light |
     |---|---|---|
     | Before / after | ![](screenshots/header-align/line-dark-zoom.png) | ![](screenshots/header-align/line-light-zoom.png) |
+  - **Bluetooth** (B1-T91, only built with `QUAVER_BLUETOOTH`): the Bluetooth rune (`bluetooth.bmp`, 10×13, two
+    frames) at (263, 8), 5 px left of the battery and on its centre line. Off, nothing (and the clock where it was);
+    on, including turning on, searching and connecting, the rune in the secondary colour; a device connected, in the
+    accent. While it shows, the status bar's clock moves into a viewport from x 216, 41 px wide (the widest time,
+    *00:00*, is 34 px), so the clock ends 6 px short of the rune and never reaches the title, which ends at 216.
+    Now Playing's header text ends at 256, so only the rune is added there. The skins read `%QW` (1 on,
+    2 connected, empty off or in builds without Bluetooth, from `quaver_bt_status()` in `apps/quaver_bt_ui.c`), and a
+    1×1 viewport picks the clock and rune viewports before they draw, as for the title (the one hidden is cleared
+    then, not over the one shown). Every Bluetooth event except a numeric comparison asks the status bar for a full
+    update and wakes the screen's loop (`do_sbs_update_callback()`), so the rune changes in the next frame, on any
+    screen with the status bar (Home, the lists, Kids Mode, the Sounds player) and on Now Playing; in the sim it
+    followed power changes within one screenshot (0.07–0.3 s). Screenshots: `screenshots/bt-statusicon/`.
+
+    | | Line Dark | Line Light |
+    |---|---|---|
+    | Off / on / connected | ![](screenshots/bt-statusicon/line-dark-zoom.png) | ![](screenshots/bt-statusicon/line-light-zoom.png) |
 - **Lists** (B1-T34): the selection stays in the middle of the screen and the list moves past it, with the list's
   title large above the first item and jump buttons at the ends. See [Line lists](#line-lists).
 - **Now Playing** (`.wps`, its own header instead of the status bar): the big-time player (B1-T28), see

@@ -57,6 +57,10 @@ X, W = 16, 288       # Line's margins, as on Now Playing
 NUM_W = 26           # track number column (right-aligned), text after a gap
 TEXT_X = X + NUM_W + 6
 
+# B1-T91: the Bluetooth icon's x, 10 px wide: 5 px short of the battery
+# (278), as on Now Playing
+BT_X = 263
+
 MID_Y = 108          # the selected row (23 px font): centred on y 120
 # Neighbours (17 px font): row -> top y, colour
 ROWS = {-2: (42, 'mute'), -1: (76, 'fg'), 1: (148, 'fg'), 2: (182, 'mute'),
@@ -401,6 +405,8 @@ def sbs(mode):
     out += ['%%Fl(%d,%s.fnt)\n' % (k, v) for k, v in sorted(FONTS.items())]
     out.append(('''\
 %xl(B,battery.bmp,0,0)
+# B1-T91: Bluetooth, left of the battery: on (secondary), connected (accent)
+%xl(W,bluetooth.bmp,0,0,2)
 # Jump buttons: to top (secondary), to top (accent), to bottom (accent)
 %xl(J,jump.bmp,0,0,3)
 # The list title's icon (%Li), one 24 px frame per Rockbox icon
@@ -443,12 +449,27 @@ def sbs(mode):
 %%?or(%%%(big)s,%%%(up)s)<|%%s%%Lt>
 %(titles)s%%V(%(px)d,8,%(pw)d,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%ac%%QF
-%%V(216,8,56,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
-%%ar%%?cc<%%?St(time format)<%%cH|%%cl>:%%cM|>
 %%V(278,8,26,13,-)%%Vb(%(bg)s)
 %%xd(B)
 %%V(281,11,16,7,-)%%Vb(%(bg)s)%%Vf(%(mute)s)
 %%bl(0,0,16,7,-,noborder)
+#
+# B1-T91: Bluetooth (%%QW: 1 on, 2 connected, nothing off): its icon left
+# of the battery, dim (n) or in the accent (x), and the clock moved left to
+# make room (b: 41 px, 6 px short of the icon; the widest time, 00:00, is
+# 34), never reaching the title, which ends at 216; off, the clock where it
+# was (a). Chosen in a 1x1 viewport of its own before they draw, as the
+# title's: the one hidden is cleared then, not over the one shown.
+%%V(317,0,1,1,-)%%Vb(%(bg)s)
+%%?QW<%%Vd(b)%%Vd(n)|%%Vd(b)%%Vd(x)|%%Vd(a)>
+%%Vl(n,%(btx)d,8,10,13,-)%%Vb(%(bg)s)
+%%xd(W,1)
+%%Vl(x,%(btx)d,8,10,13,-)%%Vb(%(bg)s)
+%%xd(W,2)
+%%Vl(a,216,8,56,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
+%%ar%%?cc<%%?St(time format)<%%cH|%%cl>:%%cM|>
+%%Vl(b,216,8,%(clw)d,17,2)%%Vb(%(bg)s)%%Vf(%(mute)s)
+%%ar%%?cc<%%?St(time format)<%%cH|%%cl>:%%cM|>
 #
 # Home (B1-T35): its viewports, the whole card's text or (KM-T07) the
 # small card's. KM-T08: none until Home's list has drawn (%%Qh 0, as on
@@ -459,7 +480,7 @@ def sbs(mode):
 %%V(319,0,1,1,-)%%Vb(%(bg)s)
 %%?%(home)s<%%?if(%%Qh,=,4)<%%?mp<%%?QP(1)<%%Vd(c)|%%Vd(e)>|%%?%(sound)s<|%%Vd(c)>>|%%?and(%%if(%%Qh,>,0),%%if(%%Qh,<,3))<%%?mp<%%Vd(h)|%%?%(sound)s<%%Vd(g)|%%Vd(h)>>>>>
 ''' % dict(home=HOME[1:], sound=SOUND[1:], big=title_big, up=title_up,
-           px=POM_X, pw=POM_W,
+           px=POM_X, pw=POM_W, btx=BT_X, clw=BT_X - 6 - 216,
            choice=pom_choice('%Vd(t)'),
            titles=''.join('%%Vl(%s,16,8,%d,17,2)%%Vb(%s)%%Vf(%s)\n'
                           '%%?or(%%%s,%%%s)<|%%s%%Lt>\n'

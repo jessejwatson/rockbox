@@ -28,6 +28,9 @@
 # Lists (B1-T34):
 #   jump.bmp     16x48   x3  the jump buttons' arrows: to top (secondary), to
 #                            top (accent, selected), to bottom (accent, selected)
+# Status bar (B1-T91):
+#   bluetooth.bmp 10x26  x2  the Bluetooth rune left of the battery, %QW:
+#                            on (secondary), connected (accent)
 #   titles.bmp   24x768  x32 the list title's icon (%Li): the Tango 24 px strip
 #                            as line art in the text colour, and the Daily
 #                            Briefing's sun (tools/quaver-briefing-icon.py)
@@ -93,6 +96,11 @@ line() { # dir mute divider text page [accent ink]
     icons "$1/shuffle.bmp" "$a|none|$I_SHUF" "$2|none|$I_SHUF"
     icons "$1/repeat.bmp" "$2|none|$I_REP" "$a|none|$I_REP" "$a|none|$I_REP1" "$a|none|$I_SHUF" "$a|none|$I_AB"
     icons "$1/jump.bmp" "$2|none|$I_TOP" "$a|none|$I_TOP" "$a|none|$I_BOTTOM"
+    # B1-T91: the Bluetooth rune, 13 px tall (the battery's height), one
+    # frame on (secondary) and one connected (accent)
+    bt="<path d='m7 7 10 10-5 5V2l5 5L7 17'/>"
+    svg "$1/bluetooth.bmp" 10 26 "<svg width='10' height='13' viewBox='4 1 16 22'><g fill='none' stroke='$2' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>$bt</g></svg>\
+<svg y='13' width='10' height='13' viewBox='4 1 16 22'><g fill='none' stroke='$a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>$bt</g></svg>"
     # Home (B1-T35): the border of the card and the rows, drawn by %x9 as a
     # 9-segment image stretched to its viewport: corners radius 12, a 12 px
     # edge and an empty middle. 1.5 px in the divider colour; 3 px in the

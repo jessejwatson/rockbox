@@ -8,6 +8,8 @@
 %Fl(5,15-Inter.fnt)
 %Fl(6,29-Inter-Bold.fnt)
 %xl(B,/.rockbox/wps/quaver-line-dark/battery.bmp,0,0)
+# B1-T91: Bluetooth, left of the battery: on (secondary), connected (accent)
+%xl(W,bluetooth.bmp,0,0,2)
 # Jump buttons: to top (secondary), to top (accent), to bottom (accent)
 %xl(J,jump.bmp,0,0,3)
 # The list title's icon (%Li), one 24 px frame per Rockbox icon
@@ -51,12 +53,27 @@
 %?or(%and(%if(%Lt,!=,Quaver),%or(%if(%Qj,=,3),%and(%if(%Qj,=,1),%if(%LT(-1,nowrap),<,1),%if(%Qi,<,1)))),%and(%if(%Qj,=,1),%if(%Lt,!=,Quaver),%LT(-1,nowrap),%if(%LT(-2,nowrap),<,1),%if(%Qc(-1,nowrap),<,1),%if(%Qi,<,1)))<|%s%Lt>
 %V(136,8,48,17,2)%Vb(0F0F10)%Vf(9A9A94)
 %ac%QF
-%V(216,8,56,17,2)%Vb(0F0F10)%Vf(9A9A94)
-%ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
 %V(278,8,26,13,-)%Vb(0F0F10)
 %xd(B)
 %V(281,11,16,7,-)%Vb(0F0F10)%Vf(9A9A94)
 %bl(0,0,16,7,-,noborder)
+#
+# B1-T91: Bluetooth (%QW: 1 on, 2 connected, nothing off): its icon left
+# of the battery, dim (n) or in the accent (x), and the clock moved left to
+# make room (b: 41 px, 6 px short of the icon; the widest time, 00:00, is
+# 34), never reaching the title, which ends at 216; off, the clock where it
+# was (a). Chosen in a 1x1 viewport of its own before they draw, as the
+# title's: the one hidden is cleared then, not over the one shown.
+%V(317,0,1,1,-)%Vb(0F0F10)
+%?QW<%Vd(b)%Vd(n)|%Vd(b)%Vd(x)|%Vd(a)>
+%Vl(n,263,8,10,13,-)%Vb(0F0F10)
+%xd(W,1)
+%Vl(x,263,8,10,13,-)%Vb(0F0F10)
+%xd(W,2)
+%Vl(a,216,8,56,17,2)%Vb(0F0F10)%Vf(9A9A94)
+%ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
+%Vl(b,216,8,41,17,2)%Vb(0F0F10)%Vf(9A9A94)
+%ar%?cc<%?St(time format)<%cH|%cl>:%cM|>
 #
 # Home (B1-T35): its viewports, the whole card's text or (KM-T07) the
 # small card's. KM-T08: none until Home's list has drawn (%Qh 0, as on
