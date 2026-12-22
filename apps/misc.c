@@ -351,6 +351,9 @@ static void system_flush(void)
 #ifdef QUAVER
     quaver_kids_flush(); /* quaver: Kids Mode's time played (KM-T01) */
 #endif
+#ifdef QUAVER_BLUETOOTH
+    quaver_bt_suspend(); /* quaver: off for USB, shutdown, low battery (B-T09) */
+#endif
     playlist_shutdown();
     tree_flush();
     open_plugin_cache_flush();
@@ -360,6 +363,9 @@ static void system_flush(void)
 static void system_restore(void)
 {
     tree_restore();
+#ifdef QUAVER_BLUETOOTH
+    quaver_bt_resume(); /* quaver: on again after USB, if it's set (B-T09) */
+#endif
 }
 
 static bool clean_shutdown(enum shutdown_type sd_type,

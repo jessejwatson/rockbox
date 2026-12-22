@@ -82,6 +82,11 @@
 #define HAVE_HOTSWAP
 #define HAVE_HOTSWAP_STORAGE_AS_MAIN
 #define HAVE_MULTIVOLUME
+#ifdef QUAVER_BLUETOOTH
+/* quaver (B-T09): Bluetooth's threads (Bluedroid's four, the device
+ * manager, the on/off worker), over the 16 the rest uses */
+#define TARGET_EXTRA_THREADS 8
+#endif
 #define STORAGE_WANTS_ALIGN
 #define STORAGE_NEEDS_BOUNCE_BUFFER
 

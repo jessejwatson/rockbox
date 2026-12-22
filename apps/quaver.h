@@ -984,7 +984,7 @@ const char *quaver_bt_menu_text(char *buf, size_t size);
 /* The stack's lifecycle calls these: start once the stack is up (loads the
  * remembered devices, goes connectable, pages the last one), stop before
  * it goes down (nothing left running or allocated). */
-void quaver_bt_devices_start(void);
+int quaver_bt_devices_start(void);  /* 0, or -1: nothing left running */
 void quaver_bt_devices_stop(void);
 
 /* Between the device manager and the stack's GAP side (on the player
