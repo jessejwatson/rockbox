@@ -36,6 +36,8 @@
 #include "esp_a2dp_api.h"
 #include "esp_avrc_api.h"
 #include "esp_log.h"
+#include "bt_hci_transport.h"
+#include <string.h>
 
 /* All of Bluetooth's memory: Bluedroid's heap, its queues and kernel
  * objects, the threads' stacks. The figures (BLUETOOTH.md) say what's
@@ -118,7 +120,19 @@ int quaver_bt_stack_on(void)
         return fail(QUAVER_BT_STACK_ERR_MEMORY, "memory", "(port)", ret);
     ret = qbt_hci_attach();
     if (ret < 0)
-        return fail(QUAVER_BT_STACK_ERR_CONTROLLER, "controller", NULL, ret);
+    {
+        /* B-T13: the transport's step, up to its colon ("patch: writing"
+         * is "patch"), for the toast; the whole of it in the log */
+        static char step[24], detail[40];
+        const char *s = bt_hci_last_step();
+        size_t n = strcspn(s, ":");
+        if (n >= sizeof(step))
+            n = sizeof(step) - 1;
+        memcpy(step, s, n);
+        step[n] = 0;
+        snprintf(detail, sizeof(detail), "(%s)", s);
+        return fail(QUAVER_BT_STACK_ERR_CONTROLLER, step, detail, ret);
+    }
     on_log("controller ready");
     esp_bluedroid_config_t cfg = BT_BLUEDROID_INIT_CONFIG_DEFAULT();
     if ((ret = esp_bluedroid_init_with_cfg(&cfg)) != ESP_OK)

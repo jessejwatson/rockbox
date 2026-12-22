@@ -728,6 +728,12 @@ const char *bt_hci_last_step(void)
     return last_step;
 }
 
+const char *bt_hci_summary(void)
+{
+    return file_exists(FAKE_FAIL) ? "try 1: patch: writing: -5 (fake)"
+                                  : "try 1: open: 0; the fake controller";
+}
+
 static void step_begin(const char *what)
 {
     last_step = what;

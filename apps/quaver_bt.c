@@ -426,7 +426,13 @@ static volatile int power = QUAVER_BT_OFF;
 static volatile bool cancel_on;     /* suspend: stop waiting for BUSY */
 static bool suspended;              /* off for USB or shutdown, not asked */
 static unsigned int worker_id;
-static long worker_stack[(DEFAULT_STACK_SIZE + 0x1000) / sizeof(long)];
+/* B-T13: 16 KB (or the platform's default if that's more: the sim's).
+ * It runs Bluedroid's init and enable, the A2DP and AVRCP set-up and the
+ * controller's open. It had DEFAULT_STACK_SIZE + 4 KB: 5 KB on MIPS,
+ * where DEFAULT_STACK_SIZE is 1 KB, but about 33 KB in the sim, which is
+ * why no sim test showed it. Its peak in the sim: 7.6 KB for an on */
+#define WORKER_STACK    MAX(16 * 1024, DEFAULT_STACK_SIZE + 0x1000)
+static long worker_stack[WORKER_STACK / sizeof(long)];
 static struct mutex power_mtx;      /* one change at a time */
 
 static void power_changed(void)
@@ -452,8 +458,8 @@ static void controller_step(const char *step)
  * builds), the screen shows "Bluetooth couldn't start (patch)", and the
  * setting goes back to Off: the screen and the setting agree, and a
  * player whose Bluetooth can't start doesn't try again at every boot.
- * Turning it on again is the retry. Only a suspend's cancel (USB,
- * shutdown) keeps the setting: that's not a failure. With the debug
+ * Turning it on again is the retry. A suspend's cancel (USB, shutdown)
+ * and ten minutes of a database update keep the setting: they pass. With the debug
  * file, the HCI log runs from before the stack starts, so it has the
  * patch download and Bluedroid's init too. */
 static void turn_on(void)
@@ -495,6 +501,8 @@ static void turn_on(void)
     else
         failed_at = quaver_bt_stack_failed_at();
     bt_hci_set_step_log(NULL);
+    if (r != QUAVER_BT_STACK_ERR_BUSY && r != QUAVER_BT_STACK_ERR_MEMORY)
+        quaver_bt_log("controller: %s", bt_hci_summary());
 
     if (r == 0)
     {
@@ -509,6 +517,9 @@ static void turn_on(void)
         quaver_bt_log("not turned on: USB or shutdown came first");
         return;
     }
+    bool keep = r == QUAVER_BT_STACK_ERR_BUSY;  /* a database update: it
+                                                 * passes; the next boot
+                                                 * tries again */
     if (!failed_at || !*failed_at)
         failed_at = "unknown";
     quaver_bt_log("on failed at %s, code %d, after %ld ms", failed_at, r,
@@ -516,7 +527,7 @@ static void turn_on(void)
     struct quaver_bt_event ev = { .kind = QUAVER_BT_EV_ON_FAILED };
     strlcpy(ev.name, failed_at, sizeof(ev.name));
     quaver_bt_post(&ev);
-    if (global_settings.quaver_bluetooth)
+    if (!keep && global_settings.quaver_bluetooth)
     {
         /* settings_save() only asks for a save at the next idle */
         global_settings.quaver_bluetooth = false;

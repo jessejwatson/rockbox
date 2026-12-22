@@ -583,6 +583,38 @@ Now:
     stack has stopped.
 - In the sim, an empty `/.rockbox/bluetooth/fake-fail` makes the fake controller refuse the patch, to see all of this.
 
+**The HW4 bring-up, reviewed (B-T13).** The user can't test for now, so the first device result was answered with a
+fix, not only diagnostics. B-T01's assumptions were checked against the X1000's registers and the original firmware's
+power sequence. The working community fork follows that sequence; it was read, not copied.
+
+| What | Finding | Now |
+| --- | --- | --- |
+| Power worker's stack | `DEFAULT_STACK_SIZE + 4 KB`: **5 KB on MIPS** (1 KB default), about 33 KB in the sim. It runs Bluedroid's init and enable, A2DP and AVRCP set-up and the controller's open; its sim peak is 7.6 KB | 16 KB (Pam's find) |
+| Device manager's stack | The same 5 KB on MIPS; sim peak 7.5 KB | 16 KB |
+| 32.768 kHz sleep clock (the chip's LPO input) | **Never driven.** The original firmware selects the 32.768 kHz oscillator as the CPM's RTC clock (`CPM_OPCR.ERCS`) and outputs it on PB26 (function 0) to the module. The RTC itself counts from the oscillator either way (`rtc_ingenic.c`'s divider is 32768), so nothing else changes | On while Bluetooth is on; `ERCS` restored after |
+| `HOST_WAKE_BT` (PC19, BT_WAKE) | **Left low.** The original firmware holds it high while on, so the controller never puts its UART to sleep | High while on |
+| `BT_PWR` (PC22) | Driven high; the original firmware never touches it on HW4 | Left low; high only as a fallback |
+| `BT_REG_ON` (PC18) | Fine: an output from boot (`gpio_init_hw4()`), active high | Unchanged; the UART is now set up before it, as the original firmware does |
+| UART0 pins | Fine: PC10–13, function 0, RXD/TXD/CTS/RTS | Unchanged |
+| Divisors (24 MHz EXCLK) | Fine: 115200 is +0.16%; 1.5, 2, 3 and 4 Mbaud are exact. Any other rate (921600) **panics** in `uart_set_baud()` | The fallback rate is 2 Mbaud, never 921600 |
+| RTS/CTS | Fine: hardware flow control (`UMCR.FCM`) | Unchanged |
+| `.hcd` | `BCM43430A1.hcd` is the build for the BCM4343A1 (LMP subversion 0x2209) that the CYW43438 reports. Stock's `BCM4343A1_001.002.009.0122.0538.hcd` is for the same part; only AzureWave's RF settings could differ | Unchanged; a refused patch now falls back to the ROM firmware |
+
+**Start-up now tries again before it gives up** (`bt_hci_open()`, up to six tries, each from power-off):
+1. As the original firmware powers it: the sleep clock, BT_WAKE high, BT_PWR low, a 200 ms boot, up to three
+   `HCI_Reset`s, the patch at 115200, then 3 Mbaud.
+2. No answer to the reset: a 1 s boot with BT_PWR high; then both ways again without the sleep clock.
+3. The patch refused, or no answer after it: the ROM's firmware, unpatched.
+4. The switch to 3 Mbaud or the version read after it fails: 2 Mbaud, then 115200. At 115200 it connects, but likely
+   can't stream; the log says so.
+
+`log.txt` always gets one line saying what each try did, for example `controller: try 1: reset: -2; try 2: open: 0;
+patched, 3000000 baud, sleep clock on, BT_PWR high`. With the debug file, it also gets each try's settings and steps.
+
+**Bluedroid's threads** (sim peaks, connected; MIPS32 uses less than the sim's 64-bit build): BTC 14 KB (7.6 KB used),
+BTU 14 KB (7.9 KB), hciT 8 KB (5.6 KB), bt timer 8 KB (5.8 KB). The transport's RX thread has 8 KB and runs only
+Bluedroid's receive hand-off. There's no separate A2DP media task: the source's encoding runs on BTC.
+
 **Tested:**
 - **`tools/quaver-bt-test/run.sh`**, 24 tests, built with AddressSanitizer and UBSan:
   - power-on paging with the back-off, and giving up quietly while staying connectable;

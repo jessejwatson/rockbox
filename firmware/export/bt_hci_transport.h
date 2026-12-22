@@ -108,7 +108,16 @@ struct bt_hci_options {
     bool bt_pwr;            /* drive BT_PWR high while on, with BT_REG_ON
                                (default true; off is always both low) */
     int  baud;              /* the operating baud after the patch, 0: stay
-                               at 115200 (default 3000000) */
+                               at 115200 (default 3000000; the UART takes
+                               115200, 1500000, 2000000, 3000000, 4000000) */
+    /* B-T13, as the original firmware powers it; zero is the default, so
+     * an initializer that leaves them out gets it: */
+    bool no_sleep_clock;    /* without the 32.768 kHz sleep clock (LPO) out
+                               to the chip while on */
+    bool no_bt_wake;        /* HOST_WAKE_BT left low (it's held high while
+                               on, so the controller never sleeps its UART) */
+    int  boot_ms;           /* after BT_REG_ON, before the first reset; 0:
+                               200 */
 };
 void bt_hci_default_options(struct bt_hci_options *o);
 
@@ -127,6 +136,14 @@ int bt_hci_open_ex(const struct bt_hci_ops *ops, const struct bt_hci_options *op
 typedef void (*bt_hci_trace_fn)(bool out, uint8_t type,
                                 const uint8_t *data, size_t len);
 void bt_hci_set_trace(bt_hci_trace_fn fn);
+
+/* B-T13: bt_hci_open() tries again rather than give up: a longer boot
+ * and BT_PWR the other way if the controller doesn't answer, the ROM
+ * firmware if the patch is refused, 2 Mbaud and then 115200 if the switch
+ * to 3 Mbaud fails. summary(): what the last open did, one line for a log
+ * ("try 1: reset: -2 (timeout); try 2: open; patched, 3000000 baud,
+ * sleep clock on, BT_PWR off") */
+const char *bt_hci_summary(void);
 
 /* B-T13: why an open failed. last_step(): the step the last open was on
  * when it returned ("hardware", "patch file", "power on", "reset",

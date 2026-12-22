@@ -1569,9 +1569,6 @@ enum quaver_bt_stack_state {
 #define QUAVER_BT_STACK_ERR_STACK       (-5)
 int  quaver_bt_stack_on(void);
 void quaver_bt_stack_off(void);
-/* B-T13: after a failed on(), the step it failed at, short enough for a
- * toast ("patch", "baud", "power on", "init", "a2dp init", ...) */
-const char *quaver_bt_stack_failed_at(void);
 enum quaver_bt_stack_state quaver_bt_stack_state(void);
 void quaver_bt_stack_report(int fd);
 const char *quaver_bt_stack_failed_at(void);
