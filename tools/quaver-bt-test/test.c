@@ -466,6 +466,85 @@ TEST(storage_round_trip_and_odd_names)
     CHECK(dm.n == 1 && dev(AIRPODS)->order == 7);
 }
 
+/* B-T16: AirPods' ear detection's flags: apple (the Device ID's vendor)
+ * and noear (the setting off; on is the default, so it's not stored) */
+TEST(ear_flags_round_trip)
+{
+    start("v1\n"
+          "a1:b2:c3:d4:e5:01|a2dp,avrcp,apple,noear,|7|1765000000|AirPods Pro\n"
+          "a1:b2:c3:d4:e5:02|a2dp,apple,|3|1764000000|Beats\n");
+    CHECK(dm.n == 2);
+    CHECK(dev(AIRPODS)->apple && dev(AIRPODS)->no_ear);
+    CHECK(dev(AIRPODS)->profiles == (DM_A2DP | DM_AVRCP));
+    CHECK(!dm_ear_pause(AIRPODS));
+    CHECK(dev(CAR)->apple && !dev(CAR)->no_ear && dm_ear_pause(CAR));
+    dm.dirty = true;
+    dm_stop();
+    CHECK(file_has("a1:b2:c3:d4:e5:01|a2dp,avrcp,apple,noear,|7|1765000000|AirPods Pro\n"));
+    CHECK(file_has("a1:b2:c3:d4:e5:02|a2dp,apple,|3|1764000000|Beats\n"));
+    dm_start(&ops, now);
+    dm_set_ear_pause(AIRPODS, true);
+    CHECK(dm.dirty && !dev(AIRPODS)->no_ear);
+    dm_stop();
+    CHECK(file_has("a1:b2:c3:d4:e5:01|a2dp,avrcp,apple,|7|"));
+}
+
+TEST(ear_flags_old_file_is_not_apple_and_pauses)
+{
+    start(TWO);
+    CHECK(dm.n == 2);
+    CHECK(!dev(AIRPODS)->apple && !dev(AIRPODS)->no_ear);
+    CHECK(dm_ear_pause(AIRPODS));
+    struct quaver_bt_device d[QUAVER_BT_DEVICES_MAX];
+    int n = dm_list(d, QUAVER_BT_DEVICES_MAX);
+    CHECK(n == 2);
+    for (int i = 0; i < n; i++)
+        CHECK(!d[i].apple && d[i].ear_pause);
+}
+
+TEST(ear_vendor_sets_apple_and_saves)
+{
+    start(TWO);
+    run_for(0);
+    dm.dirty = false;
+    struct quaver_bt_gap_event e;
+    memset(&e, 0, sizeof(e));
+    e.kind = QUAVER_BT_GAP_VENDOR;
+    memcpy(e.addr, AIRPODS, 6);
+    e.apple = true;
+    dm_event(&e, now);
+    CHECK(dev(AIRPODS)->apple);
+    CHECK(dm.dirty);
+    dm.dirty = false;
+    dm_event(&e, now);                          /* again: no change */
+    CHECK(!dm.dirty);
+    dm.dirty = true;                            /* the first one's */
+    dm_stop();
+    dm_start(&ops, now);
+    CHECK(dev(AIRPODS)->apple);
+    CHECK(!dev(CAR)->apple);
+    /* a device found but not paired: remembered, saved once bonded */
+    memcpy(e.addr, SONY, 6);
+    dm_search(true);
+    ev_found(SONY, "Beats Solo", -50);
+    dm.dirty = false;
+    dm_event(&e, now);
+    CHECK(dev(SONY) && dev(SONY)->apple);
+    CHECK(!dm.dirty);
+}
+
+TEST(ear_setting_unknown_address_does_nothing)
+{
+    start(TWO);
+    dm.dirty = false;
+    reset_record();
+    dm_set_ear_pause(STRANGER, false);
+    CHECK(!dm.dirty);
+    CHECK(dev(STRANGER) == NULL);
+    CHECK(dm_ear_pause(STRANGER));
+    CHECK(!dev(AIRPODS)->no_ear && !dev(CAR)->no_ear);
+}
+
 TEST(storage_falls_back_to_the_temporary_file)
 {
     start(NULL);
@@ -709,6 +788,10 @@ int main(int argc, char **argv)
         T(disconnect_between_tries_stops),
         T(forget),
         T(storage_round_trip_and_odd_names),
+        T(ear_flags_round_trip),
+        T(ear_flags_old_file_is_not_apple_and_pauses),
+        T(ear_vendor_sets_apple_and_saves),
+        T(ear_setting_unknown_address_does_nothing),
         T(storage_falls_back_to_the_temporary_file),
         T(no_file_no_paging),
         T(stop_frees_everything),

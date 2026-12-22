@@ -8,11 +8,14 @@ ROOT=$(cd "$HERE/../.." && pwd)
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/quaver-bt-test.XXXXXX")
 trap 'rm -rf "${WORK:?}"' EXIT
 # quaver.h's Bluetooth block, so the test uses the same API
-awk '/^#ifdef QUAVER_BLUETOOTH$/ && !on { on = 1; depth = 0; next }
+# (the QUAVER_BLUETOOTH block that holds struct quaver_bt_event: quaver.h
+# has others)
+awk '/^#ifdef QUAVER_BLUETOOTH$/ && !on { on = 1; depth = 0; buf = ""; next }
      !on { next }
+     /^#endif/ && depth == 0 { on = 0; if (buf ~ /struct quaver_bt_event \{/) { printf "%s", buf; exit } next }
      /^#if/ { depth++ }
-     /^#endif/ { if (depth == 0) exit; depth-- }
-     { print }' "$ROOT/apps/quaver.h" > "$WORK/quaver_bt_api.h"
+     /^#endif/ { depth-- }
+     { buf = buf $0 "\n" }' "$ROOT/apps/quaver.h" > "$WORK/quaver_bt_api.h"
 grep -q "struct quaver_bt_event" "$WORK/quaver_bt_api.h" \
     || { echo "no Bluetooth API in apps/quaver.h" >&2; exit 1; }
 mkdir "$WORK/card"
