@@ -21,6 +21,10 @@
  * episode's position is saved as for any seek, and the speed is the
  * episode's own (B1-T52).
  *
+ * BSA-T04: in the Daily Briefing, each chapter seek and Next past the last
+ * chapter are told to the briefing log (apps/quaver_briefing_log.c), so it
+ * knows a skip from a chapter played to its end.
+ *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 2
@@ -43,6 +47,7 @@
 #include "action.h"
 #include "gui/list.h"
 #include "quaver.h"
+#include "quaver_briefing_log.h"
 
 #define CH_MAX      500         /* the companion's most */
 #define CH_POOL     24000       /* their titles: 48 bytes each on average */
@@ -156,6 +161,8 @@ static int chapter_at(unsigned long ms)
 
 static void seek(unsigned long ms)
 {
+    if (quaver_is_briefing(ch_for))     /* BSA-T04 */
+        quaver_briefing_log_seek(position(), ms);
     seek_ms = ms;
     seek_tick = current_tick;
     audio_pre_ff_rewind();
@@ -168,6 +175,22 @@ int quaver_chapter_current(void)
     return quaver_chapters() ? chapter_at(position()) : -1;
 }
 
+/* BSA-T04: chapter i's start, ms (-1: none) */
+long quaver_chapter_start(int i)
+{
+    return (i >= 0 && i < ch_count) ? (long)ch_start[i] : -1;
+}
+
+/* BSA-T04: Next leaves the episode (no chapters, or the last): the
+ * briefing log calls that a skip */
+static bool next_leaves(void)
+{
+    struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
+    if (id3 && quaver_is_briefing(id3->path))
+        quaver_briefing_log_next();
+    return false;
+}
+
 const char *quaver_chapter_title(int i)
 {
     return (i >= 0 && i < ch_count) ? ch_pool + ch_title[i] : NULL;
@@ -176,13 +199,13 @@ const char *quaver_chapter_title(int i)
 bool quaver_chapter_skip(int dir)
 {
     if (!quaver_chapters())
-        return false;
+        return dir > 0 ? next_leaves() : false;
     unsigned long pos = position();
     int i = chapter_at(pos);
     if (dir > 0)
     {
         if (i + 1 >= ch_count)
-            return false;   /* the last: Next does as without chapters */
+            return next_leaves(); /* the last: as without chapters */
         seek(ch_start[i + 1]);
     }
     else if (pos - ch_start[i] > PREV_RESTART || i == 0)
