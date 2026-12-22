@@ -5507,7 +5507,9 @@ oldest first:
 prepared when the player isn't plugged in (`MakeFor`, from the scheduler) uses this computer's copy of the last card's
 preferences (BSA-T06's `briefing-preferences.json`, saved by `loadNews`), as does a card whose file can't be read.
 `Env.Comfort`, if set, comes first. `learn` doesn't import `briefing`, so the learner starts from its own copies of
-the defaults (`learn.DefaultJacketC`, `DefaultHotC`), which a test checks against `DefaultComfort`.
+the defaults (`learn.DefaultJacketC`, `DefaultHotC`), which a test checks against `DefaultComfort`. The other three
+keys, `layers_swing_c`, `uv_high_at` and `rain_pct` (BSA-T09's screen can set them), are read too and used as they
+are. Nothing learns them.
 
 ## Companion: the sync's progress (DB-T15)
 
