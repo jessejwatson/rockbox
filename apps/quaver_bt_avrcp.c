@@ -274,6 +274,13 @@ static void seek_by(long ms)
     audio_ff_rewind(pos);
 }
 
+/* play_pause_note (B-T17): the pause and play here don't refresh the
+ * WPS. key() runs in whatever screen is open (SYS_QUAVER_BT), and
+ * wps_do_action()'s refresh goes by the activity, which stays the WPS's
+ * under Pomodoro opened over the player: it drew the player over the
+ * timer. Each screen repaints itself after the event: the WPS's loop
+ * (its default case sets update), the others and the status bar at their
+ * next action. */
 static void key(int k)
 {
     int state = play_state();
@@ -283,7 +290,7 @@ static void key(int k)
             /* while playing, nothing: headphones send Play as they
              * connect, and some twice */
             if (state == QUAVER_BT_PAUSED)
-                unpause_action(true);
+                unpause_action(false);  /* B-T17: see play_pause_note */
             else if (state == QUAVER_BT_STOPPED && playlist_resume() != -1)
                 playlist_start(global_status.resume_index,
                                global_status.resume_elapsed,
@@ -292,7 +299,7 @@ static void key(int k)
         case QUAVER_BT_KEY_PAUSE:
         case QUAVER_BT_KEY_STOP:    /* a pause: Quaver keeps the place */
             if (state == QUAVER_BT_PLAYING)
-                pause_action(true);
+                pause_action(false);
             break;
         case QUAVER_BT_KEY_NEXT:
             if (state != QUAVER_BT_STOPPED && !quaver_chapter_skip(1))
