@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -105,5 +106,38 @@ func TestBriefingLearnedCmd(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(path); string(got) != `{"version": 9}` {
 		t.Error("a newer file was changed")
+	}
+}
+
+// BSA-T14: the name column is as wide as the longest name, 34 to 48, so
+// NewsKey.Label's longer names line up; a longer one still runs on whole.
+func TestBriefingLearnedNameColumn(t *testing.T) {
+	now := time.Date(2026, 12, 23, 7, 0, 0, 0, time.UTC)
+	old := briefingNow
+	t.Cleanup(func() { briefingNow = old })
+	briefingNow = func() time.Time { return now }
+	p := learn.New()
+	p.News.Bump("word:infrastructure", 2, "", now)
+	p.News.Bump("cat:crypto", -4, "", now)
+	var b bytes.Buffer
+	showLearned(&b, p, "/card", learnedView(nil))
+	out := b.String()
+	const long = "stories with “infrastructure” in the headline" // 45
+	for _, want := range []string{long + " liked", "crypto stories" + strings.Repeat(" ", 45-14) + " skipped",
+		"A jacket below" + strings.Repeat(" ", 45-14) + " 18 °C"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
+	}
+
+	p.News.Bump("cat:regional infrastructure and transport planning", 2, "", now)
+	b.Reset()
+	showLearned(&b, p, "/card", learnedView(nil))
+	out = b.String()
+	for _, want := range []string{"regional infrastructure and transport planning stories liked",
+		"crypto stories" + strings.Repeat(" ", 48-14) + " skipped"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
 	}
 }

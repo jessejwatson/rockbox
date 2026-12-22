@@ -151,14 +151,23 @@ func learnedView(cfg *briefing.Config) learn.View {
 
 func showLearned(w io.Writer, p *learn.Preferences, mount string, view learn.View) {
 	fmt.Fprintf(w, "What Quaver has learned, from the card at %s:\n", mount)
-	for _, sec := range []string{learn.SectionNews, learn.SectionComfort, learn.SectionMusic} {
+	secs := []string{learn.SectionNews, learn.SectionComfort, learn.SectionMusic}
+	all := map[string][]learn.Line{}
+	nameW := 34 // the longest name, 34 to 48 (BSA-T14); a longer one runs on, whole
+	for _, sec := range secs {
+		all[sec] = p.Lines(sec, briefingNow(), view)
+		for _, l := range all[sec] {
+			nameW = max(nameW, min(len([]rune(l.Name)), 48))
+		}
+	}
+	for _, sec := range secs {
 		fmt.Fprintf(w, "\n%s\n", learnedTitle(sec))
-		lines := p.Lines(sec, briefingNow(), view)
+		lines := all[sec]
 		if len(lines) == 0 {
 			fmt.Fprintln(w, "  nothing learned yet")
 		}
 		for _, l := range lines {
-			fmt.Fprintf(w, "  %-34s %s", l.Name, l.Text())
+			fmt.Fprintf(w, "  %-*s %s", nameW, l.Name, l.Text())
 			if l.Reason != "" && !l.Manual {
 				fmt.Fprintf(w, "  (%s)", l.Reason)
 			}
