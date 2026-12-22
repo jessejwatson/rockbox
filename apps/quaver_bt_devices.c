@@ -1194,6 +1194,7 @@ void quaver_bt_set_ear_pause(const uint8_t *addr, bool on)
 {
     lock();
     dm_set_ear_pause(addr, on);
+    on = dm_ear_pause(addr);            /* as kept: unchanged if ignored */
     unlock_wake();
     quaver_bt_aap_setting(addr, on);
 }

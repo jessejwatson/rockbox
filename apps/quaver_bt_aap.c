@@ -325,6 +325,10 @@ static void cb_vendor(const uint8_t *addr, bool apple)
 #endif
 }
 
+/* On Bluedroid's thread, this takes the device manager's mutex. Safe
+ * while the manager never waits on Bluedroid holding it; and never call
+ * this (or quaver_bt_set_ear_pause()) holding quaver_bt_gap.c's mtx, or
+ * the lock order inverts. */
 static bool cb_wanted(const uint8_t *addr)
 {
     return quaver_bt_ear_pause(addr);
