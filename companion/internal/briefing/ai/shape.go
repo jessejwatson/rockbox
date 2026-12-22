@@ -37,6 +37,9 @@ func brief(t string) string {
 const (
 	KindLong   = "long"
 	KindTravel = "travel"
+	// KindGreetingAdvice: an intro or outro that gives advice (Value the
+	// words).
+	KindGreetingAdvice = "greeting-advice"
 )
 
 // storySentences is the most sentences a story may have in a mode: the
@@ -89,6 +92,9 @@ func shapeProblems(f briefing.Facts, p briefing.Profile, secs []briefing.ScriptS
 			if w := strayTravel(s.Text, p.Commute); w != "" {
 				out = append(out, Problem{Section: s.ID, Kind: KindTravel, Value: w})
 			}
+			if w := greetingAdvice.FindString(s.Text); w != "" {
+				out = append(out, Problem{Section: s.ID, Kind: KindGreetingAdvice, Value: w})
+			}
 		}
 	}
 	return out
@@ -101,10 +107,14 @@ var travelModes = map[string]*regexp.Regexp{
 	"bike":  regexp.MustCompile(`(?i)\b(bike|bikes|biking|bicycle|cycle|cycling|cyclist)\b`),
 	"train": regexp.MustCompile(`(?i)\b(train|trains|rail|railway)\b`),
 	"bus":   regexp.MustCompile(`(?i)\b(bus|buses)\b`),
-	"tram":  regexp.MustCompile(`(?i)\b(tram|trams|light rail)\b`),
+	"tram":  regexp.MustCompile(`(?i)\b(tram|trams)\b`),
 	"ferry": regexp.MustCompile(`(?i)\b(ferry|ferries)\b`),
 	"walk":  regexp.MustCompile(`(?i)\b(walk|walks|walking|stroll|on foot)\b`),
 }
+
+// greetingAdvice are the words that make an intro or outro advice: the
+// sections say the advice, where it belongs.
+var greetingAdvice = regexp.MustCompile(`(?i)\b(don'?t forget|do not forget|remember to|make sure|be sure to|stay (?:hydrated|cool|dry|safe|warm)|take (?:a|an|your|some) \w+|bring (?:a|an|your|some) \w+|pack (?:a|an|your|some) \w+|wear (?:a|an|your|some) \w+|drink (?:water|plenty))`)
 
 var anyTravel = regexp.MustCompile(`(?i)\b(commute|commuting|ride|rides|riding|journey|trip)\b`)
 

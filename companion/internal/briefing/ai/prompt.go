@@ -172,7 +172,7 @@ func retryPrompt(first string, probs []Problem, tooLong int, maxWords int) strin
 			missing = append(missing, p)
 		case KindEvent, KindAdvice:
 			unsaid = append(unsaid, p)
-		case KindLong, KindTravel:
+		case KindLong, KindTravel, KindGreetingAdvice:
 			shape = append(shape, p)
 		default:
 			wrong = append(wrong, p)

@@ -4949,7 +4949,9 @@ none. Now:
 and outro are only a greeting and a goodbye: no advice, and nothing about how they travel or how their day will go.
 The check (`KindTravel`) finds a word for a way of travelling (*drive, traffic, bike, train, bus, tram, ferry,
 walk…*) that the profile's `commute` doesn't name. When the profile has no commute, any travel at all counts,
-*commute* and *ride* included. It's a problem like the others: asked again, then the template's intro or outro.
+*commute* and *ride* included. Advice wording there (*don't forget*, *remember to*, *stay hydrated*, *take a…*) is a problem too
+(`KindGreetingAdvice`), since the sections say the advice. ("Light rail" isn't a travel word; it's news.) Each is a
+problem like the others: asked again, then the template's intro or outro.
 
 **The fact check** (`factcheck.go`). `Sources` indexes every fact string: the items' text, fields and detail,
 their times as `15:04`, the section titles and instructions, the place, the date, the profile, and About me.

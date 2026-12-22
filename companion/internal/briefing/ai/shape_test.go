@@ -127,8 +127,8 @@ func TestShapeProblems(t *testing.T) {
 		{ID: "intro", Text: "Morning, Sam."},
 		{ID: "news#0", Text: "Light rail to Newcastle Beach is approved. It's 2.1 kilometres. Work starts in March. It costs $310 million."}, // 4: allowed
 		{ID: "news#1", Text: "Heatwave warning. One. Two. Three. Four."},                                                                     // 5
-		{ID: "one#0", Text: "The Stockton bridge reopened on Thursday. Traffic was heavy."},                                                    // 2
-		{ID: "outro", Text: "Drive safely home, Sam."},
+		{ID: "one#0", Text: "The Stockton bridge reopened on Thursday. Traffic was heavy."},                                                  // 2
+		{ID: "outro", Text: "Drive safely home, Sam. Don't forget to stay hydrated."},
 	}
 	var got []string
 	for _, pr := range shapeProblems(f, p, secs) {
@@ -136,7 +136,8 @@ func TestShapeProblems(t *testing.T) {
 	}
 	want := []string{"the story news#1 is 5 sentences, longer than its mode allows",
 		"the story one#0 is 2 sentences, longer than its mode allows",
-		`"Drive" in the outro assumes how they travel`}
+		`"Drive" in the outro assumes how they travel`,
+		`"Don't forget" in the outro is advice; the sections say it`}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got\n  %s\nwant\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
@@ -179,5 +180,22 @@ func TestWriteFixesShape(t *testing.T) {
 	}
 	if got, _ := find(s, "intro"); got.Text != "Good morning, Sam." {
 		t.Errorf("intro %q: fine, it stays", got.Text)
+	}
+}
+
+func TestGreetingAdvice(t *testing.T) {
+	cases := []struct{ text, want string }{
+		{"Have a great day, Sam! Don't forget to stay hydrated during the heatwave.", "Don't forget"},
+		{"Remember to take an umbrella for soccer training.", "Remember to"},
+		{"Stay cool this weekend.", "Stay cool"},
+		{"Take a jacket.", "Take a jacket"},
+		{"Have a good Friday, Sam.", ""},
+		{"That's all for today. Take care.", ""},
+		{"Enjoy the new light rail extension.", ""},
+	}
+	for _, c := range cases {
+		if got := greetingAdvice.FindString(c.text); got != c.want {
+			t.Errorf("%q: %q, want %q", c.text, got, c.want)
+		}
 	}
 }
