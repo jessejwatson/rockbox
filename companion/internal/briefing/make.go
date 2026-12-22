@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"quaver/internal/briefing/learn"
 	"sort"
 	"strings"
 	gosync "sync"
@@ -87,7 +88,13 @@ func GatherFor(ctx context.Context, cfg *Config, env *Env, now, covers time.Time
 	} else {
 		covers = CoversDay(covers, loc, 24) // midnight that day
 	}
-	f := Facts{Generated: now, Covers: covers, Location: loc.String()}
+	f := Facts{Generated: now, Covers: covers, Location: loc.String(), AllNew: cfg.NewsAllNew}
+	// BSA-T06: news is chosen once every feed is in, by what's been learned
+	env.now, env.allNew, env.gathering = now, cfg.NewsAllNew, true
+	defer func() { env.gathering = false }()
+	if env.News == nil {
+		env.News = loadNews(env, now)
+	}
 	type result struct {
 		sec Section
 		err error
@@ -133,6 +140,13 @@ func GatherFor(ctx context.Context, cfg *Config, env *Env, now, covers time.Time
 	if ctx.Err() != nil {
 		return f, ctx.Err()
 	}
+	var taken []Item
+	for i := range res {
+		if res[i].err == nil && enabled[i].Kind == KindNews {
+			taken = append(taken, chooseNews(env, enabled[i], &res[i].sec, taken)...)
+			fetchArticles(ctx, env, &res[i].sec)
+		}
+	}
 	for i, r := range res {
 		if r.err != nil {
 			w := fmt.Sprintf("%s (%s): %v", enabled[i].TitleOr(), enabled[i].ID, r.err)
@@ -148,6 +162,46 @@ func GatherFor(ctx context.Context, cfg *Config, env *Env, now, covers time.Time
 	}
 	return f, nil
 }
+
+// loadNews is the news preferences for a briefing (BSA-T06): the card's
+// (Env.Mount), saved as this computer's copy, or, away from the card or
+// when it can't be read, the copy of the last card's.
+func loadNews(env *Env, now time.Time) *learn.NewsView {
+	if env.Mount != "" {
+		p, recovered, err := learn.Load(env.Mount)
+		if recovered != nil {
+			env.Log.Warn("briefing: the news preferences", "problem", recovered)
+		}
+		if err == nil {
+			if err := p.SaveCopy(); err != nil {
+				env.Log.Warn("briefing: the copy of the news preferences wasn't saved", "err", err)
+			}
+			return p.NewsView(now)
+		}
+		env.Log.Warn("briefing: the card's news preferences can't be read; this computer's copy is used", "err", err)
+	}
+	return learn.LoadCopy().NewsView(now)
+}
+
+// newsView is the news preferences chooseNews uses: none (nothing
+// learned, nothing told) outside a briefing's Gather unless Env.News is
+// set.
+func (env *Env) newsView() *learn.NewsView {
+	if env.News != nil {
+		return env.News
+	}
+	return (*learn.Preferences)(nil).NewsView(env.newsNow())
+}
+
+func (env *Env) newsNow() time.Time {
+	if env.now.IsZero() {
+		return time.Now()
+	}
+	return env.now
+}
+
+// setInterest gives a story its learned score, the AI writer's hint.
+func setInterest(it *Item, score float64) { it.Interest = score }
 
 // NewAIWriter makes the AI writer from the config (DB-T2 sets it in its
 // package's init); nil: only the template writer.
@@ -221,6 +275,9 @@ func MakeFor(ctx context.Context, cfg *Config, env *Env, w Writer, now, covers t
 func Run(ctx context.Context, cfg *Config, env *Env, mount string, now time.Time) error {
 	if env.Log == nil {
 		env.Log = slog.New(slog.DiscardHandler)
+	}
+	if env.Mount == "" {
+		env.Mount = mount // its preferences rank the news (BSA-T06)
 	}
 	w, err := WriterFor(cfg, "")
 	if err != nil {

@@ -369,6 +369,12 @@ func (s *briefingScreen) rows(m *Model) []brow {
 	}
 	add(brow{group: "Sections", value: func() string { return sAccent.Render("+ Add a section") },
 		open: func(m *Model) tea.Cmd { return m.push(newKindPicker(s)) }})
+	add(brow{group: "Sections", label: "All new stories", value: func() string { // BSA-T06
+		if c.NewsAllNew {
+			return "on" + sDim.Render("  every new story from your feeds, not just the ones you tend to listen to; the briefing gets longer")
+		}
+		return "off" + sDim.Render("  the stories you tend to listen to, each feed's most; on: every new story from your feeds")
+	}, change: func(int) { c.NewsAllNew = !c.NewsAllNew }})
 
 	// About me
 	p := &c.Profile

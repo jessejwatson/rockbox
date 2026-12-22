@@ -10,10 +10,13 @@ import (
 	"html"
 	"io"
 	"regexp"
+	"sort"
 	"strings"
 	gosync "sync"
 	"time"
 	"unicode"
+
+	"quaver/internal/briefing/learn"
 )
 
 // News is the news source, and Instapaper's (an Instapaper account's
@@ -70,13 +73,11 @@ func FeedSection(ctx context.Context, sc SectionConfig, env *Env, b []byte) (Sec
 			continue
 		}
 		items = append(items, it)
-		if len(items) == max {
+		if len(items) == max && sc.Kind != KindNews { // news: chosen from all of them (BSA-T06)
 			break
 		}
 	}
 	sec.Items = make([]Item, len(items))
-	var wg gosync.WaitGroup
-	sem := make(chan struct{}, 4)
 	for i, it := range items {
 		f := map[string]string{"title": it.Title, "source": feed.Title}
 		if !it.Published.IsZero() {
@@ -94,8 +95,29 @@ func FeedSection(ctx context.Context, sc SectionConfig, env *Env, b []byte) (Sec
 		}
 		sec.Items[i] = item
 	}
-	for i, it := range items { // once every item is stored: these write to them
-		if mode != ModeSummary || it.Link == "" {
+	if sc.Kind == KindNews && !env.gathering {
+		// alone (not in a briefing's Gather, which chooses across feeds)
+		chooseNews(env, sc, &sec, nil)
+	}
+	if sc.Kind != KindNews || !env.gathering {
+		fetchArticles(ctx, env, &sec)
+	}
+	if sc.Kind != KindInstapaper && feed.Title != "" && sc.Title == "" {
+		sec.Title = feed.Title
+	}
+	return sec, nil
+}
+
+// fetchArticles reads each item's article into its Detail, in
+// ModeSummary (the feed's description stays when the page can't be read).
+func fetchArticles(ctx context.Context, env *Env, sec *Section) {
+	if sec.Mode != ModeSummary {
+		return
+	}
+	var wg gosync.WaitGroup
+	sem := make(chan struct{}, 4)
+	for i, it := range sec.Items {
+		if it.URL == "" {
 			continue
 		}
 		wg.Add(1)
@@ -113,13 +135,113 @@ func FeedSection(ctx context.Context, sc SectionConfig, env *Env, b []byte) (Sec
 			if t := ExtractText(string(page)); len(t) > len(sec.Items[i].Detail) {
 				sec.Items[i].Detail = t
 			}
-		}(i, it.Link)
+		}(i, it.URL)
 	}
 	wg.Wait()
-	if sc.Kind != KindInstapaper && feed.Title != "" && sc.Title == "" {
-		sec.Title = feed.Title
+}
+
+// BSA-T06: which of a news feed's stories are told.
+
+// chooseNews chooses a news section's stories from all its feed's
+// (sec.Items, in the feed's order). Stories told in an earlier briefing
+// are left out (seen_stories), and one that's the same story as one
+// before it, in this feed or in taken (the stories kept from the
+// briefing's earlier news sections). Then:
+//   - news_all_new (env.allNew): every story new since the last briefing
+//     (published since the day a story was last told, or the last day if
+//     none is remembered; undated ones too), in published order, with no
+//     max_items and no ranking; relevant_only is off for it;
+//   - else the section's max_items, best first by the stories' learned
+//     scores (learn.NewsView.Score), but about 1 in 5 of them (at least 1
+//     of 4 or more) the least known of the rest, so what's told doesn't
+//     narrow to what's been liked.
+//
+// Each story kept has its score as an interest hint for the AI writer.
+// It returns the stories kept, for the next section's taken.
+func chooseNews(env *Env, sc SectionConfig, sec *Section, taken []Item) []Item {
+	v := env.newsView()
+	now := env.newsNow()
+	var cand []Item
+	for _, it := range sec.Items {
+		title := or(it.Fields["title"], it.Text)
+		if v.Told(it.URL, title) || sameStory(title, taken) || sameStory(title, cand) {
+			continue
+		}
+		cand = append(cand, it)
 	}
-	return sec, nil
+	scores := make(map[*Item]float64, len(cand))
+	known := make(map[*Item]int, len(cand))
+	ptrs := make([]*Item, len(cand))
+	for i := range cand {
+		it := &cand[i]
+		ptrs[i] = it
+		scores[it], known[it] = v.Score(sec.Feed, it.Categories, or(it.Fields["title"], it.Text))
+	}
+	var kept []*Item
+	if env.allNew {
+		since := v.LastTold()
+		if since.IsZero() {
+			since = now.Add(-24 * time.Hour)
+		}
+		for _, it := range ptrs {
+			if it.Time.IsZero() || !it.Time.Before(since) {
+				kept = append(kept, it)
+			}
+		}
+		sort.SliceStable(kept, func(i, j int) bool { // published order; undated after, as the feed has them
+			a, b := kept[i].Time, kept[j].Time
+			return !a.IsZero() && (b.IsZero() || a.Before(b))
+		})
+		sec.RelevantOnly = false
+	} else {
+		max := sc.MaxItems
+		if max <= 0 {
+			max = DefaultMaxItems
+		}
+		byScore := append([]*Item(nil), ptrs...)
+		sort.SliceStable(byScore, func(i, j int) bool { return scores[byScore[i]] > scores[byScore[j]] })
+		if len(byScore) <= max {
+			kept = byScore
+		} else {
+			vary := VarietyOf(max)
+			kept = append(kept, byScore[:max-vary]...)
+			rest := append([]*Item(nil), byScore[max-vary:]...)
+			sort.SliceStable(rest, func(i, j int) bool { return known[rest[i]] < known[rest[j]] })
+			kept = append(kept, rest[:vary]...)
+			sort.SliceStable(kept, func(i, j int) bool { return scores[kept[i]] > scores[kept[j]] })
+		}
+	}
+	sec.Items = make([]Item, len(kept))
+	for i, it := range kept {
+		sec.Items[i] = *it
+		setInterest(&sec.Items[i], scores[it])
+	}
+	return sec.Items
+}
+
+// VarietyOf is how many of max stories come from the lower-scored ones:
+// 1 in 5 (rounded down), at least 1 when max is 4 or more.
+func VarietyOf(max int) int {
+	if max >= 4 {
+		return maxInt(max/5, 1)
+	}
+	return 0
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func sameStory(title string, in []Item) bool {
+	for _, it := range in {
+		if learn.SameStory(title, or(it.Fields["title"], it.Text)) {
+			return true
+		}
+	}
+	return false
 }
 
 // skipped reports whether an item is about one of the topics: any of them

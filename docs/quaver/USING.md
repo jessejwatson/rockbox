@@ -1159,6 +1159,10 @@ or `w`, as on the card screens.
     - **New on your player:** episodes, albums.
   - `[` and `]` move a section up and down; `d` removes it (press `y` to
     confirm).
+  - *All new stories* (space) is off unless you turn it on. Off, each news feed
+    gives its *Items, at most*, chosen by what you tend to listen to (see *News
+    learns what you listen to* below). On, you get every new story from your
+    feeds, not just the ones you tend to listen to, so the briefing gets longer.
 - **About me:** enter opens a multi-line editor (ctrl+s keeps it, esc leaves it
   as it was). Below it are *Name*, *Commute*, *Leave at*, *Work hours* and
   *Clothing advice*.
@@ -1240,10 +1244,34 @@ tomorrow's, and tomorrow's first sync keeps it.
 quaver briefing make                     make the day's now, without a sync, if it isn't on the card
 quaver briefing remake                   make a new one now, in its place (or: make --force)
 quaver briefing set once-per-day off     a new one at every sync
+quaver briefing set news-all-new on      every new story from every feed (off by default)
 ```
 
 The player starts a remade briefing from the beginning, and shows it as new.
 Eject the card before you unplug it.
+
+**News learns what you listen to.** Each news story is its own chapter, and the
+player notes which ones you hear to the end, skip, or go back to. At the next
+sync the companion learns from that, and from then on each feed's stories come
+best first:
+- **What it scores:** the feed, the story's categories, and a few words from
+  its headline.
+- **What it learns from:**
+  - Skipping a story near its start counts against stories like it.
+  - Hearing one to the end counts for them, and going back to one counts for
+    them more.
+  - Stopping the briefing counts neither way.
+- **Variety:** about one story in five is one it knows less about, so the news
+  doesn't narrow to what you've liked.
+- **Repeats:** a story told in an earlier briefing (in the last week) isn't
+  told again, and a story that two of your feeds both carry is told once.
+- **Where it's kept:** what's learned fades over a month. It's kept on the card
+  (`/.quaver/preferences.json`), so every computer you sync with uses the same.
+
+To hear every new story instead, in each feed's published order and however
+long that makes the briefing, turn on *All new stories* (`quaver briefing set
+news-all-new on`). Your skips are still learned while it's on, so turning it
+off later uses them.
 
 **Sections.** They're said in order, and each has an id (`weather`, `news`,
 `news-2`, …) that the other commands use:

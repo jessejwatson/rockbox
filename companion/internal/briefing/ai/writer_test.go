@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -539,5 +540,75 @@ func TestWriteSixStories(t *testing.T) {
 	}
 	if want := "world#0=Headline world 0 world#1=Headline world 1 world#2=Headline world 2 local#0=Headline local 0 local#1=Headline local 1 local#2=Headline local 2"; strings.Join(got, " ") != want || len(fp.main()) != 1 {
 		t.Errorf("%d requests: %s", len(fp.main()), strings.Join(got, " "))
+	}
+}
+
+// BSA-T06: with news_all_new, the news stories don't count towards
+// max_words and aren't cut; the rest still is.
+func TestWriteAllNewUncapped(t *testing.T) {
+	f, p := testFacts()
+	f.Sections[2].Mode = briefing.ModeHeadlines
+	long0 := "The Reserve Bank held the cash rate at 3.85 per cent on Tuesday, and Michele Bullock said cuts were not on the table."
+	long1 := "Flooding closed two lanes of the M1 near Kariong overnight, so the M1 is slow."
+	reply := script("intro", "Morning.", "weather", goodWeather, "calendar", goodCalendar, "news#0", long0, "news#1", long1)
+	f.AllNew = true
+	fp := &fakeProvider{replies: []string{reply}}
+	s, err := newTestWriter(fp, Settings{MaxWords: 35}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, sec := range s.Sections {
+		got[sec.ID] = sec.Text
+	}
+	// intro, weather and calendar are 1+13+19 words: under 35 without the stories
+	if len(fp.main()) != 1 || got["news#0"] != long0 || got["news#1"] != long1 || got["calendar"] != goodCalendar {
+		t.Fatalf("%d requests: %q", len(fp.main()), got)
+	}
+	u := fp.main()[0].User
+	if !strings.Contains(u, "At most 35 words besides the news stories") || fp.main()[0].MaxTokens != 35*3+300+2*60*3 {
+		t.Errorf("prompt: %.120s; tokens %d", u, fp.main()[0].MaxTokens)
+	}
+
+	// the cap's cut keeps every story, even after the cut
+	secs := []briefing.ScriptSection{{ID: "intro", Text: "One. Two. Three."}, {ID: "news#0", Text: long0}, {ID: "weather", Text: "Four. Five."}, {ID: "news#1", Text: long1}}
+	cut := capWords(secs, 2, uncapped(f))
+	if len(cut) != 3 || cut[0].Text != "One. Two." || cut[1].ID != "news#0" || cut[2].ID != "news#1" {
+		t.Errorf("cut %+v", cut)
+	}
+
+	// without it, the same reply is over the cap: asked again, then cut
+	f.AllNew = false
+	fp = &fakeProvider{replies: []string{reply}}
+	s, _ = newTestWriter(fp, Settings{MaxWords: 35}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	if len(fp.main()) != 2 || countWords(s.Sections) > 35 {
+		t.Errorf("%d requests, %d words", len(fp.main()), countWords(s.Sections))
+	}
+}
+
+// BSA-T06: a story's learned interest is a hint on its item in the prompt
+// (listener_interest), never a field or a fact: said aloud, the fact check
+// catches it as an unknown number.
+func TestPromptInterest(t *testing.T) {
+	f, p := testFacts()
+	f.Sections[2].Items[0].Interest = 2
+	f.Sections[2].Items[1].Interest = -1.64
+	f.Sections[1].Items[0].Interest = 5 // not a story: no hint
+	u := userPrompt(f, p, nil, f.Generated, 300, nil)
+	if !regexp.MustCompile(`"id": "news#0",\s+"listener_interest": 2,`).MatchString(u) || !strings.Contains(u, `"listener_interest": -1.6,`) ||
+		strings.Count(u, `"listener_interest"`) != 2 {
+		t.Errorf("prompt:\n%s", u)
+	}
+	for _, s := range factTexts(f, p, nil, nil) {
+		if s == "2" || s == "-1.6" {
+			t.Errorf("the interest is a fact: %q", s)
+		}
+	}
+	if !strings.Contains(systemPrompt, `"listener_interest"`) || !strings.Contains(systemPrompt, "never to be said") {
+		t.Error("the system prompt doesn't explain listener_interest")
+	}
+	src := NewSources(factTexts(f, p, nil, nil), p.About)
+	if probs := src.Check("news#1", "This one scores 1.64 with you."); len(probs) == 0 {
+		t.Error("a spoken score passed the fact check")
 	}
 }

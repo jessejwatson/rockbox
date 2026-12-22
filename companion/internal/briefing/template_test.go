@@ -56,9 +56,9 @@ func TestTemplateWriter(t *testing.T) {
 			"Council said the new deck would last fifty years, and cyclists get a wider lane. Traffic was heavy in the morning but cleared by nine.",
 		"news#1":      "Knights win the final. A sport story. Rugby league.",
 		"news-2":      "Hunter News.",
-		"news-2#0":    "Bridge reopens after repairs.",
+		"news-2#0":    "Rates held at 3.6%.", // the bridge is news's (BSA-T06: one story, told once)
 		"news-3":      "Hunter News.",
-		"news-3#0":    "Bridge reopens after repairs. The Stockton bridge reopened on Thursday.",
+		"news-3#0":    "Beach & harbour clean-up. Volunteers cleared 2 tonnes of rubbish.",
 		"instapaper":  "From your reading list. How to sleep better. Sleep matters.",
 		"new-on-card": "New on your player. A new episode of The Daily: Rates explained. New music: Currents by Tame Impala.",
 		OutroID:       "That's your briefing. Have a good Friday.",
@@ -72,7 +72,7 @@ func TestTemplateWriter(t *testing.T) {
 	for _, sec := range s.Sections {
 		order = append(order, sec.ID+"="+sec.Title)
 	}
-	if got := strings.Join(order, ","); !strings.Contains(got, ",news=Local news,news#0=Bridge reopens after repairs,news#1=Knights win the final,news-2=Hunter News,news-2#0=Bridge reopens after repairs,news-3=") {
+	if got := strings.Join(order, ","); !strings.Contains(got, ",news=Local news,news#0=Bridge reopens after repairs,news#1=Knights win the final,news-2=Hunter News,news-2#0=Rates held at 3.6%,news-3=") {
 		t.Errorf("order %s", got)
 	}
 	if !strings.HasPrefix(s.Notes, "Briefing for Friday 18 December 2026\n") || !strings.Contains(s.Notes, "- Bridge reopens after repairs "+w.URL+"/a/bridge\n") ||

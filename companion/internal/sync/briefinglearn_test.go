@@ -38,7 +38,9 @@ func TestSyncRunsLearnersOncePerSync(t *testing.T) {
 	if calls != 1 || skipped != 1 || mount != e.card {
 		t.Fatalf("learner ran %d times, saw %d skipped lines, mount %q; want once, 1, the card", calls, skipped, mount)
 	}
-	if b, _ := os.ReadFile(logPath); string(b) != learn.LogHeader+"\nweather\tsunny\n"+chapter {
+	// the chapter line is the news learner's (BSA-T06), the clothing one
+	// this test's: only the unknown kind waits
+	if b, _ := os.ReadFile(logPath); string(b) != learn.LogHeader+"\nweather\tsunny\n" {
 		t.Errorf("the log after the sync: %q", b)
 	}
 	p, _, err := learn.Load(e.card)

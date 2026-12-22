@@ -5339,6 +5339,92 @@ from the Briefing screen (`tui/learned.go`), and `quaver briefing learned` (`cmd
 **The CLI.** `quaver briefing learned` lists, and `reset news|clothing|music|all` resets a group; `all` needs `--yes`.
 Both take `--device` or `--card`. Changing single lines is left to the screen.
 
+## Briefing: news learns what you listen to (BSA-T06)
+
+*The news learner, the news ranking, and the `news_all_new` option.* The learner is `learn/news.go`. The choosing is
+in `briefing/news.go` (`chooseNews`), run from `GatherFor` (`make.go`).
+
+**Learning** (`learn.LearnNews`, registered as `news` for `chapter` lines). Each `chapter` line of the briefing log is looked up in its
+episode's stories sidecar: `Podcasts/Daily Briefing/<episode name>.stories.json` (BSA-T03). The line's index is the
+sidecar's `chapter`, and the card is `Log.Mount`. A chapter that isn't a story (the intro, the weather) is passed over,
+as is one whose sidecar is gone. The story's keys in `news.scores`:
+- `feed:<feed URL>`;
+- `cat:<category>`, lower case, one for each of the item's RSS categories;
+- `word:<word>`: up to 4 significant headline words (`TitleWords`). Stop words, numbers and words under 3 letters are
+  left out, and the longest are kept, in the headline's order.
+
+Each key is moved by the same amount (`ChapterDelta`, then `Scores.Bump`, so older learning fades by `HalfLife`):
+
+| The chapter | Delta |
+| --- | --- |
+| `end`, or a `skip` after 85% of it | +1 (heard) |
+| `skip` within its first 20%, or under 8 s | −1 |
+| `back` (gone back to: replayed) | +2 |
+| `stop` (the listener just stopped), or a `skip` between 20% and 85% | 0: not learned from |
+
+**Reasons.** Each key's reason is its running tally, written so that the next sync can continue it:
+- "skipped 9 of 10 crypto stories";
+- "skipped 0 of 3 stories from Hunter News, gone back to 1";
+- "skipped 2 of 2 stories with “bitcoin” in the headline".
+
+A manual score (the person's) is never learned over (`Bump` leaves it).
+
+**Told stories** (`seen_stories`). After scoring, the learner reads every `*.stories.json` in the briefing's folder.
+The learner runs before the sync makes the next briefing, so these are the briefings on the card, already told. Each
+story is recorded twice, as `"<YYYY-MM-DD> link:<url>"` and `"<YYYY-MM-DD> title:<normalised headline>"` (`MarkTold`).
+Entries older than 7 days are forgotten (`PruneTold`, `SeenDays`). Because the told stories come from the card, the
+sync needs no change for them.
+
+**Which preferences a briefing uses** (`loadNews`):
+- **With the card** (`Env.Mount`, set by `Run`): the card's `preferences.json`. Each time it's read, it's also saved
+  as this computer's copy, `~/.config/quaver/briefing-preferences.json` (`learn.CopyPath`).
+- **Away from the card** (a briefing scheduled ahead, a preview) **or when the card's can't be read:** that copy.
+- **Without either:** nothing learned and nothing told, so the feeds' own order is used.
+- `Env.News` overrides all of these (tests).
+
+**Choosing the stories** (`chooseNews`). A news section's source fetches its whole feed, without the topics in
+`skip`, and doesn't cut it to `max_items`. Once every source is in, `GatherFor` chooses each news section's stories,
+in the sections' order, then reads the articles (summary mode) for only the stories kept. Before either mode applies:
+- **Already told:** a story whose link or normalised headline is in `seen_stories` is dropped.
+- **The same story twice:** a story that is the same as one kept earlier, from this feed or an earlier news section,
+  is dropped. Same means the same normalised headline, or sharing at least 3 significant headline words that make
+  up 60% of the shorter headline's (`learn.SameStory`).
+
+Then, by default (`news_all_new` off):
+- **Score:** each story's score is its keys' decayed values summed, with an unknown key counting 0
+  (`NewsView.Score`). If any of its keys is manual, only the manual keys count: what the person set wins.
+- **Pick:** the section keeps `max_items` (5), best first, ties in the feed's order. About one in five of them
+  (`VarietyOf`: `max_items/5` rounded down, at least 1 when `max_items` ≥ 4, none below 4) are taken from the lower-scored rest: the least
+  known ones, with the fewest learned keys. So what's told doesn't narrow to what's been liked. With nothing learned,
+  every score is 0 and it's the feed's first `max_items`, as before.
+- **Hint:** each kept story's score goes in `Item.Interest`. The AI writer's prompt gives it on that item as
+  `"listener_interest"` (rounded to 0.1, left out when 0), outside `fields`. The system prompt says in one line that it's
+  for choosing and weighing stories (`relevant_only`), never to be said. It isn't in `factTexts`, so a score said aloud
+  fails the fact check as an unknown number.
+
+**`news_all_new`** (`briefing.yaml`, off by default; `quaver briefing set news-all-new on|off`; the TUI's *All new
+stories* row under Sections). When it's on:
+- **Which stories:** every news section keeps every story that's new since the last briefing. That means published on
+  or after the day a story was last told (`NewsView.LastTold`), or in the last 24 hours if none is remembered.
+  Undated stories are new too.
+- **Order:** by feed (the sections' order), then published order, oldest first. Undated ones come last, in the feed's
+  order.
+- **Nothing cut:** there is no ranking, no variety rule and no `max_items`. `relevant_only` is turned off for the
+  section.
+- **Still dropped:** duplicates across feeds, and stories already told.
+- **Length:** `Facts.AllNew` tells the AI writer that the news stories (and their lead-ins) don't count towards
+  `max_words` and are never cut for length. The prompt says so, the reply gets room for about 60 words a story, and
+  the length check and `capWords` pass over them. The briefing grows with the news; the TUI row says so.
+
+Learning still records skips while it's on, so turning it off later uses them.
+
+**Gaps:**
+- **Two briefings between syncs:** a briefing scheduled ahead uses the copy as it was at the last sync. Its told
+  stories are recorded when its sidecar is on the card at the next sync, so two scheduled briefings with no sync
+  between them could repeat a story.
+- **Delivery before the learner:** a briefing delivered (DB-T07) before the next sync learns replaces the previous
+  sidecar. The previous briefing's log lines then find no stories and are passed over.
+
 ## Companion: the sync's progress (DB-T15)
 
 Before DB-T15 the player's percentage was the downloads' bytes, so it sat at 100% through the Daily Briefing, which
