@@ -5484,7 +5484,7 @@ answer, an older day's wording, and the TUI's Briefing screen (`tui-briefing.txt
 | ![](screenshots/clothing-question/line-light-too-cold.png) | ![](screenshots/clothing-question/line-light-after.png) | ![](screenshots/clothing-question/line-light-earlier-day.png) |
 
 **The setting:** `clothing_question` in briefing.yaml, on when unset (`Config.AskClothing`). It's set with `quaver
-briefing set clothing_question on|off` and the TUI's *Ask about clothing* (under About me). Both show it only while
+briefing set clothing_question on|off` and the TUI's *Ask about clothing* (under Learning, next to *What Quaver has learned*). Both show it only while
 the briefing is on. It's a shared card setting, like the rest of briefing.yaml.
 
 **The learner** (`learn/comfort.go`, registered as `comfort` for `KindClothing`) works from each day's last answer,

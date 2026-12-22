@@ -397,14 +397,6 @@ func (s *briefingScreen) rows(m *Model) []brow {
 	})
 	text("About me", "Work hours", "08:30-17:00", func() string { return p.WorkHours }, func(v string) error { p.WorkHours = v; return nil })
 	text("About me", "Clothing advice", `e.g. "suggest a jacket under 15°C"; empty: none`, func() string { return p.Clothing }, func(v string) error { p.Clothing = v; return nil })
-	if c.Enabled { // BSA-T07: only while there's a briefing to ask about
-		add(brow{group: "About me", label: "Ask about clothing", value: func() string {
-			if c.AskClothing() {
-				return "on" + sDim.Render("  the player asks if the advice was right, and learns")
-			}
-			return "off" + sDim.Render("  the advice uses what it has learned so far")
-		}, change: func(int) { c.SetAskClothing(!c.AskClothing()) }})
-	}
 
 	// Writer
 	w := &c.Writer
@@ -499,6 +491,15 @@ func (s *briefingScreen) rows(m *Model) []brow {
 
 	// After the briefing (DB-T12)
 	s.afterRows(m, add)
+
+	if c.Enabled { // BSA-T07: only while there's a briefing to ask about
+		add(brow{group: "Learning", label: "Ask about clothing", value: func() string {
+			if c.AskClothing() {
+				return "on" + sDim.Render("  the player asks if the advice was right, and learns")
+			}
+			return "off" + sDim.Render("  the advice uses what it has learned so far")
+		}, change: func(int) { c.SetAskClothing(!c.AskClothing()) }})
+	}
 
 	// What Quaver has learned (BSA-T09)
 	add(brow{group: "Learning", value: func() string {

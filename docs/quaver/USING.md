@@ -1165,8 +1165,7 @@ or `w`, as on the card screens.
     feeds, not just the ones you tend to listen to, so the briefing gets longer.
 - **About me:** enter opens a multi-line editor (ctrl+s keeps it, esc leaves it
   as it was). Below it are *Name*, *Commute*, *Leave at*, *Work hours* and
-  *Clothing advice*. While the briefing is on, *Ask about clothing* turns the
-  clothing question on or off.
+  *Clothing advice*.
 - **Writer:** *template (no AI)* or *AI*. For AI: *Where* (local on this
   computer, or a cloud provider), the *Model*, and the server's *Address*.
   - With a cloud provider, the screen says that the briefing's facts and your
@@ -1870,8 +1869,9 @@ companion learns from those notes, then empties them. What it learns is kept
 on the card, in `/.quaver/preferences.json`, so every computer you sync with
 uses the same.
 
-To see it, open `quaver` → Daily Briefing → **What Quaver has learned**. It's
-in three groups:
+To see it, open `quaver` → Daily Briefing → **What Quaver has learned**. Above
+it, while the briefing is on, *Ask about clothing* turns the clothing question
+on or off. The screen is in three groups:
 - **News:** the feeds (by their names in your briefing), topics and
   headline words you listen to (liked) and skip (skipped), with why. For
   example, "skipped 9 of 10 crypto stories".
