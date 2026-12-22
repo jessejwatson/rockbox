@@ -24,6 +24,12 @@
  *    the link paces the mixer.
  *  - Playback stops on the sink: after 3 s of quiet the stream is asked to
  *    suspend (the headphones may sleep); playing again starts it again.
+ *  - The player pauses or stops (B-T14): the stream suspends within half a
+ *    second, though the mixer pads the pause with 3 s of silence. Headphones
+ *    that go by the stream (AirPods: our play status doesn't reach them,
+ *    docs/quaver/BLUETOOTH.md) see it stop, so their button sends Play, not
+ *    Pause again. While it's held, the silence is dropped as it comes and
+ *    any other sound (a voice prompt) starts the stream again.
  *  - A2DP closes (the headphones disconnect cleanly): back to the socket.
  *  - The link drops: quaver_bt_disconnected(), paused first by Pam's policy,
  *    then the socket.
@@ -47,6 +53,7 @@
 #include "system.h"
 #include "kernel.h"
 #include "pcm_sink.h"
+#include "audio.h"
 #include "quaver.h"
 
 #define RING        8192            /* frames: 186 ms at 44.1 kHz */
@@ -59,6 +66,8 @@
                                      * the link catches up), so one gap gives
                                      * the slack back instead of many */
 #define SUSPEND_AFTER (3 * HZ)      /* quiet this long: the stream suspends */
+#define HELD_AFTER  (HZ / 2)        /* the player paused or stopped this long:
+                                     * the stream suspends (its fade is done) */
 
 static int16_t ring[RING * 2];
 static volatile unsigned long ring_in, ring_out;    /* frames, ever */
@@ -69,6 +78,8 @@ static volatile int stream = CLOSED;
 static bool priming = true;         /* see PRIME */
 static volatile bool playing;       /* the sink plays (its started()) */
 static volatile long quiet_since;   /* when it stopped; 0 playing */
+static long held_since;             /* the player paused or stopped; 0 not */
+static bool suspend_asked;          /* held: asked once, until the answer */
 static struct quaver_bt_a2dp_stats stats;
 
 /* --- the sink's encoder hook: the pacer's interrupt ------------------- */
@@ -158,6 +169,7 @@ void quaver_bt_a2dp_started(void)
         return;
     priming = true;
     stream = STARTED;
+    suspend_asked = false;
     quaver_bt_avrcp_streaming(true);    /* absolute volume may take over */
 }
 
@@ -166,6 +178,7 @@ void quaver_bt_a2dp_suspended(void)
     if (stream == CLOSED)
         return;
     stream = OPEN;                      /* playing: poll() asks again */
+    suspend_asked = false;
     quaver_bt_avrcp_streaming(false);
 }
 
@@ -180,13 +193,62 @@ void quaver_bt_a2dp_close(bool lost)
                               : QUAVER_BT_A2DP_EV_CLOSE);
 }
 
+/* the player paused or stopped (not playing a track) */
+static bool player_held(void)
+{
+    int st = audio_status();
+    return !(st & AUDIO_STATUS_PLAY) || (st & AUDIO_STATUS_PAUSE);
+}
+
+/* within this of 0 is silence (-78 dBFS): the sink's silence comes out as
+ * -1s, its rounding */
+#define SILENT      4
+static inline bool silent(int s)
+{
+    return s >= -SILENT && s <= SILENT;
+}
+
+/* the first frame from ring_out on that isn't silent; ring_in if none */
+static unsigned long first_sound(void)
+{
+    unsigned long out = ring_out, in = ring_in;
+    while (out != in)
+    {
+        const int16_t *f = &ring[2 * (out % RING)];
+        if (!silent(f[0]) || !silent(f[1]))
+            break;
+        out++;
+    }
+    return out;
+}
+
+/* while held and the stream isn't started: the ring's leading silence goes
+ * (the mixer's padding, as it'd play), so the sink runs on, as to the
+ * socket, and its own idle stop comes; true if sound is left in it.
+ * Rockbox's threads are cooperative: the stack's reader only reads a
+ * started stream, the sink's interrupt only adds. */
+static bool drop_silence(void)
+{
+    ring_out = first_sound();
+    return ring_out != ring_in;
+}
+
 /* the stack's timer, five times a second, in a thread: a stream asked to
  * start as the sink plays (again, a second later, if the start didn't
- * come), and a stream quiet long enough suspends */
+ * come), and a stream quiet long enough, or held, suspends */
 void quaver_bt_a2dp_poll(void)
 {
     static long asked;
-    if (playing && ops && ops->start && (stream == OPEN ||
+    bool held = player_held();
+    if (!held)
+        held_since = 0;
+    else if (!held_since)
+        held_since = current_tick | 1;
+    bool hold = held && TIME_AFTER(current_tick, held_since + HELD_AFTER);
+    bool sound = playing;
+    if (held && stream == OPEN)
+        sound = playing && drop_silence();
+    if (sound && ops && ops->start && (stream == OPEN ||
         (stream == STARTING && TIME_AFTER(current_tick, asked + HZ))))
     {
         stream = STARTING;
@@ -199,6 +261,14 @@ void quaver_bt_a2dp_poll(void)
         TIME_AFTER(current_tick, q + SUSPEND_AFTER) && ops && ops->suspend)
     {
         quiet_since = 0;
+        stats.suspends++;
+        ops->suspend();
+    }
+    else if (stream == STARTED && hold && !suspend_asked &&
+             first_sound() == ring_in && ops && ops->suspend)
+    {
+        /* only silence queued: a voice prompt while paused plays out */
+        suspend_asked = true;
         stats.suspends++;
         ops->suspend();
     }

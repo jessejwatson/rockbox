@@ -638,3 +638,41 @@ Bluedroid's receive hand-off. There's no separate A2DP media task: the source's 
   - their link lost (0x08) 90 s later was reconnected the same way, without the user.
 - **On the player:** builds with `QUAVER_BLUETOOTH` (Bluedroid and `quaver_bt_gap.c` linked, B-T02's fake out), but
   untested: the user can't test Bluetooth for now.
+
+## B-T14: the headphones' Play after a pause
+
+**The bug.** On the beta after #231 (HW4, AirPods Pro), the AirPods could pause but never resume: their stem, and
+putting one back in the ear, did nothing after a pause.
+
+**The cause.** The AirPods never heard our play status, so they went by the A2DP stream, and the stream ran on after a
+pause.
+- ESP-IDF v6.1.1's AVRCP target allows one notification, volume change (`cs_rn_allowed_evt = 0x2000` in
+  `btc_avrc.c`). `esp_avrc_tg_set_rn_evt_cap()` refused B-T08's play status and track change
+  (`ESP_ERR_NOT_SUPPORTED`, unchecked), so the headphones were told we support none. `btc_avrc_tg_send_rn_rsp()`
+  drops any other event's answer, and Get Play Status is rejected. The simulator's stand-in logged the answers as
+  sent, so the sim tests passed anyway.
+- With no play status, AirPods (as many headphones) take a started A2DP stream for playing. The button then sends
+  Pause, and Play only once the stream is suspended.
+- After a pause, the mixer pads 3 s of silence before the sink stops, and the stream suspended 3 s after that. For
+  about 6 s the AirPods saw a stream, so their Play was a Pause, which a paused player ignores. Later presses then
+  depended on timing.
+
+**The fix, in Quaver's files.**
+- **The stream follows the player** (`apps/quaver_bt_a2dp.c`). When the player has been paused or stopped for 0.5 s
+  and only silence is queued, the stream suspends: about 1 s after the press, the fade included. While it's held,
+  the mixer's padding is dropped as it comes, so the sink runs on to its idle stop, and any other sound (a voice
+  prompt) starts the stream again. Within ±4 counts (−78 dBFS) is silence: the sink's padding comes out as −1s.
+- Play, from the headphones or the player, unpauses, and the stream starts within 200 ms of the sink playing, as
+  before. A pause and Play within half a second never suspend.
+- `quaver_bt_av_up()` logs when the stack refuses the notifications.
+
+**Tested in the simulator** (`-DQUAVER_BLUETOOTH`, the stand-in), with injected AVRCP keys:
+
+| Injected | Then |
+| --- | --- |
+| Pause while playing | paused; `media_ctrl suspend` 0.95 s later; the status registered after it is *paused* |
+| Play, stream suspended | resumed; *changed: playing*; `media_ctrl start` 0.32 s after the key |
+| Pause, then Play 0.25 s later | *changed: paused*, resumed, no suspend |
+| Pause for 10 s, then Play | one suspend, resumed, stream started |
+
+The rate stayed at 44,099.9 Hz with 0 short reads.

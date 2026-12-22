@@ -400,7 +400,11 @@ void quaver_bt_av_up(void)
                                        ESP_AVRC_RN_PLAY_STATUS_CHANGE);
     esp_avrc_rn_evt_bit_mask_operation(ESP_AVRC_BIT_MASK_OP_SET, &evts,
                                        ESP_AVRC_RN_TRACK_CHANGE);
-    esp_avrc_tg_set_rn_evt_cap(&evts);
+    /* ESP-IDF's own target allows volume change only, and refuses the
+     * rest, play status included (lib/bluedroid's patch 0007 allows
+     * these): then the headphones go by the stream (B-T14) */
+    if (esp_avrc_tg_set_rn_evt_cap(&evts) != ESP_OK)
+        logf("bt avrcp: play status and track notifications refused");
 
     /* the controller role, for absolute volume (on() started it) */
     esp_avrc_ct_register_callback(ct_cb);
