@@ -101,6 +101,7 @@ back to Home); the update carries on.
 | **Appearance** | *Light / Dark* (with *Light from* and *Dark from* when it's Scheduled), *Colours*, *Theme* (see below) |
 | **Behaviour** | *Resume on Power On*, *Sleep Timer*, then four groups and *Date & Time*. **Pomodoro**: *End* (*Chime and fade music*, the default, *Chime only* or *Fade music only*), *Maximum* (how far the Pomodoro's dial goes: 30 min to 6 h, 2 h at first; from your computer `quaver settings set pomodoro-max 1h`), *Keep screen on* (No at first. Yes: while a timer runs and the Pomodoro screen is open, the screen doesn't time out. Paused, stopped, ended or on another screen, *Screen → Timeout* applies again. POWER still turns the screen off; `quaver settings set pomodoro-screen-on yes`). **Screen**: *Brightness*, *Timeout*. **Power & battery**: *Auto Power Off*, *Power Button* (see [Controls](#controls)), *Battery Care* (see [Battery care](#battery-care)). **Lists & scrolling**: *Scrolling*, *List Wraparound*, *Jump Letter* |
 | **Sound** | *Volume Limit*, *EQ Preset*, *Balance*, *ReplayGain* (Track, Album, Track Gain if Shuffling (the default) or Off), *Crossfade* |
+| **Bluetooth** | On or off (off at first), your devices and the ones nearby (see [Bluetooth](#bluetooth)). In betas only, for now |
 | **About** | Quaver and Rockbox versions, the model, storage used and free, battery |
 | **Advanced** | The complete Rockbox Settings menu, unchanged (Sound, Playback, General and Theme Settings, Time & Date, Main Menu, Manage Settings), then the *Files* browser, *Plugins*, *Recent Bookmarks*, **Shortcuts** and *System* |
 
@@ -114,6 +115,35 @@ Preset*) if you've tuned them.
 
 **Shortcuts** (in *Advanced*) starts with *Favourites*, *Playlists folder* and *Music folder*. Hold OK on an item to
 add your own.
+
+### Bluetooth
+
+**New, and being tested.** Betas have Bluetooth for headphones and speakers. It's off until you turn it on, and
+costs no battery while off. Stable releases get it once it's proven on the player. It needs hardware revision 4
+(*System → Debug (Keep Out) → Device data*).
+
+- **Turn it on:** *Settings → Bluetooth*, press it so it says *Bluetooth: On*. The player looks for devices nearby.
+- **Pair:** put the headphones in pairing mode (AirPods: in the case, lid open, hold the button on the back until
+  the light flashes white), then select them under *Other devices*. Headphones without a screen pair straight away;
+  a speaker or a phone that shows a number asks *Does … show 482 913?*, so check it's the same and answer Yes.
+- **Then:** everything plays to the headphones. Their buttons play, pause and skip, and the volume buttons change their
+  volume. A message says when they connect or disconnect.
+- **Your devices** are under *My devices*. Select one to connect or disconnect it, hold OK to forget it.
+- **Reconnecting by itself:**
+  - Turning Bluetooth (or the player) on connects to the last headphones: up to three tries, within about half a minute.
+  - Take the headphones out of their case and they connect to the player by themselves.
+  - Walk out of range and the music pauses. Back within about half a minute, it reconnects; later, select them in
+    *My devices*, or put them in the case and take them out again.
+  - Put them in their case or switch them off, and the music pauses and they stay disconnected.
+  - You never need to forget and pair again to fix a connection. If the headphones lost their pairing (reset), the
+    next *Connect* pairs them again.
+- **The player never shows up as discoverable**: nothing can pair with it unless you start the pairing on the player.
+
+**If something goes wrong:** create an empty file `.rockbox/bluetooth/debug` on the card, turn Bluetooth off and on,
+and try again. The player then records what Bluetooth does in `.rockbox/bluetooth/` (`devices-log.txt` and
+`hci.btsnoop`, with pairing keys blanked out). Send those, with `.quaver/bluetooth/log.txt` and the time it went wrong.
+Never send the `bt_config` files in `.quaver/bluetooth/`: they hold your devices' pairing keys. The companion never
+copies or syncs them.
 
 ### Battery care
 
@@ -2176,6 +2206,8 @@ and words as the player's own *Settings*:
   A message names a grouped setting with its group: *Pomodoro › Maximum: 1h*.
 - **Sound:** Volume Limit, EQ Preset (Flat, Bass, Treble or Vocal; *Custom* is only set on the player, by tuning the
   equalizer, and shows here as Custom), Balance, ReplayGain, Crossfade.
+- **Bluetooth:** Bluetooth (Off or On; `quaver settings set bluetooth on`). Only the switch: pairing is on the player,
+  and what's paired stays there. Firmware without Bluetooth (stable releases, for now) ignores it.
 - **Advanced:** every other Rockbox setting, from a terminal (below).
 
 The player's Sleep timer and Date & time aren't here: they aren't saved settings (the sleep timer is off again after

@@ -1,5 +1,10 @@
 # Bluetooth: feasibility (B1-T88)
 
+> **Ships in betas (B-T12).** Since B-T12, every beta is built with `QUAVER_BLUETOOTH`: *Settings → Bluetooth*, off
+> until turned on, and `.rockbox/bluetooth/` (the `.hcd` and its licence) in the zip. Stables get it once the device
+> test (B-T11) has passed. How it's switched on: RELEASING.md, "Bluetooth". For users: USING.md, "Bluetooth". This
+> page is the design record, task by task.
+
 A study, no code. The question was whether Quaver can give the player reliable Bluetooth headphones (the user has
 AirPods Pro), and whether stock HibyOS's trouble reconnecting is the firmware or the hardware.
 

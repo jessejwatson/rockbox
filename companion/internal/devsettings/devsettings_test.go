@@ -620,3 +620,39 @@ func TestBehaviourGroups(t *testing.T) {
 		t.Errorf("error %v", err)
 	}
 }
+
+// B-T12: Bluetooth's on/off is a Settings item of its own, after Sound and
+// before Advanced (the player: Sound, Bluetooth, About), off by default,
+// on or off only, and the firmware's own setting.
+func TestBluetoothItem(t *testing.T) {
+	it, ok := LookupItem("bluetooth")
+	if !ok || it.Name != "bluetooth" || it.Section != "Bluetooth" || it.Label != "Bluetooth" ||
+		it.Default != "off" || !it.Quaver {
+		t.Fatalf("bluetooth item: %+v %v", it, ok)
+	}
+	var secs []string
+	for _, x := range Items {
+		if len(secs) == 0 || secs[len(secs)-1] != x.Section {
+			secs = append(secs, x.Section)
+		}
+	}
+	if secs[len(secs)-1] != "Bluetooth" || secs[len(secs)-2] != "Sound" {
+		t.Errorf("sections end %v, want ... Sound, Bluetooth", secs)
+	}
+	for _, v := range []string{"on", "off"} {
+		if got, err := Validate("bluetooth", v); err != nil || got != v {
+			t.Errorf("bluetooth %s: %q %v", v, got, err)
+		}
+	}
+	for _, v := range []string{"yes", "1", "maybe"} {
+		if _, err := Validate("bluetooth", v); err == nil {
+			t.Errorf("bluetooth %q accepted", v)
+		}
+	}
+	if s, ok := LookupSpec("bluetooth"); !ok || !slices.Equal(s.Values, []string{"off", "on"}) {
+		t.Errorf("the firmware's bluetooth setting: %+v %v", s, ok)
+	}
+	if it.Show("on") != "On" || it.Show("off") != "Off" {
+		t.Errorf("shown as %q / %q", it.Show("on"), it.Show("off"))
+	}
+}

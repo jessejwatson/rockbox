@@ -35,7 +35,8 @@ type Choice struct{ Value, Label string }
 
 // Item is a setting on the companion's Settings screen and a plain name for
 // `quaver settings`. Sections, labels and choices are the player's own
-// Settings menu (USA-T02: Appearance, Behaviour, Sound, About, Advanced).
+// Settings menu (USA-T02: Appearance, Behaviour, Sound, Bluetooth (B-T12),
+// About, Advanced).
 // Only persistent .cfg settings are here: the player's Sleep timer and Date
 // & time aren't, and About has nothing to set. Everything else is Advanced,
 // by its Rockbox name. Adding an item (Colours, USA-T03) is one entry.
@@ -158,6 +159,13 @@ var Items = []Item{
 		Choices: []Choice{{"off", "Off"}, {"auto track change", "Automatic Track Change Only"},
 			{"man track skip", "Manual Track Skip Only"}, {"shuffle", "Shuffle"},
 			{"shuffle or man track skip", "Shuffle or Manual Track Skip"}, {"always", "Always"}}},
+	// B-T12: Settings → Bluetooth, between Sound and About. Off by default
+	// (it uses more battery); the player's own screen turns it on and pairs.
+	// Only the on/off setting: what's paired (/.quaver/bluetooth/) stays on
+	// the player, never read, synced or copied. A firmware without Bluetooth
+	// (a stable, for now) ignores it.
+	{Key: "bluetooth", Name: "bluetooth", Section: "Bluetooth", Label: "Bluetooth", Quaver: true, Default: "off",
+		Choices: []Choice{{"off", "Off"}, {"on", "On"}}},
 }
 
 // Visible says whether the player's menu shows an item, given a lookup of

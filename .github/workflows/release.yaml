@@ -9,6 +9,9 @@
 #                                             to the next patch on quaver and merged back into quaver-beta
 #   push to any other branch               -> build and test only (companion checks, firmware, release
 #                                             zip): nothing is published
+#   Bluetooth (B-T12): every build but the stable branch's has -DQUAVER_BLUETOOTH (QUAVER_EXTRA_DEFINES):
+#                                             betas ship it, off on the player until turned on; stables
+#                                             get it once the device test passes
 #   push to test/<name> (SM-T04)           -> the same, plus the firmware zip and its SHA256SUMS kept as a
 #                                             workflow artifact for 7 days: a test build to put on the player
 #                                             by hand (quaver install PATH --zip). Version <QUAVER_VERSION>-ci.
@@ -387,6 +390,9 @@ jobs:
       - name: Build firmware (warm-up runs only)
         # seeds the compiler cache; no zip, nothing published
         if: steps.plan.outputs.run == 'true' && steps.v.outputs.mode == 'warmup'
+        env:
+          # B-T12: Bluetooth on every branch but the stable one (as the release build, so the cache matches)
+          QUAVER_EXTRA_DEFINES: ${{ github.ref_name != env.STABLE_BRANCH && '-DQUAVER_BLUETOOTH' || '' }}
         run: |
           export PATH="$RBDEV_PREFIX/bin:$PATH"
           ccache -z >/dev/null
@@ -411,6 +417,9 @@ jobs:
         if: steps.v.outputs.mode != 'warmup'
         env:
           V: ${{ steps.v.outputs.version }}
+          # B-T12: Bluetooth (QUAVER_BLUETOOTH; off on the player until turned on) in betas and every other
+          # branch's build, so they test what a beta ships; not yet in stables, until the device test passes
+          QUAVER_EXTRA_DEFINES: ${{ github.ref_name != env.STABLE_BRANCH && '-DQUAVER_BLUETOOTH' || '' }}
         run: |
           export PATH="$RBDEV_PREFIX/bin:$PATH"
           ccache -z >/dev/null
