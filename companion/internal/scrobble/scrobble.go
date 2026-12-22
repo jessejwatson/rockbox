@@ -134,10 +134,20 @@ func ParsePlayback(r io.Reader) Log {
 
 // Time converts an entry timestamp. ok is false if the device clock looks wrong.
 func Time(ts int64, tzUTC bool, now time.Time) (time.Time, bool) {
+	return timeIn(ts, tzUTC, now, time.Local)
+}
+
+// timeIn is Time with the computer's zone as loc. Without "#TZ/UTC" a
+// stamp is the player's wall clock written as if it were UTC: its fields
+// are that wall-clock time, read in loc as learn.ReadLog does (B1-T94).
+// Taking loc's offset at the stamp read as UTC was an hour out within
+// that offset of a daylight-saving change. A wall-clock time a change
+// skips is moved past it; one it repeats is either of the two.
+func timeIn(ts int64, tzUTC bool, now time.Time, loc *time.Location) (time.Time, bool) {
 	t := time.Unix(ts, 0)
-	if !tzUTC { // local wall-clock seconds; shift by the computer's zone offset
-		_, off := time.Unix(ts, 0).In(time.Local).Zone()
-		t = t.Add(-time.Duration(off) * time.Second)
+	if !tzUTC {
+		w := t.UTC()
+		t = time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), 0, loc)
 	}
 	if ts <= 0 || t.Year() < 2020 || t.After(now.Add(time.Hour)) {
 		return time.Time{}, false
