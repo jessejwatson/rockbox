@@ -1326,7 +1326,8 @@ and likewise `commute` (bike, train, …), `commute_time` (07:45),
 **The clothing question.** After a day whose briefing gave clothing advice
 ("Take a jacket"), the player asks once what it was like: *Too warm*, *Right*
 or *Too cold*. It asks the next time you use it, or before the next briefing
-plays. You can dismiss it. Your answers tune the advice:
+plays. Turn the wheel to choose and press OK; BACK (*Not now*) dismisses it. It
+doesn't ask while Kids Mode is on. Your answers tune the advice:
 - *Too cold* suggests a jacket from a degree warmer, and dressing light only
   when it's a degree hotter;
 - *Too warm* does the opposite;
