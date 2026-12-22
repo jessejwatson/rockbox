@@ -23,6 +23,10 @@ patches/   our only changes to idf/, applied in order, each marked
              0002  A2DP source only (no sink, no SBC decoder)
              0003  Just Works goes to the app, flagged, so it can refuse a
                    pairing nobody asked for (B-T07)
+             0004  disable finishes even with a link BTA doesn't list,
+                   instead of waiting forever (B-T10)
+             0005  pointers kept whole in timer params, for the
+                   64-bit simulator (B-T10)
 port/      ours: ESP-IDF and FreeRTOS onto Rockbox (below), and sdkconfig.h,
            which picks what's built.
 SOURCES    the .c files built: upstream's own list (components/bt's

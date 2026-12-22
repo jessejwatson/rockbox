@@ -361,6 +361,8 @@ is the stock `.hcd`.
   policy (BTA's) allows role switch, hold, sniff and park.
 - `quaver_bt_stack_off()` undoes it all, waits for every thread to end, and frees the pool. **Nothing is allocated
   while Bluetooth is off.** If a thread doesn't end, the pool stays allocated rather than be freed under it.
+- A2DP's init is asynchronous too: `on` waits (up to 2 s) until it's done, so a connect right after `on`, such as
+  B-T07's reconnect, isn't refused as too early (`ESP_ERR_INVALID_STATE`).
 - A2DP's deinit is asynchronous: with a link up it closes it first, and with a connection being opened it waits for
   the page to end (up to B-T07's 10 s timeout). `off` waits for it, up to 12 s, before disabling Bluedroid. Disabling
   first left A2DP's static state behind, so the next `on` couldn't init A2DP, or ran its clean-up in the middle of the
@@ -411,14 +413,30 @@ during streaming are to be measured on the player once a headphone connects.
 3. Read the result in `simdisk/.quaver/bt-stack-test.out`: the return code, the pool's used and peak bytes, and each thread's
    stack use.
 
-The fake controller (`apps/quaver_bt_fakehci.c`) answers Bluedroid's init as a BCM4343A1 would (34 commands). It never
-connects: a page (Create Connection) ends after 3 s with Page Timeout, as a real controller's does with the headphones
-away, and Create Connection Cancel ends it at once. So the sim tests init, GAP, AVRCP and A2DP registration, on and
-off, and off during a reconnect. Pairing and streaming need the player.
+The fake controller (`apps/quaver_bt_fakehci.c`) answers Bluedroid's init as a BCM4343A1 would (34 commands). With its
+headphones off, a page (Create Connection) ends after 3 s with Page Timeout, as a real controller's does with the
+headphones away, and Create Connection Cancel ends it at once. With them on (`quaver_bt_fake_headset()`, B-T10), a page
+connects to a fake A2DP sink: authentication and encryption just succeed (no keys), and it answers L2CAP's signalling,
+SDP (one A2DP sink record) and AVDTP (one SBC endpoint), refuses AVCTP, and counts and drops the media packets,
+returning their ACL credits. So the sim tests init, on and off, off during a reconnect, and connecting, streaming and
+off with a link up. Pairing, AVRCP and real audio need the player.
+
+**The power-cycle test (B-T10).** In a sim built with `-DQUAVER_BLUETOOTH -DQUAVER_BT_SIM_STACK` (for B-T08's real
+A2DP path), with a Sound in `/Sounds` (any 44.1 kHz WAV), write `cycles 50 <file>` to `/.quaver/bt-stack-test.txt`. Each
+cycle turns the stack on, brings B-T08's side up, then: *idle*, holds a second; *connected*, connects to the fake
+headphones; *streaming*, also plays the Sound until 100 media packets have arrived. It then brings B-T08's side down and
+turns the stack off. A line for each goes to `bt-stack-test.out`, with on and off times, media packets, and whether the
+pool is closed; then a summary. An off that hangs leaves no line. Off takes about a quarter of a second idle, and about
+5 s with a link up: the link goes on L2CAP's idle timeout once A2DP has closed (on the player, B-T07's `devices_stop()`
+disconnects first). Results for B-T10: 50 of 50, pool 0 after every off.
 
 The sim frees a thread's context only when its function returns (`firmware/asm/thread-unix.c`). A thread that ends with
 `thread_exit()` leaks one, and once they run out the next thread's context is written over the kernel's thread table.
-Bluetooth threads that can end in the sim should return, as the stack's do.
+Bluetooth threads that can end in the sim should return, as the stack's do. This was B-T09's "hang in disable after 2–4
+cycles" in the sim: the power worker and the device manager's threads ended with `thread_exit()`.
+
+The sim may be 64-bit, where Bluedroid's `(UINT32)` casts of pointers into timer params cut them short; patch 0005 and
+`TIMER_PARAM_TYPE` (`port/include/qbt_prefix.h`) keep them whole. The player is 32-bit, so it is unaffected.
 
 ## B-T07: devices and reconnect
 

@@ -45,6 +45,8 @@ void qbt_log_file(const char *path);
  * waits out a connection being opened (a page: up to its timeout), and
  * cleans up only once back to idle */
 bool qbt_a2dp_deinit_done(void);
+/* and its init, as asynchronous: until it's done, connects are refused */
+bool qbt_a2dp_init_done(void);
 
 /* misc.c: after esp_bluedroid_deinit(), while the pool is still open: what
  * Bluedroid allocates and keeps across a deinit, as ESP-IDF's heap stays.

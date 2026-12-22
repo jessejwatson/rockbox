@@ -719,8 +719,14 @@ static void bta_dm_disable_timer_cback (TIMER_LIST_ENT *p_tle)
             bta_dm_cb.disable_timer.p_cback = (TIMER_CBACK *)&bta_dm_disable_timer_cback;
             bta_dm_cb.disable_timer.param = 1;
             bta_sys_start_timer(&bta_dm_cb.disable_timer, 0, 1500);
+            return;
         }
-    } else {
+        /* quaver (B-T10): a link BTM counts but BTA's device list doesn't
+         * hold (one that came up during the disable) gets no disconnect
+         * and no retry, and DISABLE_EVT then never comes unless it drops:
+         * esp_bluedroid_disable() waits forever. Finish the disable */
+    }
+    {
         bta_dm_cb.disabling = FALSE;
 #if (CLASSIC_BT_INCLUDED == TRUE)
         bta_sys_remove_uuid(UUID_SERVCLASS_PNP_INFORMATION);

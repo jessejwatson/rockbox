@@ -1,0 +1,68 @@
+quaver (B-T10): pointers kept whole in timer params. Bluedroid stores
+control blocks and callbacks in a timer's param through (UINT32) casts,
+fine on an ESP32 and on the player (32-bit), but cut short where the
+simulator runs 64-bit, so the timeout used a bad pointer. Cast to
+TIMER_PARAM_TYPE instead, which port/include/qbt_prefix.h makes
+uintptr_t (upstream's default, UINT32, is unchanged elsewhere).
+--- a/components/bt/host/bluedroid/stack/avdt/avdt_ccb.c
++++ b/components/bt/host/bluedroid/stack/avdt/avdt_ccb.c
+@@ -389,7 +389,7 @@
+                 p_ccb = NULL;
+                 break;
+             }
+-            p_ccb->timer_entry.param = (UINT32) p_ccb;
++            p_ccb->timer_entry.param = (TIMER_PARAM_TYPE) p_ccb; /* quaver (B-T10): a pointer, whole on 64-bit */
+             AVDT_TRACE_DEBUG("avdt_ccb_alloc %d\n", i);
+             break;
+         }
+--- a/components/bt/host/bluedroid/stack/avdt/avdt_scb.c
++++ b/components/bt/host/bluedroid/stack/avdt/avdt_scb.c
+@@ -631,7 +631,7 @@
+ #endif
+             }
+ #endif
+-            p_scb->timer_entry.param = (UINT32) p_scb;
++            p_scb->timer_entry.param = (TIMER_PARAM_TYPE) p_scb; /* quaver (B-T10): a pointer, whole on 64-bit */
+             AVDT_TRACE_DEBUG("avdt_scb_alloc hdl=%d, psc_mask:0x%x\n", i + 1, p_cs->cfg.psc_mask);
+             break;
+         }
+--- a/components/bt/host/bluedroid/stack/sdp/sdp_utils.c
++++ b/components/bt/host/bluedroid/stack/sdp/sdp_utils.c
+@@ -122,7 +122,7 @@
+             btu_free_timer(&p_ccb->timer_entry);
+             memset (p_ccb, 0, sizeof (tCONN_CB));
+ 
+-            p_ccb->timer_entry.param = (UINT32) p_ccb;
++            p_ccb->timer_entry.param = (TIMER_PARAM_TYPE) p_ccb; /* quaver (B-T10): a pointer, whole on 64-bit */
+ 
+             return (p_ccb);
+         }
+--- a/components/bt/host/bluedroid/stack/btm/btm_sec.c
++++ b/components/bt/host/bluedroid/stack/btm/btm_sec.c
+@@ -3955,7 +3955,7 @@
+             }
+ 
+             btm_cb.p_collided_dev_rec = p_dev_rec;
+-            btm_cb.sec_collision_tle.param = (UINT32) btm_sec_collision_timeout;
++            btm_cb.sec_collision_tle.param = (TIMER_PARAM_TYPE) btm_sec_collision_timeout; /* quaver (B-T10): a pointer, whole on 64-bit */
+             btu_start_timer (&btm_cb.sec_collision_tle, BTU_TTYPE_USER_FUNC, BT_1SEC_TIMEOUT);
+         }
+     }
+@@ -4484,7 +4484,7 @@
+                         /* Start timer with 0 to initiate connection with new LCB */
+                         /* because L2CAP will delete current LCB with this event  */
+                         btm_cb.p_collided_dev_rec = p_dev_rec;
+-                        btm_cb.sec_collision_tle.param = (UINT32) btm_sec_connect_after_reject_timeout;
++                        btm_cb.sec_collision_tle.param = (TIMER_PARAM_TYPE) btm_sec_connect_after_reject_timeout; /* quaver (B-T10): a pointer, whole on 64-bit */
+                         btu_start_timer (&btm_cb.sec_collision_tle, BTU_TTYPE_USER_FUNC, 0);
+                     } else {
+                         btm_sec_change_pairing_state (BTM_PAIR_STATE_GET_REM_NAME);
+@@ -4532,7 +4532,7 @@
+                 /* Start timer with 0 to initiate connection with new LCB */
+                 /* because L2CAP will delete current LCB with this event  */
+                 btm_cb.p_collided_dev_rec = p_dev_rec;
+-                btm_cb.sec_collision_tle.param = (UINT32) btm_sec_connect_after_reject_timeout;
++                btm_cb.sec_collision_tle.param = (TIMER_PARAM_TYPE) btm_sec_connect_after_reject_timeout; /* quaver (B-T10): a pointer, whole on 64-bit */
+                 btu_start_timer (&btm_cb.sec_collision_tle, BTU_TTYPE_USER_FUNC, 0);
+             }
+ 

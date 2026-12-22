@@ -111,6 +111,13 @@ int quaver_bt_stack_on(void)
         return fail(QUAVER_BT_STACK_ERR_STACK, "avrcp");
     if (esp_a2d_source_init() != ESP_OK)
         return fail(QUAVER_BT_STACK_ERR_STACK, "a2dp");
+    /* that only posts the work to BTC: wait for it, or a connect right
+     * after on() (B-T07's reconnect) is refused as too early */
+    long until = current_tick + HZ * 2;
+    while (!qbt_a2dp_init_done() && TIME_BEFORE(current_tick, until))
+        sleep(1);
+    if (!qbt_a2dp_init_done())
+        return fail(QUAVER_BT_STACK_ERR_STACK, "a2dp init");
 
     struct qbt_heap_stats s;
     qbt_heap_stats(&s);
