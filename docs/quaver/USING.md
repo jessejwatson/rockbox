@@ -1817,6 +1817,53 @@ after:
   pick: ai                 # ai | rules
 ```
 
+#### What Quaver has learned
+
+Quaver learns what you like from two things only: the Daily Briefing, and
+the music it plays straight after it. Nothing else you listen to is used: not
+your other music, podcasts or audiobooks, and not your play history. The player
+notes what you skipped and what you heard to the end. At each sync the
+companion learns from those notes, then empties them. What it learns is kept
+on the card, in `/.quaver/preferences.json`, so every computer you sync with
+uses the same.
+
+To see it, open `quaver` → Daily Briefing → **What Quaver has learned**. It's
+in three groups:
+- **News:** the feeds, topics and words you listen to (liked) and skip
+  (skipped), with why. For example, "skipped 9 of 10 crypto stories".
+- **Clothing:** the temperatures the clothing advice uses: when you need a
+  jacket, layers, when it counts as hot, sunscreen from which UV index, and
+  what chance counts as rain. Each is what was learned from your answers to
+  the player's question, or else the default.
+- **After-the-briefing music:** the artists, albums and genres played after
+  the briefing that you let play (liked) or skip (skipped).
+
+The screen shows the most liked and most skipped few of each group, and
+everything you've set yourself. `quaver briefing learned` lists them all.
+
+| Key | Does |
+|-----|------|
+| `l`, `n`, `d` | sets the line to liked, neutral or disliked |
+| `enter`, `←`/`→` (Clothing) | types a temperature, or changes it by one |
+| `c` | clears what you set: learning starts on that line afresh |
+| `r` | resets the group the cursor is in |
+| `R` | resets everything |
+
+Anything you set is yours: learning never changes it. A disliked artist or
+genre is never picked to play after the briefing.
+
+Resetting forgets what was learned, and what you set yourself, so it asks
+first: press `y` to reset, or any other key to keep it. Changes are saved to
+the card straight away. With no card plugged in, the screen says so.
+
+| Command | Does |
+|---------|------|
+| `quaver briefing learned` | lists everything learned, from the card plugged in |
+| `quaver briefing learned reset news` | forgets the news group (also `clothing` or `music`) |
+| `quaver briefing learned reset all --yes` | forgets everything |
+
+Like the other card commands, these take `--device PATH` or `--card NAME`.
+
 ### Kids Mode
 
 In Kids Mode the player plays only what you've allowed, never louder than the
