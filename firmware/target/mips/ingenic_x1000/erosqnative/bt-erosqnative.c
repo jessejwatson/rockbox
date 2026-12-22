@@ -34,6 +34,7 @@
  *
  ****************************************************************************/
 #include <string.h>
+#include <stdio.h>
 #include "config.h"
 #include "system.h"
 #include "kernel.h"
@@ -60,6 +61,8 @@ static bool is_open;
 static bool uart_on;
 static int cur_baud;
 static bt_hci_trace_fn trace;
+static bt_hci_step_fn step_log;     /* B-T13 */
+static const char *last_step = "none";
 
 /* What goes out, for the UART's DMA: a whole H4 packet */
 static uint8_t txbuf[BT_HCI_MAX_PACKET] __attribute__((aligned(32)));
@@ -87,6 +90,34 @@ void bt_hci_default_options(struct bt_hci_options *o)
 void bt_hci_set_trace(bt_hci_trace_fn fn)
 {
     trace = fn;
+}
+
+void bt_hci_set_step_log(bt_hci_step_fn fn)
+{
+    step_log = fn;
+}
+
+const char *bt_hci_last_step(void)
+{
+    return last_step;
+}
+
+/* a step starts: remembered for bt_hci_last_step(), and told to the
+ * caller's progress callback and the debug log */
+static void step_begin(bt_hci_step_fn step, const char *what)
+{
+    last_step = what;
+    if (step)
+        step(what);
+    if (step_log)
+        step_log(what);
+}
+
+/* a detail, the debug log's only */
+static void note(const char *line)
+{
+    if (step_log)
+        step_log(line);
 }
 
 bool bt_hci_present(void)
@@ -262,15 +293,13 @@ static int load_patch(const uint8_t *p, size_t len, bt_hci_step_fn step)
     size_t at = 0;
     int records = 0;
 
-    if (step)
-        step("patch: download mode");
+    step_begin(step, "patch: download mode");
     int r = command_raw(OP_BCM_DOWNLOAD_MINIDRV, NULL, 0, ret, sizeof(ret), HZ);
     if (r < 0)
         return r;
     sleep(HZ / 20);     /* the minidriver starts */
 
-    if (step)
-        step("patch: writing");
+    step_begin(step, "patch: writing");
     while (at < len)
     {
         if (at + 3 > len)
@@ -284,12 +313,28 @@ static int load_patch(const uint8_t *p, size_t len, bt_hci_step_fn step)
             /* answered, or the controller resets first */
             command_raw(op, p + at + 3, plen, ret, sizeof(ret), HZ / 2);
             records++;
+            if (step_log)
+            {
+                char line[40];
+                snprintf(line, sizeof(line), "patch: %d records", records);
+                note(line);
+            }
             sleep(HZ / 4);      /* it restarts into the patch, at 115200 */
             return records;
         }
         r = command_raw(op, p + at + 3, plen, ret, sizeof(ret), HZ / 2);
         if (r < 0)
+        {
+            if (step_log)
+            {
+                char line[64];
+                snprintf(line, sizeof(line),
+                         "patch: record %d (op %04x) failed: %d, status %02x",
+                         records + 1, op, r, r == BT_ERR_STATUS ? ret[0] : 0);
+                note(line);
+            }
             return r == BT_ERR_STATUS ? BT_ERR_PATCH : r;
+        }
         records++;
         at += 3 + plen;
     }
@@ -334,6 +379,7 @@ int bt_hci_open_ex(const struct bt_hci_ops *ops, const struct bt_hci_options *op
 
     if (is_open)
         return BT_ERR_STATE;
+    step_begin(step, "hardware");
     if (!bt_hci_present())
         return BT_ERR_NO_HW;
     if (!opt)
@@ -344,8 +390,7 @@ int bt_hci_open_ex(const struct bt_hci_ops *ops, const struct bt_hci_options *op
     mutex_init(&tx_mtx);
     tx_busy = tx_wanted = false;
 
-    if (step)
-        step("power on");
+    step_begin(step, "power on");
     uart_pins(true);
     gpio_set_level(GPIO_BT_REG_ON_HW4, 0);
     if (opt->bt_pwr)
@@ -359,8 +404,7 @@ int bt_hci_open_ex(const struct bt_hci_ops *ops, const struct bt_hci_options *op
     uart_set_flow_control(PORT, opt->flow_control);
     cur_baud = BOOT_BAUD;
 
-    if (step)
-        step("reset");
+    step_begin(step, "reset");
     r = command_raw(OP_RESET, NULL, 0, ret, sizeof(ret), HZ);
     if (r < 0)
         goto fail;
@@ -372,8 +416,7 @@ int bt_hci_open_ex(const struct bt_hci_ops *ops, const struct bt_hci_options *op
             goto fail;
         /* back at 115200 in the patched firmware: the host's side too */
         uart_set_baud(PORT, BOOT_BAUD);
-        if (step)
-            step("reset (patched)");
+        step_begin(step, "reset (patched)");
         r = command_raw(OP_RESET, NULL, 0, ret, sizeof(ret), HZ);
         if (r < 0)
             goto fail;
@@ -384,8 +427,7 @@ int bt_hci_open_ex(const struct bt_hci_ops *ops, const struct bt_hci_options *op
         uint32_t b = opt->baud;
         uint8_t p[6] = { 0, 0, b & 0xff, (b >> 8) & 0xff,
                          (b >> 16) & 0xff, b >> 24 };
-        if (step)
-            step("baud");
+        step_begin(step, "baud");
         r = command_raw(OP_BCM_UPDATE_BAUD, p, sizeof(p), ret, sizeof(ret), HZ);
         if (r < 0)
             goto fail;
@@ -393,13 +435,26 @@ int bt_hci_open_ex(const struct bt_hci_ops *ops, const struct bt_hci_options *op
         cur_baud = opt->baud;
         sleep(HZ / 50 + 1);
         /* still talking at the new speed? */
+        step_begin(step, "version");
         r = command_raw(OP_READ_LOCAL_VERSION, NULL, 0, ret, sizeof(ret), HZ);
         if (r < 0)
             goto fail;
+        if (step_log && r >= 9)
+        {
+            /* status, HCI version, revision, LMP version, manufacturer,
+             * LMP subversion */
+            char line[80];
+            snprintf(line, sizeof(line), "version: hci %d rev %04x lmp %d "
+                     "manufacturer %04x subversion %04x at %d baud",
+                     ret[1], ret[2] | ret[3] << 8, ret[4], ret[5] | ret[6] << 8,
+                     ret[7] | ret[8] << 8, cur_baud);
+            note(line);
+        }
     }
 
     if (ops)
     {
+        step_begin(step, "rx thread");
         rx_ops = ops;
         rx_run = true;
         rx_thread_id = create_thread(rx_thread, rx_stack, sizeof(rx_stack), 0,
@@ -413,6 +468,7 @@ int bt_hci_open_ex(const struct bt_hci_ops *ops, const struct bt_hci_options *op
         }
     }
     is_open = true;
+    step_begin(step, "open");
     return BT_OK;
 
 fail:
@@ -426,12 +482,22 @@ int bt_hci_open(const struct bt_hci_ops *ops)
 {
     if (is_open)
         return BT_ERR_STATE;
+    step_begin(NULL, "patch file");
     int fd = open(BT_HCI_PATCH_FILE, O_RDONLY);
     if (fd < 0)
+    {
+        note("patch file: none, the controller's ROM only");
         return bt_hci_open_ex(ops, NULL, NULL, 0, NULL);
+    }
 
     off_t size = lseek(fd, 0, SEEK_END);
     lseek(fd, 0, SEEK_SET);
+    if (step_log)
+    {
+        char line[48];
+        snprintf(line, sizeof(line), "patch file: %ld bytes", (long)size);
+        note(line);
+    }
     if (size <= 0 || size > 256 * 1024)
     {
         close(fd);

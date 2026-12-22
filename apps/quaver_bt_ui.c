@@ -488,6 +488,9 @@ static void events_show(void)
             case QUAVER_BT_EV_FAILED:
                 splashf(HZ * 2, "Couldn't connect to %s", ev.name);
                 break;
+            case QUAVER_BT_EV_ON_FAILED:    /* B-T13: the step, "patch" */
+                splashf(HZ * 3, "Bluetooth couldn't start (%s)", ev.name);
+                break;
             case QUAVER_BT_EV_CONFIRM:
             {
                 /* numeric comparison: both sides show the same six

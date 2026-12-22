@@ -563,6 +563,26 @@ Link keys and PINs are zeroed in the copy that's logged: Link Key Request Reply,
 Link Key, Link Key Notification and Return Link Keys. Packets go into a 64 KB ring buffer, allocated only while the
 log runs, and the manager's thread writes them out once a second, so the transport's RX thread never waits on the card.
 
+**When turning on fails (B-T13).** The first device test (beta 634, HW4) showed *Turning on…*, then Off, with no reason.
+The step was only in `logf`, which isn't built into player builds, and the HCI log started only once the stack was up.
+Now:
+- Every on writes to `/.quaver/bluetooth/log.txt` (Bluedroid's log), debug file or not. A line like
+  `quaver: turning on`, then `quaver: on, in 1840 ms`, or `quaver: on failed at patch, code -4, after 2310 ms`, each with
+  the date and time. The file starts again past 512 KB, the last one kept as `log-old.txt`.
+- The screen shows *Bluetooth couldn't start (patch)*. The step is one of: `hardware`, `patch file`, `power on`,
+  `reset`, `patch`, `baud`, `version`, `rx thread` (the controller's), or `memory`, `init`, `enable`, `gap`, `avrcp`,
+  `a2dp`, `a2dp init`, `devices`, `database update` (after it). If it failed at boot, the toast shows when
+  *Settings → Bluetooth* is next opened.
+- The setting goes back to Off. The screen and the setting agree, and a player whose Bluetooth can't start doesn't
+  retry at every boot; turning it on again is the retry. USB or shutdown during a wait keeps the setting.
+- With the debug file:
+  - the controller's steps go to `log.txt` too (`controller: power on`, `controller: patch: writing`, `patch file: 30049
+    bytes`, `patch: N records`, `version: hci … at 3000000 baud`, and a refused patch record with its opcode
+    and status);
+  - `hci.btsnoop` starts before the stack, so it has the patch download and Bluedroid's init, and it stops after the
+    stack has stopped.
+- In the sim, an empty `/.rockbox/bluetooth/fake-fail` makes the fake controller refuse the patch, to see all of this.
+
 **Tested:**
 - **`tools/quaver-bt-test/run.sh`**, 24 tests, built with AddressSanitizer and UBSan:
   - power-on paging with the back-off, and giving up quietly while staying connectable;

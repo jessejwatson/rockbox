@@ -18,8 +18,10 @@
  * time in microseconds since 0000-01-01, all big-endian.
  */
 
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #ifdef QUAVER_BT_DM_TEST
@@ -29,6 +31,7 @@
 #include "system.h"
 #include "kernel.h"
 #include "file.h"
+#include "dir.h"
 #include "timefuncs.h"
 #include "core_alloc.h"
 #include "misc.h"
@@ -177,6 +180,61 @@ void quaver_bt_snoop_line(const char *line)
                      (long)(current_tick % HZ), line);
     if (n > 0)
         lines_written += n;
+}
+
+/* --- B-T13: what turning on did, in every build ---------------------------
+ *
+ * One line with the time into /.quaver/bluetooth/log.txt, the file
+ * Bluedroid's own log goes to (B-T03, lib/bluedroid/port/log.c), so a
+ * failed on leaves its step and code where the user can send them, debug
+ * file or not. Each line is its own open and close, as Bluedroid's are.
+ * Never a key: only steps, codes and counts are written here. */
+#ifndef QUAVER_DATA_DIR
+#define QUAVER_DATA_DIR "/.quaver"      /* tools/quaver-bt-test */
+#endif
+#define BT_LOG_DIR      QUAVER_DATA_DIR "/bluetooth"
+#define BT_LOG_FILE     BT_LOG_DIR "/log.txt"
+#define BT_LOG_OLD      BT_LOG_DIR "/log-old.txt"
+#define BT_LOG_MAX      (512L * 1024)
+
+void quaver_bt_log(const char *fmt, ...)
+{
+    char line[192];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    int fd = open(BT_LOG_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd < 0)
+    {
+        mkdir(QUAVER_DATA_DIR);
+        mkdir(BT_LOG_DIR);
+        fd = open(BT_LOG_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
+        if (fd < 0)
+            return;
+    }
+    struct tm *tm = get_time();
+    fdprintf(fd, "%04d-%02d-%02d %02d:%02d:%02d.%02ld quaver: %s\n",
+             tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday,
+             tm->tm_hour, tm->tm_min, tm->tm_sec,
+             (long)(current_tick % HZ), line);
+    close(fd);
+}
+
+/* at each on, before anything's written: over BT_LOG_MAX, it starts
+ * again (the last kept as log-old.txt), so it can't grow for ever */
+void quaver_bt_log_begin(void)
+{
+    int fd = open(BT_LOG_FILE, O_RDONLY);
+    if (fd < 0)
+        return;
+    long size = lseek(fd, 0, SEEK_END);
+    close(fd);
+    if (size > BT_LOG_MAX)
+    {
+        remove(BT_LOG_OLD);
+        rename(BT_LOG_FILE, BT_LOG_OLD);
+    }
 }
 
 #ifdef SIMULATOR

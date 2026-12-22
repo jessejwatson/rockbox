@@ -416,6 +416,8 @@ static void test_thread(void)
 
 #include "settings.h"
 #include "debug.h"
+#include "file.h"
+#include "bt_hci_transport.h"
 
 #define BUSY_RETRY      (5 * HZ)
 #define BUSY_TRIES      120         /* ten minutes */
@@ -433,10 +435,40 @@ static void power_changed(void)
     quaver_bt_post(&ev);
 }
 
-/* the caller holds power_mtx */
+/* B-T13: with the debug file, each of the controller's steps (power,
+ * the UART's first reset, the patch, the baud, the version) into
+ * log.txt as the transport starts it */
+#define DEBUG_FLAG      "/.rockbox/bluetooth/debug"
+
+static void controller_step(const char *step)
+{
+    quaver_bt_log("controller: %s", step);
+}
+
+/* the caller holds power_mtx.
+ *
+ * B-T13: a failed on says why. The step and code go to
+ * /.quaver/bluetooth/log.txt (logf and DEBUGF are compiled out of player
+ * builds), the screen shows "Bluetooth couldn't start (patch)", and the
+ * setting goes back to Off: the screen and the setting agree, and a
+ * player whose Bluetooth can't start doesn't try again at every boot.
+ * Turning it on again is the retry. Only a suspend's cancel (USB,
+ * shutdown) keeps the setting: that's not a failure. With the debug
+ * file, the HCI log runs from before the stack starts, so it has the
+ * patch download and Bluedroid's init too. */
 static void turn_on(void)
 {
+    long start = current_tick;
+    quaver_bt_log_begin();
+    quaver_bt_log("turning on");
+    quaver_bt_snoop_start();
+    if (file_exists(DEBUG_FLAG))
+        bt_hci_set_step_log(controller_step);
+
+    const char *failed_at = NULL;
     int r = quaver_bt_stack_on();
+    if (r == QUAVER_BT_STACK_ERR_BUSY)
+        quaver_bt_log("waiting: a database update holds the memory");
     for (int t = 0; r == QUAVER_BT_STACK_ERR_BUSY && t < BUSY_TRIES; t++)
     {
         for (int w = 0; w < BUSY_RETRY / (HZ / 10) && !cancel_on; w++)
@@ -455,14 +487,40 @@ static void turn_on(void)
             quaver_bt_av_down();
             quaver_bt_stack_off();
             r = -1;
+            failed_at = "devices";
         }
     }
-    if (r == 0)
-        power = QUAVER_BT_ON;
+    else if (r == QUAVER_BT_STACK_ERR_BUSY)
+        failed_at = "database update";
     else
+        failed_at = quaver_bt_stack_failed_at();
+    bt_hci_set_step_log(NULL);
+
+    if (r == 0)
     {
-        DEBUGF("bt: on failed (%d)\n", r);
-        power = QUAVER_BT_OFF;
+        quaver_bt_log("on, in %ld ms", (current_tick - start) * 1000 / HZ);
+        power = QUAVER_BT_ON;
+        return;
+    }
+    quaver_bt_snoop_stop();
+    power = QUAVER_BT_OFF;
+    if (r == QUAVER_BT_STACK_ERR_BUSY && cancel_on)
+    {
+        quaver_bt_log("not turned on: USB or shutdown came first");
+        return;
+    }
+    if (!failed_at || !*failed_at)
+        failed_at = "unknown";
+    quaver_bt_log("on failed at %s, code %d, after %ld ms", failed_at, r,
+                  (current_tick - start) * 1000 / HZ);
+    struct quaver_bt_event ev = { .kind = QUAVER_BT_EV_ON_FAILED };
+    strlcpy(ev.name, failed_at, sizeof(ev.name));
+    quaver_bt_post(&ev);
+    if (global_settings.quaver_bluetooth)
+    {
+        /* settings_save() only asks for a save at the next idle */
+        global_settings.quaver_bluetooth = false;
+        settings_save();
     }
 }
 
@@ -475,6 +533,8 @@ static void turn_off(void)
     quaver_bt_av_down();            /* the stream closed (B-T08) */
     quaver_bt_devices_stop();       /* no links left (B-T07) */
     quaver_bt_stack_off();          /* and the transport */
+    quaver_bt_snoop_stop();         /* its debug log last (B-T13) */
+    quaver_bt_log("off");
     power = QUAVER_BT_OFF;
 }
 

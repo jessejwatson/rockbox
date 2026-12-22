@@ -128,6 +128,16 @@ typedef void (*bt_hci_trace_fn)(bool out, uint8_t type,
                                 const uint8_t *data, size_t len);
 void bt_hci_set_trace(bt_hci_trace_fn fn);
 
+/* B-T13: why an open failed. last_step(): the step the last open was on
+ * when it returned ("hardware", "patch file", "power on", "reset",
+ * "patch: download mode", "patch: writing", "reset (patched)", "baud",
+ * "version", "rx thread"; "open" once open), for the stack to log and
+ * show. set_step_log(): each of those as it starts, and a few details
+ * ("patch: 118 records", "version: ..."), from every open, for a debug
+ * log; NULL for none. Called in the opening thread. */
+const char *bt_hci_last_step(void);
+void bt_hci_set_step_log(bt_hci_step_fn fn);
+
 /* The baud in use now */
 int bt_hci_baud(void);
 

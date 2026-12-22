@@ -28,6 +28,7 @@
 #include "system.h"
 #include "kernel.h"
 #include "thread.h"
+#include "file.h"
 #include <stdio.h>
 #include <string.h>
 #include "bt_hci_transport.h"
@@ -710,10 +711,43 @@ bool bt_hci_is_open(void)
     return f.thread != 0;
 }
 
+/* B-T13: the steps, as the player's open names them; and a way to see a
+ * failed on in the sim: /.rockbox/bluetooth/fake-fail on the card makes
+ * the patch download fail, as a refused record would */
+#define FAKE_FAIL "/.rockbox/bluetooth/fake-fail"
+static const char *last_step = "none";
+static bt_hci_step_fn step_log;
+
+void bt_hci_set_step_log(bt_hci_step_fn fn)
+{
+    step_log = fn;
+}
+
+const char *bt_hci_last_step(void)
+{
+    return last_step;
+}
+
+static void step_begin(const char *what)
+{
+    last_step = what;
+    if (step_log)
+        step_log(what);
+}
+
 int bt_hci_open(const struct bt_hci_ops *ops)
 {
     if (f.thread)
         return BT_ERR_STATE;
+    step_begin("power on");
+    step_begin("patch: writing");
+    if (file_exists(FAKE_FAIL))
+    {
+        if (step_log)
+            step_log("patch: record 1 (op fc4c) failed: -6, status 12 (fake)");
+        return BT_ERR_PATCH;
+    }
+    step_begin("rx thread");
     memset(&f, 0, sizeof f);
     hs_reset();
     f.ring = ring_buf;
@@ -729,6 +763,7 @@ int bt_hci_open(const struct bt_hci_ops *ops)
         return BT_ERR_NO_MEM;
     }
     printf("bt fake: controller on\n");
+    step_begin("open");
     return 0;
 }
 

@@ -1052,13 +1052,10 @@ int quaver_bt_devices_start(void)
 {
     if (thread_id)
         return 0;                   /* already running */
-    quaver_bt_snoop_start();
+    /* (the debug log is started before the stack, apps/quaver_bt.c, B-T13) */
     const struct quaver_bt_gap_ops *gap = quaver_bt_gap_start();
     if (!gap)
-    {
-        quaver_bt_snoop_stop();
         return -1;
-    }
     glue_ops.gap = gap;
     ring_head = ring_count = 0;
     queue_init(&queue, true);
@@ -1090,7 +1087,6 @@ void quaver_bt_devices_stop(void)
     dm_stop();
     mutex_unlock(&mtx);
     ring_count = 0;
-    quaver_bt_snoop_stop();
 }
 
 /* --- quaver.h's API (the UI's thread) ----------------------------------- */

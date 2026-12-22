@@ -946,6 +946,9 @@ enum quaver_bt_event_kind {
     QUAVER_BT_EV_FAILED,        /* a connection gave up */
     QUAVER_BT_EV_CONFIRM,       /* numeric comparison: answer it with
                                  * quaver_bt_confirm() */
+    QUAVER_BT_EV_ON_FAILED,     /* B-T13: turning on failed; name: the step
+                                 * ("patch"), for "Bluetooth couldn't start
+                                 * (patch)" */
 };
 struct quaver_bt_event {
     uint8_t kind;               /* enum quaver_bt_event_kind */
@@ -990,6 +993,19 @@ const char *quaver_bt_menu_text(char *buf, size_t size);
  * it goes down (nothing left running or allocated). */
 int quaver_bt_devices_start(void);  /* 0, or -1: nothing left running */
 void quaver_bt_devices_stop(void);
+
+/* B-T13, apps/quaver_bt_snoop.c: one line with the time into
+ * /.quaver/bluetooth/log.txt (with Bluedroid's own), in every build:
+ * the steps of turning on and where it failed. Never a key. begin(): at
+ * each on, keeps the file under 512 KB (the last as log-old.txt).
+ * snoop_start()/stop(): the HCI debug log (/.rockbox/bluetooth/debug),
+ * from before the stack starts until after it has stopped, so it covers
+ * the patch download and Bluedroid's init. */
+void quaver_bt_log(const char *fmt, ...)
+    __attribute__((format(printf, 1, 2)));
+void quaver_bt_log_begin(void);
+bool quaver_bt_snoop_start(void);
+void quaver_bt_snoop_stop(void);
 
 /* Between the device manager and the stack's GAP side (on the player
  * apps/quaver_bt_gap.c over Bluedroid; in the sim apps/quaver_bt_fakegap.c).
@@ -1553,6 +1569,9 @@ enum quaver_bt_stack_state {
 #define QUAVER_BT_STACK_ERR_STACK       (-5)
 int  quaver_bt_stack_on(void);
 void quaver_bt_stack_off(void);
+/* B-T13: after a failed on(), the step it failed at, short enough for a
+ * toast ("patch", "baud", "power on", "init", "a2dp init", ...) */
+const char *quaver_bt_stack_failed_at(void);
 enum quaver_bt_stack_state quaver_bt_stack_state(void);
 void quaver_bt_stack_report(int fd);
 const char *quaver_bt_stack_failed_at(void);
