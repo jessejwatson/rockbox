@@ -332,6 +332,7 @@ static void test_thread(void)
 #if defined(QUAVER_BT_STACK) && !defined(SIMULATOR)
 
 #include "settings.h"
+#include "debug.h"
 
 #define BUSY_RETRY      (5 * HZ)
 #define BUSY_TRIES      120         /* ten minutes */
