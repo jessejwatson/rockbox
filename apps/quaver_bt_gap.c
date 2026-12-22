@@ -24,6 +24,7 @@
 #include "config.h"
 #include "system.h"
 #include "kernel.h"
+#include "debug.h"
 #include "string-extra.h"
 #include "quaver.h"
 
@@ -46,13 +47,15 @@ static struct peer {
     uint8_t addr[6];
     bool a2dp_up;           /* told the manager CONNECTED */
     bool acl_up;
+    bool paging;            /* connect asked, no ACL or A2DP answer yet */
     uint8_t reason;         /* the last failure's HCI reason, 0 none */
     bool pin;               /* a legacy PIN request is waiting */
     long down_at;           /* A2DP went down then: waiting; 0 none */
     bool down_was_up;
 } peers[PEERS];
 static struct mutex mtx;
-static bool started;
+static bool started;                /* events go to the manager */
+static bool tracking;               /* links tracked: until stop's done */
 
 static struct peer *peer(const uint8_t *a, bool make)
 {
@@ -94,6 +97,8 @@ static uint8_t hci_reason(esp_bt_status_t s)
 
 static void send(int kind, const uint8_t *addr, uint8_t reason)
 {
+    if (!started)                   /* stopping: the manager's gone */
+        return;
     struct quaver_bt_gap_event ev;
     memset(&ev, 0, sizeof(ev));
     ev.kind = kind;
@@ -151,7 +156,11 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
 {
     struct quaver_bt_gap_event ev;
     struct peer *p;
-    if (!started)                   /* stopped: Bluedroid can't unregister */
+    if (!tracking)                  /* stopped: Bluedroid can't unregister */
+        return;
+    if (!started &&                 /* stopping: only the links, for stop */
+        event != ESP_BT_GAP_ACL_CONN_CMPL_STAT_EVT &&
+        event != ESP_BT_GAP_ACL_DISCONN_CMPL_STAT_EVT)
         return;
     memset(&ev, 0, sizeof(ev));
 
@@ -230,6 +239,7 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
     case ESP_BT_GAP_ACL_CONN_CMPL_STAT_EVT:
         mutex_lock(&mtx);
         p = peer(param->acl_conn_cmpl_stat.bda, true);
+        p->paging = false;
         if (param->acl_conn_cmpl_stat.stat == ESP_BT_STATUS_SUCCESS)
         {
             p->acl_up = true;
@@ -261,10 +271,11 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
 /* A2DP's connection changes (from B-T08's callback, apps/quaver_bt_av.c) */
 void quaver_bt_devices_a2dp_state(const uint8_t *addr, bool connected)
 {
-    if (!started)
+    if (!tracking)
         return;
     mutex_lock(&mtx);
     struct peer *p = peer(addr, true);
+    p->paging = false;
     if (connected && !p->a2dp_up)
     {
         p->a2dp_up = true;
@@ -309,6 +320,7 @@ static void g_connect(const uint8_t *addr)
     struct peer *p = peer(addr, true);
     p->reason = 0;
     p->down_at = 0;
+    p->paging = true;
     mutex_unlock(&mtx);
     quaver_bt_a2dp_connect(addr);
 }
@@ -369,18 +381,57 @@ const struct quaver_bt_gap_ops *quaver_bt_gap_start(void)
         return NULL;
     esp_bt_gap_set_page_timeout(PAGE_TIMEOUT_SLOTS);
     started = true;
+    tracking = true;
     return &gap;
+}
+
+/* Stop leaves the radio idle, so the stack's disable finds no links:
+ * with links, Bluedroid's disable waits on a timer, and it never finishes
+ * if BTM counts a link BTA doesn't list (bta_dm_disable_timer_cback). So:
+ * no search, nobody can connect in, every link or page asked to close,
+ * and a wait (up to STOP_WAIT) until GAP reports none left. Called with
+ * the manager's thread already stopped, so nothing starts a new one. */
+#define STOP_WAIT   (HZ * 3)
+
+static bool links_left(void)
+{
+    bool any = false;
+    mutex_lock(&mtx);
+    for (int i = 0; i < PEERS; i++)
+        if (peers[i].used &&
+            (peers[i].acl_up || peers[i].a2dp_up || peers[i].paging))
+            any = true;
+    mutex_unlock(&mtx);
+    return any;
 }
 
 void quaver_bt_gap_stop(void)
 {
     if (!started)
         return;
-    started = false;
+    started = false;                /* nothing more to the manager */
     esp_bt_gap_cancel_discovery();
     esp_bt_gap_set_scan_mode(ESP_BT_NON_CONNECTABLE, ESP_BT_NON_DISCOVERABLE);
-    /* Bluedroid can't unregister a callback (NULL is refused): ours see
-     * started false and drop what comes, until quaver_bt_stack_off() */
+
+    uint8_t close[PEERS][6];
+    int n = 0;
+    mutex_lock(&mtx);
+    for (int i = 0; i < PEERS; i++)
+        if (peers[i].used &&
+            (peers[i].acl_up || peers[i].a2dp_up || peers[i].paging))
+            memcpy(close[n++], peers[i].addr, 6);
+    mutex_unlock(&mtx);
+    for (int i = 0; i < n; i++)
+        quaver_bt_a2dp_disconnect(close[i]);    /* A2DP, then its link */
+
+    long end = current_tick + STOP_WAIT;
+    while (links_left() && TIME_BEFORE(current_tick, end))
+        sleep(HZ / 20);
+    if (links_left())
+        DEBUGF("bt gap: stop: links left after %d ms\n", STOP_WAIT * 1000 / HZ);
+    /* Bluedroid can't unregister a callback (NULL is refused): ours drop
+     * what comes from here, until quaver_bt_stack_off() */
+    tracking = false;
 }
 
 #endif

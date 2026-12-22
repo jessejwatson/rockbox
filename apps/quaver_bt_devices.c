@@ -1072,14 +1072,15 @@ void quaver_bt_devices_start(void)
 
 void quaver_bt_devices_stop(void)
 {
-    quaver_bt_gap_stop();           /* no more events */
-    if (thread_id)
+    if (thread_id)                  /* first: no reconnect can start */
     {
         queue_post(&queue, Q_STOP, 0);
         thread_wait(thread_id);
         thread_id = 0;
         queue_delete(&queue);
     }
+    quaver_bt_gap_stop();           /* then every link closed: the stack's
+                                       disable must find none */
     lock();
     dm_stop();
     mutex_unlock(&mtx);
