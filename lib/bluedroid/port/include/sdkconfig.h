@@ -49,4 +49,14 @@
 #define CONFIG_BT_LOG_OSI_TRACE_LEVEL           2
 #define CONFIG_LOG_DEFAULT_LEVEL                2
 
+/* B-T16: one more security record than upstream counts for what's built
+ * (bt_target.h's sum, kept as it is): AirPods' AAP channel
+ * (port/aap.c). Expanded where it's used, after bt_target.h defined the
+ * parts; bt_target.h only defines it when this doesn't. */
+#define BTM_SEC_MAX_SERVICE_RECORDS (BTM_SDP_SEC_SERVICE_RECORDS + BTM_AG_SEC_SERVICE_RECORDS     \
+   + BTM_AVCT_SEC_SERVICE_RECORDS + BTM_AVDT_SEC_SERVICE_RECORDS + BTM_GAP_SEC_SERVICE_RECORDS    \
+   + BTM_HIDD_SEC_SERVICE_RECORDS  + BTM_GATT_SEC_SERVICE_RECORDS + BTM_PBA_SEC_SERVICE_RECORDS   \
+   + BTM_HIDH_SEC_SERVICE_RECORDS + BTM_SEC_DEV_SERVICE_RECORDS + BTM_HF_SEC_SERVICE_RECORDS      \
+   + BTM_JV_SEC_SERVICE_RECORDS + BTM_AC_VA_SEC_SERVICE_RECORDS + 1)
+
 #endif

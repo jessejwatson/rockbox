@@ -98,6 +98,7 @@ quaver_bt_fakegap.c /* quaver: the sim's simulated stack (B-T07) */
 quaver_bt_avrcp.c /* quaver: Bluetooth, the headphones' controls (B-T08) */
 quaver_bt_a2dp.c /* quaver: Bluetooth, A2DP's glue to the sink (B-T08) */
 quaver_bt_av.c /* quaver: Bluetooth, A2DP and AVRCP on the stack's API (B-T08) */
+quaver_bt_aap.c /* quaver: Bluetooth, AirPods' ear detection over AAP (B-T16) */
 #endif
 #endif
 status.c

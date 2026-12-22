@@ -129,6 +129,9 @@ costs no battery while off. Stable releases get it once it's proven on the playe
 - **Then:** everything plays to the headphones. Their buttons play, pause and skip, and the volume buttons change their
   volume. A message says when they connect or disconnect.
 - **Your devices** are under *My devices*. Select one to connect or disconnect it, hold OK to forget it.
+- **AirPods and Beats:** take a bud out while something plays and it pauses; put it back and it plays on (within
+  five minutes, if you haven't played or paused anything yourself since). To turn this off, hold OK on them under
+  *My devices* and set *Pause when an AirPod is removed* to Off.
 - **Reconnecting by itself:**
   - Turning Bluetooth (or the player) on connects to the last headphones: up to three tries, within about half a minute.
   - Take the headphones out of their case and they connect to the player by themselves.

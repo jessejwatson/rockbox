@@ -810,3 +810,84 @@ battery levels for free.
   [Android Authority](https://www.androidauthority.com/android-bug-breaking-airpods-app-3623860/)
 - [Apple Developer Forums: AirPods 4 L2CAP](https://developer.apple.com/forums/thread/816622)
 - [CAPod](https://github.com/d4rken-org/capod); [Online Tech Tips: AirPods with Android](https://www.online-tech-tips.com/smartphones/ott-explains-do-airpods-work-with-android/)
+
+## B-T16: AirPods' ear detection over AAP
+
+B-T15's recommendation, built. Take an AirPod out while something plays and Quaver pauses; put it back and it plays
+on, if the pause was ours. It works for music, podcasts, Sounds and mixes (mix layers follow playback's pause); the
+Pomodoro chime is a channel of its own and isn't touched.
+
+**Which headphones.** Only Apple's: after A2DP connects (1 s later, so A2DP's and AVRCP's own SDP are done), Quaver
+reads the headphones' SDP **Device ID** record. Vendor `0x004C` with Bluetooth SIG as its source is Apple (AirPods,
+Beats). Anything else, or no record, gets no AAP channel at all, and nothing else changes. The result is kept in the
+device manager (`apple,` in `devices.txt`), which shows the setting only for those.
+
+**The channel** (`lib/bluedroid/port/aap.c`, ours, on Bluedroid's own L2CAP, SDP and BTM API, all on its BTU thread):
+- L2CAP to PSM `0x1001`, registered outgoing-only (L2CAP gives a virtual PSM), **basic mode**, default MTU. Android's
+  L2CAP sockets ask AirPods for ERTM, which is where they fail; Bluedroid's own basic-mode connect needs no patch.
+- No security level of its own: the A2DP link is already authenticated and encrypted. The record is set before each
+  connect, because L2CAP clears a virtual PSM's record when each channel on it ends. Bluedroid's security table got
+  one more record for it (`port/include/sdkconfig.h`: upstream's sum, plus 1; without it, *Out of Service Records*).
+- Once open: the handshake (`00 00 04 00 01 00 02 00 00 00 00 00 00 00 00 00`), then the notification request
+  (`04 00 04 00 0F 00 FF FF FF FF`). The ear packet is `04 00 04 00 06 00 <primary> <secondary>`, each pod `00` in the
+  ear, `01` out, `02` in the case. Other packets (battery, noise control) are ignored.
+- Primary and secondary swap when the primary is taken out, so the rule only counts **buds in the ear** (0–2).
+- Calls come from Quaver's threads as BTA messages to `BTA_ID_SYSTEM` (Bluedroid leaves it to the platform). It is
+  registered at each `quaver_bt_av_up()`, because BTA starts afresh with each stack start.
+- Any failure (no record, refused channel, refused configuration, the device closing it) is logged and leaves the
+  channel closed. A2DP and AVRCP never wait on it.
+
+**The rule** (`apps/quaver_bt_aap.c`, on the UI thread through `SYS_QUAVER_BT`, as the headphones' buttons):
+- A count must hold for 0.5 s (debounce) before it counts. The first count after the channel opens is the baseline.
+- **Fewer in the ear while playing**, with the device's setting on: pause (`pause_action`), and remember the count
+  before it, the time and playback's change counter.
+- **Back to that count** (both back, if both came out; one back of two isn't enough): resume (`unpause_action`) only
+  if all of these hold, else stay paused, with the reason logged:
+  - still paused, and nothing else changed playback since (no play, pause, stop or skip: B-T08's change counter);
+  - the setting is still on;
+  - within 5 minutes of our pause (from the pause, so a flapping sensor can't stretch it);
+  - the sound still goes to Bluetooth (`quaver_bt_routed()`);
+  - the sleep timer hasn't run out (its fade, then its stop or power off);
+  - Kids Mode's daily time isn't used up.
+- **The link goes** (A2DP closed or lost, Bluetooth off, USB, shutdown): the count and any pause of ours are
+  forgotten at once, so a reconnect never resumes. Into the case, the disconnect pauses as before (B-T04).
+
+**The setting**: *Pause when an AirPod is removed*, On by default, per device: *Settings → Bluetooth → My devices*,
+hold OK on AirPods or Beats. Other devices keep the plain *Forget?* question. It's saved in `devices.txt` as
+`noear,` when off, so older files load as On. Turning it off closes the channel at once; on opens it again. As a
+per-device setting, the companion app doesn't mirror it.
+
+![On](screenshots/bluetooth/line-light-ear-pause-on.png) ![Off](screenshots/bluetooth/line-light-ear-pause-off.png)
+
+**The Bluetooth log** (`/.quaver/bluetooth/log.txt`) has each step, `aap:` first: the Device ID (vendor, source,
+product, and Apple or not), *connecting*, *open*, *handshake, notifications*, each ear packet, each pause and each
+resume or why not, and any failure.
+
+**Tested in the simulator with the real stack** (`-DQUAVER_BT_SIM_STACK`). The fake controller's headphones can be
+AirPods: they answer the Device ID query (ServiceSearch, then ServiceAttribute, as `SDP_DiDiscover()` asks),
+accept PSM `0x1001`, count the handshake and the notification request, send a battery packet and then the ear state,
+and send each change. `aap <sound>` in `/.quaver/bt-stack-test.txt` plays the sound to them and writes the results to
+`bt-stack-test.out`:
+
+| Step | Result |
+| --- | --- |
+| AirPods connect | Device ID Apple; AAP open, handshake and notification request received |
+| One bud out, back in | paused, resumed |
+| One out, then the other; one back; both back | paused; still paused; resumed |
+| Paused by the user, bud out and in | stays paused |
+| One into the case | paused |
+| Played and paused since our pause, bud back | stays paused (*playback changed since*) |
+| Setting off; bud out | channel closed; plays on |
+| Setting on again | channel opened again |
+| Bud out, link drops, reconnects, bud in | paused; stays paused |
+| Other headphones (another vendor's Device ID) | no AAP channel tried; audio plays |
+| No Device ID record | no AAP channel tried; audio plays |
+| AirPods refusing AAP | *channel refused by the device*; audio plays |
+
+All 25 checks passed. The stand-in sim (`build-sim-bt`) takes `esp aap vendor apple|other|none`, `esp aap ear <p>
+<s>` and `esp aap close` in `/.quaver/bt-sim-avrcp`. There, the pause, the user playing again first (*not paused
+now*, nothing done), and other headphones (*not apple: off*) behave the same.
+
+**On the player:** not yet tried with real AirPods. Turn on the debug file (`.rockbox/bluetooth/debug`), then play,
+take a bud out, put it back, take both out, and use the case. The log and `hci.btsnoop` show the Device ID, the
+L2CAP set-up and the AAP packets.
