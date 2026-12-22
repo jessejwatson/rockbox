@@ -1390,6 +1390,19 @@ void quaver_pomodoro_header(int y, int font, unsigned colour, unsigned bg);
 long quaver_action_last_tick(void);
 
 #ifdef QUAVER_BLUETOOTH
+/* B-T04: Bluetooth's sink (apps/quaver_bt.c, firmware/pcm_sink_bt.c).
+ * quaver_bt_route(): all the mixer's output (playback, mixes, the chime,
+ * beeps) to Bluetooth (true) or the headphone socket, carrying on from
+ * where it was; the headphone amplifier is off while it's Bluetooth.
+ * quaver_bt_disconnected(): the A2DP side's, as the link drops: paused
+ * first if the policy says so (the default; quaver_bt_set_disconnect_policy
+ * replaces it, NULL for the default), then the socket. quaver_bt_init():
+ * at start, the stub encoder (and its test, /.quaver/bt-test.txt). */
+void quaver_bt_init(void);
+bool quaver_bt_route(bool bt);
+bool quaver_bt_routed(void);
+void quaver_bt_disconnected(void);
+void quaver_bt_set_disconnect_policy(bool (*pauses)(void));
 /* B-T03, apps/quaver_bt_stack.c: the Bluetooth host stack, Espressif's
  * Bluedroid (lib/bluedroid, docs/quaver/BLUETOOTH.md), under the Bluetooth
  * API above (quaver_bt_power() and the rest, apps/quaver_bt.c), which

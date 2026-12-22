@@ -1144,82 +1144,8 @@ void quaver_bt_confirm(const uint8_t *addr, bool yes)
     unlock_wake();
 }
 
-/* --- on and off: a stopgap until B-T04's quaver_bt.c has them ----------
- * Pam's apps/quaver_bt.c owns the lifecycle (quaver_bt_power(),
- * quaver_bt_power_state(), and turning on at boot). Until it has them,
- * this section does the least: the stack on, then the manager; the
- * manager off, then the stack. Both block for seconds (the patch
- * download), so a short worker thread does them while the UI shows
- * turning on or off. When quaver_bt.c's land: delete this section, and
- * call quaver_bt_devices_start() after quaver_bt_stack_on() succeeds and
- * quaver_bt_devices_stop() before quaver_bt_stack_off(). */
-#if !defined(SIMULATOR) && !defined(QUAVER_BT_POWER)
-
-#include "settings.h"
-
-static volatile int power = QUAVER_BT_OFF;
-static unsigned int worker_id;
-static long worker_stack[(DEFAULT_STACK_SIZE + 0x1000) / sizeof(long)];
-
-static void power_changed(void)
-{
-    struct quaver_bt_event ev = { .kind = QUAVER_BT_EV_CHANGED };
-    quaver_bt_post(&ev);
-}
-
-static void worker(void)
-{
-    if (power == QUAVER_BT_TURNING_ON)
-    {
-        int r = quaver_bt_stack_on();
-        if (r == 0)
-        {
-            quaver_bt_devices_start();
-            power = thread_id ? QUAVER_BT_ON : QUAVER_BT_TURNING_ON;
-        }
-        if (r != 0 || power != QUAVER_BT_ON)
-        {
-            DEBUGF("bt: on failed (%d)\n", r);
-            if (r == 0)
-                quaver_bt_stack_off();
-            power = QUAVER_BT_OFF;
-        }
-    }
-    else if (power == QUAVER_BT_TURNING_OFF)
-    {
-        quaver_bt_devices_stop();
-        quaver_bt_stack_off();
-        power = QUAVER_BT_OFF;
-    }
-    power_changed();
-    thread_exit();
-}
-
-void quaver_bt_power(bool on)
-{
-    int now = power;
-    if (now == QUAVER_BT_TURNING_ON || now == QUAVER_BT_TURNING_OFF)
-        return;                     /* one change at a time */
-    if (on == (now == QUAVER_BT_ON))
-        return;
-    global_settings.quaver_bluetooth = on;
-    settings_save();
-    if (worker_id)
-        thread_wait(worker_id);     /* the last one has finished */
-    power = on ? QUAVER_BT_TURNING_ON : QUAVER_BT_TURNING_OFF;
-    worker_id = create_thread(worker, worker_stack, sizeof(worker_stack), 0,
-                              "bt power" IF_PRIO(, PRIORITY_SYSTEM)
-                              IF_COP(, CPU));
-    if (!worker_id)
-        power = now;
-    power_changed();
-}
-
-int quaver_bt_power_state(void)
-{
-    return power;
-}
-
-#endif /* the stopgap */
+/* --- on and off: apps/quaver_bt.c's quaver_bt_power() (B-T04) runs
+ * quaver_bt_devices_start() once the stack is up and
+ * quaver_bt_devices_stop() before it goes down. */
 
 #endif /* QUAVER_BT_STACK && !QUAVER_BT_DM_TEST */

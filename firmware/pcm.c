@@ -89,6 +89,9 @@ static struct pcm_sink* sinks[PCM_SINK_NUM] = {
 #ifdef USB_ENABLE_IAP
     [PCM_SINK_IAP] = &iap_pcm_sink,
 #endif
+#ifdef QUAVER_BLUETOOTH
+    [PCM_SINK_BT] = &bt_pcm_sink,   /* quaver (B-T04), firmware/pcm_sink_bt.c */
+#endif
 };
 static enum pcm_sink_ids cur_sink SHAREDBSS_ATTR = PCM_SINK_BUILTIN;
 
