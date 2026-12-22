@@ -988,7 +988,7 @@ const char *quaver_bt_menu_text(char *buf, size_t size);
 /* The stack's lifecycle calls these: start once the stack is up (loads the
  * remembered devices, goes connectable, pages the last one), stop before
  * it goes down (nothing left running or allocated). */
-void quaver_bt_devices_start(void);
+int quaver_bt_devices_start(void);  /* 0, or -1: nothing left running */
 void quaver_bt_devices_stop(void);
 
 /* Between the device manager and the stack's GAP side (on the player
@@ -1522,6 +1522,11 @@ bool quaver_bt_route(bool bt);
 bool quaver_bt_routed(void);
 void quaver_bt_disconnected(void);
 void quaver_bt_set_disconnect_policy(bool (*pauses)(void));
+/* B-T09: USB connected, shutdown (apps/misc.c's system_flush()): Bluetooth
+ * off there and then, the setting kept; resume (system_restore()): on
+ * again if the setting is on. quaver_bt_power() (above) is the toggle's. */
+void quaver_bt_suspend(void);
+void quaver_bt_resume(void);
 /* B-T03, apps/quaver_bt_stack.c: the Bluetooth host stack, Espressif's
  * Bluedroid (lib/bluedroid, docs/quaver/BLUETOOTH.md), under the Bluetooth
  * API above (quaver_bt_power() and the rest, apps/quaver_bt.c), which

@@ -1026,7 +1026,8 @@ static void thread(void)
             flush_due = current_tick + HZ;
         }
     }
-    thread_exit();
+    /* returns, not thread_exit(): the sim (thread-unix) frees a thread's
+     * context only on return; on the player returning ends it the same */
 }
 
 static void lock(void)
@@ -1047,16 +1048,16 @@ static void unlock_wake(void)
         queue_post(&queue, Q_WAKE, 0);
 }
 
-void quaver_bt_devices_start(void)
+int quaver_bt_devices_start(void)
 {
     if (thread_id)
-        return;
+        return 0;                   /* already running */
     quaver_bt_snoop_start();
     const struct quaver_bt_gap_ops *gap = quaver_bt_gap_start();
     if (!gap)
     {
         quaver_bt_snoop_stop();
-        return;
+        return -1;
     }
     glue_ops.gap = gap;
     ring_head = ring_count = 0;
@@ -1067,19 +1068,24 @@ void quaver_bt_devices_start(void)
     thread_id = create_thread(thread, stack, sizeof(stack), 0, thread_name
                               IF_PRIO(, PRIORITY_SYSTEM) IF_COP(, CPU));
     if (!thread_id)
+    {
         quaver_bt_devices_stop();
+        return -1;
+    }
+    return 0;
 }
 
 void quaver_bt_devices_stop(void)
 {
-    quaver_bt_gap_stop();           /* no more events */
-    if (thread_id)
+    if (thread_id)                  /* first: no reconnect can start */
     {
         queue_post(&queue, Q_STOP, 0);
         thread_wait(thread_id);
         thread_id = 0;
         queue_delete(&queue);
     }
+    quaver_bt_gap_stop();           /* then every link closed: the stack's
+                                       disable must find none */
     lock();
     dm_stop();
     mutex_unlock(&mtx);

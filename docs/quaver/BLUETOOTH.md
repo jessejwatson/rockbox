@@ -425,14 +425,28 @@ B-T02's Settings → Bluetooth API. Built with `QUAVER_BLUETOOTH`; normal builds
 `quaver.h` defines `QUAVER_BT_STACK` when the real manager is in: always on the player, and in the simulator with
 `QUAVER_BT_SIM_STACK`. Without it (the simulator by default), B-T02's fake stays.
 
-The stack's lifecycle (Pam's `quaver_bt.c`, B-T04) calls `quaver_bt_devices_start()` once the stack is up, and
-`quaver_bt_devices_stop()` before it goes down. Off leaves nothing running: the thread stopped, the found devices
-dropped, and nothing allocated. On the player, `quaver_bt_power()` (in `quaver_bt.c`, B-T04) saves the setting and a
-short worker thread runs `quaver_bt_stack_on()`, B-T08's `quaver_bt_av_up()` (A2DP and AVRCP) and then the
-manager; off, `quaver_bt_av_down()`, the manager, then the stack; while the screen shows turning on
-or off. Turning off with the sound on Bluetooth first pauses it and sends it back to the socket, as a disconnect does.
-A stack that's BUSY (a database commit holds the memory) is tried again every 5 s, for up to ten minutes, while it's
-still meant to be on. At start, `quaver_bt_init()` turns it on if the setting is on. The simulator keeps its fakes.
+The stack's lifecycle (Pam's `quaver_bt.c`, B-T04, B-T09) has one owner, `quaver_bt_power()`, for the
+setting's toggle, start-up, USB, shutdown and low battery. It runs wherever `QUAVER_BT_STACK` is: the player, and
+the simulator with `QUAVER_BT_SIM_STACK` (Bluedroid on the fake controller, the real manager, the fake GAP).
+- **On:** `quaver_bt_power(true)` saves the setting and a short worker thread runs `quaver_bt_stack_on()`, B-T08's
+  `quaver_bt_av_up()` (A2DP and AVRCP), then `quaver_bt_devices_start()`; only then is it ON and the sink usable.
+  If the manager can't start (GAP won't register, no thread), the stack goes off again and it's OFF, no retry.
+  A stack that's BUSY (a database commit holds the memory) is tried again every 5 s, for up to ten minutes, while
+  it's still meant to be on. At start, `quaver_bt_init()` turns it on if the setting is on.
+- **Off:** with the sound on Bluetooth, pause it and send it back to the socket (as a disconnect does);
+  `quaver_bt_av_down()`; `quaver_bt_devices_stop()` (no search, not connectable, every link closed and waited for, so
+  Bluedroid's disable takes its no-links path); `quaver_bt_stack_off()` (the stack's threads ended, its memory and the
+  transport closed). Nothing is left running or allocated. The screen shows turning on or off meanwhile.
+- **USB, shutdown, low battery:** all go through `system_flush()` in `apps/misc.c`, which calls
+  `quaver_bt_suspend()`: off there and then, on the caller's thread (a turn on in progress is cancelled), the setting
+  kept. `system_restore()` (after USB) calls `quaver_bt_resume()`, on again if it's set. Rockbox has no event for
+  shutdown, and `SYS_EVENT_USB_INSERTED` comes on the USB thread, so the flush is the one place for all three.
+- **Threads:** Bluetooth on adds Bluedroid's four (`BTU_TASK`, `BTC_TASK`, `hciT`, `bt timer`) and the manager's,
+  and the worker while a change runs. Rockbox's 16 are nearly all used, so `erosqnative.h` gives
+  `TARGET_EXTRA_THREADS 8` with `QUAVER_BLUETOOTH`; without them Bluedroid's start fails ("Start HCI Host Layer
+  Failure").
+- **Testing in the sim:** `/.quaver/bt-test.txt` with `power <on_s> <off_s>` cycles it, and `usb <every_s>` suspends
+  and resumes; each change goes to `/.quaver/bt-stats.txt` with the stack's report (threads, pool).
 
 **From Bluedroid's events to the manager's:**
 - *Connected* means A2DP open.
