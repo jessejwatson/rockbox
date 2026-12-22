@@ -386,7 +386,7 @@ func TestWriteAdvice(t *testing.T) {
 		Sections []promptSection `json:"sections"`
 	}
 	u := fp.main()[0].User
-	if err := json.Unmarshal([]byte(u[strings.Index(u, "{"):]), &in); err != nil {
+	if err := json.NewDecoder(strings.NewReader(u[strings.Index(u, "{"):])).Decode(&in); err != nil {
 		t.Fatal(err)
 	}
 	adv := map[string][]string{}

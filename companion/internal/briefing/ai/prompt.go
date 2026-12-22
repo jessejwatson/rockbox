@@ -31,30 +31,9 @@ SECTIONS. Write one entry per section you keep, using its id. Follow each sectio
 
 Add an "intro" entry (one short greeting with the day; use their name if given) and an "outro" entry of a few words. The intro and outro are only a greeting and a goodbye: no advice, and nothing about how they travel, what they'll do or how their day will go.
 
-Reply with JSON only, matching the schema: {"sections":[{"id":"…","text":"…"}]}, in the order to say them, intro first and outro last.`
+Reply with JSON only, in the shape the end of the facts gives, with exactly the ids it lists, in the order to say them: intro first and outro last.`
 
-// scriptSchema is the reply's JSON schema.
-var scriptSchema = map[string]any{
-	"type": "object",
-	"properties": map[string]any{
-		"sections": map[string]any{
-			"type": "array",
-			"items": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"id":   map[string]any{"type": "string"},
-					"text": map[string]any{"type": "string"},
-				},
-				"required":             []any{"id", "text"},
-				"additionalProperties": false,
-			},
-		},
-	},
-	"required":             []any{"sections"},
-	"additionalProperties": false,
-}
-
-// reply is what the model sends back.
+// reply is the shape replies had before BSA-T15, still read (replyTexts).
 type reply struct {
 	Sections []struct {
 		ID   string `json:"id"`
@@ -156,9 +135,9 @@ func userPrompt(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, 
 	}
 	b, _ := json.MarshalIndent(in, "", " ")
 	if f.AllNew {
-		return fmt.Sprintf("Write the briefing from these facts. At most %d words besides the news stories, which don't count: say every news story, each briefly. Fewer is better when there's less to say.\n\n%s", maxWords, b)
+		return fmt.Sprintf("Write the briefing from these facts. At most %d words besides the news stories, which don't count: say every news story, each briefly. Fewer is better when there's less to say.\n\n%s\n\n%s", maxWords, b, replyShapeText(f))
 	}
-	return fmt.Sprintf("Write the briefing from these facts. At most %d words in all; fewer is better when there's less to say.\n\n%s", maxWords, b)
+	return fmt.Sprintf("Write the briefing from these facts. At most %d words in all; fewer is better when there's less to say.\n\n%s\n\n%s", maxWords, b, replyShapeText(f))
 }
 
 // retryPrompt asks the model to fix what the check found.
