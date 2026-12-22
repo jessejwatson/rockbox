@@ -30,8 +30,11 @@ type Episode struct {
 	Audio    string // the MP3 written
 	Duration time.Duration
 	Chapters []podcast.Chapter // one per section spoken, the first at 0
-	Engine   string
-	Voice    string
+	// ChapterSections are the chapters' sections: each one's index in the
+	// sections Render was given (one with no text has no chapter).
+	ChapterSections []int
+	Engine          string
+	Voice           string
 	// Warning says the choice's Fallback spoke it, and why ("" if not).
 	Warning string
 }
@@ -60,6 +63,7 @@ func Render(ctx context.Context, ch Choice, sections []Section, tags Tags, tmp, 
 func render(ctx context.Context, ch Choice, sections []Section, tags Tags, tmp, out string, progress func(done, total int)) (*Episode, error) {
 	var parts []PCM
 	var titles []string
+	var from []int
 	for i, s := range sections {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -86,6 +90,7 @@ func render(ctx context.Context, ch Choice, sections []Section, tags Tags, tmp, 
 		}
 		parts = append(parts, p)
 		titles = append(titles, s.Title)
+		from = append(from, i)
 	}
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("the briefing has nothing to say")
@@ -111,6 +116,7 @@ func render(ctx context.Context, ch Choice, sections []Section, tags Tags, tmp, 
 	for i, t := range titles {
 		ep.Chapters = append(ep.Chapters, podcast.Chapter{Start: starts[i], Title: t})
 	}
+	ep.ChapterSections = from
 	return ep, nil
 }
 

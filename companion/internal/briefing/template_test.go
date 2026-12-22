@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +35,8 @@ func TestTemplateWriter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Warnings) != 0 || len(s.Sections) != len(cfg.Sections)+2 || s.Writer != "template" {
+	// the news sections: a lead-in and a part per story (BSA-T03)
+	if len(f.Warnings) != 0 || len(s.Sections) != len(cfg.Sections)+2+4 || s.Writer != "template" {
 		t.Fatalf("%v %+v", f.Warnings, s)
 	}
 	byID := map[string]string{}
@@ -49,11 +51,14 @@ func TestTemplateWriter(t *testing.T) {
 			"Monthly review (moved) runs straight into Every second day at 5pm. " +
 			"Monthly review (moved) at 4pm: 70% chance of rain and UV index 6, so take an umbrella and sunscreen. " +
 			"Every second day at 5pm: 70% chance of rain, so take an umbrella.",
-		"news": "Local news. Bridge reopens after repairs. The Stockton bridge reopened on Thursday after three months of repairs costing $12 million. " +
-			"Council said the new deck would last fifty years, and cyclists get a wider lane. Traffic was heavy in the morning but cleared by nine. " +
-			"Knights win the final. A sport story. Rugby league.",
-		"news-2":      "Hunter News. Bridge reopens after repairs.",
-		"news-3":      "Hunter News. Bridge reopens after repairs. The Stockton bridge reopened on Thursday.",
+		"news": "Local news.",
+		"news#0": "Bridge reopens after repairs. The Stockton bridge reopened on Thursday after three months of repairs costing $12 million. " +
+			"Council said the new deck would last fifty years, and cyclists get a wider lane. Traffic was heavy in the morning but cleared by nine.",
+		"news#1":      "Knights win the final. A sport story. Rugby league.",
+		"news-2":      "Hunter News.",
+		"news-2#0":    "Bridge reopens after repairs.",
+		"news-3":      "Hunter News.",
+		"news-3#0":    "Bridge reopens after repairs. The Stockton bridge reopened on Thursday.",
 		"instapaper":  "From your reading list. How to sleep better. Sleep matters.",
 		"new-on-card": "New on your player. A new episode of The Daily: Rates explained. New music: Currents by Tame Impala.",
 		OutroID:       "That's your briefing. Have a good Friday.",
@@ -62,6 +67,13 @@ func TestTemplateWriter(t *testing.T) {
 		if byID[id] != txt {
 			t.Errorf("%s:\n got %q\nwant %q", id, byID[id], txt)
 		}
+	}
+	var order []string
+	for _, sec := range s.Sections {
+		order = append(order, sec.ID+"="+sec.Title)
+	}
+	if got := strings.Join(order, ","); !strings.Contains(got, ",news=Local news,news#0=Bridge reopens after repairs,news#1=Knights win the final,news-2=Hunter News,news-2#0=Bridge reopens after repairs,news-3=") {
+		t.Errorf("order %s", got)
 	}
 	if !strings.HasPrefix(s.Notes, "Briefing for Friday 18 December 2026\n") || !strings.Contains(s.Notes, "- Bridge reopens after repairs "+w.URL+"/a/bridge\n") ||
 		strings.Contains(s.Notes, "midday:") {
@@ -135,5 +147,41 @@ func TestRunProduce(t *testing.T) {
 	}}
 	if err := Run(context.Background(), cfg, env, "/card", time.Now()); err != nil || call != 1 || pkg != 1 {
 		t.Fatal(err, call, pkg)
+	}
+}
+
+// BSA-T03's story ids and titles.
+func TestStoryIDs(t *testing.T) {
+	if id := StoryID("news-2", 3); id != "news-2#3" {
+		t.Fatal(id)
+	}
+	for id, want := range map[string]string{"news-2#3": "news-2 3", "a#b#0": "a#b 0", "news": "", "#1": "", "news#": "", "news#-1": "", "news#01": "", "news#x": ""} {
+		sec, i, ok := ParseStoryID(id)
+		got := ""
+		if ok {
+			got = sec + " " + strconv.Itoa(i)
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", id, got, want)
+		}
+	}
+	f := Facts{Sections: []Section{{ID: "w", Kind: KindWeather, Items: []Item{{Text: "x"}}}, {ID: "n", Kind: KindNews, Items: []Item{{Text: "A"}, {Text: "B"}}}}}
+	if _, it, ok := f.Story("n#1"); !ok || it.Text != "B" {
+		t.Error("n#1")
+	}
+	for _, id := range []string{"n#2", "w#0", "n"} {
+		if _, _, ok := f.Story(id); ok {
+			t.Errorf("%s found", id)
+		}
+	}
+	for h, want := range map[string]string{
+		"Short one": "Short one",
+		"Rain closes the M1 between Kariong and Somersby for the third time this month": "Rain closes the M1 between Kariong and Somersby for the…",
+		strings.Repeat("Ä", 40): strings.Repeat("Ä", 28) + "…",
+	} {
+		got := StoryTitle(Item{Fields: map[string]string{"title": h}})
+		if got != want || len(got) > MaxStoryTitle {
+			t.Errorf("%q: %q (%d bytes)", h, got, len(got))
+		}
 	}
 }

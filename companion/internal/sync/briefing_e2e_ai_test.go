@@ -38,7 +38,9 @@ func TestBriefingEndToEndAI(t *testing.T) {
 			{"id": briefing.IntroID, "text": "Good morning, Sam."},
 			{"id": "weather", "text": "Expect light rain in Newcastle this afternoon."},
 			{"id": "calendar", "text": "The dentist is at 9:30."},
-			{"id": "news", "text": "The bridge has reopened after repairs."},
+			{"id": "news#1", "text": "Libraries open later."},
+			{"id": "news#0", "text": "The bridge has reopened after repairs."},
+			{"id": "news", "text": "In the news."},
 			{"id": "instapaper", "text": "You saved a piece on sourdough."},
 			{"id": "home", "text": "Your backup finished."},
 			{"id": "printer", "text": "The printer is low on toner."},
@@ -61,8 +63,25 @@ func TestBriefingEndToEndAI(t *testing.T) {
 	if asked == 0 || !e.logged("briefing: written", `writer="ai:`) || !strings.Contains(said, "Your backup finished.") {
 		t.Fatalf("asked %d, said\n%s\n%s", asked, said, e.logs)
 	}
-	if chs := e.chapters(e.state().Briefing.Chapters); len(chs) != len(e.engine.Said) {
+	st := e.state().Briefing
+	chs := e.chapters(st.Chapters)
+	if len(chs) != len(e.engine.Said) {
 		t.Errorf("%d chapters for %d parts", len(chs), len(e.engine.Said))
+	}
+	// BSA-T03: a chapter a story, the lead-in said with the first; the
+	// sidecar points at them
+	var stories []BriefingStory
+	if err := json.Unmarshal([]byte(e.read(StoriesPath(st.Path))), &stories); err != nil || len(stories) != 2 {
+		t.Fatalf("stories %v %+v", err, stories)
+	}
+	for i, want := range []string{"In the news. The bridge has reopened after repairs.", "Libraries open later."} {
+		c := stories[i].Chapter
+		if c >= len(chs) || chs[c].title != stories[i].Title || e.engine.Said[c] != want {
+			t.Errorf("story %d %+v: chapter %+v said %q", i, stories[i], chs[min(c, len(chs)-1)], e.engine.Said[min(c, len(chs)-1)])
+		}
+	}
+	if e.logged("asking again") {
+		t.Errorf("the AI's stories weren't taken:\n%s", e.logs)
 	}
 
 	// Ollama gone: the template's script, and the briefing made

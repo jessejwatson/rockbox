@@ -24,7 +24,8 @@ import (
 // summarise (the description when the page can't be read).
 //
 // Fields: title, source (the feed's title), published (RFC 3339, "" if the
-// feed doesn't say), sentence (ModeOneSentence).
+// feed doesn't say), sentence (ModeOneSentence). A news section's Feed is
+// its URL, and each item's Categories its <category> values (BSA-T03).
 type News struct{}
 
 func (News) Fetch(ctx context.Context, sc SectionConfig, env *Env, covers time.Time) (Section, error) {
@@ -52,6 +53,9 @@ func FeedSection(ctx context.Context, sc SectionConfig, env *Env, b []byte) (Sec
 		}
 	}
 	sec := Section{ID: sc.ID, Kind: sc.Kind, Title: sc.TitleOr(), Instruction: sc.Instruction, RelevantOnly: sc.RelevantOnly, Mode: mode}
+	if sc.Kind == KindNews {
+		sec.Feed = sc.URL
+	}
 	feed, err := ParseFeed(b)
 	if err != nil {
 		return sec, err
@@ -78,7 +82,7 @@ func FeedSection(ctx context.Context, sc SectionConfig, env *Env, b []byte) (Sec
 		if !it.Published.IsZero() {
 			f["published"] = it.Published.Format(time.RFC3339)
 		}
-		item := Item{Text: it.Title, URL: it.Link, Time: it.Published, Fields: f}
+		item := Item{Text: it.Title, URL: it.Link, Time: it.Published, Fields: f, Categories: it.Categories}
 		switch mode {
 		case ModeOneSentence:
 			if s := FirstSentence(it.Description); s != "" && !strings.EqualFold(s, it.Title) {
@@ -145,6 +149,9 @@ type Feed struct {
 type FeedItem struct {
 	Title, Link, Description string
 	Published                time.Time
+	// Categories are RSS <category> values (Atom: the term, else the
+	// label), cleaned, without repeats.
+	Categories []string
 }
 
 // ParseFeed reads RSS 2.0, RSS 1.0 (RDF) or Atom.
@@ -166,6 +173,10 @@ func ParseFeed(b []byte) (*Feed, error) {
 				Href string `xml:"href,attr"`
 				Rel  string `xml:"rel,attr"`
 			} `xml:"link"`
+			Categories []struct {
+				Term  string `xml:"term,attr"`
+				Label string `xml:"label,attr"`
+			} `xml:"category"`
 			Summary   string `xml:"summary"`
 			Content   string `xml:"content"`
 			Published string `xml:"published"`
@@ -186,12 +197,18 @@ func ParseFeed(b []byte) (*Feed, error) {
 		for _, it := range append(doc.Channel.Items, doc.Items...) {
 			fi := FeedItem{Title: clean(it.Title), Link: strings.TrimSpace(it.Link), Description: clean(or(it.Description, it.Encoded))}
 			fi.Published = feedTime(or(it.PubDate, it.Date))
+			fi.Categories = categories(append(it.Categories, it.Subjects...))
 			f.Items = append(f.Items, fi)
 		}
 	case "feed":
 		f.Title = clean(doc.Title)
 		for _, e := range doc.Entries {
 			fi := FeedItem{Title: clean(e.Title), Description: clean(or(e.Summary, e.Content)), Published: feedTime(or(e.Published, e.Updated))}
+			var cs []string
+			for _, c := range e.Categories {
+				cs = append(cs, or(c.Term, c.Label))
+			}
+			fi.Categories = categories(cs)
 			for _, l := range e.Links {
 				if l.Rel == "" || l.Rel == "alternate" {
 					fi.Link = l.Href
@@ -233,12 +250,29 @@ func charsetReader(label string, r io.Reader) (io.Reader, error) {
 }
 
 type rssItem struct {
-	Title       string `xml:"title"`
-	Link        string `xml:"link"`
-	Description string `xml:"description"`
-	Encoded     string `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
-	PubDate     string `xml:"pubDate"`
-	Date        string `xml:"http://purl.org/dc/elements/1.1/ date"`
+	Title       string   `xml:"title"`
+	Link        string   `xml:"link"`
+	Description string   `xml:"description"`
+	Encoded     string   `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
+	PubDate     string   `xml:"pubDate"`
+	Date        string   `xml:"http://purl.org/dc/elements/1.1/ date"`
+	Categories  []string `xml:"category"`
+	Subjects    []string `xml:"http://purl.org/dc/elements/1.1/ subject"`
+}
+
+// categories are a feed item's categories cleaned: HTML out, blanks and
+// repeats (case aside) dropped, in order.
+func categories(in []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, c := range in {
+		c = clean(c)
+		if k := strings.ToLower(c); c != "" && !seen[k] {
+			seen[k] = true
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func feedTime(s string) time.Time {

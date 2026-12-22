@@ -111,3 +111,26 @@ func TestFirstSentence(t *testing.T) {
 		}
 	}
 }
+
+// BSA-T03: a news item's categories (RSS, Dublin Core, Atom), cleaned and
+// without repeats; a news section's feed URL (not Instapaper's).
+func TestFeedCategories(t *testing.T) {
+	f, err := ParseFeed([]byte(`<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>T</title>
+<item><title>A</title><category>Sport</category><category domain="x"><![CDATA[<b>Rugby</b> league]]></category><category>sport</category><category> </category><dc:subject>Local</dc:subject></item>
+<item><title>B</title></item></channel></rss>`))
+	if err != nil || len(f.Items) != 2 || strings.Join(f.Items[0].Categories, "|") != "Sport|Rugby league|Local" || f.Items[1].Categories != nil {
+		t.Fatalf("%v %+v", err, f)
+	}
+	f, _ = ParseFeed([]byte(`<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title><entry><title>A</title><category term="tech" label="Technology"/><category label="Only a label"/></entry></feed>`))
+	if strings.Join(f.Items[0].Categories, "|") != "tech|Only a label" {
+		t.Fatalf("%+v", f.Items)
+	}
+	w := newWorld(t)
+	w.feeds["/news.xml"] = strings.ReplaceAll(rssFeed, "{{URL}}", w.URL)
+	w.feeds["/ip.xml"] = strings.ReplaceAll(atomFeed, "{{URL}}", w.URL)
+	sec, _ := News{}.Fetch(context.Background(), SectionConfig{ID: "news", Kind: KindNews, URL: w.URL + "/news.xml"}, w.env(), covers)
+	ip, _ := News{}.Fetch(context.Background(), SectionConfig{ID: "ip", Kind: KindInstapaper, URL: w.URL + "/ip.xml"}, w.env(), covers)
+	if sec.Feed != w.URL+"/news.xml" || ip.Feed != "" || !HasStories(sec) || HasStories(ip) {
+		t.Errorf("feeds %q %q", sec.Feed, ip.Feed)
+	}
+}

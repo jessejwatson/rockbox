@@ -97,17 +97,40 @@ func (s *Speaker) Speak(ctx context.Context, text, voiceID string) (string, time
 
 // Sections are the script's parts to speak, each titled (its id if the
 // writer gave no title), their text made Speakable for every voice, local
-// or cloud (the show notes, sc.Notes, are left as written).
+// or cloud (the show notes, sc.Notes, are left as written). A news
+// section's lead-in is said with its first story, in the story's chapter
+// (BSA-T03); one with no story after it is a chapter of its own.
 func Sections(s briefing.Script) []Section {
+	out, _ := SectionsWithIDs(s)
+	return out
+}
+
+// SectionsWithIDs are Sections and, beside them, each one's script id
+// (a story's briefing.StoryID).
+func SectionsWithIDs(s briefing.Script) ([]Section, []string) {
 	var out []Section
-	for _, sec := range s.Sections {
+	var ids []string
+	lead := ""
+	for i, sec := range s.Sections {
 		t := strings.TrimSpace(sec.Title)
 		if t == "" {
 			t = sec.ID
 		}
-		out = append(out, Section{Title: t, Text: Speakable(sec.Text)})
+		if i+1 < len(s.Sections) {
+			if sid, _, ok := briefing.ParseStoryID(s.Sections[i+1].ID); ok && sid == sec.ID && strings.TrimSpace(sec.Text) != "" {
+				lead = strings.TrimSpace(sec.Text)
+				continue
+			}
+		}
+		text := sec.Text
+		if lead != "" {
+			text = lead + " " + strings.TrimSpace(text)
+			lead = ""
+		}
+		out = append(out, Section{Title: t, Text: Speakable(text)})
+		ids = append(ids, sec.ID)
 	}
-	return out
+	return out, ids
 }
 
 // SampleText is what a sample says: the TUI's "Play a sample" and quaver

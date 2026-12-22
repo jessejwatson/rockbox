@@ -130,7 +130,8 @@ func TestBriefingSetup(t *testing.T) {
 		{"id": "intro", "text": "Morning, Sam."},
 		{"id": "weather", "text": "Sunny this morning, showers from about 3 pm with an 80% chance, top of 26."},
 		{"id": "calendar", "text": "Soccer training is 4 to 5:30 at No. 2 Sportsground, so pack a jacket."},
-		{"id": "news", "text": "The light rail will be extended 2.1 kilometres to Newcastle Beach, and there's a heatwave warning for the Hunter."},
+		{"id": "news#0", "text": "The light rail will be extended 2.1 kilometres to Newcastle Beach."},
+		{"id": "news#1", "text": "There's a heatwave warning for the Hunter."},
 	}})
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/version", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"version":"0.13.5"}`) })

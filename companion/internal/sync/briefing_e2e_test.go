@@ -54,7 +54,7 @@ const e2eICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:e2e\r\n" +
 	"END:VCALENDAR\r\n"
 
 const e2eNews = `<?xml version="1.0"?><rss version="2.0"><channel><title>Hunter News</title>
-<item><title>Bridge reopens after repairs</title><link>{{URL}}/a/bridge</link><description>The Stockton bridge reopened.</description></item>
+<item><title>Bridge reopens after repairs</title><link>{{URL}}/a/bridge</link><description>The Stockton bridge reopened.</description><category>Transport</category></item>
 <item><title>Library hours change</title><link>{{URL}}/a/lib</link><description>Libraries open later.</description></item>
 </channel></rss>`
 
@@ -129,7 +129,8 @@ type e2e struct {
 	*briefingEnv
 	world *e2eWorld
 	logs  *bytes.Buffer
-	// sections are the titles of the sections set up, in order.
+	// sections are the titles of the sections set up, in order (the
+	// news section's: its stories' headlines, BSA-T03).
 	sections []string
 }
 
@@ -162,7 +163,7 @@ func newE2E(t *testing.T) *e2e {
 		t.Fatal(err)
 	}
 	e.cfg = loaded
-	e.sections = []string{"The weather", "Your day", "Headlines", "Reading list", "Home", "Printer", "New on the card"}
+	e.sections = []string{"The weather", "Your day", "Bridge reopens after repairs", "Library hours change", "Reading list", "Home", "Printer", "New on the card"}
 	return e
 }
 
@@ -293,8 +294,19 @@ func TestBriefingEndToEnd(t *testing.T) {
 			t.Errorf("no chapter %q in %q", s, titles)
 		}
 	}
-	if slices.Contains(titles, "Broken feed") {
-		t.Errorf("the failed feed has a chapter: %q", titles)
+	if slices.Contains(titles, "Broken feed") || slices.Contains(titles, "Headlines") {
+		t.Errorf("the failed feed, or the news section, has a chapter: %q", titles)
+	}
+
+	// the stories sidecar: each news story's chapter
+	var stories []BriefingStory
+	if err := json.Unmarshal([]byte(e.read(StoriesPath(st.Path))), &stories); err != nil || len(stories) != 2 {
+		t.Fatalf("stories %v %+v", err, stories)
+	}
+	for i, s := range stories {
+		if titles[s.Chapter] != s.Title || s.Section != "news" || s.Feed != e.world.URL+"/news.rss" || s.Source != "Hunter News" || (i == 0) != (len(s.Categories) == 1) {
+			t.Errorf("story %d %+v, chapters %q", i, s, titles)
+		}
 	}
 
 	// the notes: the show, the day, and the script's notes (the links)
@@ -335,12 +347,12 @@ func TestBriefingEndToEnd(t *testing.T) {
 	if st2 == nil || st2.Path != day2+".mp3" || st2.Covers != "2026-12-18" || st2.Chapters != day2+".chapters" || st2.Notes != day2+".txt" {
 		t.Fatalf("state.json: %+v\n%s", st2, e.logs)
 	}
-	for _, p := range []string{st.Path, st.Chapters, st.Notes} {
+	for _, p := range []string{st.Path, st.Chapters, st.Notes, StoriesPath(st.Path)} {
 		if e.exists(p) {
 			t.Errorf("yesterday's %s is still on the card", p)
 		}
 	}
-	for _, p := range []string{st2.Path, st2.Chapters, st2.Notes, st2.Cover} {
+	for _, p := range []string{st2.Path, st2.Chapters, st2.Notes, st2.Cover, StoriesPath(st2.Path)} {
 		if !e.exists(p) {
 			t.Errorf("no %s", p)
 		}
@@ -355,7 +367,7 @@ func TestBriefingEndToEnd(t *testing.T) {
 	if !strings.HasPrefix(e.read(st2.Notes), "Daily Briefing\n2026-12-18 · ") {
 		t.Errorf("notes:\n%s", e.read(st2.Notes))
 	}
-	if eps, _ := os.ReadDir(e.card + "/" + dir); len(eps) != 4 { // the mp3, chapters, notes and cover
+	if eps, _ := os.ReadDir(e.card + "/" + dir); len(eps) != 5 { // the mp3, chapters, notes, stories and cover
 		var names []string
 		for _, f := range eps {
 			names = append(names, f.Name())

@@ -55,7 +55,8 @@ func (w *Writer) fallback() briefing.Writer {
 // installed, a timeout, unusable replies twice) means the caller should
 // use the template writer for the whole script, which
 // briefing.WriterFor's wrapper does. A section the model gets wrong twice
-// is replaced by the template's text for that section.
+// is replaced by the template's text for that section; in a news section,
+// for that story (BSA-T03).
 func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile, o briefing.Options) (briefing.Script, error) {
 	prov := w.Provider
 	if prov == nil {
@@ -131,6 +132,18 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	for _, p := range probs {
 		bad[p.Section] = true
 	}
+	for _, s := range f.Sections { // stories all the template's: its lead-in too, if the model gave none
+		if !briefing.HasStories(s) {
+			continue
+		}
+		all := true
+		for i := range s.Items {
+			all = all && bad[briefing.StoryID(s.ID, i)]
+		}
+		if _, ok := find(briefing.Script{Sections: final}, s.ID); all && !ok {
+			bad[s.ID] = true
+		}
+	}
 	var tmpl briefing.Script
 	if len(bad) > 0 {
 		w.log().Warn("briefing: using the template for sections that failed the fact check twice", "model", prov.Name(), "problems", fmt.Sprint(probs))
@@ -182,7 +195,10 @@ func (w *Writer) generate(ctx context.Context, prov Provider, req Request, f bri
 
 // parseReply turns the model's JSON into script sections: known ids only,
 // each once, intro first, the facts' sections in the facts' order, outro
-// last.
+// last. A news section's are its stories' (StoryID), in the facts' order,
+// after an optional lead-in with the section's id of at most maxLeadIn
+// words (longer is the whole section in one, which isn't kept: its
+// stories are then missing).
 func parseReply(text string, f briefing.Facts) ([]briefing.ScriptSection, error) {
 	text = strings.TrimSpace(text)
 	// Some models wrap JSON in a code fence despite being asked not to.
@@ -211,7 +227,17 @@ func parseReply(text string, f briefing.Facts) ([]briefing.ScriptSection, error)
 	}
 	add(briefing.IntroID, "Introduction")
 	for _, s := range f.Sections {
+		if !briefing.HasStories(s) {
+			add(s.ID, s.Title)
+			continue
+		}
+		if t, ok := texts[s.ID]; ok && len(strings.Fields(t)) > maxLeadIn {
+			delete(texts, s.ID)
+		}
 		add(s.ID, s.Title)
+		for i, it := range s.Items {
+			add(briefing.StoryID(s.ID, i), briefing.StoryTitle(it))
+		}
 	}
 	add(briefing.OutroID, "That's all")
 	if len(out) == 0 {
@@ -219,6 +245,9 @@ func parseReply(text string, f briefing.Facts) ([]briefing.ScriptSection, error)
 	}
 	return out, nil
 }
+
+// maxLeadIn is the most words a news section's lead-in may have.
+const maxLeadIn = 20
 
 // check fact-checks every section and counts the words.
 func check(src *Sources, secs []briefing.ScriptSection, maxWords int) ([]Problem, int) {
@@ -278,21 +307,46 @@ func order(f briefing.Facts) []string {
 	ids := []string{briefing.IntroID}
 	for _, s := range f.Sections {
 		ids = append(ids, s.ID)
+		if briefing.HasStories(s) {
+			for i := range s.Items {
+				ids = append(ids, briefing.StoryID(s.ID, i))
+			}
+		}
 	}
 	return append(ids, briefing.OutroID)
 }
 
 // missing are the sections with facts that secs leaves out: each a
-// problem, so the writer asks again, then has the template say it.
+// problem, so the writer asks again, then has the template say it. In a
+// news section it's the stories left out (by their StoryID): all of them
+// when none is said, else each one, unless the section lets the model
+// choose (relevant_only, or an instruction such as "skip sport").
 func missing(f briefing.Facts, secs []briefing.ScriptSection) []Problem {
 	var out []Problem
+	have := func(id string) bool {
+		_, ok := find(briefing.Script{Sections: secs}, id)
+		return ok
+	}
 	for _, s := range f.Sections {
 		if len(s.Items) == 0 {
 			continue
 		}
-		if _, ok := find(briefing.Script{Sections: secs}, s.ID); !ok {
-			out = append(out, Problem{Section: s.ID, Kind: KindMissing})
+		if !briefing.HasStories(s) {
+			if !have(s.ID) {
+				out = append(out, Problem{Section: s.ID, Kind: KindMissing})
+			}
+			continue
 		}
+		var absent []Problem
+		for i := range s.Items {
+			if id := briefing.StoryID(s.ID, i); !have(id) {
+				absent = append(absent, Problem{Section: id, Kind: KindMissing})
+			}
+		}
+		if len(absent) < len(s.Items) && (s.RelevantOnly || s.Instruction != "") {
+			continue
+		}
+		out = append(out, absent...)
 	}
 	return out
 }
@@ -307,14 +361,20 @@ func find(s briefing.Script, id string) (briefing.ScriptSection, bool) {
 }
 
 // notes are the show notes: what was said, with each section's links from
-// the facts (never links the model wrote).
+// the facts (never links the model wrote); a story's, its own.
 func notes(f briefing.Facts, s briefing.Script) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Briefing for %s\n", f.Covers.Format("Monday 2 January 2006"))
 	for _, sec := range s.Sections {
 		fmt.Fprintf(&b, "\n%s\n%s\n", sec.Title, sec.Text)
+		if _, it, ok := f.Story(sec.ID); ok {
+			if it.URL != "" {
+				fmt.Fprintf(&b, "- %s %s\n", firstLine(it), it.URL)
+			}
+			continue
+		}
 		for _, fs := range f.Sections {
-			if fs.ID != sec.ID {
+			if fs.ID != sec.ID || briefing.HasStories(fs) {
 				continue
 			}
 			for _, it := range fs.Items {

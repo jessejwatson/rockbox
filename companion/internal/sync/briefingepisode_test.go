@@ -3,11 +3,17 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -26,6 +32,7 @@ type briefingEnv struct {
 	cfg    *briefing.Config
 	events []Event
 	ready  func(covers string) (string, bool) // Deps.BriefingReady
+	benv   func() *briefing.Env               // Deps.BriefingEnv, nil for the default
 }
 
 func newBriefingEnv(t *testing.T) *briefingEnv {
@@ -48,6 +55,9 @@ func (b *briefingEnv) sync() *Result {
 	d.BriefingVoices = func() []voice.Engine { return []voice.Engine{b.engine, &voice.Fake{ID: voice.Piper}, b.fb} }
 	d.Progress = func(e Event) { b.events = append(b.events, e) }
 	d.BriefingReady = b.ready
+	if b.benv != nil {
+		d.BriefingEnv = b.benv
+	}
 	s, err := Open(context.Background(), b.card, b.srv.Client(), d, false)
 	if err != nil {
 		b.t.Fatal(err)
@@ -403,5 +413,136 @@ func TestSyncDeliversPrepared(t *testing.T) {
 	b.sync()
 	if st := b.state().Briefing; st == nil || st.Covers != "2026-12-18" || len(b.engine.Said) == said {
 		t.Fatalf("not made: %+v", st)
+	}
+}
+
+// BSA-T03: two news sections of three stories are six chapters, each
+// titled by its headline, the section's title said with its first; the
+// stories sidecar beside the episode names each story's chapter. Made
+// again without news, the day's sidecar goes; the next day's replaces it.
+func TestBriefingStoryChapters(t *testing.T) {
+	b := newBriefingEnv(t)
+	feed := func(title, cat string, n int, u string) string {
+		var items strings.Builder
+		for i := range n {
+			fmt.Fprintf(&items, `<item><title>%s story %d</title><link>%s/a/%s-%d</link><category>%s</category><category><![CDATA[<b>Local</b>]]></category>`+
+				`<pubDate>Wed, 16 Dec 2026 0%d:00:00 +0000</pubDate></item>`, title, i, u, cat, i, cat, i)
+		}
+		return `<?xml version="1.0"?><rss version="2.0"><channel><title>` + title + ` News</title>` + items.String() + `</channel></rss>`
+	}
+	news := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !news {
+			http.Error(w, "down", 500)
+			return
+		}
+		switch r.URL.Path {
+		case "/world.rss":
+			fmt.Fprint(w, feed("World", "World", 4, "http://"+r.Host))
+		case "/local.rss":
+			fmt.Fprint(w, feed("Local", "Sport", 3, "http://"+r.Host))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	b.benv = func() *briefing.Env { return &briefing.Env{HTTP: srv.Client()} }
+	b.cfg.Sections = []briefing.SectionConfig{
+		{ID: "news", Kind: briefing.KindNews, Enabled: true, Title: "World", URL: srv.URL + "/world.rss", MaxItems: 3},
+		{ID: "news-2", Kind: briefing.KindNews, Enabled: true, Title: "Local", URL: srv.URL + "/local.rss"},
+		{ID: "new-on-card", Kind: briefing.KindNewOnCard, Enabled: true},
+	}
+	b.sync()
+	st := b.state().Briefing
+	if st == nil || st.Chapters == "" {
+		t.Fatalf("%+v", st)
+	}
+	var titles []string
+	for l := range strings.Lines(b.read(st.Chapters)) {
+		_, title, _ := strings.Cut(strings.TrimSpace(l), "\t")
+		titles = append(titles, title)
+	}
+	want := []string{"Introduction", "World story 0", "World story 1", "World story 2", "Local story 0", "Local story 1", "Local story 2", "New on your player", "That's all"}
+	if !slices.Equal(titles, want) || len(b.engine.Said) != len(want) {
+		t.Fatalf("chapters %q, said %q", titles, b.engine.Said)
+	}
+	if b.engine.Said[1] != "World. World story 0." || b.engine.Said[2] != "World story 1." || b.engine.Said[4] != "Local. Local story 0." {
+		t.Errorf("said %q", b.engine.Said)
+	}
+
+	side := StoriesPath(st.Path)
+	if side != "Podcasts/Daily Briefing/2026-12-17 Daily Briefing.stories.json" {
+		t.Fatal(side)
+	}
+	var stories []BriefingStory
+	if err := json.Unmarshal([]byte(b.read(side)), &stories); err != nil || len(stories) != 6 {
+		t.Fatalf("%v %+v", err, stories)
+	}
+	for i, s := range stories {
+		sec, cat, feed, n := "news", "World", srv.URL+"/world.rss", i
+		if i >= 3 {
+			sec, cat, feed, n = "news-2", "Sport", srv.URL+"/local.rss", i-3
+		}
+		w := BriefingStory{Chapter: i + 1, Section: sec, Feed: feed, Source: cat2src(sec), Title: titles[i+1],
+			URL: fmt.Sprintf("%s/a/%s-%d", srv.URL, cat, n), Categories: []string{cat, "Local"},
+			Published: fmt.Sprintf("2026-12-16T0%d:00:00Z", n)}
+		if !reflect.DeepEqual(s, w) {
+			t.Errorf("story %d:\n got %+v\nwant %+v", i, s, w)
+		}
+	}
+
+	// made again the same day, the news down: no stories, no sidecar
+	b.cfg.SetOnce(false)
+	news = false
+	b.now = b.now.Add(time.Hour)
+	b.sync()
+	if again := b.state().Briefing; again.Path != st.Path || !again.Made.After(st.Made) || b.exists(side) {
+		t.Fatalf("%+v; sidecar there: %v", again, b.exists(side))
+	}
+
+	// the next day, with news: yesterday's files go, today's sidecar is there
+	news = true
+	b.sync() // the same day once more, with stories again
+	if !b.exists(side) {
+		t.Fatal("no sidecar")
+	}
+	b.now = b.now.Add(24 * time.Hour)
+	b.sync()
+	nst := b.state().Briefing
+	if nst.Covers != "2026-12-18" || !b.exists(StoriesPath(nst.Path)) || b.exists(side) {
+		t.Fatalf("%+v; yesterday's sidecar there: %v", nst, b.exists(side))
+	}
+	if entries, _ := os.ReadDir(b.card + "/Podcasts/Daily Briefing"); len(entries) != 5 { // mp3, chapters, notes, stories, cover
+		t.Fatalf("%d files in the show folder", len(entries))
+	}
+}
+
+func cat2src(section string) string {
+	if section == "news" {
+		return "World News"
+	}
+	return "Local News"
+}
+
+// The sum covers the stories: the same words about other stories (a new
+// link) are a new briefing; a briefing without stories keeps its sum.
+func TestBriefingSumStories(t *testing.T) {
+	engines := []voice.Engine{&voice.Fake{ID: voice.Kokoro}}
+	cfg := &briefing.Config{}
+	f := briefing.Facts{Sections: []briefing.Section{{ID: "n", Kind: briefing.KindNews, Title: "News",
+		Items: []briefing.Item{{Text: "A", URL: "https://a/1", Fields: map[string]string{"title": "A"}}}}}}
+	sc := briefing.Script{Sections: []briefing.ScriptSection{{ID: "n", Title: "News", Text: "News."}, {ID: "n#0", Title: "A", Text: "A."}}}
+	log := slog.New(slog.DiscardHandler)
+	p1, _ := planBriefing(engines, f, sc, cfg, log)
+	f.Sections[0].Items[0].URL = "https://a/2"
+	p2, _ := planBriefing(engines, f, sc, cfg, log)
+	if p1.sum == p2.sum {
+		t.Error("another story, the same sum")
+	}
+	plain := briefing.Script{Sections: []briefing.ScriptSection{{ID: "w", Title: "Weather", Text: "Sun."}}}
+	p3, _ := planBriefing(engines, f, plain, cfg, log)
+	sections, _ := voice.SectionsWithIDs(plain)
+	if p3.sum != briefingSum(p3.ch, sections, "") {
+		t.Error("a briefing without stories has a new sum")
 	}
 }
