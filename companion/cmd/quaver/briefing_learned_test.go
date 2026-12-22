@@ -44,9 +44,9 @@ func TestBriefingLearnedCmd(t *testing.T) {
 	out := runBriefing(t, "learned", "--device", card)
 	for _, want := range []string{
 		"What Quaver has learned, from the card at " + card,
-		"ABC News (feed)                    liked  (listened to 7 of 8 stories from ABC News)",
-		"theguardian.com (feed)             neutral",
-		"crypto (topic)                     skipped  (skipped 9 of 10 crypto stories)",
+		"stories from ABC News              liked  (listened to 7 of 8 stories from ABC News)",
+		"stories from theguardian.com       neutral",
+		"crypto stories                     skipped  (skipped 9 of 10 crypto stories)",
 		"A jacket below                     15 °C  (too cold at 16)",
 		"Layers when the day swings by      10 °C (the default)",
 		"Christmas (genre)                  disliked (set by you)",

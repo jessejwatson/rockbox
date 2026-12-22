@@ -92,9 +92,9 @@ func TestLearnedLists(t *testing.T) {
 	for _, want := range []string{
 		"What Quaver has learned",
 		"learns only from the Daily Briefing and the music played after it",
-		"News", "ABC News (feed)", "liked  listened to 7 of 8 stories from ABC News",
-		"theguardian.com (feed)",
-		"crypto (topic)", "skipped  skipped 9 of 10 crypto stories",
+		"News", "stories from ABC News", "liked  listened to 7 of 8 stories from ABC News",
+		"stories from theguardian.com",
+		"crypto stories", "skipped  skipped 9 of 10 crypto stories",
 		"… and 1 more, nearer neutral",
 		"Clothing", "A jacket below", "15 °C  too cold at 16", "Layers when the day swings by", "10 °C (the default)", "40% (the default)",
 		"After-the-briefing music", "Big Thief (artist)", "liked  played 3 of 3 after-briefing tracks by Big Thief to the end",
@@ -125,7 +125,7 @@ func TestLearnedListsTheTopAndBottomFew(t *testing.T) {
 	p.Save(f.card)
 	openLearned(t, m)
 	v := plain(m.View())
-	for _, want := range []string{"liked11", "liked04", "skipped11", "skipped04", "“mine” (word)", "neutral (set by you)", "… and 8 more"} {
+	for _, want := range []string{"liked11", "liked04", "skipped11", "skipped04", "stories with “mine” in the headline", "neutral (set by you)", "… and 8 more"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("no %q:\n%s", want, v)
 		}
@@ -164,7 +164,7 @@ func TestLearnedManualSetAndClear(t *testing.T) {
 	if sc == nil || !sc.Manual || sc.Value != learn.ManualLike {
 		t.Fatalf("liked: %+v", sc)
 	}
-	if !strings.Contains(plain(m.View()), "crypto (topic): liked, yours") {
+	if !strings.Contains(plain(m.View()), "crypto stories: liked, yours") {
 		t.Error(plain(m.View()))
 	}
 	// learning leaves it

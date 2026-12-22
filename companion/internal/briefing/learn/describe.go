@@ -97,9 +97,10 @@ type View struct {
 func Name(key string) string { return View{}.Name(key) }
 
 // Name is a news or music key in plain words:
-//   - news (BSA-T06): "feed:<url>" is the feed's title in briefing.yaml,
-//     else its host ("ABC News (feed)", "abc.net.au (feed)"); "cat:<x>"
-//     is "x (topic)"; "word:<x>" is "“x” (word)";
+//   - news (BSA-T06): NewsKey.Label's words (NewsKeyLabel, BSA-T14),
+//     with a feed named by its title in briefing.yaml, else its host:
+//     "stories from ABC News", "crypto stories", "stories with “x” in the
+//     headline";
 //   - music (BSA-T08): "Big Thief (artist)", "… (album)", "… (genre)";
 //   - another "kind:value" is "value (kind)", and a key without one
 //     itself.
@@ -108,13 +109,9 @@ func (v View) Name(key string) string {
 	if !ok || val == "" || kind == "" {
 		return key
 	}
-	switch kind {
-	case "feed":
-		return feedName(val, v.FeedNames) + " (feed)"
-	case "cat":
-		return val + " (topic)"
-	case "word":
-		return "“" + val + "” (word)"
+	if kind == "feed" || kind == "cat" || kind == "word" {
+		label, _ := NewsKeyLabel(key, feedName(val, v.FeedNames))
+		return label
 	}
 	return val + " (" + kind + ")"
 }

@@ -105,6 +105,33 @@ type NewsKey struct {
 	Label string // for the reason: "stories from Hunter News", "crypto stories"
 }
 
+// NewsKeyLabel is a news key's label, worded by NewsKeys (one source of
+// wording for the reasons and the learned screen, BSA-T14). source names a
+// "feed:" key's feed. ok is false for a key that isn't a news key.
+func NewsKeyLabel(key, source string) (label string, ok bool) {
+	kind, val, _ := strings.Cut(key, ":")
+	if val == "" {
+		return "", false
+	}
+	var keys []NewsKey
+	switch kind {
+	case "feed":
+		keys = NewsKeys(val, source, nil, "")
+	case "cat":
+		keys = NewsKeys("", "", []string{val}, "")
+	case "word":
+		keys = NewsKeys("", "", nil, val)
+	default:
+		return "", false
+	}
+	for _, k := range keys {
+		if k.Key == key {
+			return k.Label, true
+		}
+	}
+	return key, true // one NewsKeys wouldn't make now (a word since dropped)
+}
+
 // MaxTitleWords is how many of a headline's words are keys.
 const MaxTitleWords = 4
 
