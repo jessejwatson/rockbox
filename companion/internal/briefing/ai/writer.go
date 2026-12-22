@@ -104,6 +104,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	}
 	probs, words := check(src, first, maxWords)
 	probs = append(probs, missing(f, first)...)
+	probs = append(probs, unsaid(f, advice, first, now)...)
 	final := first
 	if len(probs) > 0 || words > maxWords {
 		w.log().Info("briefing: the AI writer's script failed the check; asking again", "model", prov.Name(), "problems", fmt.Sprint(probs), "words", words)
@@ -120,6 +121,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 			final = second
 			probs, words = check(src, second, maxWords)
 			probs = append(probs, missing(f, second)...)
+			probs = append(probs, unsaid(f, advice, second, now)...)
 		case ctx.Err() != nil:
 			return briefing.Script{}, err
 		default:

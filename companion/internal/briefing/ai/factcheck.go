@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"quaver/internal/briefing"
@@ -30,11 +31,16 @@ func (p Problem) String() string {
 	if p.Section != "" {
 		where = " (in " + p.Section + ")"
 	}
-	if p.Kind == KindMissing {
+	switch p.Kind {
+	case KindMissing:
 		if _, _, story := briefing.ParseStoryID(p.Section); story {
 			return fmt.Sprintf("the story %s is missing", p.Section)
 		}
 		return fmt.Sprintf("the %s section is missing", p.Section)
+	case KindEvent:
+		return fmt.Sprintf("the event %q isn't said%s", p.Value, where)
+	case KindAdvice:
+		return fmt.Sprintf("the advice %q isn't said%s", p.Value, where)
 	}
 	return fmt.Sprintf("%s %q isn't in the facts%s", p.Kind, p.Value, where)
 }
@@ -43,6 +49,14 @@ func (p Problem) String() string {
 // out (a model that answers with the introduction only), or a news story
 // (its StoryID, BSA-T03).
 const KindMissing = "missing"
+
+// KindEvent and KindAdvice are Problem kinds for what a section's text
+// leaves out (BSA-T10): a calendar event (Value its title) and required
+// advice (Value its text).
+const (
+	KindEvent  = "event"
+	KindAdvice = "advice"
+)
 
 // Sources is what the output may draw on, indexed for the check.
 type Sources struct {
@@ -345,3 +359,114 @@ var commonCapitalised = func() map[string]bool {
 	}
 	return m
 }()
+
+// unsaid are the problems with what the script leaves out of the sections
+// it does say (a section left out entirely is missing's): each calendar
+// event not over by now, by its title (saysTitle), and each required
+// advice (Advice.Required), by its values (saysValue). A calendar section
+// with an instruction or relevant_only may choose its events.
+func unsaid(f briefing.Facts, advice []briefing.Advice, secs []briefing.ScriptSection, now time.Time) []Problem {
+	text := map[string]string{}
+	for _, s := range secs {
+		text[s.ID] = s.Text
+	}
+	var out []Problem
+	for _, s := range f.Sections {
+		t, ok := text[s.ID]
+		if !ok || s.Kind != briefing.KindCalendar || s.RelevantOnly || s.Instruction != "" {
+			continue
+		}
+		for _, it := range s.Items {
+			title := it.Fields["title"]
+			if title == "" || !now.IsZero() && !it.End.IsZero() && !it.End.After(now) {
+				continue
+			}
+			if !saysTitle(t, title) {
+				out = append(out, Problem{Section: s.ID, Kind: KindEvent, Value: title})
+			}
+		}
+	}
+	for _, a := range advice {
+		t, ok := text[a.Section]
+		if !ok || !a.Required {
+			continue
+		}
+		for _, v := range a.Says {
+			if !saysValue(t, v) {
+				out = append(out, Problem{Section: a.Section, Kind: KindAdvice, Value: a.Text})
+				break
+			}
+		}
+	}
+	return out
+}
+
+// titleStop are words too common to show a title was said.
+var titleStop = map[string]bool{"the": true, "and": true, "for": true, "with": true, "meeting": true, "call": true, "appointment": true}
+
+// saysTitle reports whether text names an event: its whole title, or a
+// clear part of it, at least half its words of three letters or more,
+// one of them not a common word ("meeting"), case and a plural or 's
+// ignored. "Soccer" names "Soccer training"; "the meeting" doesn't name
+// "Staff meeting".
+func saysTitle(text, title string) bool {
+	norm := func(s string) []string {
+		var out []string
+		for _, w := range wordRe.FindAllString(strings.ToLower(s), -1) {
+			w = strings.TrimSuffix(strings.TrimSuffix(w, "'s"), "’s")
+			if len(w) > 3 {
+				w = strings.TrimSuffix(w, "s")
+			}
+			out = append(out, w)
+		}
+		return out
+	}
+	tw := norm(text)
+	words := map[string]bool{}
+	for _, w := range tw {
+		words[w] = true
+	}
+	tl := norm(title)
+	if len(tl) > 0 && strings.Contains(" "+strings.Join(tw, " ")+" ", " "+strings.Join(tl, " ")+" ") {
+		return true
+	}
+	sig, said, clear := 0, 0, false
+	for _, w := range tl {
+		if len(w) < 3 {
+			continue
+		}
+		sig++
+		if words[w] {
+			said++
+			clear = clear || !titleStop[w]
+		}
+	}
+	return sig > 0 && clear && 2*said >= sig
+}
+
+// saysValue reports whether text says a value: "15:00" as a time however
+// it's written ("3 pm", "3pm", "15:00"), else a number.
+func saysValue(text, v string) bool {
+	if v == "" {
+		return true
+	}
+	if t, err := time.Parse("15:04", v); err == nil {
+		m := t.Hour()*60 + t.Minute()
+		for _, ft := range findTimes(text) {
+			if ft.minutes == m || !ft.meridiem && (ft.minutes+12*60)%(24*60) == m {
+				return true
+			}
+		}
+		return false
+	}
+	want, err := parseNumber(v)
+	if err != nil {
+		return strings.Contains(strings.ToLower(text), strings.ToLower(v))
+	}
+	for _, n := range numberRe.FindAllString(text, -1) {
+		if f, err := parseNumber(n); err == nil && (f == want || math.Round(f) == want) {
+			return true
+		}
+	}
+	return false
+}

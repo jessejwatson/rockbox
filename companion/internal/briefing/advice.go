@@ -28,6 +28,14 @@ type Advice struct {
 	// Fields are its values ("rain_peak_pct": "80"), facts for the AI
 	// writer's fact check like an Item's.
 	Fields map[string]string `json:"fields,omitempty"`
+	// Required advice must be said (BSA-T10): the rain window and the
+	// commute. The AI writer's check asks again for a section whose text
+	// leaves it out, then has the template say that section.
+	Required bool `json:"required,omitempty"`
+	// Says are the values that show the advice was said, from Fields
+	// ("15:00", "80"): a time is found however it's written ("3 pm"), a
+	// number as a number.
+	Says []string `json:"says,omitempty"`
 }
 
 // The kinds of advice (Advice.Kind).
@@ -269,7 +277,7 @@ func rainWindow(sec string, hrs []hour, c Comfort) (Advice, bool) {
 	} else {
 		text += ", for the rest of the day."
 	}
-	return Advice{Section: sec, Kind: AdviceRain, Text: text, Fields: f}, true
+	return Advice{Section: sec, Kind: AdviceRain, Text: text, Fields: f, Required: true, Says: []string{f["rain_from"], f["rain_peak_pct"]}}, true
 }
 
 // commute: the weather when they leave (Profile.CommuteTime) and when
@@ -300,7 +308,7 @@ func commute(sec string, p Profile, covers time.Time, hrs []hour, c Comfort, pas
 		if len(take) > 0 {
 			text += ": take " + list(take)
 		}
-		out = append(out, Advice{Section: sec, Kind: AdviceCommute, Text: text + ".", Fields: f})
+		out = append(out, Advice{Section: sec, Kind: AdviceCommute, Text: text + ".", Fields: f, Required: true, Says: []string{f[key]}})
 	}
 	how := ""
 	switch m := strings.ToLower(strings.TrimSpace(p.Commute)); m {
