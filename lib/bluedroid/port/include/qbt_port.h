@@ -39,4 +39,15 @@ void qbt_hci_detach(void);
 
 /* log.c: also into this file on the card, if set (NULL: off) */
 void qbt_log_file(const char *path);
+
+/* misc.c: A2DP's deinit has finished (Bluedroid's own flag). Its deinit
+ * is asynchronous: unless the profile is idle it closes the link first, or
+ * waits out a connection being opened (a page: up to its timeout), and
+ * cleans up only once back to idle */
+bool qbt_a2dp_deinit_done(void);
+
+/* misc.c: after esp_bluedroid_deinit(), while the pool is still open: what
+ * Bluedroid allocates and keeps across a deinit, as ESP-IDF's heap stays.
+ * Ours goes with off(), so a pointer kept would point into the next pool */
+void qbt_stack_release(void);
 #endif
