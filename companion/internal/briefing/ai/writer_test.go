@@ -366,7 +366,7 @@ func TestWriteAdvice(t *testing.T) {
 	sort.Slice(f.Sections[0].Hours, func(i, j int) bool { return f.Sections[0].Hours[i].Time.Before(f.Sections[0].Hours[j].Time) })
 	weather := "Showers from 3 pm, 70% chance. It's 13 degrees at 7 am, so take a jacket."
 	fp := &fakeProvider{summaries: []string{"The Reserve Bank kept the cash rate at 3.85 per cent."},
-		replies: []string{script("weather", weather, "calendar", goodCalendar, "news", "The Reserve Bank held rates.")}}
+		replies: []string{script("weather", weather, "calendar", goodCalendar, "news#0", "The Reserve Bank held rates.", "news#1", goodM1)}}
 	w := newTestWriter(fp, Settings{MaxArticles: 1})
 	s, err := w.Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
 	if err != nil {
