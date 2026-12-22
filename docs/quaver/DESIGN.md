@@ -4094,7 +4094,35 @@ The player records what the user does with the Daily Briefing's chapters and wit
 companion can learn from it (BSA-T05 reads the file). The user allowed learning **only** from those two. Nothing else
 that plays is looked at or written, and stock's `/.rockbox/playback.log` is neither read nor changed.
 
-**The file (contract with the companion):** `/.quaver/briefing-log.txt`.
+**The contract, as fixed by Michael for the companion's reader (BSA-T05), word for word:**
+
+> File /.quaver/briefing-log.txt, UTF-8, one event per line, fields separated by a single TAB, "\n" line ends. "#" lines
+> are comments; line 1 "# quaver briefing log 1". Times are unix seconds (UTC integer); durations are integer ms.
+>
+> ```
+> chapter	<unix ts>	<episode file name, no folder>	<chapter index, 0-based>	<listened ms>	<chapter length ms>	<end|skip|back|stop>
+> ```
+> e.g. `chapter	1766436612	2026-12-23 Daily Briefing.mp3	4	2310	41870	skip`
+>
+> ```
+> track	<unix ts>	<absolute card path>	<played ms>	<length ms>	<end|skip|stop>   (only tracks from /.quaver/briefing-next.m3u8)
+> ```
+> e.g. `track	1766437020	/Music/Big Thief/Dragon New Warm Mountain/03 Change.flac	213400	213900	end`
+>
+> ```
+> clothing	<unix ts>	<YYYY-MM-DD>	<too-warm|right|too-cold>   (BSA-T07 writes it; just document it)
+> ```
+>
+> The ts is when the line is written. Cap at ~64 KiB by dropping the oldest half; after a cut, rewrite the header line.
+
+**The ts on the player (open question, raised with Michael and Kevin):** the player has no time zone. Its clock holds
+local wall-clock time, as for stock's play log, so the ts it writes is local wall-clock seconds (`mktime()` of the
+clock), not UTC. The companion converts it as it does the play log's (`scrobble.Time(ts, false, now)`) unless it's
+decided otherwise.
+
+**The details below** say exactly what the player writes, within that contract.
+
+**The file:** `/.quaver/briefing-log.txt`.
 - UTF-8 text. Lines end with `\n`, and fields are separated by a tab. Names and paths have any tab or line end replaced
   by a space.
 - Lines starting with `#` are comments. The first line is `# quaver briefing log 1`; the number is the format's version.
@@ -4108,7 +4136,7 @@ that plays is looked at or written, and stock's `/.rockbox/playback.log` is neit
 | --- | --- | --- |
 | `chapter` | `<ts>` `<episode file name>` `<chapter index>` `<listened ms>` `<chapter length ms>` `<reason>` | A chapter of an episode in `/Podcasts/Daily Briefing/` is left |
 | `track` | `<ts>` `<card path>` `<played ms>` `<length ms>` `<reason>` | A track of the after-briefing playlist (`/.quaver/briefing-next.m3u8`) is left, in that session |
-| `clothing` | `<ts>` `<YYYY-MM-DD>` `<too-warm\|right\|too-cold>` | Reserved for the BL clothing question's task, which writes it; not written yet |
+| `clothing` | `<ts>` `<YYYY-MM-DD>` `<too-warm\|right\|too-cold>` | The clothing question's answer (BSA-T07), written through `quaver_briefing_log_clothing(date, answer)` |
 
 Examples:
 ```
@@ -4167,6 +4195,8 @@ line's start, and the header is written again. Readers see the newest lines.
 - **The session** is `quaver_briefing_next.c`'s: `quaver_briefing_next_listed()`. Its list's speed kind (DB-T10) now
   ends with the session.
 - **Memory:** nothing is allocated; the buffers are static. Writes from the two threads take a mutex.
+- **Other writers:** `quaver_briefing_log_clothing()` is the only other way in (BSA-T07). It checks its arguments and
+  writes through the same writer, so the file has one writer: header, cap and mutex included.
 
 ## Player: Sleep & Focus Sounds (SFS-T01)
 

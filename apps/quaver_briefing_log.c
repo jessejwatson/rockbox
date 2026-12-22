@@ -17,7 +17,8 @@
  * "# quaver briefing log 1".
  *   chapter <ts> <episode file> <index> <listened ms> <length ms> <reason>
  *   track   <ts> <card path> <played ms> <length ms> <reason>
- *   clothing <ts> <YYYY-MM-DD> <too-warm|right|too-cold> (another task's)
+ *   clothing <ts> <YYYY-MM-DD> <too-warm|right|too-cold>: BSA-T07's
+ *            question, through quaver_briefing_log_clothing()
  *
  * Chapters (an episode in /Podcasts/Daily Briefing/): the UI thread's
  * tick follows the chapter playing and counts what was heard (elapsed
@@ -217,6 +218,30 @@ static void write_track(const char *path, unsigned long played,
         patch_tick = current_tick;
     }
     mutex_unlock(&log_mtx);
+}
+
+/* BSA-T07: see the header */
+bool quaver_briefing_log_clothing(const char *date, const char *answer)
+{
+    static const char *const answers[] = { "too-warm", "right", "too-cold" };
+    bool ok = false;
+    for (unsigned i = 0; i < sizeof answers / sizeof answers[0]; i++)
+        if (answer && !strcmp(answer, answers[i]))
+            ok = true;
+    if (!ok || !date || strlen(date) != 10 || date[4] != '-' || date[7] != '-')
+        return false;
+    for (int i = 0; i < 10; i++)
+        if (i != 4 && i != 7 && (date[i] < '0' || date[i] > '9'))
+            return false;
+    log_init();
+    mutex_lock(&log_mtx);
+    int len = snprintf(out, sizeof out, "clothing\t%ld\t%s\t%s\n",
+                       now_ts(), date, answer);
+    ok = len > 0 && len < (int)sizeof out && append(len) >= 0;
+    if (ok)
+        patch_at = -1;
+    mutex_unlock(&log_mtx);
+    return ok;
 }
 
 /* the last track line was a skip: its "stop" becomes "skip" */

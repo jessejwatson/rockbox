@@ -32,6 +32,12 @@ struct track_event;
 void quaver_briefing_log_tick(void);
 void quaver_briefing_log_finish(const struct track_event *ev);
 
+/* BSA-T07's clothing question: a "clothing" line, through the same writer
+ * (header, cap, one writer at a time). date "YYYY-MM-DD"; answer
+ * "too-warm", "right" or "too-cold". False if either is malformed or the
+ * write failed. Any thread but an interrupt (it writes the file). */
+bool quaver_briefing_log_clothing(const char *date, const char *answer);
+
 /* apps/quaver_chapters.c: a chapter seek it makes (Prev, Next, the
  * Chapters list), and Next at the last chapter (or with none), which
  * leaves the episode */
