@@ -3224,7 +3224,9 @@ static void bt_run_test(void)
 
     for (unsigned i = 0; i < ARRAYLEN(tries); i++)
     {
-        struct bt_hci_options o = { tries[i].flow, tries[i].pwr, tries[i].baud };
+        struct bt_hci_options o = { .flow_control = tries[i].flow,
+                                    .bt_pwr = tries[i].pwr,
+                                    .baud = tries[i].baud };
         long t0 = current_tick;
         r = bt_hci_open_ex(NULL, &o, patch, plen > 0 ? (size_t)plen : 0, bt_step);
         bt_line("Open (%s): %s, %ld ms", tries[i].what,
