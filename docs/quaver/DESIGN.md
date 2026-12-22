@@ -4930,6 +4930,27 @@ prompt and 200 tokens, up to `max_articles` per briefing (3 local, 8 cloud). Eac
 its own article, and one that fails is dropped. The briefing then gets the summary in place of the article, so
 the prompt stays small on a CPU.
 
+**A story said briefly** (BSA-T12). The real `phi4-mini` run on #242 read most of an article out: about 110 of 193
+words. Its "summary" of a four-sentence article was the article. That passes the fact check against itself, and it
+went to the main prompt as the item's summary. Summary calls weren't logged when they succeeded, so the log showed
+none. Now:
+
+- **Summary length:** a summary is cut to its first `briefing.SummarySentences` (3) sentences and `SummaryWords` (60)
+  words, whole sentences, at least the first (`brief`). Each call is logged at debug level, with the words kept.
+- **Without a summary:** an item past `max_articles`, or one whose summary failed, gets its article's first sentences
+  the same way (`brief(Detail)`), not just its headline. The full article never goes to the main prompt; `Detail`
+  is only in the summary call and the fact check's sources.
+- **Headlines mode:** items lose their `sentence` field, so a headline is all there is to say.
+- **The length check** (`shapeProblems`, `KindLong`): a story says at most one sentence in `headlines` and
+  `one-sentence` modes, and the summary's three plus the headline in `summary` mode, as the template says it.
+  Longer is a problem: the retry, then the template's story.
+
+**Intro and outro.** The same run ended "Drive safely home, Sam." to someone who bikes. The prompt now says the intro
+and outro are only a greeting and a goodbye: no advice, and nothing about how they travel or how their day will go.
+The check (`KindTravel`) finds a word for a way of travelling (*drive, traffic, bike, train, bus, tram, ferry,
+walk…*) that the profile's `commute` doesn't name. When the profile has no commute, any travel at all counts,
+*commute* and *ride* included. It's a problem like the others: asked again, then the template's intro or outro.
+
 **The fact check** (`factcheck.go`). `Sources` indexes every fact string: the items' text, fields and detail,
 their times as `15:04`, the section titles and instructions, the place, the date, the profile, and About me.
 `Check` extracts these from each section's text:
