@@ -86,6 +86,7 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	}
 	advice := briefing.Advise(f, p, o.Comfort, now)
 	src := NewSources(factTexts(f, p, advice, summaries), p.About)
+	src.stories = storySources(f, p, summaries)
 
 	req := Request{
 		System:    systemPrompt,
@@ -286,7 +287,11 @@ func check(src *Sources, secs []briefing.ScriptSection, free func(id string) boo
 	var probs []Problem
 	words := 0
 	for _, s := range secs {
-		probs = append(probs, src.Check(s.ID, s.Text)...)
+		c := src
+		if st, ok := src.stories[s.ID]; ok { // a story only from its own item (BSA-T16)
+			c = st
+		}
+		probs = append(probs, c.Check(s.ID, s.Text)...)
 		if !free(s.ID) {
 			words += len(strings.Fields(s.Text))
 		}

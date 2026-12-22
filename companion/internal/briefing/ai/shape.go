@@ -17,6 +17,11 @@ import (
 // "summary" of a short article was the article.
 const SummaryWords = 60
 
+// StoryWords caps a story as the model says it, headline included
+// (BSA-T16): a long article squeezed into a few long sentences is too
+// long however few its sentences.
+const StoryWords = 60
+
 // brief is a summary as the main prompt gets it: its first
 // briefing.SummarySentences sentences, within SummaryWords (whole
 // sentences, at least the first).
@@ -86,7 +91,9 @@ func shapeProblems(f briefing.Facts, p briefing.Profile, secs []briefing.ScriptS
 				}
 				n := countSentences(s.Text)
 				if max := storySentences(fs.Mode); max > 0 && n > max {
-					out = append(out, Problem{Section: s.ID, Kind: KindLong, Value: fmt.Sprint(n)})
+					out = append(out, Problem{Section: s.ID, Kind: KindLong, Value: fmt.Sprint(n, " sentences")})
+				} else if w := len(strings.Fields(s.Text)); w > StoryWords {
+					out = append(out, Problem{Section: s.ID, Kind: KindLong, Value: fmt.Sprint(w, " words")})
 				}
 				if fs.Mode == briefing.ModeSummary && i < len(fs.Items) && onlyHeadline(s.Text, briefing.StoryTitle(fs.Items[i])) {
 					sum := summaries[sid][i]

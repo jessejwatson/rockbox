@@ -38,7 +38,7 @@ func (p Problem) String() string {
 	}
 	switch p.Kind {
 	case KindLong:
-		return fmt.Sprintf("the story %s is %s sentences, longer than its mode allows", p.Section, p.Value)
+		return fmt.Sprintf("the story %s is %s, longer than its mode allows", p.Section, p.Value)
 	case KindTravel:
 		return fmt.Sprintf("%q in the %s assumes how they travel", p.Value, p.Section)
 	case KindShort:
@@ -76,6 +76,10 @@ type Sources struct {
 	times   map[int]bool // minutes since midnight
 	numbers []float64
 	words   map[string]bool // lower-case words from the facts and About me
+	// stories are each news story's own sources, by StoryID (BSA-T16): a
+	// story is checked against its own item, so one that carries another
+	// story's facts is a wrong statement.
+	stories map[string]*Sources
 }
 
 // NewSources indexes the facts' text. aboutMe is indexed too: it may

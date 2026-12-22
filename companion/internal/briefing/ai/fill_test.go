@@ -158,3 +158,46 @@ func TestFillText(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A story that carries another story's facts is wrong (BSA-T16): it's
+// checked against its own item only, asked again, then said as its
+// headline and checked summary.
+func TestStoryOwnFactsOnly(t *testing.T) {
+	now := time.Date(2026, 12, 18, 5, 30, 0, 0, time.Local)
+	f, p := SampleFacts(now)
+	sum := "The light rail will be extended 2.1 kilometres to Newcastle Beach."
+	swapped := "Light rail extension to Newcastle Beach approved. Temperatures could reach 39 degrees inland in the Hunter."
+	fp := &fakeProvider{summaries: []string{sum, "A heatwave warning is out for the Hunter."},
+		replies: []string{sampleReply(map[string]string{"news#0": swapped}), sampleReply(map[string]string{"news#0": swapped})}}
+	w, logs := sampleWriter(fp)
+	s, err := w.Write(context.Background(), f, p, briefing.Options{Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fp.main()) != 2 || !strings.Contains(fp.main()[1].User, `"39 degrees" isn't in the facts (in news#0)`) {
+		t.Fatalf("asked %d times:\n%s", len(fp.main()), fp.main()[len(fp.main())-1].User)
+	}
+	if got, _ := find(s, "news#0"); got.Text != "Light rail extension to Newcastle Beach approved. "+sum {
+		t.Errorf("news#0 %q", got.Text)
+	}
+	if got, _ := find(s, "news#1"); got.Text != sampleGood["news#1"] {
+		t.Errorf("news#1 %q: its own facts, the model's", got.Text)
+	}
+	if !strings.Contains(logs.String(), "sections=[news#0]") {
+		t.Errorf("log:\n%s", logs.String())
+	}
+}
+
+// A story over StoryWords is too long, however few its sentences.
+func TestStoryWordCap(t *testing.T) {
+	now := time.Date(2026, 12, 18, 5, 30, 0, 0, time.Local)
+	f, p := SampleFacts(now)
+	long := "Light rail extension to Newcastle Beach approved. " + strings.Repeat("The light rail goes to Newcastle Beach, ", 8) + "and more."
+	if n := len(strings.Fields(long)); n <= StoryWords {
+		t.Fatalf("test text is %d words", n)
+	}
+	probs := shapeProblems(f, p, []briefing.ScriptSection{{ID: "news#0", Text: long}}, nil)
+	if len(probs) != 1 || probs[0].String() != "the story news#0 is 65 words, longer than its mode allows" {
+		t.Errorf("%v", probs)
+	}
+}

@@ -5012,6 +5012,14 @@ is now `Required`. Its `Says` are what to take, in any of its words (`umbrella|j
 `sunscreen|…|hat`; `saysValue` takes `a|b` as either). It isn't required in a calendar section that may choose its
 events. `TestRealOllama`'s table has a *filled* column.
 
+Two more checks on a story (BSA-T16). The first runs after the fill-ins showed both. **A story is checked
+against its own item only** (`storySources`: its text, article, fields, times and checked summary, plus the
+place, the date, the listener and About me). phi4-mini once said the heatwave's summary under the light-rail
+headline. The whole-briefing check passed it, since those facts are in the briefing, but the listener can't
+tell it's wrong. Now it's a wrong fact in that story: the retry, then the headline and checked summary.
+**A story is at most `StoryWords` (60) words**, headline included (`KindLong`, "N words"). A whole article
+squeezed into two long sentences was within the sentence limit.
+
 **Intro and outro.** The same run ended "Drive safely home, Sam." to someone who bikes. The prompt now says the intro
 and outro are only a greeting and a goodbye: no advice, and nothing about how they travel or how their day will go.
 The check (`KindTravel`) finds a word for a way of travelling (*drive, traffic, bike, train, bus, tram, ferry,
