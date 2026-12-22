@@ -35,6 +35,7 @@
 #include "esp_gap_bt_api.h"
 #include "esp_a2dp_api.h"
 #include "esp_avrc_api.h"
+#include "esp_log.h"
 
 /* All of Bluetooth's memory: Bluedroid's heap, its queues and kernel
  * objects, the threads' stacks. The figures (BLUETOOTH.md) say what's
@@ -45,6 +46,10 @@
 /* off() waits this long for A2DP's deinit: longer than a page (B-T07's
  * timeout is 10 s), which it has to wait out if one is in progress */
 #define A2DP_DEINIT_WAIT    (12 * HZ)
+/* on() waits this long for A2DP's init, which runs on BTC after
+ * esp_a2d_source_init() returns: 2 s was enough in the sim, but the
+ * player's first on (beta 634) fell back to Off, so it has room (B-T13) */
+#define A2DP_INIT_WAIT      (10 * HZ)
 
 static enum quaver_bt_stack_state state = QUAVER_BT_STACK_OFF;
 static size_t peak_after_init;
@@ -58,13 +63,20 @@ static size_t peak_after_init;
 
 /* --- on and off -------------------------------------------------------- */
 
-static int fail(int code, const char *what)
+static long on_start;
+
+/* A line in log.txt (and logf, and the sim's stdout), whatever the trace
+ * levels: what on() did, for a player's report (B-T13) */
+#define on_log(fmt, ...) \
+    esp_log_write(ESP_LOG_ERROR, "quaver", "quaver: on: " fmt " (%ld ms)", \
+                  ##__VA_ARGS__, (current_tick - on_start) * (1000 / HZ))
+
+/* what failed, and the error it returned (an esp_err_t, or the transport's
+ * BT_ERR_*); written before off() closes the log */
+static int fail(int code, const char *what, int err)
 {
-    (void)what;                 /* logf() compiles out in most builds */
-    logf("bt: on failed at %s", what);
-#ifdef SIMULATOR
-    printf("bt: on failed at %s\n", what);
-#endif
+    on_log("failed at %s, error %d (0x%x); returns %d", what, err,
+           (unsigned)err, code);
     quaver_bt_stack_off();
     return code;
 }
@@ -80,49 +92,61 @@ int quaver_bt_stack_on(void)
     if (tagcache_get_commit_step() > 0)
         return QUAVER_BT_STACK_ERR_BUSY;
 #endif
-    if (qbt_heap_open(POOL_SIZE) < 0)
-        return QUAVER_BT_STACK_ERR_MEMORY;
-    state = QUAVER_BT_STACK_STARTING;
     qbt_log_file(LOG_PATH);
-
-    if (qbt_port_start() < 0)
-        return fail(QUAVER_BT_STACK_ERR_MEMORY, "port");
-    int ret = qbt_hci_attach();
-    if (ret < 0)
+    on_start = current_tick;
+    on_log("starting");
+    if (qbt_heap_open(POOL_SIZE) < 0)
     {
-        logf("bt: controller %d", ret);
-        return fail(QUAVER_BT_STACK_ERR_CONTROLLER, "controller");
+        on_log("no memory for the %d KB pool", POOL_SIZE / 1024);
+        qbt_log_file(NULL);
+        return QUAVER_BT_STACK_ERR_MEMORY;
     }
+    state = QUAVER_BT_STACK_STARTING;
+
+    int ret = qbt_port_start();
+    if (ret < 0)
+        return fail(QUAVER_BT_STACK_ERR_MEMORY, "port", ret);
+    ret = qbt_hci_attach();
+    if (ret < 0)
+        return fail(QUAVER_BT_STACK_ERR_CONTROLLER, "controller", ret);
+    on_log("controller ready");
     esp_bluedroid_config_t cfg = BT_BLUEDROID_INIT_CONFIG_DEFAULT();
-    if (esp_bluedroid_init_with_cfg(&cfg) != ESP_OK)
-        return fail(QUAVER_BT_STACK_ERR_STACK, "init");
-    if (esp_bluedroid_enable() != ESP_OK)
-        return fail(QUAVER_BT_STACK_ERR_STACK, "enable");
+    if ((ret = esp_bluedroid_init_with_cfg(&cfg)) != ESP_OK)
+        return fail(QUAVER_BT_STACK_ERR_STACK, "init", ret);
+    if ((ret = esp_bluedroid_enable()) != ESP_OK)
+        return fail(QUAVER_BT_STACK_ERR_STACK, "enable", ret);
+    on_log("enabled");
 
     /* GAP is up with enable(): our name. Its scan mode and security are
      * B-T07's (it starts not connectable, not discoverable) */
-    if (esp_bt_gap_set_device_name(DEVICE_NAME) != ESP_OK)
-        return fail(QUAVER_BT_STACK_ERR_STACK, "gap");
+    if ((ret = esp_bt_gap_set_device_name(DEVICE_NAME)) != ESP_OK)
+        return fail(QUAVER_BT_STACK_ERR_STACK, "gap", ret);
 
     /* AVRCP controller (absolute volume) and target (the buttons) before
      * A2DP source, as ESP-IDF's a2dp_source example does; their callbacks
      * and the source's data callback are B-T08's */
-    if (esp_avrc_ct_init() != ESP_OK || esp_avrc_tg_init() != ESP_OK)
-        return fail(QUAVER_BT_STACK_ERR_STACK, "avrcp");
-    if (esp_a2d_source_init() != ESP_OK)
-        return fail(QUAVER_BT_STACK_ERR_STACK, "a2dp");
+    if ((ret = esp_avrc_ct_init()) != ESP_OK)
+        return fail(QUAVER_BT_STACK_ERR_STACK, "avrcp ct", ret);
+    if ((ret = esp_avrc_tg_init()) != ESP_OK)
+        return fail(QUAVER_BT_STACK_ERR_STACK, "avrcp tg", ret);
+    if ((ret = esp_a2d_source_init()) != ESP_OK)
+        return fail(QUAVER_BT_STACK_ERR_STACK, "a2dp", ret);
     /* that only posts the work to BTC: wait for it, or a connect right
      * after on() (B-T07's reconnect) is refused as too early */
-    long until = current_tick + HZ * 2;
+    long asked = current_tick;
+    long until = asked + A2DP_INIT_WAIT;
     while (!qbt_a2dp_init_done() && TIME_BEFORE(current_tick, until))
         sleep(1);
     if (!qbt_a2dp_init_done())
-        return fail(QUAVER_BT_STACK_ERR_STACK, "a2dp init");
+        return fail(QUAVER_BT_STACK_ERR_STACK, "a2dp init (timed out)",
+                    ESP_ERR_TIMEOUT);
+    on_log("A2DP init took %ld ms", (current_tick - asked) * (1000 / HZ));
 
     struct qbt_heap_stats s;
     qbt_heap_stats(&s);
     peak_after_init = s.peak;
     state = QUAVER_BT_STACK_ON;
+    on_log("on, pool peak %lu", (unsigned long)s.peak);
     return 0;
 }
 

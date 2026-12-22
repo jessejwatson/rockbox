@@ -366,7 +366,7 @@ is the stock `.hcd`.
   policy (BTA's) allows role switch, hold, sniff and park.
 - `quaver_bt_stack_off()` undoes it all, waits for every thread to end, and frees the pool. **Nothing is allocated
   while Bluetooth is off.** If a thread doesn't end, the pool stays allocated rather than be freed under it.
-- A2DP's init is asynchronous too: `on` waits (up to 2 s) until it's done, so a connect right after `on`, such as
+- A2DP's init is asynchronous too: `on` waits (up to 10 s; 2 s was too short for the player's first on, beta 634) until it's done, so a connect right after `on`, such as
   B-T07's reconnect, isn't refused as too early (`ESP_ERR_INVALID_STATE`).
 - A2DP's deinit is asynchronous: with a link up it closes it first, and with a connection being opened it waits for
   the page to end (up to B-T07's 10 s timeout). `off` waits for it, up to 12 s, before disabling Bluedroid. Disabling
@@ -378,7 +378,11 @@ is the stock `.hcd`.
   it, and a stale queue in the next pool broke the second power cycle once the device manager had reconnected.
 - `on` refuses (BUSY) while a database commit holds the memory (B1-T81/T86).
 
-**Storage.** Bluedroid's config and the link keys live in `/.quaver/bluetooth/`, with a log in `log.txt`. The companion
+**Storage.** Bluedroid's config and the link keys live in `/.quaver/bluetooth/`, with a log in `log.txt`. Besides
+Bluedroid's errors and warnings, `on` writes its own `quaver: on:` lines there, each with the milliseconds since it
+started: `starting`, `controller ready`, `enabled`, `A2DP init took …`, and `on, pool peak …`. If it fails, it writes
+`failed at <step>, error <code>` before it turns off: the error is an `esp_err_t`, or for `controller` the transport's
+`BT_ERR_*`. The companion
 never reads or syncs that folder: it touches only its own named files in `/.quaver/`. Link keys are secrets and stay on
 the player.
 
