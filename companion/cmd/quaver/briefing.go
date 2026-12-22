@@ -46,6 +46,9 @@ once for each day
                                   off (the default): the stories you tend to listen
                                   to, max_items a feed; on: every new story from
                                   every feed, unranked, uncapped (it grows longer)
+  quaver briefing set clothing_question on|off
+                                  on (the default): the player asks whether the
+                                  day's clothing advice was right, and learns
   quaver briefing about           edit "About me" in $EDITOR (--text TEXT: set it)
   quaver briefing preview [--writer template|ai] [--at TIME] [--json]
                                   fetch the facts and write the script now, and
@@ -244,6 +247,13 @@ func briefingList(w io.Writer, cfg *briefing.Config) error {
 	} else {
 		fmt.Fprintln(w, "News: the stories you tend to listen to, each feed's max_items (news-all-new on: every new story)")
 	}
+	if cfg.Enabled { // BSA-T07: only while there's a briefing to ask about
+		if cfg.AskClothing() {
+			fmt.Fprintln(w, "Clothing question: on: the player asks if the advice was right, and learns")
+		} else {
+			fmt.Fprintln(w, "Clothing question: off (quaver briefing set clothing_question on)")
+		}
+	}
 	if cfg.Profile.About == "" {
 		fmt.Fprintln(w, "About me: not set (quaver briefing about)")
 	} else {
@@ -426,7 +436,7 @@ func unsetSection(cfg *briefing.Config, kind string) *briefing.SectionConfig {
 }
 
 // reserved are `set`'s own words: not section ids.
-var reserved = map[string]bool{"profile": true, "timezone": true, "cutoff_hour": true, "once_per_day": true, "once-per-day": true, "news_all_new": true, "news-all-new": true, "writer": true, "enabled": true}
+var reserved = map[string]bool{"profile": true, "timezone": true, "cutoff_hour": true, "once_per_day": true, "once-per-day": true, "news_all_new": true, "news-all-new": true, "clothing_question": true, "clothing-question": true, "writer": true, "enabled": true}
 
 func checkID(cfg *briefing.Config, id string) error {
 	switch {
@@ -492,6 +502,16 @@ func briefingSet(cfg *briefing.Config, args []string) error {
 			cfg.NewsAllNew = false
 		default:
 			return fmt.Errorf("news_all_new is on or off, not %q", args[0])
+		}
+		return nil
+	case "clothing_question", "clothing-question": // BSA-T07
+		switch strings.ToLower(args[0]) {
+		case "yes", "on", "true", "1":
+			cfg.SetAskClothing(true)
+		case "no", "off", "false", "0":
+			cfg.SetAskClothing(false)
+		default:
+			return fmt.Errorf("clothing_question is on or off, not %q", args[0])
 		}
 		return nil
 	case "writer":

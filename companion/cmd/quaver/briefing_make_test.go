@@ -62,3 +62,30 @@ func TestBriefingMake(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// BSA-T07: quaver briefing set clothing_question on|off, listed only while
+// the briefing is on.
+func TestBriefingClothingQuestionSetting(t *testing.T) {
+	t.Setenv("QUAVER_CONFIG_DIR", t.TempDir())
+	if strings.Contains(runBriefing(t, "list"), "Clothing question") {
+		t.Fatal("listed with the briefing off")
+	}
+	runBriefing(t, "enable")
+	if out := runBriefing(t, "list"); !strings.Contains(out, "Clothing question: on") {
+		t.Fatal(out)
+	}
+	runBriefing(t, "set", "clothing_question", "off")
+	if c, _ := briefing.Load(); c.AskClothing() || !strings.Contains(runBriefing(t, "list"), "Clothing question: off") {
+		t.Fatal("not off")
+	}
+	runBriefing(t, "set", "clothing-question", "on")
+	if c, _ := briefing.Load(); !c.AskClothing() {
+		t.Fatal("not on")
+	}
+	if err := briefingCmd(&bytes.Buffer{}, []string{"set", "clothing_question", "sometimes"}); err == nil {
+		t.Fatal("sometimes was taken")
+	}
+	if err := briefingCmd(&bytes.Buffer{}, []string{"add", "news", "clothing_question"}); err == nil {
+		t.Fatal("clothing_question taken as a section id")
+	}
+}

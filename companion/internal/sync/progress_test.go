@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,13 +17,15 @@ import (
 )
 
 // The tests' timings.json (and status files) go in a folder of their own,
-// not this computer's log folder.
+// not this computer's log folder, and so does what they'd keep in its
+// config folder (BSA-T07's comfort copy, from a sync that learns).
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "quaver-sync-test")
 	if err != nil {
 		panic(err)
 	}
 	os.Setenv("QUAVER_LOG_DIR", dir)
+	os.Setenv("QUAVER_CONFIG_DIR", filepath.Join(dir, "config"))
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

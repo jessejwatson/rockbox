@@ -4,13 +4,19 @@ package sync
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	gosync "sync"
 	"time"
 
 	"quaver/internal/briefing"
 	"quaver/internal/briefing/voice"
+	"quaver/internal/config"
 )
 
 // makeBriefing makes the Daily Briefing (DB-T01), after the podcasts:
@@ -25,7 +31,11 @@ func (s *Session) makeBriefing(ctx context.Context) error {
 	}
 	if cfg == nil || !cfg.Enabled {
 		s.clearBriefingNext() // DB-T05: no briefing, nothing after it
+		s.removeAsk()         // BSA-T07: nor a question about one
 		return nil
+	}
+	if !cfg.AskClothing() {
+		s.removeAsk() // BSA-T07: the question is off
 	}
 	day := s.briefingToday(cfg)
 	if day.ready != "" {
@@ -60,6 +70,9 @@ func (s *Session) makeBriefing(ctx context.Context) error {
 	}
 	env.Stage = s.briefStage           // DB-T15: sources, then writing
 	env.AfterWrite = s.afterWrite(cfg) // DB-T05
+	if cfg.AskClothing() {
+		env.Advised = s.setAsk // BSA-T07
+	}
 	err := briefing.Run(ctx, cfg, env, s.Mount, s.Now())
 	if ctx.Err() != nil {
 		s.endBriefing(ctx.Err(), cfg)
@@ -145,7 +158,95 @@ func (s *Session) deliverReady(ctx context.Context, cfg *briefing.Config, dir st
 		return false
 	}
 	s.afterDelivered(ctx, cfg) // DB-T05
+	if cfg.AskClothing() {
+		s.askPrepared(cfg, dir) // BSA-T07
+	}
 	return true
+}
+
+// AskPath is the clothing question the player asks (BSA-T07):
+// "clothing\t<YYYY-MM-DD>\t<the advice sentence>\n", the day the advice
+// was for. The player asks once that day is over (or before the next
+// briefing plays), logs the answer (a clothing line in the briefing log)
+// and removes the file, answered or dismissed.
+const AskPath = ".quaver/briefing-ask.txt"
+
+// AskStaleDays: a question still unanswered this many days after its day
+// gives way to the newest briefing's.
+const AskStaleDays = 2
+
+// readAsk is the pending question's day, "" if there's none.
+func readAsk(mount string) string {
+	b, err := os.ReadFile(filepath.Join(mount, AskPath))
+	if err != nil {
+		return ""
+	}
+	f := strings.Split(strings.TrimRight(string(b), "\r\n"), "\t")
+	if len(f) < 3 || f[0] != "clothing" {
+		return ""
+	}
+	if _, err := time.Parse("2006-01-02", f[1]); err != nil {
+		return ""
+	}
+	return f[1]
+}
+
+// setAsk asks the player about the briefing for day's clothing advice
+// (env.Advised), or makes sure nothing is asked if it gave none. A
+// question still waiting about an earlier day is kept, so an answer is
+// always about a day that was lived, unless it's stale.
+func (s *Session) setAsk(day, advice string) {
+	if s.DryRun {
+		return
+	}
+	if old := readAsk(s.Mount); old != "" && old < day && !askStale(old, day) {
+		return
+	}
+	if advice == "" {
+		s.removeAsk()
+		return
+	}
+	line := "clothing\t" + day + "\t" + strings.Join(strings.Fields(advice), " ") + "\n"
+	path := filepath.Join(s.Mount, AskPath)
+	err := os.MkdirAll(filepath.Dir(path), 0o755)
+	if err == nil {
+		err = config.WriteAtomic(path, []byte(line), 0o644)
+	}
+	if err != nil {
+		s.Log.Warn("briefing: couldn't write the clothing question", "err", err)
+	}
+}
+
+func askStale(old, day string) bool {
+	o, err1 := time.Parse("2006-01-02", old)
+	d, err2 := time.Parse("2006-01-02", day)
+	return err1 != nil || err2 != nil || d.Sub(o) > AskStaleDays*24*time.Hour
+}
+
+// removeAsk takes the clothing question off the card.
+func (s *Session) removeAsk() {
+	if s.DryRun {
+		return
+	}
+	if err := os.Remove(filepath.Join(s.Mount, AskPath)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.Log.Warn("briefing: couldn't remove the clothing question", "err", err)
+	}
+}
+
+// askPrepared is setAsk for a briefing prepared ahead (DB-T07): its advice
+// worked out again from its facts, as of when they were fetched, with the
+// comfort it was prepared with (this computer's copy).
+func (s *Session) askPrepared(cfg *briefing.Config, dir string) {
+	b, err := os.ReadFile(filepath.Join(dir, "facts.json"))
+	if err != nil {
+		return // not one this companion prepared: left as it is
+	}
+	var f briefing.Facts
+	if json.Unmarshal(b, &f) != nil {
+		return
+	}
+	c := briefing.LearnedComfort("", s.Now())
+	s.setAsk(f.Covers.Format("2006-01-02"), briefing.ClothingAdvice(f, cfg.Profile, c, f.Generated))
 }
 
 // newOnCard is what this sync added: the episodes and the albums whose

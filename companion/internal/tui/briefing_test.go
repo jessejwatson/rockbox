@@ -618,3 +618,33 @@ func TestBriefingAllNewStories(t *testing.T) {
 		t.Fatal("not off")
 	}
 }
+
+// BSA-T07: the clothing question's toggle, only while the briefing is on.
+func TestBriefingClothingQuestion(t *testing.T) {
+	m, _ := newBriefingModel(t)
+	s := m.top().(*briefingScreen)
+	s.cfg.Enabled = false
+	if strings.Contains(plain(m.View()), "Ask about clothing") {
+		t.Fatal("shown with the briefing off")
+	}
+	toRow(t, m, "Make one when syncing")
+	bpress(t, m, "space")
+	if !s.cfg.Enabled {
+		t.Fatal("not on")
+	}
+	toRow(t, m, "Ask about clothing")
+	if v := capture(t, m, "bsa-t07-clothing-question"); !strings.Contains(v, "Ask about clothing       on") {
+		t.Fatal(v)
+	}
+	bpress(t, m, "space", "w")
+	if c := loadBriefing(t); c.AskClothing() || c.ClothingQuestion == nil {
+		t.Fatal("still on")
+	}
+	if !strings.Contains(plain(m.View()), "Ask about clothing       off") {
+		t.Fatal(plain(m.View()))
+	}
+	bpress(t, m, "space", "w")
+	if c := loadBriefing(t); !c.AskClothing() {
+		t.Fatal("not on again")
+	}
+}

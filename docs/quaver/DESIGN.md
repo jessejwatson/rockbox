@@ -5425,6 +5425,53 @@ Learning still records skips while it's on, so turning it off later uses them.
 - **Delivery before the learner:** a briefing delivered (DB-T07) before the next sync learns replaces the previous
   sidecar. The previous briefing's log lines then find no stories and are passed over.
 
+## Briefing: the clothing question (BSA-T07)
+
+After a day whose briefing gave clothing advice, the player asks once whether it was right: *Too warm*, *Right* or
+*Too cold*. The answers tune the temperatures the advice is worked out from (`briefing.Comfort`).
+
+**The question file** (`/.quaver/briefing-ask.txt`, `sync.AskPath`) is one line, its fields separated by a tab:
+`clothing⇥2026-12-23⇥Take a jacket: it's 13 degrees at 7am.`, the day the advice was for and its sentence
+(`briefing.ClothingAdvice`, the clothing advice `Advise` gave). The sync writes it, and the player removes it.
+- **The sync writes it** when all three are true: the briefing gave clothing advice, the briefing is on, and
+  `clothing_question` is on. Otherwise it makes sure there's none: a briefing with no clothing advice, the briefing
+  off (`Enabled` false or no briefing.yaml), or the question off. A briefing made at the sync tells it through
+  `Env.Advised`. For one prepared ahead (DB-T07), the advice is worked out again from its `facts.json`, as of when
+  they were fetched.
+- **A question still waiting about an earlier day is kept**, even when the new briefing has no advice, so an answer
+  is always about a day that was lived. A question more than `AskStaleDays` (2) days older than the new briefing gives
+  way. One about the same day (an earlier briefing for it) is replaced. Nothing is written in a dry run.
+- **The player** asks only when the file is there, and only once its day is over: the first time it's used on a
+  later day, or before a briefing for a later day plays. The answer is a `clothing` line in the briefing log
+  (`clothing⇥<time>⇥<day>⇥too-warm|right|too-cold`). Answered or dismissed, the file is removed, so the question
+  isn't asked again.
+
+**The setting:** `clothing_question` in briefing.yaml, on when unset (`Config.AskClothing`). It's set with `quaver
+briefing set clothing_question on|off` and the TUI's *Ask about clothing* (under About me). Both show it only while
+the briefing is on. It's a shared card setting, like the rest of briefing.yaml.
+
+**The learner** (`learn/comfort.go`, registered as `comfort` for `KindClothing`) works from each day's last answer,
+oldest first:
+
+| Answer | `jacket_below_c` | `hot_at_c` |
+| --- | --- | --- |
+| `too-cold`: dressed too lightly | +1 (a jacket from a warmer day) | +1 (dress light only when hotter) |
+| `too-warm` | −1 | −1 |
+| `right` | unchanged, counted (`n`, for confidence) | unchanged, counted |
+
+- **Bounds:** `jacket_below_c` stays within 10–26 °C and `hot_at_c` within 22–38 °C. Dressing light always starts at
+  least 6 °C above the jacket temperature.
+- **No fading:** the values are kept with `Scores.Set`, so they don't fade.
+- **Manual values win:** a value the person set (`Scores.Manual`) is never changed, and is used as set, even outside
+  the bounds. The profile's own *a jacket if under 15* still wins over both in `Advise`.
+
+**Where Advise gets it:** `briefing.LearnedComfort` reads `preferences.json` on the card (`learn.ComfortOf`, whose
+`learn.Comfort` converts to `briefing.Comfort`). `briefing.Run` uses it for a briefing made at a sync. A briefing
+prepared when the player isn't plugged in (`MakeFor`, from the scheduler) uses this computer's copy of the last card's
+preferences (BSA-T06's `briefing-preferences.json`, saved by `loadNews`), as does a card whose file can't be read.
+`Env.Comfort`, if set, comes first. `learn` doesn't import `briefing`, so the learner starts from its own copies of
+the defaults (`learn.DefaultJacketC`, `DefaultHotC`), which a test checks against `DefaultComfort`.
+
 ## Companion: the sync's progress (DB-T15)
 
 Before DB-T15 the player's percentage was the downloads' bytes, so it sat at 100% through the Daily Briefing, which
