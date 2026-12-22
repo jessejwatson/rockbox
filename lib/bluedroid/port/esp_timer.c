@@ -23,6 +23,7 @@ struct esp_timer {
 };
 
 static struct esp_timer *timers;
+static struct esp_timer *running;   /* its callback is being run */
 static struct mutex lock;
 static struct semaphore wake;
 static unsigned int thread_id;
@@ -65,11 +66,17 @@ static void timer_thread(void)
                 due->due += due->period;
             else
                 due->active = false;
+            running = due;
         }
         mutex_unlock(&lock);
 
         if (due)
+        {
             due->cb(due->arg);  /* not under the lock: it may restart it */
+            mutex_lock(&lock);  /* nor touched after: it may be freed */
+            running = NULL;     /* delete() may free it now */
+            mutex_unlock(&lock);
+        }
         else
             semaphore_wait(&wake, wait);
     }
@@ -143,6 +150,15 @@ esp_err_t esp_timer_delete(esp_timer_handle_t t)
         mutex_unlock(&lock);
         return ESP_ERR_INVALID_STATE;
     }
+    /* its callback still running (another thread's stop() and delete()):
+     * wait for it, as ESP-IDF's does, rather than free it under it. From
+     * its own callback it's freed at once: the thread doesn't touch it */
+    while (t == running && thread_self() != thread_id)
+    {
+        mutex_unlock(&lock);
+        sleep(1);
+        mutex_lock(&lock);
+    }
     for (struct esp_timer **p = &timers; *p; p = &(*p)->next)
         if (*p == t)
         {
@@ -174,6 +190,7 @@ const void *qbt_timer_stack(size_t *size)
 int qbt_timer_start(void)
 {
     timers = NULL;
+    running = NULL;
     stopping = false;
     mutex_init(&lock);
     semaphore_init(&wake, 1, 0);

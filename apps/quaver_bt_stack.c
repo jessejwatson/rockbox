@@ -42,6 +42,9 @@
 #define POOL_SIZE   (160 * 1024)
 #define DEVICE_NAME "Quaver"
 #define LOG_PATH    QUAVER_DATA_DIR "/bluetooth/log.txt"
+/* off() waits this long for A2DP's deinit: longer than a page (B-T07's
+ * timeout is 10 s), which it has to wait out if one is in progress */
+#define A2DP_DEINIT_WAIT    (12 * HZ)
 
 static enum quaver_bt_stack_state state = QUAVER_BT_STACK_OFF;
 static size_t peak_after_init;
@@ -126,10 +129,27 @@ void quaver_bt_stack_off(void)
         esp_avrc_tg_deinit();      /* before A2DP, as Bluedroid asks */
         esp_avrc_ct_deinit();
         esp_a2d_source_deinit();
+        /* and wait until it has finished: it may first have a link to
+         * close or a page to wait out. Disabling before that loses its
+         * clean-up (btc_av's state is static: the next on() can't init
+         * A2DP) or runs it in the middle of disable(). ESP-IDF's examples
+         * wait for ESP_A2D_PROF_STATE_EVT too; that event is B-T08's
+         * callback's, so the flag behind it is read here */
+        long until = current_tick + A2DP_DEINIT_WAIT;
+        while (!qbt_a2dp_deinit_done() && TIME_BEFORE(current_tick, until))
+            sleep(HZ / 20);
+        if (!qbt_a2dp_deinit_done())
+        {
+            logf("bt: A2DP deinit unfinished");
+#ifdef SIMULATOR
+            printf("bt: A2DP deinit unfinished\n");
+#endif
+        }
         esp_bluedroid_disable();
     }
     if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_INITIALIZED)
         esp_bluedroid_deinit();
+    qbt_stack_release();        /* its threads are gone: no one's using it */
     qbt_hci_detach();
     qbt_log_file(NULL);
     if (qbt_port_stop())

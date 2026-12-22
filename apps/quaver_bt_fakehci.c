@@ -33,6 +33,10 @@
 #define EVENTS      16      /* answers waiting */
 #define EVENT_MAX   (2 + 255)
 #define STACK_SIZE  (16 * 1024)
+/* nothing answers a page here: Create Connection ends as a real
+ * controller's does when the device isn't there, with Page Timeout, but
+ * sooner than B-T07's 10 s */
+#define PAGE_TIME   (3 * HZ)
 
 struct event { uint16_t len; uint8_t data[1 + EVENT_MAX]; };
 
@@ -47,6 +51,8 @@ static struct fake {
     unsigned int thread;
     volatile bool stopping;
     unsigned long commands;
+    long page_due;              /* a page in progress, if page_addr[6] */
+    uint8_t page_addr[7];
 } f;
 static struct event ring_buf[EVENTS];
 static long fake_stack[STACK_SIZE / sizeof(long)];
@@ -89,6 +95,16 @@ static void command_status(uint16_t opcode, uint8_t status)
 {
     const uint8_t ev[] = { BT_H4_EVENT, 0x0f, 4, status, 1,
                            opcode & 0xff, opcode >> 8 };
+    queue_event(ev, sizeof ev);
+}
+
+/* a page's end: Connection Complete, status 0x04 (Page Timeout) or 0x02
+ * (cancelled: Unknown Connection Identifier) */
+static void page_end(const uint8_t *addr, uint8_t status)
+{
+    uint8_t ev[2 + 1 + 11] = { BT_H4_EVENT, 0x03, 11, status, 0, 0 };
+    memcpy(ev + 6, addr, 6);
+    ev[12] = 1;                 /* ACL */
     queue_event(ev, sizeof ev);
 }
 
@@ -156,7 +172,26 @@ static void fake_thread(void)
 {
     while (!f.stopping)
     {
-        semaphore_wait(&f.ready, TIMEOUT_BLOCK);
+        int wait = TIMEOUT_BLOCK;
+        uint8_t timed_out[6];
+        bool ended = false;
+        mutex_lock(&f.lock);
+        if (f.page_addr[6])
+        {
+            long left = f.page_due - current_tick;
+            if (left <= 0)
+            {
+                memcpy(timed_out, f.page_addr, 6);
+                f.page_addr[6] = 0;
+                ended = true;
+            }
+            else
+                wait = left;
+        }
+        mutex_unlock(&f.lock);
+        if (ended)
+            page_end(timed_out, 0x04);  /* wakes this thread for it */
+        semaphore_wait(&f.ready, wait);
         for (;;)
         {
             struct event e;
@@ -240,8 +275,34 @@ int bt_hci_send(const uint8_t *h4, size_t len)
         return BT_ERR_FORMAT;
     uint16_t opcode = h4[1] | (h4[2] << 8);
     f.commands++;
-    /* Link control (OGF 1) mostly answers with a status: the result would
-     * come later, in its own event, and here never does */
+    /* the rest of link control (OGF 1) answers with a status: the result
+     * would come later, in its own event, and here never does */
+    if (opcode == 0x0405 && h4[3] >= 6)     /* Create Connection */
+    {
+        command_status(opcode, 0);
+        mutex_lock(&f.lock);
+        memcpy(f.page_addr, h4 + 4, 6);
+        f.page_addr[6] = 1;
+        f.page_due = current_tick + PAGE_TIME;
+        mutex_unlock(&f.lock);
+        semaphore_release(&f.ready);    /* the thread times it */
+        return 0;
+    }
+    if (opcode == 0x0408 && h4[3] >= 6)     /* Create Connection Cancel */
+    {
+        uint8_t r[7] = { 0 };
+        memcpy(r + 1, h4 + 4, 6);
+        mutex_lock(&f.lock);
+        bool paging = f.page_addr[6] && !memcmp(f.page_addr, h4 + 4, 6);
+        if (paging)
+            f.page_addr[6] = 0;
+        mutex_unlock(&f.lock);
+        r[0] = paging ? 0 : 0x02;
+        command_complete(opcode, r, sizeof r);
+        if (paging)
+            page_end(h4 + 4, 0x02);
+        return 0;
+    }
     if ((opcode >> 10) == 0x01 && opcode != 0x0402 /* Inquiry Cancel */ &&
         opcode != 0x040b /* Link Key Request Reply */ &&
         opcode != 0x040c /* Link Key Request Negative Reply */)

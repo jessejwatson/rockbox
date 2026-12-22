@@ -57,6 +57,24 @@ int gettimeofday(struct timeval *tv, void *tz)
 }
 #endif
 
+/* btc_av.c's: false from esp_a2d_source_init() until its clean_up() */
+extern bool g_a2dp_on_deinit;
+
+bool qbt_a2dp_deinit_done(void)
+{
+    return g_a2dp_on_deinit;
+}
+
+/* btc_profile_queue.c: the connect queue (A2DP's connects wait in it)
+ * is made at the first connect and only freed by this, which nothing in
+ * ESP-IDF calls */
+extern void btc_queue_release(void);
+
+void qbt_stack_release(void)
+{
+    btc_queue_release();
+}
+
 void esp_fill_random(void *buf, size_t len)
 {
     unsigned char *b = buf;

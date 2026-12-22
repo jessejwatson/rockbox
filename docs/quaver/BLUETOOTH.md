@@ -361,6 +361,14 @@ is the stock `.hcd`.
   policy (BTA's) allows role switch, hold, sniff and park.
 - `quaver_bt_stack_off()` undoes it all, waits for every thread to end, and frees the pool. **Nothing is allocated
   while Bluetooth is off.** If a thread doesn't end, the pool stays allocated rather than be freed under it.
+- A2DP's deinit is asynchronous: with a link up it closes it first, and with a connection being opened it waits for
+  the page to end (up to B-T07's 10 s timeout). `off` waits for it, up to 12 s, before disabling Bluedroid. Disabling
+  first left A2DP's static state behind, so the next `on` couldn't init A2DP, or ran its clean-up in the middle of the
+  disable. Off therefore takes a few seconds when it lands during a reconnect, and about a quarter of a second
+  otherwise.
+- Bluedroid keeps a few allocations across a deinit, as ESP-IDF's heap outlives it. Ours doesn't, so `off` frees them
+  while the pool is still open (`qbt_stack_release()`). One is the profile connect queue: A2DP's connects pass through
+  it, and a stale queue in the next pool broke the second power cycle once the device manager had reconnected.
 - `on` refuses (BUSY) while a database commit holds the memory (B1-T81/T86).
 
 **Storage.** Bluedroid's config and the link keys live in `/.quaver/bluetooth/`, with a log in `log.txt`. The companion
@@ -404,8 +412,13 @@ during streaming are to be measured on the player once a headphone connects.
    stack use.
 
 The fake controller (`apps/quaver_bt_fakehci.c`) answers Bluedroid's init as a BCM4343A1 would (34 commands). It never
-connects, so the sim tests init, GAP, AVRCP and A2DP registration, and on and off. Pairing and streaming need the
-player.
+connects: a page (Create Connection) ends after 3 s with Page Timeout, as a real controller's does with the headphones
+away, and Create Connection Cancel ends it at once. So the sim tests init, GAP, AVRCP and A2DP registration, on and
+off, and off during a reconnect. Pairing and streaming need the player.
+
+The sim frees a thread's context only when its function returns (`firmware/asm/thread-unix.c`). A thread that ends with
+`thread_exit()` leaks one, and once they run out the next thread's context is written over the kernel's thread table.
+Bluetooth threads that can end in the sim should return, as the stack's do.
 
 ## B-T07: devices and reconnect
 
