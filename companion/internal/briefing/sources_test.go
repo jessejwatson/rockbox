@@ -123,6 +123,11 @@ func TestWeather(t *testing.T) {
 	if sec.Items[3].Text != "midday: 21 degrees, partly cloudy, 5% chance of rain." {
 		t.Error(sec.Items[3].Text)
 	}
+	// all 24 hours, for advice (BSA-T01): 14:00 is the first wet one
+	if len(sec.Hours) != 24 || sec.Hours[14].Fields["hour"] != "14:00" || sec.Hours[14].Fields["rain_pct"] != "70" ||
+		sec.Hours[13].Fields["rain_pct"] != "5" || !sec.Hours[14].Time.Equal(time.Date(2026, 12, 18, 14, 0, 0, 0, syd)) {
+		t.Fatalf("%d hours: %+v", len(sec.Hours), sec.Hours)
+	}
 	// "Name, Country" picks the place; the forecast asked for its spot and the day
 	if !strings.Contains(strings.Join(w.asked, " "), "latitude=-32.9300") || !strings.Contains(strings.Join(w.asked, " "), "start_date=2026-12-18") {
 		t.Fatal(w.asked)
