@@ -4747,17 +4747,46 @@ and 90 s cloud, over the whole briefing) does the same.
 **The prompt** (`prompt.go`). The system prompt sets the voice: spoken, no preamble, filler or sign-off fluff,
 and only as long as the information takes. Then come the rules, in capitals so a 3B model keeps them:
 - **Facts are the only source:** no invented, estimated or calculated numbers, times, names or events.
-- **About me is context, not facts:** it's used for relevance and advice, and never reported as news.
-- **Combine across sections:** the weather with events (rain before soccer means a jacket), the commute with the
-  weather when they leave, and clothing from the profile.
+- **About me is context, not facts:** it's used for relevance, and never reported as news.
+- **Advice is worked out for you:** say the advice given, where it belongs (its section id), with its times and
+  numbers; don't invent other advice. (Until BSA-T01 the model was asked to combine sections itself. `phi4-mini`, a
+  3.8B model on a CPU, did that badly, so Go does it now; see *Advice* below.)
 - **Sections:** follow each section's instruction, drop a section with nothing worth saying, honour
   `relevant_only`, and the news modes (headlines, one sentence, or a summary from the item's summary).
 
 The user message is JSON: the day, `made_at`, the place, the profile (About me, name, commute, leave time, work
-hours, clothing rule) and the sections (id, kind, title, instruction, relevant_only, mode, and items with text,
-fields and summary). It never includes URLs, so the model can't read one out. The show notes add the facts' links
+hours, clothing rule), the sections (id, kind, title, instruction, relevant_only, mode, and items with text,
+fields and summary) and the `advice` list (`{section, text}`). It never includes URLs, so the model can't read one out. The show notes add the facts' links
 afterwards. The reply is `{"sections":[{"id","text"}]}`. Only ids from the facts, plus `intro` and `outro`, are
 kept, in the facts' order, with the facts' titles, so the chapters line up.
+
+**Advice** (BSA-T01, `briefing.Advise(f, p, comfort, now) []Advice`, `advice.go`). Each `Advice` is a finished
+spoken sentence, the id of the section it's said with, its kind and its values (`Fields`). Both writers use it: the
+AI writer gets it in the prompt, and the template writer reads each section's advice after its items (and lists it
+in the show notes). The kinds:
+
+| Kind | From | Says |
+|------|------|------|
+| `rain` | the hours | when the chance first reaches `RainPct` (40%), the peak and its hour, and when it drops below again ("for the rest of the day" if it doesn't) |
+| `commute` | `commute_time`, the end of `work_hours` | the temperature and rain chance at the hour they leave, and heading home; a rain jacket at `RainPct`, else a jacket under `JacketBelowC`. Only with a leave time. `commute` is named when it's one word (*by bike*, *on foot*). |
+| `clothing` | the hours from the leave time (else 7am) to 9pm | layers when the coldest and warmest are `LayersSwingC` apart (with a jacket if the coldest is under `JacketBelowC`), else a jacket, else *dress light* from `HotAtC`. The overnight low doesn't count. |
+| `event` | each timed event's hours | rain from `RainPct` (an umbrella), heat from `HotAtC` (water), UV from `UVHighAt` (sunscreen), in one sentence. Not for an event at Zoom, Teams or a link. |
+| `free` | the first timed event | *You're free until 11am* when it starts at 10am or later, unless the briefing is made after 10 that morning |
+| `clash` | consecutive timed events | one that runs straight into the next, or overlaps it |
+| `sunset` | the weather's `sunset` | an event starting from 3 hours before sunset to an hour after that ends after it |
+
+`Comfort` holds the thresholds: `JacketBelowC` 18, `LayersSwingC` 10, `HotAtC` 30, `UVHighAt` 6 and `RainPct` 40
+(`DefaultComfort`; a zero field is its default). It comes in `Options.Comfort`, zero for now; the BL clothing
+question will fill it from learning. A temperature in the profile's clothing text (*a jacket if under 15*) wins over
+`JacketBelowC`. Hours and events already past are left out when the briefing is for today, and all-day events are
+ignored.
+
+The weather source now fetches all 24 hours into `Section.Hours` as well as the six key hours in `Items`. The hours
+are only for `Advise`: they aren't in the prompt (the advice is) or said. Facts without `Hours` (older ones, the
+sample) use the items, and an event or leave time between them takes the hour before, up to 3 hours.
+
+The advice's text and fields are added to the fact check's sources (`factTexts`), so its numbers ("13 degrees at
+7am", worked out from hours the model never saw) are facts, not "calculated".
 
 **Article summaries.** Each item with `Detail` in a `summary`-mode section gets its own call, with a summary
 prompt and 200 tokens, up to `max_articles` per briefing (3 local, 8 cloud). Each summary is fact-checked against

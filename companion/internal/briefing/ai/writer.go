@@ -83,11 +83,12 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	if err := ctx.Err(); err != nil {
 		return briefing.Script{}, fmt.Errorf("%s timed out summarising articles: %w", prov.Name(), err)
 	}
-	src := NewSources(factTexts(f, p, summaries), p.About)
+	advice := briefing.Advise(f, p, o.Comfort, now)
+	src := NewSources(factTexts(f, p, advice, summaries), p.About)
 
 	req := Request{
 		System:    systemPrompt,
-		User:      userPrompt(f, p, now, maxWords, summaries),
+		User:      userPrompt(f, p, advice, now, maxWords, summaries),
 		Schema:    scriptSchema,
 		MaxTokens: maxWords*3 + 300, // words → tokens, plus the JSON around them
 	}

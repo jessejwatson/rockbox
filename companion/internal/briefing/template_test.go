@@ -43,9 +43,12 @@ func TestTemplateWriter(t *testing.T) {
 	}
 	want := map[string]string{
 		IntroID:   "Good evening, Jesse. Here's your briefing for tomorrow, Friday 18 December.",
-		"weather": "Weather for tomorrow. In Newcastle: light rain, 15 to 26 degrees. Chance of rain up to 70% around 2pm. Wind up to 25 km/h. UV index up to 9. Rain is likely at 3pm.",
+		"weather": "Weather for tomorrow. In Newcastle: light rain, 15 to 26 degrees. Chance of rain up to 70% around 2pm. Wind up to 25 km/h. UV index up to 9. Rain is likely from 2pm, 70% chance, easing by 6pm.",
 		"calendar": "Your day. You have 7 events tomorrow. All day: Conference. All day: Sam's birthday. 8am to 8:15am: Stand-up. " +
-			"9:30am to 10am: Dentist, at Hunter St, Newcastle. 4pm to 5pm: Monthly review (moved). 5pm to 5:30pm: Every second day. 11pm to 11:30pm: London call.",
+			"9:30am to 10am: Dentist, at Hunter St, Newcastle. 4pm to 5pm: Monthly review (moved). 5pm to 5:30pm: Every second day. 11pm to 11:30pm: London call. " +
+			"Monthly review (moved) runs straight into Every second day at 5pm. " +
+			"Monthly review (moved) at 4pm: 70% chance of rain and UV index 6, so take an umbrella and sunscreen. " +
+			"Every second day at 5pm: 70% chance of rain, so take an umbrella.",
 		"news": "Local news. Bridge reopens after repairs. The Stockton bridge reopened on Thursday after three months of repairs costing $12 million. " +
 			"Council said the new deck would last fifty years, and cyclists get a wider lane. Traffic was heavy in the morning but cleared by nine. " +
 			"Knights win the final. A sport story. Rugby league.",

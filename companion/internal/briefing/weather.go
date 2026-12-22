@@ -24,6 +24,7 @@ import (
 // max_c, min_c, rain_max_pct, rain_mm, wind_max_kmh, uv_max, sunrise,
 // sunset (HH:MM), wettest_hour (HH:MM, when rain_max_pct is reached).
 // Each hour's: hour (HH:MM), temp_c, rain_pct, wind_kmh, uv, summary.
+// Section.Hours has all 24 hours, the same way, for advice.
 type Weather struct{}
 
 // WeatherHours are the hours the weather section lists.
@@ -105,17 +106,23 @@ func (Weather) Fetch(ctx context.Context, sc SectionConfig, env *Env, covers tim
 	text += fmt.Sprintf(" Wind up to %s km/h. UV index up to %s.", f["wind_max_kmh"], f["uv_max"])
 	start := covers
 	sec.Items = append(sec.Items, Item{Text: text, Time: start, End: start.AddDate(0, 0, 1), Fields: f})
-	for _, h := range WeatherHours {
-		i, ok := byHour[h]
-		if !ok {
-			continue
-		}
+	hourItem := func(h, i int) Item {
 		hf := map[string]string{"hour": fmt.Sprintf("%02d:00", h), "temp_c": num(at(fc.Hourly.Temp, i)),
 			"rain_pct": num(at(fc.Hourly.Rain, i)), "wind_kmh": num(at(fc.Hourly.Wind, i)), "uv": num(at(fc.Hourly.UV, i)),
 			"summary": WeatherWords(at(fc.Hourly.Code, i))}
 		t := time.Date(covers.Year(), covers.Month(), covers.Day(), h, 0, 0, 0, covers.Location())
-		sec.Items = append(sec.Items, Item{Time: t, Fields: hf,
-			Text: fmt.Sprintf("%s: %s degrees, %s, %s%% chance of rain.", spokenTime(t.Format("2006-01-02T15:04")), hf["temp_c"], hf["summary"], hf["rain_pct"])})
+		return Item{Time: t, Fields: hf,
+			Text: fmt.Sprintf("%s: %s degrees, %s, %s%% chance of rain.", spokenTime(t.Format("2006-01-02T15:04")), hf["temp_c"], hf["summary"], hf["rain_pct"])}
+	}
+	for _, h := range WeatherHours {
+		if i, ok := byHour[h]; ok {
+			sec.Items = append(sec.Items, hourItem(h, i))
+		}
+	}
+	for h := 0; h < 24; h++ {
+		if i, ok := byHour[h]; ok {
+			sec.Hours = append(sec.Hours, hourItem(h, i))
+		}
 	}
 	return sec, nil
 }

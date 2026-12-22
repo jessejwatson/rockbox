@@ -11,8 +11,9 @@ import (
 
 // TemplateWriter writes a plain script from the facts, without AI: always
 // available, and what the AI writer falls back to. It says each item's
-// Text (an empty new-on-card section is left out); it ignores Instruction and RelevantOnly (the AI writer's), and
-// for a summary it reads the article's first sentences.
+// Text (an empty new-on-card section is left out), then the section's
+// advice (Advise); it ignores Instruction and RelevantOnly (the AI
+// writer's), and for a summary it reads the article's first sentences.
 type TemplateWriter struct{}
 
 // SummarySentences are how many of an article's sentences the template
@@ -39,13 +40,20 @@ func (TemplateWriter) Write(ctx context.Context, f Facts, p Profile, o Options) 
 	intro := fmt.Sprintf("%s. Here's your briefing for %s, %s.", hello, day, f.Covers.Format("Monday 2 January"))
 	s.Sections = append(s.Sections, ScriptSection{ID: IntroID, Title: "Introduction", Text: intro})
 	fmt.Fprintf(&notes, "Briefing for %s\n", f.Covers.Format("Monday 2 January 2006"))
+	advice := map[string][]string{}
+	for _, a := range Advise(f, p, o.Comfort, now) {
+		advice[a.Section] = append(advice[a.Section], a.Text)
+	}
 	for _, sec := range f.Sections {
 		if sec.Kind == KindNewOnCard && len(sec.Items) == 0 {
 			continue // nothing new: not worth a chapter
 		}
 		text := sectionText(sec, day)
-		s.Sections = append(s.Sections, ScriptSection{ID: sec.ID, Title: sec.Title, Text: text})
+		if a := advice[sec.ID]; len(a) > 0 {
+			text += " " + strings.Join(a, " ")
+		}
 		fmt.Fprintf(&notes, "\n%s\n", sec.Title)
+		s.Sections = append(s.Sections, ScriptSection{ID: sec.ID, Title: sec.Title, Text: text})
 		if len(sec.Items) == 0 {
 			fmt.Fprintf(&notes, "- %s\n", text)
 		}
@@ -58,6 +66,9 @@ func (TemplateWriter) Write(ctx context.Context, f Facts, p Profile, o Options) 
 				line += " " + it.URL
 			}
 			fmt.Fprintf(&notes, "- %s\n", line)
+		}
+		for _, a := range advice[sec.ID] {
+			fmt.Fprintf(&notes, "- %s\n", a)
 		}
 	}
 	s.Sections = append(s.Sections, ScriptSection{ID: OutroID, Title: "That's all", Text: "That's your briefing. Have a good " + f.Covers.Format("Monday") + "."})
@@ -84,17 +95,7 @@ func sectionText(sec Section, day string) string {
 	}
 	switch sec.Kind {
 	case KindWeather:
-		b.WriteString(sec.Items[0].Text)
-		// the hours with rain likely, if any
-		var wet []string
-		for _, it := range sec.Items[1:] {
-			if r := it.Fields["rain_pct"]; r != "" && atoiOr(r) >= 50 {
-				wet = append(wet, Spoken(it.Time))
-			}
-		}
-		if len(wet) > 0 {
-			b.WriteString(" Rain is likely at " + list(wet) + ".")
-		}
+		b.WriteString(sec.Items[0].Text) // when rain is likely is advice
 	case KindCalendar:
 		n := len(sec.Items)
 		if n == 1 {
@@ -176,15 +177,4 @@ func list(xs []string) string {
 		return xs[0]
 	}
 	return strings.Join(xs[:len(xs)-1], ", ") + " and " + xs[len(xs)-1]
-}
-
-func atoiOr(s string) int {
-	n := 0
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			break
-		}
-		n = n*10 + int(c-'0')
-	}
-	return n
 }

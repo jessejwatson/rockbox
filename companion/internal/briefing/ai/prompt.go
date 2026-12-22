@@ -20,9 +20,9 @@ Sound like a sharp, friendly person briefing them in person: plain spoken Englis
 
 FACTS ARE THE ONLY SOURCE. Every time, temperature, percentage, number, place, person and event you mention must come from the facts you're given, written the same way or as the same value (15:00 may be said "3 pm"; 24.6 °C may be said "25 degrees"). Never invent, estimate or calculate new numbers or times, and never add events, names or news that aren't in the facts. If something isn't in the facts, don't say it.
 
-ABOUT ME IS CONTEXT, NOT FACTS. Use it to decide what matters to them and to give advice (what to wear, what to bring, when to leave). Never report anything from About me as if it were happening today.
+ABOUT ME IS CONTEXT, NOT FACTS. Use it to decide what matters to them. Never report anything from About me as if it were happening today.
 
-COMBINE across sections, which is what makes this better than a list. Examples: rain at 3 pm and soccer at 4 pm means "take a jacket or umbrella to soccer"; a hot afternoon and an outdoor event means "take water"; their commute plus the weather when they leave means "it'll be wet for your ride in". Put the advice where it's most useful, usually with the event it's about. Follow the clothing and commute preferences in the profile.
+ADVICE IS WORKED OUT FOR YOU. The "advice" list has the conclusions drawn across sections: when rain is likely, the weather when they leave and head home, what to wear, rain or heat during an event, free time, clashing events, dark before an evening event. Say the advice given, where it belongs: in the section its "section" id names, usually next to the item it's about. Keep its times and numbers exactly. Don't invent other advice, and don't work out your own from the facts.
 
 SECTIONS. Write one entry per section you keep, using its id. Follow each section's instruction exactly; it overrides these defaults. Leave out a section with nothing worth saying (no events, no relevant news) rather than saying "nothing to report", unless its instruction asks for it. When relevant_only is true, keep only items that matter to this person given About me, and leave the section out if none do. News modes: "headlines" means the headline only; "one-sentence" means the headline in one sentence; "summary" means two or three sentences from the item's summary. Don't repeat the section's title as its first words; the chapter already has it.
 
@@ -77,6 +77,12 @@ type promptSection struct {
 	Items        []promptItem `json:"items"`
 }
 
+// promptAdvice is one piece of advice as the model sees it.
+type promptAdvice struct {
+	Section string `json:"section"`
+	Text    string `json:"text"`
+}
+
 type promptProfile struct {
 	Name        string `json:"name,omitempty"`
 	About       string `json:"about_me,omitempty"`
@@ -86,9 +92,10 @@ type promptProfile struct {
 	Clothing    string `json:"clothing_advice,omitempty"`
 }
 
-// userPrompt is the facts, profile and limits for one briefing. summaries
-// are the article summaries by section id and item index.
-func userPrompt(f briefing.Facts, p briefing.Profile, now time.Time, maxWords int, summaries map[string]map[int]string) string {
+// userPrompt is the facts, profile, advice and limits for one briefing.
+// summaries are the article summaries by section id and item index.
+// Section.Hours stay out: the advice is what the model needs of them.
+func userPrompt(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, now time.Time, maxWords int, summaries map[string]map[int]string) string {
 	loc := now.Location()
 	if l, err := time.LoadLocation(f.Location); err == nil && f.Location != "" {
 		loc = l
@@ -106,6 +113,10 @@ func userPrompt(f briefing.Facts, p briefing.Profile, now time.Time, maxWords in
 		}
 		secs = append(secs, ps)
 	}
+	adv := []promptAdvice{}
+	for _, a := range advice {
+		adv = append(adv, promptAdvice{a.Section, a.Text})
+	}
 	day := briefing.DayName(f.Covers, now)
 	in := map[string]any{
 		"briefing_for": fmt.Sprintf("%s, %s", day, f.Covers.Format("Monday 2 January")),
@@ -113,6 +124,7 @@ func userPrompt(f briefing.Facts, p briefing.Profile, now time.Time, maxWords in
 		"place":        f.Place,
 		"profile":      promptProfile{p.Name, p.About, p.Commute, p.CommuteTime, p.WorkHours, p.Clothing},
 		"sections":     secs,
+		"advice":       adv,
 	}
 	b, _ := json.MarshalIndent(in, "", " ")
 	return fmt.Sprintf("Write the briefing from these facts. At most %d words in all; fewer is better when there's less to say.\n\n%s", maxWords, b)
@@ -169,7 +181,9 @@ func clip(s string, n int) string {
 }
 
 // factTexts is every string the script may draw on, for the fact check.
-func factTexts(f briefing.Facts, p briefing.Profile, summaries map[string]map[int]string) []string {
+// The advice's text and fields count: its numbers are worked out from the
+// facts (Advise), so saying them isn't "calculated".
+func factTexts(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, summaries map[string]map[int]string) []string {
 	out := []string{f.Place, f.Location, p.Name, p.Commute, p.CommuteTime, p.WorkHours, p.Clothing,
 		f.Covers.Format("Monday 2 January 2006")}
 	for _, s := range f.Sections {
@@ -192,6 +206,17 @@ func factTexts(f briefing.Facts, p briefing.Profile, summaries map[string]map[in
 		}
 		for _, sum := range summaries[s.ID] {
 			out = append(out, sum)
+		}
+	}
+	for _, a := range advice {
+		out = append(out, a.Text)
+		keys := make([]string, 0, len(a.Fields))
+		for k := range a.Fields {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			out = append(out, a.Fields[k])
 		}
 	}
 	return out
