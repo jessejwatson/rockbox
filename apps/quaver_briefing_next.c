@@ -41,6 +41,13 @@
  * gone. Podcasts doesn't list the show (apps/quaver_podcasts.c), and the
  * briefing has its own speed (QUAVER_SPEED_BRIEFING).
  *
+ * BSA-T04: the briefing log (apps/quaver_briefing_log.c) gets each track
+ * finish and action update from here, and asks which tracks are this
+ * session's list (quaver_briefing_next_listed()): from the briefing's end
+ * until something else plays, the playlist changes (replaced, even with
+ * the current track kept, or added to) or playback stops, whatever the
+ * list's kind.
+ *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 2
@@ -69,6 +76,7 @@
 #include "filetypes.h"
 #include "root_menu.h"
 #include "quaver.h"
+#include "quaver_briefing_log.h"
 
 #define NEXT_FILE       "/.quaver/briefing-next.m3u8"
 #define BRIEFING_FOLDER "/Podcasts/" QUAVER_BRIEFING_SHOW
@@ -88,6 +96,8 @@ static long seek_seen;
 static uint32_t list_crc[MAX_TRACKS];
 static volatile int list_count;
 static volatile int list_kind = -1;
+/* BSA-T04: the list is this session's (any kind, -1 too) */
+static volatile bool list_active;
 
 static char line[MAX_PATH + 16];
 
@@ -100,6 +110,7 @@ bool quaver_is_briefing(const char *path)
 /* audio thread: any track finishing (quaver.c) */
 void quaver_briefing_track_finish(const struct track_event *ev)
 {
+    quaver_briefing_log_finish(ev);     /* BSA-T04 */
     if (ev->id3 && (ev->flags & TEF_AUTO_SKIP) && !(ev->flags & TEF_REWIND) &&
         quaver_is_briefing(ev->id3->path))
         briefing_ended = true;
@@ -120,7 +131,7 @@ static uint32_t crc_nocase(const char *path)
 
 static bool in_list(const char *path)
 {
-    if (list_kind < 0 || !path)
+    if (!list_active || !path)
         return false;
     uint32_t crc = crc_nocase(quaver_path_unvolumed(path)); /* SM-T09 */
     for (int i = 0; i < list_count; i++)
@@ -134,7 +145,7 @@ static bool in_list(const char *path)
  * Audio thread and UI. */
 int quaver_speed_kind_of(const char *path)
 {
-    if (in_list(path))
+    if (list_kind >= 0 && in_list(path))
         return list_kind;
     if (quaver_is_briefing(path))
         return QUAVER_SPEED_BRIEFING;
@@ -168,6 +179,7 @@ static bool play_next(void)
     long start = 0;
     bool first_line = true, made = false;
     list_kind = -1;     /* by folder until the new list is in place */
+    list_active = false;
     list_count = 0;
 
     while (n < MAX_TRACKS && read_line(fd, line, sizeof(line)) > 0)
@@ -204,6 +216,7 @@ static bool play_next(void)
     playlist_sync(NULL);
     list_count = n;
     list_kind = kind;
+    list_active = true;
     playlist_start(0, start, 0);
     return true;
 }
@@ -224,16 +237,24 @@ bool quaver_briefing_continue(void)
 }
 
 /* UI thread, at each action update (quaver.c) */
+bool quaver_briefing_next_listed(const char *path)
+{
+    return in_list(path);
+}
+
 void quaver_briefing_tick(void)
 {
-    if (list_kind >= 0)
+    quaver_briefing_log_tick();         /* BSA-T04, before the list ends */
+    if (list_active)
     {
         /* the kind stays with the file's playlist: something else playing
-         * ends it */
+         * ends it; BSA-T04: and the session, as does playback stopping */
         const struct mp3entry *id3 = audio_status() ? audio_current_track() : NULL;
-        if (id3 && id3->path[0] && !in_list(id3->path))
+        if (!audio_status() || playlist_amount() != list_count ||
+            (id3 && id3->path[0] && !in_list(id3->path)))
         {
             list_kind = -1;
+            list_active = false;
             list_count = 0;
         }
     }

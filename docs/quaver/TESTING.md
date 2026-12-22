@@ -63,3 +63,22 @@ Build the simulator first ([BUILDING.md](BUILDING.md#4-simulator)). In it:
    speed 1.5x to its end: the first song in the list plays next, at the
    music's speed (1x), not the podcast's. With `quaver briefing after none`, the list goes at the
    next sync, and nothing plays after the briefing.
+8. **The briefing log (BSA-T04).** Remove `.quaver/briefing-log.txt` and `.quaver/podcasts.state` from `simdisk/`. To have an
+   after-briefing playlist, put a `.quaver/briefing-next.m3u8` listing three songs already in `simdisk/Music/`. Play the
+   briefing from Home's *Daily Briefing*, then check `simdisk/.quaver/briefing-log.txt`, which starts with
+   `# quaver briefing log 1`. The format is DESIGN.md's *Player: the briefing log*.
+   - **Next 4 s into *Introduction***: `chapter … 0 <about 4000> 6699 skip`.
+   - **Prev twice in *The weather*** (once to restart it, then within 3 s): `chapter … 1 … back`, and nothing for the
+     restart. Let *Introduction* play into *The weather*: `chapter … 0 6699 6699 end`.
+   - **Next through the chapters**: a `skip` line each, with a few hundred ms heard. Let the last chapters play out: `end`
+     lines, and the playlist's first song plays.
+   - **Next on the first song**: `track /Music/… <played> <length> skip`. Fast-forward the second to near its end and let
+     it play out: `track … end`.
+   - **Pause the third, then Music → *Shuffle All***: the session ends, even though the song plays on. Next: `track … stop`
+     for it. Shuffle's songs, even ones that were on the list, write nothing.
+   - **Another show's episode with chapters** (a copy of the briefing's `.mp3` and `.chapters` in `/Podcasts/Other Show/`):
+     skipping its chapters writes nothing.
+   - **Something else started during the briefing**: `chapter … stop` for the chapter playing. **Switching off** (closing
+     the simulator's window, or `pkill -TERM rockboxui`, which shuts it down cleanly) during the briefing does the same.
+   - **The cap**: fill the file to just under 64 KiB (old lines), then play. It drops to about 32 KiB, starting with the
+     header and then a whole line, and keeps the newest lines.

@@ -4088,6 +4088,86 @@ send speeds (`/.quaver/pending-settings.cfg` has none), so it's firmware only.
 the path is a static buffer, and the folder is read only from the UI thread (Home's menu and OK).
 
 
+## Player: the briefing log (BSA-T04)
+
+The player records what the user does with the Daily Briefing's chapters and with the after-briefing playlist, so the
+companion can learn from it (BSA-T05 reads the file). The user allowed learning **only** from those two. Nothing else
+that plays is looked at or written, and stock's `/.rockbox/playback.log` is neither read nor changed.
+
+**The file (contract with the companion):** `/.quaver/briefing-log.txt`.
+- UTF-8 text. Lines end with `\n`, and fields are separated by a tab. Names and paths have any tab or line end replaced
+  by a space.
+- Lines starting with `#` are comments. The first line is `# quaver briefing log 1`; the number is the format's version.
+- The player creates the file on its first write. It also writes the header again when it finds the file empty, which
+  is how the companion empties it after reading (truncate it, or delete it).
+- The player only appends. Readers should skip lines of an unknown kind or with too few fields.
+- `<ts>` is Unix time in seconds, from the player's clock, which the companion sets at each sync.
+- Times and lengths are milliseconds of the audio. At 1.5x, a minute of listening is 90,000 ms.
+
+| Kind | Fields after the kind | Written when |
+| --- | --- | --- |
+| `chapter` | `<ts>` `<episode file name>` `<chapter index>` `<listened ms>` `<chapter length ms>` `<reason>` | A chapter of an episode in `/Podcasts/Daily Briefing/` is left |
+| `track` | `<ts>` `<card path>` `<played ms>` `<length ms>` `<reason>` | A track of the after-briefing playlist (`/.quaver/briefing-next.m3u8`) is left, in that session |
+| `clothing` | `<ts>` `<YYYY-MM-DD>` `<too-warm\|right\|too-cold>` | Reserved for the BL clothing question's task, which writes it; not written yet |
+
+Examples:
+```
+# quaver briefing log 1
+chapter	1797974867	2026-12-17 Daily Briefing.mp3	0	3073	6699	skip
+chapter	1797974884	2026-12-17 Daily Briefing.mp3	0	6699	6699	end
+track	1797975474	/Music/Aurora Lane/First Light (2015)/01-01 Dawn.mp3	3096	199534	skip
+```
+
+**Chapters:**
+- **The episode file name** is the name alone, e.g. `2026-12-17 Daily Briefing.mp3`.
+- **The index** counts from 0, in the episode's `.chapters` order. An episode without chapters is one chapter, 0, as
+  long as the episode.
+- **Listened ms** is the audio heard in that chapter while playing: seeks, fast-forward and pauses don't count. It is
+  at most the chapter's length. A chapter heard twice (after going back to it) gets a line each time.
+- **The chapter's length** is the next chapter's start minus its own, or the episode's end minus its start for the
+  last.
+- **The reason**, how the chapter was left:
+  - `end`: it played into the next chapter, or to the episode's end.
+  - `skip`: a forward seek (Next, the Chapters list, a held fast-forward), or Next at the last chapter that moved on to
+    another track.
+  - `back`: a backward seek out of it (Prev within 3 s of its start, the Chapters list, a rewind). Prev that restarts
+    the chapter it's in isn't leaving it, so it writes nothing.
+  - `stop`: the episode stopped while in this chapter, something else was started, or the player was switched off.
+    Pausing alone writes nothing; the chapter goes on when it resumes.
+
+**Tracks:**
+- **The path** is the card path, as in the `.m3u8` (`/Music/...`).
+- **Played ms** is counted as a chapter's listened ms.
+- **The reason:**
+  - `end`: it played out (on to the next track, or the list's end).
+  - `skip`: the next track started within 3 s and is one of the list's too (Next, Prev, a pick in the playlist).
+  - `stop`: anything else (stopped, something else started, switched off).
+- **The session** runs from the briefing's end, when the list starts, until any of these:
+  - something not in the list plays;
+  - the playlist changes (replaced, even with the current track kept, or added to);
+  - playback stops.
+  After that, those tracks are ordinary music again and write nothing. The track playing as the session ends still
+  gets its line when it's left.
+
+**The cap:** at most 64 KiB. Before a line would take the file past that, the older half is dropped, from the next
+line's start, and the header is written again. Readers see the newest lines.
+
+**How the player does it** (`apps/quaver_briefing_log.c`, `apps/quaver_briefing_log.h`):
+- **No new hooks in `quaver.c`.** `quaver_briefing_next.c`'s action update and track finish call the log's.
+- **Chapters:** at each action update, the UI thread follows the chapter playing and counts forward movement of
+  `elapsed` while playing. A step of more than 2 s isn't listening.
+  - `quaver_chapters.c` tells the log of each chapter seek it makes, with where from and to, and of Next at the last
+    chapter. So a skip is told from a chapter played to its end.
+  - Until `elapsed` catches up with a seek (it lags, then jumps), the seek's target is taken as the position.
+- **Leaving an episode or a track** is its track-finish event, in the audio thread, as for podcasts' saved positions.
+  That event comes for a stop, a skip, the end and power off; the end has `TEF_AUTO_SKIP`.
+  - A track line is written as `stop`. If the next track change is listed and within 3 s, its `stop` is overwritten in
+    place with `skip`.
+  - After a skip, the next track is current before the last one's finish comes, so the log keeps the one before too.
+- **The session** is `quaver_briefing_next.c`'s: `quaver_briefing_next_listed()`. Its list's speed kind (DB-T10) now
+  ends with the session.
+- **Memory:** nothing is allocated; the buffers are static. Writes from the two threads take a mutex.
+
 ## Player: Sleep & Focus Sounds (SFS-T01)
 
 Sounds that loop for as long as you want, from Home's hidden part, with a timer that fades them out. The player side
