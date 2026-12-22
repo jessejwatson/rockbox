@@ -4094,10 +4094,12 @@ The player records what the user does with the Daily Briefing's chapters and wit
 companion can learn from it (BSA-T05 reads the file). The user allowed learning **only** from those two. Nothing else
 that plays is looked at or written, and stock's `/.rockbox/playback.log` is neither read nor changed.
 
-**The contract, as fixed by Michael for the companion's reader (BSA-T05), word for word:**
+**The contract, as fixed by Michael for the companion's reader (BSA-T05), word for word, with the time amended as
+he decided:**
 
 > File /.quaver/briefing-log.txt, UTF-8, one event per line, fields separated by a single TAB, "\n" line ends. "#" lines
-> are comments; line 1 "# quaver briefing log 1". Times are unix seconds (UTC integer); durations are integer ms.
+> are comments; line 1 "# quaver briefing log 1". Times are local wall-clock seconds (integer), the same as the core
+> play log; durations are integer ms.
 >
 > ```
 > chapter	<unix ts>	<episode file name, no folder>	<chapter index, 0-based>	<listened ms>	<chapter length ms>	<end|skip|back|stop>
@@ -4115,10 +4117,10 @@ that plays is looked at or written, and stock's `/.rockbox/playback.log` is neit
 >
 > The ts is when the line is written. Cap at ~64 KiB by dropping the oldest half; after a cut, rewrite the header line.
 
-**The ts on the player (open question, raised with Michael and Kevin):** the player has no time zone. Its clock holds
-local wall-clock time, as for stock's play log, so the ts it writes is local wall-clock seconds (`mktime()` of the
-clock), not UTC. The companion converts it as it does the play log's (`scrobble.Time(ts, false, now)`) unless it's
-decided otherwise.
+**The ts:** local wall-clock seconds, the same as the core play log (`/.rockbox/playback.log`). The player has no time
+zone: its clock holds local time, and the ts is `mktime()` of it, i.e. the local date and time counted as if they were
+UTC. The companion converts it as it does the play log's: `scrobble.Time(ts, false, now)` shifts it by the computer's
+zone offset. (Michael's first text said UTC; changed to this because the player can't know its offset.)
 
 **The details below** say exactly what the player writes, within that contract.
 
