@@ -427,3 +427,54 @@ func TestKidsSounds(t *testing.T) {
 		t.Fatalf("%+v", s.Allowed)
 	}
 }
+
+// SM-T10: the mixes saved on the card, one by one or all at once; this
+// computer has none of its own.
+func TestKidsMixes(t *testing.T) {
+	t.Setenv("QUAVER_CACHE_DIR", t.TempDir())
+	m, f := newKidsModel(t)
+	os.MkdirAll(filepath.Join(f.card, ".quaver"), 0o755)
+	os.WriteFile(filepath.Join(f.card, ".quaver", kids.MixesFile),
+		[]byte("# Quaver mixes\nRainy Cabin|01 Fire.flac:60\nNight Train|01 Fire.flac:20\n"), 0o644)
+	kidsRow(t, m, "Mixes")
+	contains(t, plain(m.View()), "Allowed sounds", "Mixes")
+	bpress(t, m, "enter")
+	v := plain(m.View())
+	contains(t, v, "0 allowed of 2", "[ ] All mixes  also those saved later", "[ ] Night Train", "[ ] Rainy Cabin")
+	at := func(name string) {
+		t.Helper()
+		p := m.top().(*tickPicker)
+		for i, it := range p.shown() {
+			if it.name == name {
+				p.cursor = i
+				return
+			}
+		}
+		t.Fatalf("no %q in the list", name)
+	}
+	at("Rainy Cabin")
+	bpress(t, m, "space")
+	if s := loadKids(t); !s.Allows(kids.Mix, "Rainy Cabin") || len(s.Allowed) != 1 {
+		t.Fatalf("%+v", s.Allowed)
+	}
+	at("All mixes")
+	bpress(t, m, "space")
+	contains(t, plain(m.View()), "[x] All mixes", "[x] Night Train", "2 allowed of 2")
+	bpress(t, m, "esc")
+	contains(t, plain(m.View()), "all mixes, also those saved later")
+	if r := runSync(t, f); r != "" {
+		t.Fatal(r)
+	}
+	if b, err := os.ReadFile(kids.CfgPath(f.card)); err != nil || !strings.Contains(string(b), "\nallow mixes\n") {
+		t.Fatalf("kids.cfg: %v\n%s", err, b)
+	}
+	// all but one: the other by name
+	kidsRow(t, m, "Mixes")
+	bpress(t, m, "enter")
+	at("Night Train")
+	bpress(t, m, "space")
+	contains(t, plain(m.View()), "[ ] All mixes", "[x] Rainy Cabin", "[ ] Night Train")
+	if s := loadKids(t); s.AllowsMix("Night Train") || !s.Allows(kids.Mix, "Rainy Cabin") {
+		t.Fatalf("%+v", s.Allowed)
+	}
+}

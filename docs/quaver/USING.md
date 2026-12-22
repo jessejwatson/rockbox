@@ -1802,8 +1802,8 @@ is saved as you make it, and the player gets it at the next sync.
 - **Allowed sounds:** *Sounds* lists the sounds on the card and those this
   computer could put there (see "Sounds"). *All sounds* also allows the ones
   added later; untick one sound, and the others stay allowed one by one.
-- **Mixes** aren't on this screen yet: allow them with `quaver kids allow mix` (or `allow mixes`), or on the player
-  with hold OK on a mix. Those allowed elsewhere are kept here and synced.
+- **Mixes** (under *Allowed sounds*) lists the Sound Mixes saved on the card: they're made on the player, so plug it
+  in to see them. *All mixes* also allows those saved later; untick one mix, and the others stay allowed one by one.
 - **PIN:** *Set PIN* (or *Change PIN*) asks for it twice, and doesn't show it.
   Without a PIN, Kids Mode can't be turned on.
 - **Limits:** space turns each one on or off, ←/→ change it, and enter lets you
