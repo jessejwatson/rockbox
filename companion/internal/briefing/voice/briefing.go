@@ -72,8 +72,8 @@ type Speaker struct {
 
 var _ briefing.Voice = (*Speaker)(nil)
 
-// Speak writes text, spoken, to a WAV file in Dir (voiceID "" for the
-// choice's voice).
+// Speak writes text, spoken (made Speakable first), to a WAV file in Dir
+// (voiceID "" for the choice's voice).
 func (s *Speaker) Speak(ctx context.Context, text, voiceID string) (string, time.Duration, error) {
 	if voiceID == "" {
 		voiceID = s.Choice.Voice
@@ -83,7 +83,7 @@ func (s *Speaker) Speak(ctx context.Context, text, voiceID string) (string, time
 		return "", 0, err
 	}
 	f.Close()
-	if err := s.Choice.Engine.Speak(ctx, strings.TrimSpace(text), voiceID, s.Choice.Rate, f.Name()); err != nil {
+	if err := s.Choice.Engine.Speak(ctx, strings.TrimSpace(Speakable(text)), voiceID, s.Choice.Rate, f.Name()); err != nil {
 		os.Remove(f.Name())
 		return "", 0, err
 	}
@@ -96,7 +96,8 @@ func (s *Speaker) Speak(ctx context.Context, text, voiceID string) (string, time
 }
 
 // Sections are the script's parts to speak, each titled (its id if the
-// writer gave no title).
+// writer gave no title), their text made Speakable for every voice, local
+// or cloud (the show notes, sc.Notes, are left as written).
 func Sections(s briefing.Script) []Section {
 	var out []Section
 	for _, sec := range s.Sections {
@@ -104,7 +105,7 @@ func Sections(s briefing.Script) []Section {
 		if t == "" {
 			t = sec.ID
 		}
-		out = append(out, Section{Title: t, Text: sec.Text})
+		out = append(out, Section{Title: t, Text: Speakable(sec.Text)})
 	}
 	return out
 }
