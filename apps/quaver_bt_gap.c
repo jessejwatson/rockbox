@@ -16,9 +16,8 @@
  * Just Works comes to the app (B-T07's change in btc_dm.c) so the manager
  * can refuse a pairing nobody asked for. A legacy PIN request (headphones
  * from before 2.1) is answered "0000", for the pairing the user started.
- *
- * Until B-T08 (Angela's A2DP) lands, A2DP's connect, disconnect and its
- * connection-state callback are here too (one #if section, marked).
+ * A2DP's connect, disconnect and connection state are B-T08's
+ * (apps/quaver_bt_av.c), which calls quaver_bt_devices_a2dp_state().
  */
 
 #include <string.h>
@@ -32,7 +31,6 @@
 
 #include "esp_bt_defs.h"
 #include "esp_gap_bt_api.h"
-#include "esp_a2dp_api.h"
 
 #define PAGE_TIMEOUT_SLOTS  16000   /* 0.625 ms each: 10 s */
 #define INQUIRY_LEN         8       /* 1.28 s each: 10.24 s */
@@ -260,7 +258,7 @@ static void gap_cb(esp_bt_gap_cb_event_t event, esp_bt_gap_cb_param_t *param)
     }
 }
 
-/* A2DP's connection changes (from B-T08's callback, or the stopgap's) */
+/* A2DP's connection changes (from B-T08's callback, apps/quaver_bt_av.c) */
 void quaver_bt_devices_a2dp_state(const uint8_t *addr, bool connected)
 {
     if (!started)
@@ -358,33 +356,6 @@ static const struct quaver_bt_gap_ops gap = {
     g_remove_bond, g_tick,
 };
 
-/* --- until B-T08: A2DP's connect and its connection state --------------- */
-#ifndef QUAVER_BT_A2DP
-
-static void a2dp_cb(esp_a2d_cb_event_t event, esp_a2d_cb_param_t *param)
-{
-    if (event != ESP_A2D_CONNECTION_STATE_EVT || !started)
-        return;
-    if (param->conn_stat.state == ESP_A2D_CONNECTION_STATE_CONNECTED)
-        quaver_bt_devices_a2dp_state(param->conn_stat.remote_bda, true);
-    else if (param->conn_stat.state == ESP_A2D_CONNECTION_STATE_DISCONNECTED)
-        quaver_bt_devices_a2dp_state(param->conn_stat.remote_bda, false);
-}
-
-void quaver_bt_a2dp_connect(const uint8_t *addr)
-{
-    if (esp_a2d_source_connect((uint8_t *)addr) != ESP_OK)
-        quaver_bt_devices_a2dp_state(addr, false);
-}
-
-void quaver_bt_a2dp_disconnect(const uint8_t *addr)
-{
-    if (esp_a2d_source_disconnect((uint8_t *)addr) != ESP_OK)
-        quaver_bt_devices_a2dp_state(addr, false);
-}
-
-#endif /* !QUAVER_BT_A2DP */
-
 /* --- start and stop (the manager's lifecycle) --------------------------- */
 
 const struct quaver_bt_gap_ops *quaver_bt_gap_start(void)
@@ -397,9 +368,6 @@ const struct quaver_bt_gap_ops *quaver_bt_gap_start(void)
                                       sizeof(iocap)) != ESP_OK)
         return NULL;
     esp_bt_gap_set_page_timeout(PAGE_TIMEOUT_SLOTS);
-#ifndef QUAVER_BT_A2DP
-    esp_a2d_register_callback(a2dp_cb);
-#endif
     started = true;
     return &gap;
 }

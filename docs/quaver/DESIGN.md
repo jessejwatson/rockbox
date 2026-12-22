@@ -1913,6 +1913,169 @@ It reads *Bluetooth: Off*, *On*, or *Connected to <name>* (`quaver_bt_menu_text(
 | Settings' row, connected | ![](screenshots/bluetooth/line-dark-settings-connected.png) | ![](screenshots/bluetooth/line-light-settings-connected.png) |
 | Disconnected (toast) | ![](screenshots/bluetooth/line-dark-toast-disconnected.png) | ![](screenshots/bluetooth/line-light-toast-disconnected.png) |
 
+## Bluetooth: headphone controls (B-T08)
+
+The AVRCP target, in `apps/quaver_bt_avrcp.c`, built only with `QUAVER_BLUETOOTH`: the headphones' buttons into
+playback, absolute volume, and what plays for the headphones' display. It sits behind a small interface of its own
+(`quaver.h`, "B-T08"), so the Bluedroid binding (Jim's stack, B-T03) is a thin layer that calls it.
+
+**Buttons** (AVRCP passthrough; a press acts, its release doesn't):
+
+| Headphones | Quaver |
+|---|---|
+| Play | Resumes when paused; starts what Home would resume when stopped. Nothing while playing: headphones send Play as they connect, some twice |
+| Pause, Stop | Pause (Stop too: Quaver keeps the place) |
+| Next | As Now Playing's: the next chapter of an episode with chapters, else the next track |
+| Prev | As Now Playing's: the chapter's start or the one before; else the track's start after 3 s, the previous track before |
+| Fast-forward, Rewind | 10 s on or back a press; past the end, the next track |
+| Volume up, down | The player's volume a step, for headphones without absolute volume |
+
+The binding calls `quaver_bt_avrcp_key()` from the stack's thread. It queues (16 at most), and one `SYS_QUAVER_BT` on
+the button queue has the UI thread act in whatever screen is open (`default_event_handler()`, as `SYS_QUAVER_KIDS`).
+Next and Prev need the UI thread: chapters are read there. If a screen loses the event (one that doesn't call
+`default_event_handler()`), the next command posts it again after a second.
+
+**Absolute volume:** when the headphones support it (they registered for its notification) and the stream goes to
+them, the player's volume is theirs.
+- **Mapping:** the player's volume steps map linearly onto AVRCP's 0–127, minimum to 0 and maximum to 127.
+- **The player's buttons** set the headphones' volume. `setvol()` calls `quaver_bt_on_volume()` (apps/misc.c, next to
+  `iap_on_volume()`).
+- **The headphones' own buttons** set the player's volume, and Now Playing shows it. A change heard from the
+  headphones isn't sent back to them.
+- **The Bluetooth sink** plays at unity while the headphones have the volume, so the sound isn't turned down twice.
+  It's told with B-T04's `pcm_bt_set_absvol()` (firmware can't call into apps), then `setvol()` runs again.
+  `quaver_bt_absvol_active()` says the same for apps.
+- **When the stream starts,** the headphones take the player's volume. When it stops, or the headphones go, it's the
+  sink's software volume again.
+- **Without absolute volume,** it's the software volume, as now.
+
+**What plays:** `quaver_bt_avrcp_now()` gives the status, the position and length, the track in the playlist, and the
+title (else the file's name), artist and album. `quaver_bt_avrcp_poll()`, from the stack's timer, notifies the
+headphones when the status or the track changes (playback's track-change event; the status by comparison).
+
+**Checked in the simulator** (`build-sim-bt`), with a stand-in for the stack: a thread in the binding's place, started
+as the fake Bluetooth comes on. It reads commands from `/.quaver/bt-sim-avrcp`: `play`, `pause`, `stop`, `next`,
+`prev`, `ffwd`, `rew`, `volup`, `voldown`, `absvol N`, `peer absvol on|off`, `stream on|off` and `now`. It logs what
+would go to the headphones in `/.quaver/bt-sim.log`. Results, playing *Static* (track 1 of 10):
+- **Pause and Play:** paused and resumed, notifying *paused* and *playing*.
+- **Next:** track 2, notified with its title and artist.
+- **Prev:** 5 s in, the track's start; Prev again at once, track 1.
+- **Fast-forward and Rewind:** 10 s on, then back.
+- **Volume up and down:** a step each.
+- **Absolute volume:**
+  - With the headphones taking it and the stream on, they were sent 120 (the player at −6 dB of −74 to −2).
+  - Heard 64 set the player to −38.
+  - The player's VOL+ and VOL− sent 67 and 64, and nothing was echoed back.
+  - Heard 127 and 0 gave the maximum and minimum.
+  - With the stream off, a heard volume was ignored and the software volume was back. Stream on again sent 92 for
+    −22.
+
+## Bluetooth: A2DP audio (B-T08)
+
+The glue between the Bluetooth sink (B-T04, `firmware/pcm_sink_bt.c`, the mixer's output paced by a microsecond clock)
+and the stack's A2DP data path (B-T03): `apps/quaver_bt_a2dp.c`, built only with `QUAVER_BLUETOOTH`. Like the AVRCP
+side, it has a small interface (`quaver.h`, "A2DP source, the glue") for the Bluedroid binding to call.
+
+**The ring.** The sink's encoder hook writes 16-bit stereo at 44.1 kHz into a ring (8192 frames, 186 ms), and the
+stack's media task reads it out (`quaver_bt_a2dp_read()`), to SBC-encode.
+- **Pacing:** the hook's `room()` is the ring's free space up to 150 ms, so the link paces the mixer, and nothing is
+  dropped when it holds up.
+- **Priming:** reading waits until there's 75 ms in the ring, at the start and after the ring ran dry, so one gap
+  gives the slack back instead of many.
+- **A short read** is padded with silence and counted.
+
+**Where the sound goes:**
+
+| The stack says | Quaver does |
+|---|---|
+| A2DP opened (the headphones connected) | The sink becomes Bluetooth's: everything plays to them (`quaver_bt_route(true)`) |
+| | Playback starts on the sink: asks the stream to start (AVDTP START). Until it has, the ring fills and the sink holds playback back |
+| Stream started | The media task reads; absolute volume may take over (B-T08's AVRCP side) |
+| | 3 s after playback stopped: asks the stream to suspend, so the headphones may sleep. Playing again starts it again |
+| Stream suspended by the headphones while playing | Asks to start again |
+| A2DP closed | Back to the socket |
+| The link lost | `quaver_bt_disconnected()`: paused first (B-T04's policy), then the socket |
+
+The route changes run in the UI thread, through the same `SYS_QUAVER_BT` as the buttons, since the stack's calls come
+from its own thread and a switch waits for a pause's fade. `ops->start` and `ops->suspend` are called from the sink's
+pacer, so the binding only posts them to the stack's thread.
+
+**SBC** (44.1 kHz, joint stereo, 16 blocks, 8 subbands, loudness, bitpool up to 53 as negotiated) is the stack's:
+ESP-IDF's A2DP source has its own SBC encoder (B-T03). It pulls PCM through its data callback on its own timer,
+encodes, and sends. The glue only hands it PCM.
+
+**`ops->start` and `ops->suspend`** are called from `quaver_bt_a2dp_poll()`, a thread, never from the sink's
+interrupt. The sink's `started()` only sets flags. The poll asks within 200 ms of playback starting, and again each
+second until the stream has started.
+
+## Bluetooth: the binding (B-T08)
+
+`apps/quaver_bt_av.c` puts the two sides above on ESP-IDF's public A2DP and AVRCP API (Bluedroid, `lib/bluedroid`,
+B-T03).
+
+| ESP-IDF | Quaver |
+|---|---|
+| A2DP connection: connected | `quaver_bt_a2dp_open()` (the sink to Bluetooth); `quaver_bt_devices_a2dp_state(addr, true)` (B-T07) |
+| A2DP connection: disconnected (any reason) | `quaver_bt_a2dp_close(true)`: paused, then the socket; `quaver_bt_devices_a2dp_state(addr, false)` |
+| A2DP audio: started / suspended | `quaver_bt_a2dp_started()` / `suspended()` |
+| The data callback (`esp_a2d_source_register_data_callback`) | `quaver_bt_a2dp_read()`; the rest of the buffer is silence |
+| `ops->start` / `suspend` | `esp_a2d_media_ctrl(START / SUSPEND)` |
+| AVRCP target: passthrough | `quaver_bt_avrcp_key()`: play, pause, stop, forward, backward, fast-forward, rewind, volume up and down (the filter accepts these) |
+| AVRCP target: register notification (play status, track) | INTERIM at once, from what plays; CHANGED when it changes (`quaver_bt_avrcp_poll()`), then the headphones register again |
+| AVRCP controller: connected | `quaver_bt_avrcp_bind()`, then asks the headphones' notification capabilities |
+| AVRCP controller: their capabilities | with VOLUME_CHANGE they take absolute volume (`quaver_bt_avrcp_absvol_peer(true)`, as ESP-IDF's own example decides), and it's registered for; without, `false` |
+| AVRCP controller: their volume changed | `quaver_bt_avrcp_absvol()`, and registered again. ESP-IDF passes on only CHANGED, not the interim answer to registering, so the headphones start at the player's volume |
+| `set_absvol` | `esp_avrc_ct_send_set_absolute_volume_cmd()` |
+
+- **The device manager** (B-T07) calls `quaver_bt_a2dp_connect()` and `quaver_bt_a2dp_disconnect()`. It decides when
+  to connect, so the binding never reconnects or retries itself. A connect or disconnect the stack refuses outright
+  is reported to it as down at once.
+- **"Connected"** for the user is A2DP up.
+- **Track info:** titles aren't sent. ESP-IDF's target answers no GetElementAttributes, so the headphones get the
+  play status and a "track changed" (a track is selected, or none) but not the title.
+- **Up and down:** `quaver_bt_av_up()` after `quaver_bt_stack_on()` (ESP-IDF refuses the callbacks before Bluedroid is
+  enabled) registers them, sets the target's filter and its notification capabilities, and starts a 200 ms timer
+  (the glue's and the target's polls). `quaver_bt_av_down()` before `quaver_bt_stack_off()`. B-T04's
+  `quaver_bt_power()` worker calls both: on, the stack, the binding, then the device manager
+  (`quaver_bt_devices_start()`); off, the binding, the manager, then the stack. A connect or disconnect the manager
+  asks for after the binding is down is reported to it as down at once.
+- **Absolute volume** uses the AVRCP controller role, which B-T03's `quaver_bt_stack_on()` starts (`esp_avrc_ct_init()`
+  before the target and A2DP). Headphones without it send volume up and down as passthrough (software volume).
+- **Threads:** the callbacks run on Bluedroid's BTC thread and only call Quaver's any-thread functions, which queue.
+
+**Checked in the simulator.** Nothing connects there (the fake controller answers init only), so the stand-in drives
+the binding's callbacks with ESP-IDF's own event structures (`esp ...` lines). What would go to the stack is logged
+instead (`esp > ...`), and the headphones accept a start 100 ms after it's asked:
+- **Connect:** A2DP connected routed to Bluetooth, and told the device manager (as on disconnect).
+- **Notifications:** registered status and track answered INTERIM *stopped* and *none*.
+- **Absolute volume:**
+  - With the controller connected and the capabilities including volume, the binding took them as a taker, sent them
+    the player's volume (the stream had started), and registered for their changes.
+  - Volume +1 on the player sent one step more; their change to 30 set the player to −56 dB, and was registered again.
+  - Their own suspend and restart sent the player's volume again; disconnecting turned absolute volume off.
+- **Buttons:** Forward went to the next track. Backward 4 s in restarted it.
+- **Rate:** 44,099.9 to 44,100.0 Hz through the data callback.
+- **The headphones' own suspend** while playing: started again.
+- **Disconnect:** paused (CHANGED *paused*), back to the socket, and absolute volume off.
+- **Headphones without VOLUME_CHANGE** (the controller reconnected with none): absolute volume off, the player's own.
+- **Play just as the quiet stream suspends** (3 s after a pause): the suspend goes, the start follows, and the sink
+  plays 13 ms of silence at the resume.
+- **erosqnative:** builds and links with the flag (with B-T04's `dsp-util.h` include added locally).
+
+**Checked in the simulator** (`build-sim-bt`), with the same stand-in as the buttons. `a2dp open` / `close` / `lost` /
+`suspend` / `stats` / `file on|off` are commands in `/.quaver/bt-sim-avrcp`. The headphones' stand-in accepts a start
+or a suspend after 100 ms. A reader thread in the media task's place reads what's due at 44.1 kHz, 10 ms at a time, by
+the microsecond clock, and writes it to `/.quaver/bt-a2dp.raw` when asked.
+- **Open** while playing routed to Bluetooth and asked to start. The stream started 0.3 s after open, and nothing
+  played meanwhile was lost.
+- **Rate:** 44,099.8 to 44,100.2 Hz in each 5 s, over 90 s.
+- **Gaps:** none in the PCM read (no zero run over 2 ms); no short reads; the ring steady at about 5,565 frames.
+- **Pause, play:** Pause suspended the stream; Play started it again.
+- **The headphones' own suspend** while playing: started again.
+- **Lost:** paused, then back to the socket.
+- **Builds:** for erosqnative with the flag (with B-T04's missing `dsp-util.h` include added locally, reported to Pam),
+  and the normal erosqnative build is unchanged.
+
 ## Kids Mode (KM-T01)
 
 Only the music and podcasts a parent allowed, with a volume cap, a daily time limit and a bedtime. Turning it on is

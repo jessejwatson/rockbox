@@ -428,7 +428,8 @@ B-T02's Settings → Bluetooth API. Built with `QUAVER_BLUETOOTH`; normal builds
 The stack's lifecycle (Pam's `quaver_bt.c`, B-T04) calls `quaver_bt_devices_start()` once the stack is up, and
 `quaver_bt_devices_stop()` before it goes down. Off leaves nothing running: the thread stopped, the found devices
 dropped, and nothing allocated. On the player, `quaver_bt_power()` (in `quaver_bt.c`, B-T04) saves the setting and a
-short worker thread runs `quaver_bt_stack_on()` and then the manager, or the reverse, while the screen shows turning on
+short worker thread runs `quaver_bt_stack_on()`, B-T08's `quaver_bt_av_up()` (A2DP and AVRCP) and then the
+manager; off, `quaver_bt_av_down()`, the manager, then the stack; while the screen shows turning on
 or off. Turning off with the sound on Bluetooth first pauses it and sends it back to the socket, as a disconnect does.
 A stack that's BUSY (a database commit holds the memory) is tried again every 5 s, for up to ten minutes, while it's
 still meant to be on. At start, `quaver_bt_init()` turns it on if the setting is on. The simulator keeps its fakes.
@@ -447,8 +448,9 @@ still meant to be on. At start, `quaver_bt_init()` turns it on if the setting is
 - **Every question gets an answer.** Bluedroid waits for one per confirm, PIN or passkey request, and a pairing with
   none hangs until the controller gives up. So strangers are refused at once, passkey entry is refused, and a
   comparison left on screen is refused when its pairing times out or is cancelled.
-- **Until B-T08:** A2DP's connect, disconnect and connection-state callback are in `quaver_bt_gap.c` too, in a marked
-  section that B-T08's `quaver_bt_a2dp.c` replaces (it defines `QUAVER_BT_A2DP`).
+- **A2DP's side is B-T08's** (`apps/quaver_bt_av.c`, DESIGN.md, *Bluetooth: the binding*). The manager's connect
+  and disconnect go there. It reports every A2DP connection's change back, including the headphones' own, and a
+  connect the stack refuses outright is reported as down at once. B-T07's stand-in for it is gone.
 
 **The reconnect policy:**
 - **Bluetooth on:** page the last-connected device. It gets three tries: at once, then 2 s and 5 s after a failure. Each
