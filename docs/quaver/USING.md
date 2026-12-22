@@ -1884,6 +1884,10 @@ on or off. The screen is in three groups:
 
 The screen shows the most liked and most skipped few of each group, and
 everything you've set yourself. `quaver briefing learned` lists them all.
+News lines are named the way their reasons are: "stories from ABC News",
+"crypto stories", "stories with “budget” in the headline". In a narrow
+terminal a long line is cut to fit; the line the cursor is on is then shown
+whole under the list.
 
 | Key | Does |
 |-----|------|
