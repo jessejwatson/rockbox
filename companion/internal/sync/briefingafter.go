@@ -14,6 +14,7 @@ import (
 	"quaver/internal/briefing"
 	"quaver/internal/briefing/after"
 	"quaver/internal/briefing/ai"
+	"quaver/internal/briefing/learn"
 	"quaver/internal/config"
 	"quaver/internal/keychain"
 	"quaver/internal/playlist"
@@ -72,7 +73,15 @@ func (s *Session) briefingAfter(ctx context.Context, cfg *briefing.Config, f bri
 	if set.Pick != "rules" {
 		prov = afterProvider(cfg)
 	}
-	pick, err := after.Choose(ctx, set, s.afterCandidates(), in, prov, s.Log)
+	cands := s.afterCandidates()
+	// BSA-T08: what the music after past briefings taught (learned at the
+	// start of this step, so the latest is in). The pick goes on without.
+	if prefs, _, err := learn.Load(s.Mount); err == nil {
+		cands.Music = prefs.Music
+	} else {
+		s.Log.Debug("briefing: the pick goes without what was learned", "err", err)
+	}
+	pick, err := after.Choose(ctx, set, cands, in, prov, s.Log)
 	if err != nil {
 		s.Log.Warn("briefing: nothing to play after it", "err", err)
 	}
@@ -83,6 +92,9 @@ func (s *Session) briefingAfter(ctx context.Context, cfg *briefing.Config, f bri
 	if err := after.Write(s.Mount, pick); err != nil {
 		s.Log.Warn("briefing: couldn't write what plays after it", "err", err)
 		return
+	}
+	if err := learn.WriteTrackTags(s.Mount, pickTags(pick, cands)); err != nil {
+		s.Log.Warn("briefing: couldn't keep the pick's tags to learn from", "err", err)
 	}
 	if line := pick.NoteLine(); line != "" {
 		sc.Notes = strings.TrimRight(sc.Notes, "\n") + "\n\n" + line + "\n"
@@ -98,6 +110,30 @@ func (s *Session) clearBriefingNext() {
 	if err := after.Write(s.Mount, after.Pick{}); err != nil {
 		s.Log.Warn("briefing: couldn't remove the last pick", "err", err)
 	}
+	if err := learn.WriteTrackTags(s.Mount, nil); err != nil {
+		s.Log.Warn("briefing: couldn't remove the last pick's tags", "err", err)
+	}
+}
+
+// pickTags are the tags of a music pick's songs, for the music learner
+// (BSA-T08): the player logs a track by its path alone. None for a
+// podcast or an empty pick.
+func pickTags(p after.Pick, c after.Candidates) []learn.TrackTags {
+	if p.Kind != after.KindMusic {
+		return nil
+	}
+	byPath := make(map[string]after.Song, len(c.Songs))
+	for _, so := range c.Songs {
+		byPath["/"+strings.TrimLeft(so.Path, "/")] = so
+	}
+	var out []learn.TrackTags
+	for _, path := range p.Paths {
+		path = "/" + strings.TrimLeft(path, "/")
+		if so, ok := byPath[path]; ok {
+			out = append(out, learn.TrackTags{Path: path, Artist: so.Artist, Album: so.Album, Genre: so.Genre})
+		}
+	}
+	return out
 }
 
 // afterCandidates are the songs, episodes and playlists on the card now,

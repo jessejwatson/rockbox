@@ -5044,6 +5044,54 @@ makes a sync cut short learn each entry once and lose none:
 - **The save fails:** the log is kept, to learn from at the next sync.
 - **It never fails the sync:** a problem is a warning in the sync's log.
 
+## Briefing: learning the music after it (BSA-T08)
+
+*The music played after the briefing teaches the after pick (DB-T05) what's liked: from that playlist only.*
+
+**What it learns from.** Only the briefing log's `track` lines (`learn/music.go`). The player writes them only for
+tracks it played from `/.quaver/briefing-next.m3u8`, so music played at any other time never counts. The player's play
+history (`/.rockbox/playback.log`, the scrobbler's) is never read. Each track scores three keys in `preferences.json`'s
+`music` section: `artist:…`, `album:…` and `genre:…` (one with an empty tag is left out).
+It registers for `track` lines only, so once learned from, those leave the log and every other kind waits for its own
+learner.
+
+| How the track was left | Change |
+| --- | --- |
+| played to the end (`end`) | +1 |
+| skipped in its first 30 s | −2: a strong no |
+| skipped later | −0.5 |
+| stopped (`stop`) | none: it says nothing of the music |
+
+- Scores fade with the store's 30-day half-life, so an old dislike comes back into play in time.
+- A manual score is never changed.
+- The reason is what this sync's log showed, for the TUI: "skipped 4 of 5 after-briefing tracks by Big Thief", or
+  "played 3 of 4 … to the end".
+
+**Where the tags come from.** A track line has only the path, and the genre comes from the server, not the card. So when
+the sync writes the pick, it also writes the companion's own `/.quaver/briefing-next.tags`: one line per song (path,
+artist, album, genre, tab-separated), with the album artist as the artist, the way the pick groups albums. The player
+never reads this file. Learning runs before the next pick is written, so the tags are those of the playlist the player
+logged. A path missing from the file is looked up in `state.json`, which gives the artist and album but no genre; a
+path found in neither is passed over. A podcast pick, an empty one, or the after pick turned off removes the file.
+
+**How the pick uses it** (`after/`). The sync loads the music scores into `Candidates.Music`.
+- **The rules** rank albums (and, for a length in songs, songs) by their liking:
+  1. a manual like first;
+  2. then the sum of the artist, album and genre scores, faded to today;
+  3. then, as before, least recently played and the day's spread.
+
+  Anything with a manual score below zero is left out, unless that's all there is.
+- **Variety:** about one place in five (`VarietyEvery`, which place it is varies by day) goes to the next album that's
+  unscored or scored low, so a few likes don't become all that plays. "Low" means between −1 and +1; an album skipped
+  hard waits for its score to fade.
+- **With nothing learned** the order is exactly as before.
+- **The AI pick** never sees music marked not wanted. Its prompt adds, after About me:
+  - "Likes after the briefing:" and "Tends to skip after the briefing:", each naming up to five keys (manual ones
+    first, faint scores left out);
+  - the variety rule: about one pick in five should be something not named there.
+
+  A podcast pick gets none of this.
+
 ## Companion: the sync's progress (DB-T15)
 
 Before DB-T15 the player's percentage was the downloads' bytes, so it sat at 100% through the Daily Briefing, which
