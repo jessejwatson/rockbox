@@ -63,6 +63,10 @@ static struct fake {
 /* B-T10's fake headphones: one A2DP sink. On or off across controller
  * restarts (the test sets it); the link's state goes with the controller */
 static volatile bool hs_on;
+/* B-T13: one command answered as a real controller might: Command Status
+ * "Unknown HCI Command" (1), or never (2) */
+static volatile uint16_t odd_op;
+static volatile int odd_how;
 #define CHANS 6
 static struct hs {
     bool link;
@@ -614,6 +618,12 @@ static void hs_acl(const uint8_t *p, size_t n)
 }
 
 /* the test's: the headphones on or off, and what they've seen */
+void quaver_bt_fake_odd(uint16_t opcode, int how)
+{
+    odd_op = opcode;
+    odd_how = how;
+}
+
 void quaver_bt_fake_headset(bool on)
 {
     hs_on = on;
@@ -760,6 +770,12 @@ int bt_hci_send(const uint8_t *h4, size_t len)
         return BT_ERR_FORMAT;
     uint16_t opcode = h4[1] | (h4[2] << 8);
     f.commands++;
+    if (odd_how && opcode == odd_op)
+    {
+        if (odd_how == 1)
+            command_status(opcode, 0x01);
+        return 0;
+    }
     mutex_lock(&f.lock);
     bool done = hs_command(opcode, h4 + 4, h4[3]);
     mutex_unlock(&f.lock);

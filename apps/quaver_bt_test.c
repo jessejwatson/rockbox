@@ -179,7 +179,16 @@ static void run(const char *cmd)
         return;
     }
 #endif
-    if (!strcmp(cmd, "on"))
+    if (!strncmp(cmd, "odd ", 4))
+    {
+        char *end;
+        int op = strtol(cmd + 4, &end, 16);
+        while (*end == ' ')
+            end++;
+        quaver_bt_fake_odd(op, !strcmp(end, "unknown") ? 1 :
+                               !strcmp(end, "silent") ? 2 : 0);
+    }
+    else if (!strcmp(cmd, "on"))
         ret = quaver_bt_stack_on();
     else if (!strcmp(cmd, "off"))
         quaver_bt_stack_off();

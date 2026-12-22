@@ -368,6 +368,18 @@ is the stock `.hcd`.
   while Bluetooth is off.** If a thread doesn't end, the pool stays allocated rather than be freed under it.
 - A2DP's init is asynchronous too: `on` waits (up to 10 s; 2 s was too short for the player's first on, beta 634) until it's done, so a connect right after `on`, such as
   B-T07's reconnect, isn't refused as too early (`ESP_ERR_INVALID_STATE`).
+- Bluedroid's start-up (`controller.c`'s `start_up()`) sends its commands one at a time and waits for each. A real
+  controller answers a command it doesn't know with a Command Status ("Unknown HCI Command"), which left that wait
+  unfinished for ever, as did no answer at all: `on` never returned, with the power lock held, so `off` couldn't run
+  either. Patch 0006 (B-T13) fails the command instead (no answer: after Bluedroid's 8 s command timeout): an optional
+  one is logged ("start-up command 0x… : Command Status 0x01") and skipped. A required read (buffer size, version,
+  address, supported commands) still stops Bluedroid with an assert, after logging its opcode and status. A command
+  that fails with a Command Complete was already only logged. The sim's fake can answer one opcode either way, with the
+  hook's `odd <hex opcode> unknown|silent|off`.
+- Checked for B-T13 against a real Broadcom controller: Bluedroid sends no Espressif vendor commands here (power
+  control, encryption key size and coexistence are all compiled out, and their opcodes would mean something else to a
+  Broadcom chip), and no LE commands (no BLE). A vendor event (0xFF) is only acted on for Espressif's subcode 3 (the
+  peer used legacy authentication, for a link that exists), then passed to registered callbacks (none).
 - A2DP's deinit is asynchronous: with a link up it closes it first, and with a connection being opened it waits for
   the page to end (up to B-T07's 10 s timeout). `off` waits for it, up to 12 s, before disabling Bluedroid. Disabling
   first left A2DP's static state behind, so the next `on` couldn't init A2DP, or ran its clean-up in the middle of the

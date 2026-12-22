@@ -11,7 +11,7 @@ Its files are copyright, as each file's header says:
   The Apache Software Foundation (ASF)
   Blake Felt
 
-Modified by the Quaver project: only the ten files the patches in
+Modified by the Quaver project: only the eleven files the patches in
 lib/bluedroid/patches/ change. Each change is marked "quaver (B-T..)", with
 its task, in the file and described in its patch. Every other file in idf/ is unmodified.
 
