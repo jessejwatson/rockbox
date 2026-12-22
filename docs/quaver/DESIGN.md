@@ -5473,7 +5473,7 @@ After a day whose briefing gave clothing advice, the player asks once whether it
   with another thread's message up. The file then stays for later; nothing is asked in stock's look.
 
 Screenshots (`screenshots/clothing-question/`): the question in each look, *Too cold* selected, Home after the
-answer, an older day's wording, and the TUI's Briefing screen (`tui-briefing.txt`).
+answer, an older day's wording, the question before the Daily Briefing plays, and the TUI's Briefing screen (`tui-briefing.txt`).
 
 | Line Light | Line Dark | Orbit Light | Orbit Dark |
 |---|---|---|---|
@@ -5482,6 +5482,13 @@ answer, an older day's wording, and the TUI's Briefing screen (`tui-briefing.txt
 | *Too cold* selected | After OK | An older day |
 |---|---|---|
 | ![](screenshots/clothing-question/line-light-too-cold.png) | ![](screenshots/clothing-question/line-light-after.png) | ![](screenshots/clothing-question/line-light-earlier-day.png) |
+
+Before the briefing: with the file written after start (so Home had nothing to ask), OK on *Daily Briefing* asks
+first. *Right* was logged, the file removed, then the briefing played.
+
+| OK on Daily Briefing | After *Right* |
+|---|---|
+| ![](screenshots/clothing-question/line-light-before-briefing.png) | ![](screenshots/clothing-question/line-light-briefing-plays.png) |
 
 **The setting:** `clothing_question` in briefing.yaml, on when unset (`Config.AskClothing`). It's set with `quaver
 briefing set clothing_question on|off` and the TUI's *Ask about clothing* (under Learning, next to *What Quaver has learned*). Both show it only while
