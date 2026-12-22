@@ -76,8 +76,11 @@ const static uint16_t cs_psth_allowed_cmd[8] = {
 const static uint16_t cs_psth_dft_supported_cmd[8] = {0};
 static uint16_t s_psth_supported_cmd[8];
 
+/* quaver (B-T14): play status and track change too (0x2006), which the
+ * player's AVRCP target answers; upstream allowed volume change only, so
+ * headphones never heard a play status and went by the A2DP stream */
 const static uint16_t cs_rn_allowed_evt = \
-        0x2000; /* bit mask: 0=rsvd, 1=play_status, 2=track_chg, 3=reached_end,
+        0x2006; /* bit mask: 0=rsvd, 1=play_status, 2=track_chg, 3=reached_end,
                              4=reached_start, 5=pos_chg, 6=batt_status, 7=sys_status_chg,
                              8=player_app_setting, 9=now_playing_content, 10=avail_players, 11=addressed_player,
                              12=UID, 13=volume_chg */
@@ -1719,6 +1722,12 @@ static void btc_avrc_tg_send_rn_rsp(esp_avrc_rn_event_ids_t event_id, esp_avrc_r
     switch (event_id) {
     case ESP_AVRC_RN_VOLUME_CHANGE:
         avrc_rsp.reg_notif.param.volume = param->volume;
+        break;
+    case ESP_AVRC_RN_PLAY_STATUS_CHANGE:    /* quaver (B-T14) */
+        avrc_rsp.reg_notif.param.play_status = param->playback;
+        break;
+    case ESP_AVRC_RN_TRACK_CHANGE:          /* quaver (B-T14) */
+        memcpy(avrc_rsp.reg_notif.param.track, param->elm_id, AVRC_UID_SIZE);
         break;
     // todo: implement other event notifications
     default:
