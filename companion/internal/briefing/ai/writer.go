@@ -137,6 +137,17 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	// left out (a problem with a Fill) is added to the model's text
 	// instead (BSA-T16): only what the model got wrong, or a section left
 	// out, takes the template's.
+	// An intro or outro with advice or travel: those sentences dropped,
+	// the greeting kept.
+	final, probs, trimmed := trimGreetings(final, probs, p.Commute)
+	if len(trimmed) > 0 {
+		w.log().Info("briefing: dropped advice or travel from the greeting", "model", prov.Name(), "sections", trimmed)
+	}
+
+	// Sections still wrong: the template's text for them. A piece still
+	// left out (a problem with a Fill) is added to the model's text
+	// instead (BSA-T16): only what the model got wrong, or a section left
+	// out, takes the template's.
 	bad := map[string]bool{}
 	fills := map[string][]Problem{}
 	for _, p := range probs {

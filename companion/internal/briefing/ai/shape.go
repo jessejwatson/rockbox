@@ -164,6 +164,72 @@ func strayTravel(text, commute string) string {
 	return first
 }
 
+// sentences splits a text into its sentences (as countSentences counts
+// them).
+func sentences(t string) []string {
+	t = strings.Join(strings.Fields(t), " ")
+	var out []string
+	for t != "" {
+		s := briefing.FirstSentence(t)
+		if s == "" || !strings.HasPrefix(t, s) { // a long run with no stop
+			return append(out, t)
+		}
+		out = append(out, s)
+		t = strings.TrimSpace(strings.TrimPrefix(t, s))
+	}
+	return out
+}
+
+// trimGreeting is an intro or outro without its sentences of advice or
+// travel the profile's commute doesn't name: "" when nothing is left.
+func trimGreeting(text, commute string) string {
+	var keep []string
+	for _, s := range sentences(text) {
+		if strayTravel(s, commute) == "" && !greetingAdvice.MatchString(s) {
+			keep = append(keep, s)
+		}
+	}
+	return strings.Join(keep, " ")
+}
+
+// trimGreetings drops the sentences of advice or travel from an intro or
+// outro whose only problems are those, rather than use the template's: a
+// goodbye that also says "take a rain jacket" keeps its goodbye. One with
+// nothing left, or another problem, keeps its problems. It returns the
+// sections and the problems still to fix.
+func trimGreetings(secs []briefing.ScriptSection, probs []Problem, commute string) ([]briefing.ScriptSection, []Problem, []string) {
+	only := map[string]bool{briefing.IntroID: true, briefing.OutroID: true}
+	for _, p := range probs {
+		if only[p.Section] && p.Kind != KindTravel && p.Kind != KindGreetingAdvice {
+			only[p.Section] = false
+		}
+	}
+	trimmed := map[string]bool{}
+	out := append([]briefing.ScriptSection(nil), secs...)
+	for i, s := range out {
+		if !only[s.ID] {
+			continue
+		}
+		if t := trimGreeting(s.Text, commute); t != "" && t != s.Text {
+			out[i].Text = t
+			trimmed[s.ID] = true
+		}
+	}
+	var rest []Problem
+	var ids []string
+	for _, p := range probs {
+		if !trimmed[p.Section] {
+			rest = append(rest, p)
+		}
+	}
+	for _, id := range []string{briefing.IntroID, briefing.OutroID} {
+		if trimmed[id] {
+			ids = append(ids, id)
+		}
+	}
+	return out, rest, ids
+}
+
 // fill adds the pieces left out to a section's text, each once, in
 // order: a story's summary after its headline (as one sentence, then the
 // summary), the rest as sentences after the model's.
