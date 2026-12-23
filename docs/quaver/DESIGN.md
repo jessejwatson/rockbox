@@ -1962,6 +1962,8 @@ It reads *Bluetooth: Off*, *On*, or *Connected to <name>* (`quaver_bt_menu_text(
   stack behind the real manager), and the fake drops out.
 - **Off at shutdown and USB** (B-T21): links closed before A2DP, any left dropped before the stack's disable, so
   shutdown with headphones connected takes as long as with Bluetooth off. BLUETOOTH.md's lifecycle, *Off*.
+- **Off without a panic** (B-T23): the controller is quiet before the stack is torn down, and a Bluedroid thread
+  that doesn't end keeps its memory. BLUETOOTH.md's lifecycle, *Off*; the sim's `toggle <n> chatter` test (TESTING.md).
 
 **Follow-ups, with the task that ships the stack:**
 - the companion's settings mirror (`companion/internal/devsettings`) gets `bluetooth` once the setting is in every
