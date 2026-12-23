@@ -151,7 +151,7 @@ func retryPrompt(first string, probs []Problem, tooLong int, maxWords int) strin
 			missing = append(missing, p)
 		case KindEvent, KindAdvice:
 			unsaid = append(unsaid, p)
-		case KindLong, KindTravel, KindGreetingAdvice:
+		case KindLong, KindTravel, KindGreetingAdvice, KindShort:
 			shape = append(shape, p)
 		default:
 			wrong = append(wrong, p)
@@ -244,6 +244,32 @@ func factTexts(f briefing.Facts, p briefing.Profile, advice []briefing.Advice, s
 		sort.Strings(keys)
 		for _, k := range keys {
 			out = append(out, a.Fields[k])
+		}
+	}
+	return out
+}
+
+// storySources are each news story's sources (BSA-T16): its own item
+// (text, article, fields, times) and checked summary, with the facts any
+// part may name (the place, the date, the listener, About me).
+func storySources(f briefing.Facts, p briefing.Profile, summaries map[string]map[int]string) map[string]*Sources {
+	out := map[string]*Sources{}
+	for _, s := range f.Sections {
+		if !briefing.HasStories(s) {
+			continue
+		}
+		for i, it := range s.Items {
+			facts := []string{f.Place, f.Location, p.Name, f.Covers.Format("Monday 2 January 2006"), s.Title,
+				it.Text, it.Detail, summaries[s.ID][i]}
+			for _, v := range it.Fields {
+				facts = append(facts, v)
+			}
+			for _, t := range []time.Time{it.Time, it.End} {
+				if !t.IsZero() {
+					facts = append(facts, t.Format("15:04"), t.Format("Monday 2 January"))
+				}
+			}
+			out[briefing.StoryID(s.ID, i)] = NewSources(facts, p.About)
 		}
 	}
 	return out

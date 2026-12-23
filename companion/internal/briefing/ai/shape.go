@@ -17,6 +17,11 @@ import (
 // "summary" of a short article was the article.
 const SummaryWords = 60
 
+// StoryWords caps a story as the model says it, headline included
+// (BSA-T16): a long article squeezed into a few long sentences is too
+// long however few its sentences.
+const StoryWords = 60
+
 // brief is a summary as the main prompt gets it: its first
 // briefing.SummarySentences sentences, within SummaryWords (whole
 // sentences, at least the first).
@@ -40,6 +45,8 @@ const (
 	// KindGreetingAdvice: an intro or outro that gives advice (Value the
 	// words).
 	KindGreetingAdvice = "greeting-advice"
+	// KindShort: a summary-mode story that's only its headline (BSA-T16).
+	KindShort = "short"
 )
 
 // storySentences is the most sentences a story may have in a mode: the
@@ -70,19 +77,31 @@ func countSentences(t string) int {
 	return n
 }
 
-// shapeProblems are the stories longer than their mode allows, and an
-// intro or outro that names a way of travelling the profile doesn't.
-func shapeProblems(f briefing.Facts, p briefing.Profile, secs []briefing.ScriptSection) []Problem {
+// shapeProblems are the stories longer than their mode allows, a
+// summary-mode story that's only its headline (KindShort, filled with its
+// summary: summaries, else the article's first sentences), and an intro or
+// outro that names a way of travelling the profile doesn't.
+func shapeProblems(f briefing.Facts, p briefing.Profile, secs []briefing.ScriptSection, summaries map[string]map[int]string) []Problem {
 	var out []Problem
 	for _, s := range secs {
-		if sid, _, ok := briefing.ParseStoryID(s.ID); ok {
+		if sid, i, ok := briefing.ParseStoryID(s.ID); ok {
 			for _, fs := range f.Sections {
 				if fs.ID != sid {
 					continue
 				}
-				if max := storySentences(fs.Mode); max > 0 {
-					if n := countSentences(s.Text); n > max {
-						out = append(out, Problem{Section: s.ID, Kind: KindLong, Value: fmt.Sprint(n)})
+				n := countSentences(s.Text)
+				if max := storySentences(fs.Mode); max > 0 && n > max {
+					out = append(out, Problem{Section: s.ID, Kind: KindLong, Value: fmt.Sprint(n, " sentences")})
+				} else if w := len(strings.Fields(s.Text)); w > StoryWords {
+					out = append(out, Problem{Section: s.ID, Kind: KindLong, Value: fmt.Sprint(w, " words")})
+				}
+				if fs.Mode == briefing.ModeSummary && i < len(fs.Items) && onlyHeadline(s.Text, briefing.StoryTitle(fs.Items[i])) {
+					sum := summaries[sid][i]
+					if sum == "" {
+						sum = brief(fs.Items[i].Detail)
+					}
+					if sum != "" && !strings.Contains(s.Text, sum) {
+						out = append(out, Problem{Section: s.ID, Kind: KindShort, Value: s.Text, Fill: sum})
 					}
 				}
 			}
@@ -143,4 +162,52 @@ func strayTravel(text, commute string) string {
 		}
 	}
 	return first
+}
+
+// fill adds the pieces left out to a section's text, each once, in
+// order: a story's summary after its headline (as one sentence, then the
+// summary), the rest as sentences after the model's.
+func fill(text string, ps []Problem) string {
+	for _, p := range ps {
+		if p.Fill == "" || strings.Contains(text, p.Fill) {
+			continue
+		}
+		t := strings.TrimSpace(text)
+		if t != "" && !strings.HasSuffix(t, ".") && !strings.HasSuffix(t, "!") && !strings.HasSuffix(t, "?") {
+			t += "."
+		}
+		text = strings.TrimSpace(t + " " + p.Fill)
+	}
+	return text
+}
+
+// filled counts the pieces added to sections the model kept.
+func filled(fills map[string][]Problem, bad map[string]bool) int {
+	n := 0
+	for id, ps := range fills {
+		if !bad[id] {
+			n += len(ps)
+		}
+	}
+	return n
+}
+
+// onlyHeadline reports whether a story's text is its headline and no
+// more: one sentence, naming the title (saysTitle), with at most two
+// words the title doesn't have.
+func onlyHeadline(text, title string) bool {
+	if countSentences(text) > 1 || !saysTitle(text, title) {
+		return false
+	}
+	tw := map[string]bool{}
+	for _, w := range wordRe.FindAllString(strings.ToLower(title), -1) {
+		tw[w] = true
+	}
+	extra := 0
+	for _, w := range wordRe.FindAllString(strings.ToLower(text), -1) {
+		if !tw[w] {
+			extra++
+		}
+	}
+	return extra <= 2
 }

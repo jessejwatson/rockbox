@@ -4,6 +4,7 @@ package ai
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -124,14 +125,18 @@ func TestUnsaid(t *testing.T) {
 
 // TestWriteSaysEvents: a script that says the advice instead of an event,
 // and leaves out the rain window, is asked again for both by name; still
-// leaving them out, those sections are the template's, which says them.
+// leaving them out, those sections keep the model's text with the event
+// and the advice added (BSA-T16), not the template's.
 func TestWriteSaysEvents(t *testing.T) {
 	f, p := adviceDay()
 	weather := "Showers, top of 24. When you leave at 7:45 it's 18 degrees."
 	cal := "Soccer training at 4pm: 70% chance of rain, so take an umbrella."
-	news := "The Reserve Bank held rates."
-	fp := &fakeProvider{replies: []string{script("weather", weather, "calendar", cal, "news", news)}}
-	s, err := newTestWriter(fp, Settings{}).Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
+	news := "The Reserve Bank kept the cash rate at 3.85 per cent."
+	fp := &fakeProvider{replies: []string{script("weather", weather, "calendar", cal, "news#0", news, "news#1", goodM1)}}
+	var logs strings.Builder
+	w := newTestWriter(fp, Settings{})
+	w.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	s, err := w.Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,21 +150,17 @@ func TestWriteSaysEvents(t *testing.T) {
 			t.Errorf("retry lacks %q:\n%s", want, retry)
 		}
 	}
-	tmpl, _ := briefing.TemplateWriter{}.Write(context.Background(), f, p, briefing.Options{Now: f.Generated})
-	for _, id := range []string{"weather", "calendar"} {
-		got, _ := find(s, id)
-		want, _ := find(tmpl, id)
-		if got.Text != want.Text {
-			t.Errorf("%s %q, want the template's %q", id, got.Text, want.Text)
+	want := map[string]string{
+		"weather":  weather + " Rain is likely from 3pm, 70% chance, for the rest of the day.",
+		"calendar": cal + " Staff meeting, 08:30 to 09:15, Library.",
+		"news#0":   news,
+	}
+	for id, w := range want {
+		if got, _ := find(s, id); got.Text != w {
+			t.Errorf("%s %q, want %q", id, got.Text, w)
 		}
 	}
-	if got, _ := find(s, "calendar"); !strings.Contains(got.Text, "Staff meeting") || !strings.Contains(got.Text, "Soccer training at 4pm: 70% chance of rain") {
-		t.Errorf("the template's calendar should have the event and its advice: %q", got.Text)
-	}
-	if got, _ := find(s, "weather"); !strings.Contains(got.Text, "Rain is likely from 3pm") {
-		t.Errorf("the template's weather should have the rain window: %q", got.Text)
-	}
-	if got, _ := find(s, "news"); got.Text != news {
-		t.Errorf("news %q: said, it stays the model's", got.Text)
+	if !strings.Contains(logs.String(), "filled in what the model left out") || strings.Contains(logs.String(), "using the template") {
+		t.Errorf("log:\n%s", logs.String())
 	}
 }

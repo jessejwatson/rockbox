@@ -24,6 +24,11 @@ type Problem struct {
 	Section string // the script section's id ("" for notes)
 	Kind    string // time | temperature | percent | number | name
 	Value   string // as written
+	// Fill is what fills in a piece left out (BSA-T16): an advice's
+	// sentence, an event's text, a story's summary. A problem with a Fill
+	// keeps the model's section, with Fill added after the retry; one
+	// without sends the section to the template.
+	Fill string
 }
 
 func (p Problem) String() string {
@@ -33,9 +38,11 @@ func (p Problem) String() string {
 	}
 	switch p.Kind {
 	case KindLong:
-		return fmt.Sprintf("the story %s is %s sentences, longer than its mode allows", p.Section, p.Value)
+		return fmt.Sprintf("the story %s is %s, longer than its mode allows", p.Section, p.Value)
 	case KindTravel:
 		return fmt.Sprintf("%q in the %s assumes how they travel", p.Value, p.Section)
+	case KindShort:
+		return fmt.Sprintf("the story %s is only its headline: say its summary too", p.Section)
 	case KindGreetingAdvice:
 		return fmt.Sprintf("%q in the %s is advice; the sections say it", p.Value, p.Section)
 	case KindMissing:
@@ -69,6 +76,10 @@ type Sources struct {
 	times   map[int]bool // minutes since midnight
 	numbers []float64
 	words   map[string]bool // lower-case words from the facts and About me
+	// stories are each news story's own sources, by StoryID (BSA-T16): a
+	// story is checked against its own item, so one that carries another
+	// story's facts is a wrong statement.
+	stories map[string]*Sources
 }
 
 // NewSources indexes the facts' text. aboutMe is indexed too: it may
@@ -388,18 +399,22 @@ func unsaid(f briefing.Facts, advice []briefing.Advice, secs []briefing.ScriptSe
 				continue
 			}
 			if !saysTitle(t, title) {
-				out = append(out, Problem{Section: s.ID, Kind: KindEvent, Value: title})
+				out = append(out, Problem{Section: s.ID, Kind: KindEvent, Value: title, Fill: strings.TrimSuffix(strings.TrimSpace(it.Text), ".") + "."})
 			}
 		}
 	}
+	chooses := map[string]bool{} // calendar sections that may leave events out
+	for _, s := range f.Sections {
+		chooses[s.ID] = s.RelevantOnly || s.Instruction != ""
+	}
 	for _, a := range advice {
 		t, ok := text[a.Section]
-		if !ok || !a.Required {
+		if !ok || !a.Required || a.Kind == briefing.AdviceEvent && chooses[a.Section] {
 			continue
 		}
 		for _, v := range a.Says {
 			if !saysValue(t, v) {
-				out = append(out, Problem{Section: a.Section, Kind: KindAdvice, Value: a.Text})
+				out = append(out, Problem{Section: a.Section, Kind: KindAdvice, Value: a.Text, Fill: a.Text})
 				break
 			}
 		}
@@ -455,6 +470,14 @@ func saysTitle(text, title string) bool {
 func saysValue(text, v string) bool {
 	if v == "" {
 		return true
+	}
+	if alts := strings.Split(v, "|"); len(alts) > 1 { // any of them (BSA-T16)
+		for _, a := range alts {
+			if saysValue(text, a) {
+				return true
+			}
+		}
+		return false
 	}
 	if t, err := time.Parse("15:04", v); err == nil {
 		m := t.Hour()*60 + t.Minute()
