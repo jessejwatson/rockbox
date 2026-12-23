@@ -456,11 +456,10 @@ static void save_position(const struct mp3entry *id3, bool ended)
 static volatile bool skip_next_finish;
 static volatile bool episode_done;  /* an episode played to (near) its end */
 
-/* audio thread: stop, skip, the end, power off */
-static void episode_track_finish(unsigned short id, void *data)
+/* audio thread: stop, skip, the end, power off (PLAYBACK_EVENT_TRACK_FINISH,
+ * from quaver.c's one handler, B-T19) */
+void quaver_podcasts_track_finish(const struct track_event *ev)
 {
-    (void)id;
-    struct track_event *ev = data;
     if (!ev->id3 || !is_episode(ev->id3->path) || (ev->flags & TEF_REWIND))
         return;
     if (skip_next_finish)
@@ -559,7 +558,6 @@ void quaver_podcasts_tick(void)
 void quaver_podcasts_init(void)
 {
     mutex_init(&state_mtx);
-    add_event(PLAYBACK_EVENT_TRACK_FINISH, episode_track_finish);
     quaver_podcasts_prune();
 }
 

@@ -1411,6 +1411,19 @@ steps). Stock Rockbox throughout; the DSP and playback code are unchanged.
 - **No new event handlers.** `firmware/events.c` has 28 slots and playback adds its own as it starts; three more
   (B1-T52's first try) ended in the panic *event line full* at the second playback. So quaver.c's existing
   `START_PLAYBACK` and `TRACK_FINISH` handlers call `quaver_speed_playback_start()` and `quaver_speed_track_finish()`.
+  This holds for every module (B-T19). **The slot budget:** Quaver takes five slots, four of them in
+  `quaver_init()`, one per event: `GUI_EVENT_ACTIONUPDATE` (`quaver_action_update()`), `START_PLAYBACK`
+  (`short_play_start()`), `TRACK_FINISH` (`short_play_track_finish()`) and `TRACK_CHANGE` (`quaver_track_change()`),
+  and playlist.c's `SYS_EVENT_USB_EXTRACTED`. A module's handler is a function one of those calls, in a set order
+  (`TRACK_CHANGE`: the briefing log first, before Sounds changes the playlist, then Sounds, Mixes, AVRCP), never
+  an `add_event()` of its own: `tools/quaver-events-check.sh` fails the build if one is added (CI runs it).
+  Stock takes the rest, and more while music plays (playback's buffer events, a storage idle callback, Now
+  Playing's track events once it has opened). Measured with a logging `events.c` in the simulator (Line and
+  Orbit, music playing, 220 track changes, 20 trips Home ⇄ Now Playing, B-T16's AAP test starting a sound): the
+  most in use was 24 to 25 of 28, steady over the track changes. Before, Sounds, Mixes, the briefing log, AVRCP
+  and Podcasts each had a handler of their own (eight Quaver slots, nine once a mix had played): the same steps
+  reached 28 of 28, and one more registration at such a moment was Kevin's panic *event line full*. Nothing
+  leaked: each handler was registered once.
 - **At boot** `quaver_speed_init()` sets the kind that played last; the resume then sets the resumed track's (the
   `START_PLAYBACK` above).
 - **`%Qx`** (`SKIN_TOKEN_QUAVER_SPEED`): the speed as text (*1.5x*, *0.75x*, `quaver_speed_format()`), empty at 1x.
@@ -4363,7 +4376,8 @@ same before and after SFS-T07. The 10 s tone above was too long to show it. A 20
 companion's noises (3 min) and the nature pack (minutes) aren't affected. The player isn't changed: a person's own
 file that short is made long enough by the companion instead (see "Short files" under SFS-T02).
 
-The copies are added in playback's `PLAYBACK_EVENT_TRACK_CHANGE` handler (`track_change()` in `quaver_sounds.c`), in
+The copies are added in playback's `PLAYBACK_EVENT_TRACK_CHANGE` handler (`quaver_sounds_track_change()`, called by
+quaver.c's one handler of that event, B-T19), in
 the audio thread, which changes the playlist there as stock's `playlist_next()` does (the same lock). It used to be
 `quaver_sounds_tick()` at the UI's action update (SFS-T01), which runs only while a screen asks for buttons: a copy
 that starts without one leaves no new copy, and after the three queued at the start the sound stops (SFS-T07, two

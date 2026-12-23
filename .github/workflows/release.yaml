@@ -333,6 +333,13 @@ jobs:
           sudo apt-get install -y -qq $pkgs
           ccache --version | head -1
 
+      - name: Quaver event handlers check
+        # B-T19: one handler per playback event, in apps/quaver.c (firmware/events.c has 28 slots)
+        if: steps.plan.outputs.run == 'true'
+        run: |
+          tools/quaver-events-check.sh --self-test
+          tools/quaver-events-check.sh
+
       - name: Toolchain sources (cache miss only)
         # the pinned copy in the toolchain-sources release first, upstream mirrors as a fallback;
         # every file SHA256-checked against tools/quaver-toolchain-sources.txt (a mismatch fails here)

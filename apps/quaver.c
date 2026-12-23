@@ -41,6 +41,7 @@
 #include "misc.h"
 #include "quaver.h"
 #include "quaver_briefing_ask.h"
+#include "quaver_briefing_log.h"
 #include "menu.h"
 #include "eq.h"
 #include "menus/eq_menu.h"
@@ -219,6 +220,7 @@ static void short_play_track_finish(unsigned short id, void *data)
     quaver_speed_track_finish(ev);  /* B1-T52: the next track's speed */
     quaver_resume_track_finish(ev); /* B1-T57: a song's position as it stops */
     quaver_briefing_track_finish(ev); /* DB-T10: the briefing played out */
+    quaver_podcasts_track_finish(ev); /* B1-T43: an episode's position */
     /* SFS-T01: a sound's copies follow each other: a short one isn't
      * damaged */
     if ((ev->flags & TEF_AUTO_SKIP) && ev->id3 &&
@@ -237,6 +239,26 @@ static void short_play_track_finish(unsigned short id, void *data)
     }
     else
         short_plays = 0;
+}
+
+/* B-T19: Quaver's one PLAYBACK_EVENT_TRACK_CHANGE handler. Each
+ * add_event() takes one of firmware/events.c's 28 slots, and playback
+ * takes more while it plays (its buffer events, storage idle callbacks):
+ * a handler of each module's own filled the table ("event line full").
+ * A module's handler for a playback event goes here, or in
+ * short_play_track_finish() or short_play_start(), not in add_event(). */
+static void quaver_track_change(unsigned short id, void *data)
+{
+    const struct track_event *ev = data;
+    (void)id;
+    /* the order matters: the briefing log reads the track before Sounds
+     * changes the playlist */
+    quaver_briefing_log_track_change(ev); /* BSA-T04: a stop that was a skip */
+    quaver_sounds_track_change(ev);       /* SFS-T01: a sound's copies */
+    quaver_mix_track_change(ev);          /* SM-T01: a mix stops */
+#ifdef QUAVER_BLUETOOTH
+    quaver_bt_avrcp_track_change();       /* B-T08: told to the headphones */
+#endif
 }
 
 static void short_play_start(unsigned short id, void *data)
@@ -949,6 +971,7 @@ void quaver_init(void)
     add_event(GUI_EVENT_ACTIONUPDATE, quaver_action_update);
     add_event(PLAYBACK_EVENT_TRACK_FINISH, short_play_track_finish);
     add_event(PLAYBACK_EVENT_START_PLAYBACK, short_play_start);
+    add_event(PLAYBACK_EVENT_TRACK_CHANGE, quaver_track_change);
     quaver_kids_init();     /* KM-T01: on again if it was on */
     quaver_podcasts_init(); /* B1-T43: episode positions, pruned */
     quaver_resume_init();   /* B1-T57: the last music and episode */

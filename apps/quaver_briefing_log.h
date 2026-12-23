@@ -31,6 +31,10 @@ struct track_event;
  * finishes (the audio thread: stop, skip, the end, power off) */
 void quaver_briefing_log_tick(void);
 void quaver_briefing_log_finish(const struct track_event *ev);
+/* quaver.c's one PLAYBACK_EVENT_TRACK_CHANGE handler calls this (B-T19):
+ * a "stop" line that was a skip or a leaving becomes "skip" or "left", and
+ * the chose line's track is taken (BSA-T17) */
+void quaver_briefing_log_track_change(const struct track_event *ev);
 
 /* BSA-T07's clothing question: a "clothing" line, through the same writer
  * (header, cap, one writer at a time). date "YYYY-MM-DD"; answer

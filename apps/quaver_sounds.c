@@ -486,12 +486,11 @@ bool quaver_sounds_test_play(const char *file)
  * plays, then silence). The audio thread changes the playlist here as it
  * does in stock's playlist_next() (the same lock). Only while the playlist
  * playing is still this sound's: playlist_peek(0) is the file playing, and
- * play_sound() making a new playlist doesn't get a copy of the old one. */
-static void track_change(unsigned short id, void *data)
+ * play_sound() making a new playlist doesn't get a copy of the old one.
+ * Called by quaver.c's one PLAYBACK_EVENT_TRACK_CHANGE handler (B-T19). */
+void quaver_sounds_track_change(const struct track_event *ev)
 {
     static char cur[MAX_PATH];  /* the audio thread's only */
-    const struct track_event *ev = data;
-    (void)id;
 
     if (!ev || !ev->id3 || !quaver_is_sound(ev->id3->path))
         return;
@@ -619,7 +618,6 @@ void quaver_sounds_tick(void)
 
 void quaver_sounds_init(void)
 {
-    add_event(PLAYBACK_EVENT_TRACK_CHANGE, track_change);
     state_load();
     if (fading)         /* turned off in a fade: its volume back */
     {

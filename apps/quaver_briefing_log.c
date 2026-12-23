@@ -481,14 +481,13 @@ static const char *file_name(const char *path)
     return slash ? slash + 1 : path;
 }
 
-/* audio thread: a track starts. Within 3 s of a listed track's "stop"
- * line: listed too, a skip; anything else, "left" (BSA-T17), and the
- * window for a chose line opens. Within 3 s of a chose line's: a skip.
- * Then, in the window, the first music track is the one chosen. */
-static void track_change(unsigned short id, void *data)
+/* audio thread: a track starts (PLAYBACK_EVENT_TRACK_CHANGE, from quaver.c's
+ * one handler, B-T19). Within 3 s of a listed track's "stop" line: listed
+ * too, a skip; anything else, "left" (BSA-T17), and the window for a chose
+ * line opens. Within 3 s of a chose line's: a skip. Then, in the window,
+ * the first music track is the one chosen. */
+void quaver_briefing_log_track_change(const struct track_event *ev)
 {
-    (void)id;
-    struct track_event *ev = data;
     if (!ev->id3)
         return;
     const char *path = ev->id3->path;
@@ -523,12 +522,6 @@ static void track_change(unsigned short id, void *data)
 
 void quaver_briefing_log_tick(void)
 {
-    static bool subscribed;
-    if (!subscribed)
-    {
-        add_event(PLAYBACK_EVENT_TRACK_CHANGE, track_change);
-        subscribed = true;
-    }
     int status = audio_status();
     const struct mp3entry *id3 = status ? audio_current_track() : NULL;
     if (!id3 || !id3->path[0])
