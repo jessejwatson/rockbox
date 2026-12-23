@@ -139,9 +139,12 @@ func (w *Writer) Write(ctx context.Context, f briefing.Facts, p briefing.Profile
 	// out, takes the template's.
 	// An intro or outro with advice or travel: those sentences dropped,
 	// the greeting kept.
-	final, probs, trimmed := trimGreetings(final, probs, p.Commute)
+	final, probs, trimmed, empty := trimGreetings(final, probs, p.Commute)
 	if len(trimmed) > 0 {
 		w.log().Info("briefing: dropped advice or travel from the greeting", "model", prov.Name(), "sections", trimmed)
+	}
+	for id, text := range empty {
+		w.log().Info("briefing: the greeting was all advice or travel; the template's", "model", prov.Name(), "section", id, "text", text)
 	}
 
 	// Sections still wrong: the template's text for them. A piece still

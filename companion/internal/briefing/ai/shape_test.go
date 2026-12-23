@@ -257,7 +257,8 @@ func TestWriteTrimsGreeting(t *testing.T) {
 	if got.Text != want.Text {
 		t.Errorf("intro %q, want the template's %q", got.Text, want.Text)
 	}
-	if !strings.Contains(logs.String(), "dropped advice or travel from the greeting") || !strings.Contains(logs.String(), "sections=[intro]") {
+	if !strings.Contains(logs.String(), "dropped advice or travel from the greeting") || !strings.Contains(logs.String(), "sections=[intro]") ||
+		!strings.Contains(logs.String(), `the greeting was all advice or travel; the template's" model=fake section=intro text="Drive safely, Sam."`) {
 		t.Errorf("log:\n%s", logs.String())
 	}
 }

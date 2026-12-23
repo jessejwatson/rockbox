@@ -196,8 +196,9 @@ func trimGreeting(text, commute string) string {
 // outro whose only problems are those, rather than use the template's: a
 // goodbye that also says "take a rain jacket" keeps its goodbye. One with
 // nothing left, or another problem, keeps its problems. It returns the
-// sections and the problems still to fix.
-func trimGreetings(secs []briefing.ScriptSection, probs []Problem, commute string) ([]briefing.ScriptSection, []Problem, []string) {
+// sections, the problems still to fix, the ids trimmed, and the text of
+// any that would have nothing left (for the log).
+func trimGreetings(secs []briefing.ScriptSection, probs []Problem, commute string) ([]briefing.ScriptSection, []Problem, []string, map[string]string) {
 	only := map[string]bool{briefing.IntroID: true, briefing.OutroID: true}
 	for _, p := range probs {
 		if only[p.Section] && p.Kind != KindTravel && p.Kind != KindGreetingAdvice {
@@ -205,12 +206,16 @@ func trimGreetings(secs []briefing.ScriptSection, probs []Problem, commute strin
 		}
 	}
 	trimmed := map[string]bool{}
+	empty := map[string]string{}
 	out := append([]briefing.ScriptSection(nil), secs...)
 	for i, s := range out {
 		if !only[s.ID] {
 			continue
 		}
-		if t := trimGreeting(s.Text, commute); t != "" && t != s.Text {
+		switch t := trimGreeting(s.Text, commute); {
+		case t == "":
+			empty[s.ID] = s.Text
+		case t != s.Text:
 			out[i].Text = t
 			trimmed[s.ID] = true
 		}
@@ -227,7 +232,7 @@ func trimGreetings(secs []briefing.ScriptSection, probs []Problem, commute strin
 			ids = append(ids, id)
 		}
 	}
-	return out, rest, ids
+	return out, rest, ids, empty
 }
 
 // fill adds the pieces left out to a section's text, each once, in
