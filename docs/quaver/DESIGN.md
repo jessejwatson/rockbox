@@ -5412,6 +5412,10 @@ log*):
   end. A quick skip or stop of the user's own choice counts nothing. Reason: "chosen after the briefing once", "…
   twice", "… 3 times", after the tracks' part when a key has both ("played 1 of 1 … to the end; chosen after the
   briefing twice").
+- **One a day** (BSA-T20): only the earliest `chose` line of a local day (in the computer's zone) counts. The player
+  writes one per briefing but forgets it did when it restarts, so a reboot can write a second for the same briefing.
+  The later ones are passed over and still leave the log. The first counts as it is: if it was a quick skip, the day
+  counts nothing.
 - **Tags:** a chosen song isn't in `briefing-next.tags`. The learner looks a path up there first, then in the sync's
   library, then in `state.json` (artist and album only). The library is `learn.Run`'s optional `Lookup`: the sync
   passes `learnLibrary()` (`sync/briefingafter.go`), `state.json`'s songs with the plan's genre and album artist,
