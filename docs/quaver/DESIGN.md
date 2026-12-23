@@ -5074,7 +5074,10 @@ The check (`KindTravel`) finds a word for a way of travelling (*drive, traffic, 
 walk…*) that the profile's `commute` doesn't name. When the profile has no commute, any travel at all counts,
 *commute* and *ride* included. Advice wording there (*don't forget*, *remember to*, *stay hydrated*, *take a…*) is a problem too
 (`KindGreetingAdvice`), since the sections say the advice. ("Light rail" isn't a travel word; it's news.) Each is a
-problem like the others: asked again, then the template's intro or outro.
+problem like the others: asked again. If it's still there, only those sentences are dropped (`trimGreeting`), and the
+greeting or goodbye is kept. In the T16 runs, phi4-mini twice ended "That's your briefing… take a rain jacket": now it
+says "That's your briefing…". The template's intro or outro is used only when nothing is left ("Drive safely home,
+Sam.") or when there's another problem, such as a wrong date. The drop is logged.
 
 **The fact check** (`factcheck.go`). `Sources` indexes every fact string: the items' text, fields and detail,
 their times as `15:04`, the section titles and instructions, the place, the date, the profile, and About me.

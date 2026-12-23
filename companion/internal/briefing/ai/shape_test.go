@@ -5,6 +5,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -202,5 +203,62 @@ func TestGreetingAdvice(t *testing.T) {
 		if got := greetingAdvice.FindString(c.text); got != c.want {
 			t.Errorf("%q: %q, want %q", c.text, got, c.want)
 		}
+	}
+}
+
+// TestTrimGreeting: only the sentences of advice or travel go.
+func TestTrimGreeting(t *testing.T) {
+	cases := []struct{ text, commute, want string }{
+		{"That's your briefing. Take a rain jacket for the ride home.", "bike", "That's your briefing."},
+		{"Have a great day, Sam! Don't forget to stay hydrated.", "bike", "Have a great day, Sam!"},
+		{"Good morning, Sam. Traffic is light today. It's Friday.", "bike", "Good morning, Sam. It's Friday."},
+		{"Enjoy your ride, Sam.", "", ""}, // no commute: any travel goes
+		{"Enjoy your ride, Sam.", "bike", "Enjoy your ride, Sam."},
+		{"Take a jacket.", "bike", ""},
+		{"Have a good Friday.", "bike", "Have a good Friday."},
+	}
+	for _, c := range cases {
+		if got := trimGreeting(c.text, c.commute); got != c.want {
+			t.Errorf("trimGreeting(%q, %q) = %q, want %q", c.text, c.commute, got, c.want)
+		}
+	}
+}
+
+// TestWriteTrimsGreeting: an outro that also gives advice, still after the
+// retry, keeps its goodbye without the advice, not the template's; an
+// intro that's only travel is the template's.
+func TestWriteTrimsGreeting(t *testing.T) {
+	now := time.Date(2026, 12, 18, 5, 30, 0, 0, time.Local)
+	f, p := SampleFacts(now)
+	reply := script(
+		"intro", "Drive safely, Sam.",
+		"weather", "Rain is likely from 3pm, 80% chance, easing by 9pm. When you leave by bike at 7:45am it'll be 19 degrees with a 5% chance of rain. Heading home at 3:30pm it'll be 22 degrees with an 80% chance of rain: take a rain jacket.",
+		"calendar", "Staff meeting at 8:30 in the Library. Soccer training at 4pm: 80% chance of rain, so take an umbrella.",
+		"news#0", "Light rail extension to Newcastle Beach approved. The light rail will be extended 2.1 kilometres to Newcastle Beach.",
+		"news#1", "Heatwave warning for the Hunter on the weekend. It could reach 39 degrees inland.",
+		"outro", "That's your briefing, Sam. Take a rain jacket for the ride home.")
+	fp := &fakeProvider{summaries: []string{"The light rail will be extended 2.1 kilometres to Newcastle Beach."}, replies: []string{reply, reply}}
+	var logs strings.Builder
+	w := newTestWriter(fp, Settings{})
+	w.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	s, err := w.Write(context.Background(), f, p, briefing.Options{Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fp.main()) != 2 {
+		t.Fatalf("asked %d times", len(fp.main()))
+	}
+	if got, _ := find(s, "outro"); got.Text != "That's your briefing, Sam." {
+		t.Errorf("outro %q", got.Text)
+	}
+	tmpl, _ := briefing.TemplateWriter{}.Write(context.Background(), f, p, briefing.Options{Now: now})
+	got, _ := find(s, "intro")
+	want, _ := find(tmpl, "intro")
+	if got.Text != want.Text {
+		t.Errorf("intro %q, want the template's %q", got.Text, want.Text)
+	}
+	if !strings.Contains(logs.String(), "dropped advice or travel from the greeting") || !strings.Contains(logs.String(), "sections=[intro]") ||
+		!strings.Contains(logs.String(), `the greeting was all advice or travel; the template's" model=fake section=intro text="Drive safely, Sam."`) {
+		t.Errorf("log:\n%s", logs.String())
 	}
 }
