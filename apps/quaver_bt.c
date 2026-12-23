@@ -541,8 +541,11 @@ static void turn_off(void)
     power = QUAVER_BT_TURNING_OFF;
     if (quaver_bt_routed())
         quaver_bt_disconnected();   /* paused, the socket again */
-    quaver_bt_av_down();            /* the stream closed (B-T08) */
+    /* B-T21: the links closed while A2DP is still up, so the disconnect is
+     * sent (after av_down() it isn't: the links stayed, the manager waited
+     * 3 s for them and the stack's disable 5 to 6.5 s more) */
     quaver_bt_devices_stop();       /* no links left (B-T07) */
+    quaver_bt_av_down();            /* the stream closed (B-T08) */
     quaver_bt_stack_off();          /* and the transport */
     quaver_bt_snoop_stop();         /* its debug log last (B-T13) */
     quaver_bt_log("off");

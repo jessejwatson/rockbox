@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include "quaver.h"
 #include "qbt_port.h"
+#include "qbt_links.h"                /* lib/bluedroid/port/links.c */
 #include "esp_bt_main.h"
 #include "esp_bt_device.h"
 #include "esp_gap_bt_api.h"
@@ -52,6 +53,8 @@
  * esp_a2d_source_init() returns: 2 s was enough in the sim, but the
  * player's first on (beta 634) fell back to Off, so it has room (B-T13) */
 #define A2DP_INIT_WAIT      (10 * HZ)
+/* B-T21: the links left at off, dropped: their disconnects' wait */
+#define LINKS_DROP_WAIT     (1 * HZ)
 
 static enum quaver_bt_stack_state state = QUAVER_BT_STACK_OFF;
 static size_t peak_after_init;
@@ -174,6 +177,31 @@ int quaver_bt_stack_on(void)
     return 0;
 }
 
+/* B-T21: a link still up makes the disable wait 5 s for it, then up to
+ * 1.5 s more (bta_dm_disable()): at power off, with headphones
+ * connected, "Shutting down" stayed ~10 s. The manager has closed its
+ * links (quaver_bt_devices_stop()), but a link stays for L2CAP's idle
+ * timeout (4 s) after its channels close, and one made outside the
+ * manager (the sim's test) isn't its to close. So whatever is left is
+ * dropped here, and waited for a second at most; log.txt says so. */
+static void drop_links(void)
+{
+    int n = qbt_links_count();
+    if (n <= 0)
+        return;
+    long asked = current_tick;
+    qbt_links_drop();
+    while (qbt_links_count() > 0 &&
+           TIME_BEFORE(current_tick, asked + LINKS_DROP_WAIT))
+        sleep(HZ / 50);
+    int left = qbt_links_count();
+    esp_log_write(ESP_LOG_ERROR, "quaver",
+                  "quaver: off: %d link%s dropped: %s after %ld ms", n,
+                  n == 1 ? "" : "s", left ? "still up" : "gone",
+                  (current_tick - asked) * (1000 / HZ));
+    qbt_links_done();
+}
+
 void quaver_bt_stack_off(void)
 {
     if (state == QUAVER_BT_STACK_OFF)
@@ -200,6 +228,7 @@ void quaver_bt_stack_off(void)
             printf("bt: A2DP deinit unfinished\n");
 #endif
         }
+        drop_links();
         esp_bluedroid_disable();
     }
     if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_INITIALIZED)
