@@ -63,6 +63,11 @@ Build the simulator first ([BUILDING.md](BUILDING.md#4-simulator)). In it:
    speed 1.5x to its end: the first song in the list plays next, at the
    music's speed (1x), not the podcast's. With `quaver briefing after none`, the list goes at the
    next sync, and nothing plays after the briefing.
+   - **Stopping (B-T20)**, with any card that has a briefing and a list (a short briefing and short tracks are quickest):
+     hold POWER on Now Playing while the list plays. Playback stays stopped and Home shows, with *Daily Briefing*
+     selected; the briefing doesn't start again. OK on Home's card resumes the list's track where it stopped. The same
+     for the briefing itself: stopped, it stays stopped; the card resumes it from where it was, and OK on *Daily
+     Briefing* plays it. When the list plays out, Home shows *Nothing playing*.
 8. **The briefing log (BSA-T04).** Remove `.quaver/briefing-log.txt` and `.quaver/podcasts.state` from `simdisk/`. To have an
    after-briefing playlist, put a `.quaver/briefing-next.m3u8` listing three songs already in `simdisk/Music/`. Play the
    briefing from Home's *Daily Briefing*, then check `simdisk/.quaver/briefing-log.txt`, which starts with

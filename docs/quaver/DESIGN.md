@@ -4097,6 +4097,14 @@ Quaver's default isn't written.
   resume card), and returns `GO_TO_WPS`. If the file is gone (deleted in Files) it returns `GO_TO_ROOT`, and the item
   is gone too. BACK on Now Playing (`GO_TO_PREVIOUS_BROWSER` with `wps_from == GO_TO_QUAVER_BRIEFING`) goes Home with
   *Daily Briefing* selected: there's no list to go back to.
+- **Stopping goes Home too (B-T20).** When Now Playing closes because playback stopped (held POWER, or the briefing or
+  its after-briefing list played out), it returns `GO_TO_PREVIOUS` (`apps/gui/wps.c`), and the root menu goes back
+  to the screen Now Playing was opened from (`do_menu()`'s `last_screen`, `apps/root_menu.c`): `briefing_screen()`.
+  That used to play the briefing again from its start. Now `quaver_briefing_play()` remembers it opened Now Playing
+  (`from_briefing`, forgotten when Home builds its list: Home calls `quaver_briefing_available()` for the item), and
+  if it's called again before Home with nothing playing, it returns `GO_TO_ROOT`: Home, *Daily Briefing* selected,
+  as for BACK. Playback stays stopped, and Home's card resumes what stopped (the list, or the briefing at its
+  position). OK on *Daily Briefing* plays the briefing as before.
 - **Everything else as before:** the briefing is still an episode to `quaver_is_episode()`, so its position is saved,
   and chapters, Show Notes and the after-briefing (DB-T10) work as they did.
 
