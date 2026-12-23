@@ -19,7 +19,7 @@ func (s *Session) learnBriefing() {
 		return
 	}
 	s.learned = true
-	r, err := learn.Run(s.Mount, s.Now())
+	r, err := learn.Run(s.Mount, s.Now(), s.learnLibrary()) // BSA-T18: a chosen song's genre
 	if r.Recovered != nil {
 		s.Log.Warn("briefing: learning", "problem", r.Recovered)
 	}

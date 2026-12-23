@@ -51,7 +51,7 @@ func TestBriefingLearnedCmd(t *testing.T) {
 		"A jacket below                     15 °C  (too cold at 16)",
 		"Layers when the day swings by      10 °C (the default)",
 		"Christmas (genre)                  disliked (set by you)",
-		"Learned only from the Daily Briefing and the music played after it",
+		"Learned only from the Daily Briefing, the music played after it and the first music you choose after it.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q:\n%s", want, out)

@@ -347,3 +347,23 @@ func TestSyncLearnsFromLeavingThePickAndTheChosenMusic(t *testing.T) {
 		t.Errorf("log after: %q; want the track and chose lines gone", b)
 	}
 }
+
+// BSA-T18: a sync without a plan (briefing-only, scheduled) still looks a
+// chosen song up: state.json's artist and album, no genre; no state, no
+// library (the learner then reads state.json itself).
+func TestLearnLibraryWithoutAPlan(t *testing.T) {
+	s := &Session{State: &device.State{Version: 1, Songs: map[string]device.SongState{
+		"s1": {Path: "Music/NF/S/01.flac", Artist: "Nils Frahm", Album: "Spaces"},
+		"s2": {Path: ""}, // not on the card
+	}}}
+	look := s.learnLibrary()
+	if tg, ok := look("/Music/NF/S/01.flac"); !ok || tg.Artist != "Nils Frahm" || tg.Album != "Spaces" || tg.Genre != "" {
+		t.Errorf("without a plan: %+v %v", tg, ok)
+	}
+	if _, ok := look("/Music/other.flac"); ok {
+		t.Error("a song not on the card was found")
+	}
+	if (&Session{}).learnLibrary() != nil {
+		t.Error("no state: want no library")
+	}
+}

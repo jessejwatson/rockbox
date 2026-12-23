@@ -5387,7 +5387,9 @@ log*):
 - **Tags:** a chosen song isn't in `briefing-next.tags`. The learner looks a path up there first, then in the sync's
   library, then in `state.json` (artist and album only). The library is `learn.Run`'s optional `Lookup`: the sync
   passes `learnLibrary()` (`sync/briefingafter.go`), `state.json`'s songs with the plan's genre and album artist,
-  the same tags `afterCandidates` gives the pick, so the keys learned are the keys ranked.
+  the same tags `afterCandidates` gives the pick, so the keys learned are the keys ranked (`sync/briefinglearn.go`
+  passes it). A sync without a plan (briefing-only, scheduled) still finds the song by `state.json`'s artist and
+  album, with no genre; with no state at all, the learner reads `state.json` itself.
 - The music learner is registered for `track` and `chose`, so `Consume` takes both out of the log.
 - The scores are used as before: the rules' ranking and the AI pick's summary.
 
