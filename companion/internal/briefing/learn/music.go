@@ -22,6 +22,11 @@ import (
 // them only for tracks from the after-briefing playlist
 // (/.quaver/briefing-next.m3u8), so music played any other time never
 // counts (the player's own play history is never read).
+//
+// BSA-T18: two more of the log's lines teach it. A track line "left"
+// (the user left the AI's pick for other music) counts against the pick,
+// as a skip does. A "chose" line, the first music the user started right
+// after the briefing, counts for that music: what they wanted instead.
 
 // How a track left changes its scores. Stopping is neutral: it says
 // nothing of the music (the bus came).
@@ -30,7 +35,25 @@ const (
 	EarlySkipDelta = -2.0             // skipped in its first EarlySkip
 	LateSkipDelta  = -0.5             // skipped after that
 	EarlySkip      = 30 * time.Second // a skip this soon is a strong no
+
+	// BSA-T18: leaving the pick for other music in its first LeftEarly
+	// is an early skip; later, a late one.
+	LeftEarly      = 60 * time.Second
+	LeftEarlyDelta = EarlySkipDelta
+	LeftLateDelta  = LateSkipDelta
+
+	// BSA-T18: the first music chosen after the briefing counts for its
+	// artist, album and genre when it played ChoseMin or to its end; a
+	// quick skip or stop of the user's own choice says nothing.
+	ChoseDelta = 1.0
+	ChoseMin   = 30 * time.Second
 )
+
+// A Lookup gives what's known of a song on the card by its path from the
+// card's root ("/Music/..."). The sync passes Run one with the server's
+// genres (BSA-T18): a chosen song isn't in TagsPath, and state.json has no
+// genre.
+type Lookup func(path string) (TrackTags, bool)
 
 // MusicKeys are a track's keys in Preferences.Music: "artist:…",
 // "album:…" and "genre:…" ("" tags left out). The after pick ranks by the
@@ -111,9 +134,10 @@ func ReadTrackTags(mount string) (map[string]TrackTags, error) {
 	return out, sc.Err()
 }
 
-// cardTags looks a path up in the tags file, then in the card's state.json
-// (artist and album only) for one the file doesn't have.
-func cardTags(mount string) (func(path string) (TrackTags, bool), error) {
+// cardTags looks a path up in the tags file, then in library (the
+// sync's, nil for none), then in the card's state.json (artist and album
+// only).
+func cardTags(mount string, library Lookup) (Lookup, error) {
 	tags, err := ReadTrackTags(mount)
 	if err != nil {
 		return nil, err
@@ -122,6 +146,11 @@ func cardTags(mount string) (func(path string) (TrackTags, bool), error) {
 	return func(path string) (TrackTags, bool) {
 		if t, ok := tags[path]; ok {
 			return t, true
+		}
+		if library != nil {
+			if t, ok := library(path); ok {
+				return t, true
+			}
 		}
 		if byPath == nil {
 			byPath = map[string]device.SongState{}
@@ -143,54 +172,91 @@ func cardTags(mount string) (func(path string) (TrackTags, bool), error) {
 	}, nil
 }
 
-func init() { Register("music", musicLearner, KindTrack) }
+func init() { Register("music", musicLearner, KindTrack, KindChose) }
 
-// musicLearner learns from the log's track lines, by the tags on the card.
+// musicLearner learns from the log's track and chose lines, by the tags
+// on the card and the sync's library.
 func musicLearner(l *Log, p *Preferences, now time.Time) error {
-	if len(l.Tracks) == 0 {
+	if len(l.Tracks) == 0 && len(l.Chose) == 0 {
 		return nil
 	}
-	look, err := cardTags(l.Mount)
+	look, err := cardTags(l.Mount, l.Library)
 	if err != nil {
 		return err
 	}
-	return LearnMusic(l.Tracks, look, p.Music, now)
+	return learnMusic(l.Tracks, l.Chose, look, p.Music, now)
 }
 
-// tally is one key's tracks in this log, for its reason.
+// tally is one key's lines in this log, for its reason.
 type tally struct {
-	label             string
-	heard, ends, skip int
+	label                          string
+	heard, ends, skip, left, chose int
 }
 
 // LearnMusic scores tracks into s by their tags (look): each track's
 // artist, album and genre go up when it was played to the end, down
-// strongly when skipped in its first 30 s, a little when skipped later;
-// a stop changes nothing. Each score's reason says what this log showed
-// ("skipped 4 of 5 after-briefing tracks by X"). Manual scores are left
-// as they are. A track whose tags aren't known is passed over.
+// strongly when skipped in its first 30 s or left for other music in its
+// first 60 s, a little when skipped or left later; a stop changes
+// nothing. Each score's reason says what this log showed ("skipped 4 of 5
+// after-briefing tracks by X"). Manual scores are left as they are. A
+// track whose tags aren't known is passed over.
 func LearnMusic(tracks []Track, look func(path string) (TrackTags, bool), s Scores, now time.Time) error {
-	ts := slices.Clone(tracks)
-	slices.SortStableFunc(ts, func(a, b Track) int { return a.Time.Compare(b.Time) })
+	return learnMusic(tracks, nil, look, s, now)
+}
+
+// LearnChose scores the first music chosen after the briefing (BSA-T18)
+// into s: its artist, album and genre go up when it played ChoseMin or to
+// its end ("chosen after the briefing 3 times"). As LearnMusic otherwise.
+func LearnChose(chose []Chose, look func(path string) (TrackTags, bool), s Scores, now time.Time) error {
+	return learnMusic(nil, chose, look, s, now)
+}
+
+// a music line of either kind, in the order played
+type musicLine struct {
+	at     time.Time
+	path   string
+	delta  float64
+	counts bool // changes the scores
+	how    string
+	chose  bool
+}
+
+func learnMusic(tracks []Track, chose []Chose, look func(path string) (TrackTags, bool), s Scores, now time.Time) error {
+	var lines []musicLine
+	for _, t := range tracks {
+		l := musicLine{at: t.Time, path: t.Path, how: t.How, counts: true}
+		switch {
+		case t.How == HowEnd:
+			l.delta = EndDelta
+		case t.How == HowSkip && t.Played < EarlySkip:
+			l.delta = EarlySkipDelta
+		case t.How == HowSkip:
+			l.delta = LateSkipDelta
+		case t.How == HowLeft && t.Played < LeftEarly:
+			l.delta = LeftEarlyDelta
+		case t.How == HowLeft:
+			l.delta = LeftLateDelta
+		default: // stopped: neutral
+			l.counts = false
+		}
+		lines = append(lines, l)
+	}
+	for _, c := range chose {
+		lines = append(lines, musicLine{at: c.Time, path: c.Path, how: c.How, chose: true, delta: ChoseDelta,
+			counts: c.How == HowEnd || c.Played >= ChoseMin})
+	}
+	slices.SortStableFunc(lines, func(a, b musicLine) int { return a.at.Compare(b.at) })
 	tallies := map[string]*tally{}
 	var order []string
 	unknown := 0
-	for _, t := range ts {
-		tags, ok := look(t.Path)
+	for _, ml := range lines {
+		tags, ok := look(ml.path)
 		if !ok {
 			unknown++
 			continue
 		}
-		delta, counted := 0.0, true
-		switch {
-		case t.How == HowEnd:
-			delta = EndDelta
-		case t.How == HowSkip && t.Played < EarlySkip:
-			delta = EarlySkipDelta
-		case t.How == HowSkip:
-			delta = LateSkipDelta
-		default: // stopped: neutral
-			counted = false
+		if ml.chose && !ml.counts {
+			continue // a quick skip of their own choice: nothing
 		}
 		for _, key := range MusicKeys(tags.Artist, tags.Album, tags.Genre) {
 			ty := tallies[key]
@@ -199,41 +265,76 @@ func LearnMusic(tracks []Track, look func(path string) (TrackTags, bool), s Scor
 				tallies[key] = ty
 				order = append(order, key)
 			}
-			ty.heard++
-			if !counted {
-				continue
+			switch {
+			case ml.chose:
+				ty.chose++
+			default:
+				ty.heard++
+				if !ml.counts {
+					continue
+				}
+				switch ml.how {
+				case HowEnd:
+					ty.ends++
+				case HowLeft:
+					ty.left++
+				default:
+					ty.skip++
+				}
 			}
-			if t.How == HowEnd {
-				ty.ends++
-			} else {
-				ty.skip++
-			}
-			at := t.Time
+			at := ml.at
 			if at.After(now) || at.IsZero() {
 				at = now
 			}
 			if old := s[key]; old != nil && at.Before(old.Updated) {
 				at = old.Updated // never back in time: that would fade it twice
 			}
-			s.Bump(key, delta, "", at)
+			s.Bump(key, ml.delta, "", at)
 		}
 	}
 	for _, key := range order {
 		ty := tallies[key]
 		sc := s[key]
-		if sc == nil || sc.Manual || ty.ends+ty.skip == 0 {
+		if sc == nil || sc.Manual {
 			continue
 		}
-		if ty.skip > ty.ends {
-			sc.Reason = fmt.Sprintf("skipped %d of %d after-briefing tracks %s", ty.skip, ty.heard, ty.label)
-		} else {
-			sc.Reason = fmt.Sprintf("played %d of %d after-briefing tracks %s to the end", ty.ends, ty.heard, ty.label)
+		if r := ty.reason(); r != "" {
+			sc.Reason = r
 		}
 	}
-	if unknown > 0 && unknown == len(ts) {
-		return fmt.Errorf("none of the %d after-briefing tracks' tags are known", unknown)
+	if unknown > 0 && unknown == len(lines) {
+		if len(chose) == 0 {
+			return fmt.Errorf("none of the %d after-briefing tracks' tags are known", unknown)
+		}
+		return fmt.Errorf("none of the %d tracks' tags are known", unknown)
 	}
 	return nil
+}
+
+// reason is what this log showed of a key: the after-briefing tracks
+// ("skipped 4 of 5 …", "left 3 of 4 after-briefing picks by X", "played 3
+// of 4 … to the end"), then the times it was chosen after the briefing.
+func (ty *tally) reason() string {
+	var parts []string
+	switch neg := ty.skip + ty.left; {
+	case ty.ends+neg == 0:
+	case neg > ty.ends && ty.left >= ty.skip:
+		parts = append(parts, fmt.Sprintf("left %d of %d after-briefing picks %s", ty.left, ty.heard, ty.label))
+	case neg > ty.ends:
+		parts = append(parts, fmt.Sprintf("skipped %d of %d after-briefing tracks %s", ty.skip, ty.heard, ty.label))
+	default:
+		parts = append(parts, fmt.Sprintf("played %d of %d after-briefing tracks %s to the end", ty.ends, ty.heard, ty.label))
+	}
+	switch ty.chose {
+	case 0:
+	case 1:
+		parts = append(parts, "chosen after the briefing once")
+	case 2:
+		parts = append(parts, "chosen after the briefing twice")
+	default:
+		parts = append(parts, fmt.Sprintf("chosen after the briefing %d times", ty.chose))
+	}
+	return strings.Join(parts, "; ")
 }
 
 // keyLabel is how a music key reads: "by Big Thief", "from Dragon New

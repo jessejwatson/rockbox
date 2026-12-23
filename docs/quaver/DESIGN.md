@@ -5372,6 +5372,25 @@ path found in neither is passed over. A podcast pick, an empty one, or the after
 
   A podcast pick gets none of this.
 
+### Leaving the pick, and the music chosen instead (BSA-T18)
+
+Two more of the log's lines teach the same scores (the player side is BSA-T17; its lines are as in *Player: the briefing
+log*):
+- **A track line `left`:** the user left the AI's pick for other music. It counts against the track's artist, album
+  and genre as a skip does: −2 in its first 60 s (`LeftEarly`), −0.5 after. Reason: "left 3 of 4 after-briefing picks
+  by X" when leaving is most of what happened to that key.
+- **`chose`** `<ts>` `<card path>` `<played ms>` `<length ms>` `<end|skip|stop>`: the first music the user started
+  right after the briefing. It counts for its artist, album and genre, +1, when it played 30 s (`ChoseMin`) or to its
+  end. A quick skip or stop of the user's own choice counts nothing. Reason: "chosen after the briefing once", "…
+  twice", "… 3 times", after the tracks' part when a key has both ("played 1 of 1 … to the end; chosen after the
+  briefing twice").
+- **Tags:** a chosen song isn't in `briefing-next.tags`. The learner looks a path up there first, then in the sync's
+  library, then in `state.json` (artist and album only). The library is `learn.Run`'s optional `Lookup`: the sync
+  passes `learnLibrary()` (`sync/briefingafter.go`), `state.json`'s songs with the plan's genre and album artist,
+  the same tags `afterCandidates` gives the pick, so the keys learned are the keys ranked.
+- The music learner is registered for `track` and `chose`, so `Consume` takes both out of the log.
+- The scores are used as before: the rules' ranking and the AI pick's summary.
+
 ## Briefing: what Quaver has learned (BSA-T09)
 
 *Seeing, changing and resetting the card's `preferences.json` (BSA-T05): the TUI's "What Quaver has learned", reached

@@ -47,6 +47,7 @@ const (
 	KindChapter  = "chapter"
 	KindTrack    = "track"
 	KindClothing = "clothing"
+	KindChose    = "chose" // BSA-T18
 )
 
 // A Chapter: one chapter of a Daily Briefing episode, left.
@@ -70,6 +71,18 @@ type Track struct {
 	Path   string // from the card's root: "/Music/..."
 	Played time.Duration
 	Length time.Duration
+	How    string // HowEnd, HowSkip, HowStop or HowLeft
+}
+
+// A Chose: the first music the user started right after the briefing
+// (BSA-T18), left. Their own choice, not the after-briefing playlist.
+//
+//	chose <ts> <card path> <played ms> <length ms> <how>
+type Chose struct {
+	Time   time.Time
+	Path   string // from the card's root: "/Music/..."
+	Played time.Duration
+	Length time.Duration
 	How    string // HowEnd, HowSkip or HowStop
 }
 
@@ -88,6 +101,7 @@ const (
 	HowSkip = "skip" // skipped forward
 	HowBack = "back" // went back to an earlier chapter
 	HowStop = "stop" // playback stopped
+	HowLeft = "left" // a track: the user left the after-briefing playlist for other music (BSA-T18)
 
 	TooWarm = "too-warm"
 	Right   = "right"
@@ -99,16 +113,18 @@ type Log struct {
 	Chapters []Chapter
 	Tracks   []Track
 	Clothing []Clothing
+	Chose    []Chose
 	Skipped  int            // lines skipped: bad, or a kind this companion doesn't know
 	Newer    bool           // the file's format is newer than LogVersion: nothing read
 	Mount    string         // the card it was read from, for a learner's own lookups
+	Library  Lookup         // the sync's songs on the card, with their genres (Run's; may be nil)
 	size     int            // the bytes read (Consume keeps anything after them)
 	loc      *time.Location // what its times are in: Zone's, or UTC ("#TZ/UTC")
 	utc      bool           // it said "#TZ/UTC"
 }
 
 // Len is how many events were read.
-func (l *Log) Len() int { return len(l.Chapters) + len(l.Tracks) + len(l.Clothing) }
+func (l *Log) Len() int { return len(l.Chapters) + len(l.Tracks) + len(l.Clothing) + len(l.Chose) }
 
 // ReadLog reads the card's briefing log. No file is an empty log. Blank
 // lines and comments ("#") are passed over; a line of a kind not known
@@ -191,10 +207,21 @@ func (l *Log) add(kind string, f []string) bool {
 		ts, ok1 := l.time(f[0])
 		played, ok2 := ms(f[2])
 		length, ok3 := ms(f[3])
-		if !ok1 || !ok2 || !ok3 || !strings.HasPrefix(f[1], "/") || !oneOf(f[4], HowEnd, HowSkip, HowStop) {
+		if !ok1 || !ok2 || !ok3 || !strings.HasPrefix(f[1], "/") || !oneOf(f[4], HowEnd, HowSkip, HowStop, HowLeft) {
 			return false
 		}
 		l.Tracks = append(l.Tracks, Track{ts, f[1], played, length, f[4]})
+	case KindChose:
+		if len(f) < 5 {
+			return false
+		}
+		ts, ok1 := l.time(f[0])
+		played, ok2 := ms(f[2])
+		length, ok3 := ms(f[3])
+		if !ok1 || !ok2 || !ok3 || !strings.HasPrefix(f[1], "/") || !oneOf(f[4], HowEnd, HowSkip, HowStop) {
+			return false
+		}
+		l.Chose = append(l.Chose, Chose{ts, f[1], played, length, f[4]})
 	case KindClothing:
 		if len(f) < 3 {
 			return false

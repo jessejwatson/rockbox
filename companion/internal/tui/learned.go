@@ -330,7 +330,7 @@ func (s *learnedScreen) view(m *Model) string {
 		b.WriteString(sErr.Render("  ✗ "+s.err.Error()) + "\n\n" + sDim.Render("  enter looks again.") + "\n")
 		return b.String()
 	}
-	b.WriteString(sDim.Render("  From the card at "+s.mount+". Quaver learns only from the Daily Briefing and the music played after it,") +
+	b.WriteString(sDim.Render("  From the card at "+s.mount+". Quaver learns only from the Daily Briefing, the music played after it and the first music you choose after it,") +
 		"\n" + sDim.Render("  at each sync. What you set here is yours: learning never changes it.") + "\n")
 	if s.note != "" {
 		b.WriteString(sAccent.Render("  "+s.note) + "\n")

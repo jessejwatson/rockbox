@@ -280,3 +280,31 @@ func TestConsumeKeepsUTC(t *testing.T) {
 		t.Errorf("after: %+v", l.Tracks)
 	}
 }
+
+// BSA-T18: a track line left for other music, and the chose kind.
+func TestReadLogLeftAndChose(t *testing.T) {
+	inZone(t, "UTC")
+	dir := t.TempDir()
+	writeLog(t, dir, LogHeader+"\n"+
+		"track\t1766437020\t/Music/a.flac\t41000\t213900\tleft\n"+
+		"chose\t1766437100\t/Music/NF/S/01.flac\t95000\t240000\tend\textra\n"+
+		"chose\t1766437400\t/Music/b.flac\t5000\t240000\tskip\n"+
+		// bad: each skipped
+		"chose\t1766437400\tMusic/b.flac\t5000\t240000\tskip\n"+ // not from the root
+		"chose\t1766437400\t/Music/b.flac\t5000\t240000\tleft\n"+ // left isn't a choice's
+		"chose\t1766437400\t/Music/b.flac\t5000\t240000\n") // too few
+	l, err := ReadLog(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Len() != 3 || l.Skipped != 3 || len(l.Chose) != 2 {
+		t.Fatalf("read %d (%d chose), skipped %d; want 3 (2), 3", l.Len(), len(l.Chose), l.Skipped)
+	}
+	if tr := l.Tracks[0]; tr.How != HowLeft || tr.Played != 41*time.Second {
+		t.Errorf("track %+v", tr)
+	}
+	if c := l.Chose[0]; c.Path != "/Music/NF/S/01.flac" || c.Played != 95*time.Second || c.Length != 4*time.Minute ||
+		c.How != HowEnd || c.Time.Unix() != 1766437100 {
+		t.Errorf("chose %+v", c)
+	}
+}

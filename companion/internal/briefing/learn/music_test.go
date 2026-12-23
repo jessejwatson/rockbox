@@ -5,6 +5,7 @@ package learn
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -198,5 +199,129 @@ func TestNothingReadsPlaybackLog(t *testing.T) {
 				t.Errorf("%s mentions the play history", f)
 			}
 		}
+	}
+}
+
+func chose(path string, played time.Duration, how string, at time.Time) Chose {
+	return Chose{Time: at, Path: path, Played: played, Length: 4 * time.Minute, How: how}
+}
+
+// BSA-T18: leaving the AI's pick for other music counts against it: in
+// its first minute as an early skip, later a little.
+func TestLeavingThePickCountsAgainstIt(t *testing.T) {
+	s := Scores{}
+	if err := LearnMusic([]Track{track("/Music/BT/D/01.flac", 20*time.Second, HowLeft, t0)}, tags(lib), s, t0); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"artist:Big Thief", "album:Dragon", "genre:Folk"} {
+		if v, _ := s.Get(key, t0); v != LeftEarlyDelta {
+			t.Errorf("left early, %s: %v, want %v", key, v, LeftEarlyDelta)
+		}
+	}
+	if LeftEarlyDelta != EarlySkipDelta {
+		t.Errorf("left early %v isn't an early skip's %v", LeftEarlyDelta, EarlySkipDelta)
+	}
+
+	s = Scores{}
+	LearnMusic([]Track{track("/Music/NF/S/01.flac", 90*time.Second, HowLeft, t0)}, tags(lib), s, t0)
+	if v, _ := s.Get("artist:Nils Frahm", t0); v != LeftLateDelta || v >= 0 || v <= EarlySkipDelta {
+		t.Errorf("left late: %v, want a small minus %v", v, LeftLateDelta)
+	}
+
+	// three of four picks left, one played to the end
+	s = Scores{}
+	LearnMusic([]Track{
+		track("/Music/BT/D/01.flac", 10*time.Second, HowLeft, t0),
+		track("/Music/BT/D/02.flac", 4*time.Minute, HowEnd, t0.Add(time.Minute)),
+		track("/Music/BT/D/03.flac", 70*time.Second, HowLeft, t0.Add(2*time.Minute)),
+		track("/Music/BT/D/04.flac", 5*time.Second, HowLeft, t0.Add(3*time.Minute)),
+	}, tags(lib), s, t0.Add(time.Hour))
+	if r := s["artist:Big Thief"].Reason; r != "left 3 of 4 after-briefing picks by Big Thief" {
+		t.Errorf("reason %q", r)
+	}
+}
+
+// BSA-T18: the first music chosen after the briefing counts for it when
+// it played 30 s or to its end; a quick skip of the user's own choice
+// counts nothing.
+func TestChosenAfterTheBriefingCountsForIt(t *testing.T) {
+	s := Scores{}
+	err := LearnChose([]Chose{
+		chose("/Music/NF/S/01.flac", 4*time.Minute, HowEnd, t0),
+		chose("/Music/NF/S/02.flac", ChoseMin, HowStop, t0.Add(24*time.Hour)),       // 30 s, then stopped: counts
+		chose("/Music/BT/D/01.flac", 8*time.Second, HowSkip, t0.Add(48*time.Hour)),  // quick skip: nothing
+		chose("/Music/BT/D/02.flac", 29*time.Second, HowStop, t0.Add(49*time.Hour)), // quick stop: nothing
+	}, tags(lib), s, t0.Add(72*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.Get("artist:Nils Frahm", t0.Add(24*time.Hour)); v < 1.9 || v > 2 {
+		t.Errorf("chosen twice: %v, want about 2 (+%v each, faded a day)", v, ChoseDelta)
+	}
+	if r := s["album:Spaces"].Reason; r != "chosen after the briefing twice" {
+		t.Errorf("reason %q", r)
+	}
+	for _, key := range []string{"artist:Big Thief", "album:Dragon", "genre:Folk"} {
+		if sc, ok := s[key]; ok {
+			t.Errorf("a quick skip or stop counted, %s: %+v", key, sc)
+		}
+	}
+
+	// with after-briefing tracks of the same artist, in one log: one reason
+	s = Scores{}
+	learnMusic([]Track{track("/Music/BT/D/01.flac", 4*time.Minute, HowEnd, t0)},
+		[]Chose{chose("/Music/BT/D/02.flac", time.Minute, HowSkip, t0.Add(time.Hour)),
+			chose("/Music/BT/D/03.flac", 4*time.Minute, HowEnd, t0.Add(25*time.Hour)),
+			chose("/Music/BT/D/04.flac", 4*time.Minute, HowEnd, t0.Add(49*time.Hour))}, tags(lib), s, t0.Add(50*time.Hour))
+	if r := s["artist:Big Thief"].Reason; r != "played 1 of 1 after-briefing tracks by Big Thief to the end; chosen after the briefing 3 times" {
+		t.Errorf("reason %q", r)
+	}
+}
+
+// BSA-T18, through Run with the card's files: a chosen song's tags come
+// from state.json (artist, album), its genre from the sync's library;
+// the chose lines leave the log with the track lines.
+func TestChoseOnTheCard(t *testing.T) {
+	if !slices.Contains(learners["music"].kinds, KindChose) {
+		t.Fatalf("the music learner doesn't read %q lines: %v", KindChose, learners["music"].kinds)
+	}
+	music := learners["music"]
+	onlyLearners(t, map[string]Learner{})
+	Register("music", music.fn, music.kinds...)
+	run := func(library ...Lookup) *Preferences {
+		t.Helper()
+		dir := t.TempDir()
+		st := &device.State{Version: 1, Songs: map[string]device.SongState{
+			"s1": {Path: "Music/NF/S/01.flac", Artist: "Nils", AlbumArtist: "Nils Frahm", Album: "Spaces"},
+		}}
+		if err := st.Save(dir); err != nil {
+			t.Fatal(err)
+		}
+		writeLog(t, dir, LogHeader+"\n"+
+			"chose\t1766437100\t/Music/NF/S/01.flac\t95000\t240000\tend\n"+
+			"clothing\t1766520100\t2026-12-23\ttoo-cold\n")
+		r, err := Run(dir, time.Unix(1766440000, 0), library...)
+		if err != nil || len(r.Failed) != 0 {
+			t.Fatalf("%+v %v", r, err)
+		}
+		if b, _ := os.ReadFile(filepath.Join(dir, LogPath)); string(b) != LogHeader+"\n"+"clothing\t1766520100\t2026-12-23\ttoo-cold\n" {
+			t.Errorf("log after: %q; want the chose line gone, the clothing line kept", b)
+		}
+		p, _, _ := Load(dir)
+		return p
+	}
+
+	p := run() // no library: state.json's artist and album
+	if len(p.Music) != 2 || p.Music["artist:Nils Frahm"] == nil || p.Music["album:Spaces"] == nil {
+		t.Errorf("from state.json: %v", p.Music)
+	}
+	p = run(func(path string) (TrackTags, bool) {
+		if path != "/Music/NF/S/01.flac" {
+			return TrackTags{}, false
+		}
+		return TrackTags{Path: path, Artist: "Nils Frahm", Album: "Spaces", Genre: "Ambient"}, true
+	})
+	if sc := p.Music["genre:Ambient"]; sc == nil || sc.Value <= 0 || sc.Reason != "chosen after the briefing once" {
+		t.Errorf("the library's genre: %+v (all %v)", sc, p.Music)
 	}
 }
