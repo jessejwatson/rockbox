@@ -32,10 +32,13 @@
 #include <strings.h>
 #else
 #include <stdio.h>
+#include <stdarg.h>
+#include <stdlib.h>
 #include <string.h>
 #include "config.h"
 #include "system.h"
 #include "kernel.h"
+#include "usb.h"
 #include "file.h"
 #include "dir.h"
 #include "disk.h"
@@ -1395,6 +1398,10 @@ static bool usb_awake(void)
 
 /* --- the screen's life --------------------------------------------- */
 
+#ifdef SIMULATOR
+static volatile long usb_test_entered;  /* B-T22's test, below */
+#endif
+
 void quaver_usb_screen_enter(bool early_usb)
 {
     memset(&usb.st, 0, sizeof(usb.st));
@@ -1458,6 +1465,9 @@ void quaver_usb_screen_enter(bool early_usb)
         cache_glyphs("0123456789", usb.font_big);
         cache_glyphs("%", usb.font_unit);
     }
+#ifdef SIMULATOR
+    usb_test_entered = current_tick;    /* B-T22: the UI's ack is next */
+#endif
 }
 
 void quaver_usb_screen_draw(struct viewport *vp)
@@ -1534,3 +1544,197 @@ void quaver_usb_screen_leave(bool early_usb)
         quaver_usb_status_reset();
 }
 #endif /* !QUAVER_USB_HOST_TEST */
+
+/* B-T22: see quaver.h */
+void quaver_usb_ack_left(struct event_queue *q)
+{
+    struct queue_event ev;
+    while (!queue_empty(q))
+    {
+        queue_wait_w_tmo(q, &ev, 0);
+        if (ev.id == SYS_USB_CONNECTED)
+            usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
+    }
+}
+
+/* --- B-T22: the USB connect's test (the simulator) ----------------------
+ *
+ * Nothing may hold up USB's connect: every thread in its broadcast list
+ * acknowledges, the UI last (after Bluetooth's suspend and this screen's
+ * set-up), and only then is the card the computer's. With
+ * /.quaver/usb-test.txt the simulator plugs and unplugs USB itself (as its
+ * USB key does), in these conditions, one per line:
+ *
+ *   cycles <n>          plug and unplug n times (20)
+ *   plugged <s>         seconds plugged in (4), then
+ *   unplugged <s>       seconds out (3)
+ *   bt                  Bluetooth on (its setting, as Settings turns it
+ *                       on); without it, Bluetooth is turned off first
+ *   headset             and connected to the fake headphones before each
+ *                       plug (QUAVER_BT_SIM_STACK)
+ *   mix <a>|<b>|...     a mix of those /Sounds files plays first
+ *
+ * For each plug, the time to this screen's set-up (the UI's ack is the
+ * next thing) goes to /.quaver/usb-test.out, and a "quaver usb test: plug
+ * <n>" line to the sim's output, beside its own "Waiting for <n> acks" and
+ * "All threads have acknowledged the connect": run it with stdout
+ * timestamped to see the time to every ack. A plug the UI didn't
+ * acknowledge within 30 s is a failure. */
+#ifdef SIMULATOR
+#include "debug.h"
+#include "misc.h"
+void sim_trigger_usb(bool inserted);
+
+#define USB_TEST_FILE   "/.quaver/usb-test.txt"
+#define USB_TEST_OUT    "/.quaver/usb-test.out"
+
+static struct {
+    int cycles, plugged, unplugged;
+    bool bt, headset;
+    struct quaver_mix mix;
+} usb_test = { .cycles = 20, .plugged = 4, .unplugged = 3 };
+static long usb_test_stack[DEFAULT_STACK_SIZE * 2 / sizeof(long)];
+
+static void usb_test_line(const char *fmt, ...)
+{
+    char line[160];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    DEBUGF("quaver usb test: %s", line);
+    int fd = open(USB_TEST_OUT, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd >= 0)
+    {
+        write(fd, line, strlen(line));
+        close(fd);
+    }
+}
+
+#ifdef QUAVER_BLUETOOTH
+/* Bluetooth on, up to 30 s */
+static bool usb_test_bt_on(void)
+{
+    for (int i = 0; i < 300; i++)
+    {
+        if (quaver_bt_power_state() == QUAVER_BT_ON)
+            return true;
+        sleep(HZ / 10);
+    }
+    return false;
+}
+#endif
+
+static void usb_test_thread(void)
+{
+    sleep(5 * HZ);                      /* the UI up */
+    usb_test_line("%d cycles, %d s in, %d s out;%s%s%s\n", usb_test.cycles,
+                  usb_test.plugged, usb_test.unplugged,
+                  usb_test.bt ? " bluetooth" : "",
+                  usb_test.headset ? " headphones" : "",
+                  usb_test.mix.count ? " a mix" : "");
+#ifdef QUAVER_BLUETOOTH
+    /* as asked, either way: the setting is saved, so a run before may
+     * have left it on */
+    quaver_bt_power(usb_test.bt);
+    for (int i = 0; i < 300 && !usb_test.bt &&
+                    quaver_bt_power_state() != QUAVER_BT_OFF; i++)
+        sleep(HZ / 10);
+#endif
+    if (usb_test.mix.count && !quaver_mix_play(&usb_test.mix))
+        usb_test_line("the mix didn't start\n");
+
+    int failed = 0;
+    long worst = 0, sum = 0;
+    for (int n = 1; n <= usb_test.cycles; n++)
+    {
+        const char *as = "";
+#ifdef QUAVER_BLUETOOTH
+        if (usb_test.bt)
+        {
+            as = " (bluetooth on)";
+            if (!usb_test_bt_on())
+                as = " (bluetooth didn't turn on)";
+#ifdef QUAVER_BT_SIM_STACK
+            else if (usb_test.headset)
+                as = quaver_bt_test_headset() ? " (headphones connected)"
+                                              : " (headphones didn't connect)";
+#endif
+        }
+#endif
+        usb_test_entered = 0;
+        long t0 = current_tick;
+        DEBUGF("quaver usb test: plug %d\n", n);
+        sim_trigger_usb(true);
+        while (!usb_test_entered && current_tick - t0 < 30 * HZ)
+            sleep(1);
+        long ms = (usb_test_entered ? usb_test_entered - t0 : -1) * 1000 / HZ;
+        if (usb_test_entered)
+        {
+            sum += ms;
+            if (ms > worst)
+                worst = ms;
+            usb_test_line("plug %d: the UI acknowledges after %ld ms%s\n",
+                          n, ms, as);
+        }
+        else
+        {
+            failed++;
+            usb_test_line("plug %d: FAIL, no ack from the UI in 30 s%s\n",
+                          n, as);
+        }
+        sleep(usb_test.plugged * HZ);
+        DEBUGF("quaver usb test: unplug %d\n", n);
+        sim_trigger_usb(false);
+        sleep(usb_test.unplugged * HZ);
+    }
+    int ok = usb_test.cycles - failed;
+    usb_test_line("== %d of %d acknowledged, mean %ld ms, worst %ld ms\n", ok,
+                  usb_test.cycles, ok ? sum / ok : 0, worst);
+    /* returns, not thread_exit(): the sim frees a thread only on return */
+}
+
+void quaver_usb_test_init(void)
+{
+    int fd = open(USB_TEST_FILE, O_RDONLY);
+    if (fd < 0)
+        return;
+    char line[160];
+    while (read_line(fd, line, sizeof(line)) > 0)
+    {
+        if (!strncmp(line, "cycles ", 7))
+            usb_test.cycles = atoi(line + 7);
+        else if (!strncmp(line, "plugged ", 8))
+            usb_test.plugged = atoi(line + 8);
+        else if (!strncmp(line, "unplugged ", 10))
+            usb_test.unplugged = atoi(line + 10);
+        else if (!strcmp(line, "bt"))
+            usb_test.bt = true;
+        else if (!strcmp(line, "headset"))
+            usb_test.bt = usb_test.headset = true;
+        else if (!strncmp(line, "mix ", 4))
+        {
+            char *p = line + 4;
+            strcpy(usb_test.mix.name, "USB test");
+            while (*p && usb_test.mix.count < QUAVER_MIX_MAX_LAYERS)
+            {
+                char *bar = strchr(p, '|');
+                if (bar)
+                    *bar = '\0';
+                struct quaver_mix_layer *l =
+                    &usb_test.mix.layer[usb_test.mix.count++];
+                strmemccpy(l->file, p, sizeof(l->file));
+                l->level = 100;
+                if (!bar)
+                    break;
+                p = bar + 1;
+            }
+        }
+    }
+    close(fd);
+    remove(USB_TEST_OUT);
+    create_thread(usb_test_thread, usb_test_stack, sizeof(usb_test_stack), 0,
+                  "quaver usb test" IF_PRIO(, PRIORITY_BACKGROUND)
+                  IF_COP(, CPU));
+}
+#endif /* SIMULATOR */

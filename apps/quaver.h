@@ -638,6 +638,16 @@ void quaver_usb_screen_enter(bool early_usb);
 void quaver_usb_screen_draw(struct viewport *vp);
 void quaver_usb_screen_tick(void);
 void quaver_usb_screen_leave(bool early_usb);
+/* B-T22: a queue in USB's broadcast list that is about to be deleted
+ * acknowledges each USB connect still waiting in it: USB counted the
+ * queue when it broadcast, and waits for every ack before the computer
+ * gets the card (on the player, with no time limit). Call it after the
+ * queue's thread has ended, just before queue_delete(). */
+struct event_queue;
+void quaver_usb_ack_left(struct event_queue *q);
+#ifdef SIMULATOR
+void quaver_usb_test_init(void);    /* B-T22: /.quaver/usb-test.txt */
+#endif
 
 /* Battery care (DB-T09), apps/quaver_battery.c: a charge limit while plugged
  * in. Boot turns charging back on, whatever the setting; check starts the
@@ -1670,6 +1680,9 @@ const char *quaver_bt_stack_failed_at(void);
  * through the stack and B-T08's A2DP side, idle, connected and streaming
  * in turn (QUAVER_BT_SIM_STACK builds, for B-T08's real A2DP path) */
 void quaver_bt_test_init(void);
+#ifdef QUAVER_BT_STACK
+bool quaver_bt_test_headset(void);  /* B-T22: for the USB test */
+#endif
 
 /* B-T10, apps/quaver_bt_fakehci.c: the fake controller's headphones. On,
  * a page connects to them (an A2DP sink); off, a page times out */

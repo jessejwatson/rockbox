@@ -52,6 +52,7 @@
 #include "string-extra.h"
 #include "misc.h"
 #include "debug.h"
+#include "usb.h"
 #include "quaver.h"
 #endif
 
@@ -1055,6 +1056,16 @@ static void thread(void)
         queue_wait_w_tmo(&queue, &qev, MAX(wait, 1));
         if (qev.id == Q_STOP)
             break;
+        if (qev.id == SYS_USB_CONNECTED)
+        {
+            /* B-T22: the queue is in USB's broadcast list, so USB waits
+             * for this ack; without it the card wasn't the computer's
+             * until a reboot. Safe at once: Bluetooth's suspend (USB's,
+             * apps/quaver_bt.c) stops this thread before the UI's own
+             * ack, so it touches no file once the computer has the card */
+            usb_acknowledge(SYS_USB_CONNECTED_ACK, qev.data);
+            continue;
+        }
         if (glue_ops.gap->tick)
             glue_ops.gap->tick();       /* may post events: taken below */
         mutex_lock(&mtx);
@@ -1122,6 +1133,7 @@ void quaver_bt_devices_stop(void)
         queue_post(&queue, Q_STOP, 0);
         thread_wait(thread_id);
         thread_id = 0;
+        quaver_usb_ack_left(&queue);    /* B-T22: a connect behind the stop */
         queue_delete(&queue);
     }
     quaver_bt_gap_stop();           /* then every link closed: the stack's

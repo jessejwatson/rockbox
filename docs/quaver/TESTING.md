@@ -150,3 +150,40 @@ B-T21 a connected link held *Shutting down* for ~7 s in the simulator and ~10 s 
    in the second allowed, and the stack's disable waited for it: the old delay.
 4. **Saved anyway:** start it again: Music's resume card shows the track and position that were playing.
 5. **On the player:** the same with real headphones connected: *Shutting down* for a second or two, not ten.
+
+## USB: the computer gets the card at every plug (B-T22)
+
+Every plug must reach *All threads have acknowledged the connect*, with Bluetooth off, on and idle, on with headphones
+connected, and with a mix playing. Before B-T22, Bluetooth on or a mix meant it never did. On the player that meant the
+Mac never saw the card until a reboot.
+
+1. **Build** the simulator with `-DQUAVER_BLUETOOTH -DQUAVER_BT_SIM_STACK` (as for B-T10 in BLUETOOTH.md). For the mix,
+   put a 44.1 kHz WAV in `simdisk/Sounds/`.
+2. **Write the test** to `simdisk/.quaver/usb-test.txt`, one condition a line:
+
+   | Line | What it does |
+   |---|---|
+   | `cycles <n>` | plug and unplug n times (20) |
+   | `plugged <s>` | seconds plugged in (4) |
+   | `unplugged <s>` | seconds unplugged (3) |
+   | `bt` | Bluetooth on through its setting; without it, Bluetooth is turned off first |
+   | `headset` | also connects the fake headphones before each plug |
+   | `mix <a>|<b>` | a mix of those `/Sounds` files plays first |
+
+3. **Run it** headless, with stdout timestamped, since the sim's own ack lines are the measurement:
+
+   ```sh
+   SDL_AUDIODRIVER=dummy xvfb-run ./rockboxui --nobackground 2>&1 \
+     | python3 -u -c 'import sys,time; t=time.monotonic()
+   for l in sys.stdin: print("%.3f" % (time.monotonic()-t), l, end="")' > usb.log
+   ```
+
+   It starts 5 s after boot. `simdisk/.quaver/usb-test.out` gets a line per plug, with the time to the UI's ack, and
+   ends with `== 20 of 20 acknowledged`. Stop the sim then.
+4. **Read the log.** For each `quaver usb test: plug <n>`, a `Waiting for <k> acks` line follows, then
+   `All threads have acknowledged the connect` before `quaver usb test: unplug <n>`. The time between the plug and
+   that line is the connect.
+5. **Expected** (DESIGN.md, *The connect*): every plug acknowledged, with Bluetooth off or a mix in about 25-40 ms
+   (stable takes 22 ms), and with Bluetooth on, idle or connected, in about 300 ms (Bluetooth's off).
+6. **On the player:** with Bluetooth on and headphones connected, after playing a mix, plug into the Mac 20 times. It
+   appears each time within a second or two, with no reboot.

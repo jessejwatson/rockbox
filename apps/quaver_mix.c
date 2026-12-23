@@ -57,6 +57,7 @@
 #include "appevents.h"
 #include "pcm_mixer.h"
 #include "pcm_sampr.h"
+#include "usb.h"
 #include "quaver.h"
 
 /* The stock FLAC decoder (lib/rbcodec/codecs/libffmpegFLAC), built in
@@ -530,6 +531,18 @@ static void thread(void)
             case Q_STOP:
                 channel_stop();
                 running = playing = false;
+                break;
+            case SYS_USB_CONNECTED:
+                /* B-T22: the queue is in USB's broadcast list, so USB waits
+                 * for this ack: without it the card was never handed to
+                 * the computer until a reboot, once a mix had played. The
+                 * mix ends and its files close first (the card is the
+                 * computer's until the cable comes out) */
+                on = false;
+                channel_stop();
+                running = playing = false;
+                usb_acknowledge(SYS_USB_CONNECTED_ACK, ev.data);
+                usb_wait_for_disconnect(&q);
                 break;
         }
         if (!on)
