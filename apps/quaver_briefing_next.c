@@ -303,11 +303,22 @@ static void latest_find(void)
     }
 }
 
-bool quaver_briefing_available(void)
+/* B-T20: Now Playing was opened for the briefing, and Home hasn't been
+ * shown since */
+static bool from_briefing;
+
+static bool available(void)
 {
     if (latest_known < 0)
         latest_find();
     return latest_known > 0;
+}
+
+/* Home asks as it builds its list (root_menu.c) */
+bool quaver_briefing_available(void)
+{
+    from_briefing = false;      /* B-T20: Home is shown */
+    return available();
 }
 
 void quaver_briefing_forget(void)
@@ -315,11 +326,27 @@ void quaver_briefing_forget(void)
     latest_known = -1;
 }
 
+/* Home → Daily Briefing (root_menu.c's briefing_screen()).
+ * B-T20: the root menu comes back here when Now Playing closes as
+ * playback stops (stopped, or the after-briefing list played out): Now
+ * Playing returns GO_TO_PREVIOUS (apps/gui/wps.c), and the previous
+ * screen is this one. Then it's Home, on Daily Briefing (as BACK, DB-T14),
+ * not the briefing from its start again. Playing from Home's card resumes
+ * what stopped. */
 int quaver_briefing_play(void)
 {
+    if (from_briefing)
+    {
+        from_briefing = false;
+        if (!(audio_status() & AUDIO_STATUS_PLAY))
+            return GO_TO_ROOT;
+    }
     quaver_briefing_ask();      /* BSA-T07: yesterday's clothing first */
     quaver_briefing_forget();   /* read again: Files may have deleted it */
-    if (!quaver_briefing_available())
+    if (!available())
         return GO_TO_ROOT;
-    return quaver_podcasts_play(latest) ? GO_TO_WPS : GO_TO_ROOT;
+    if (!quaver_podcasts_play(latest))
+        return GO_TO_ROOT;
+    from_briefing = true;
+    return GO_TO_WPS;
 }
