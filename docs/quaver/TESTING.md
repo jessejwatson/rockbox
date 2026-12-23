@@ -187,3 +187,22 @@ Mac never saw the card until a reboot.
    (stable takes 22 ms), and with Bluetooth on, idle or connected, in about 300 ms (Bluetooth's off).
 6. **On the player:** with Bluetooth on and headphones connected, after playing a mix, plug into the Mac 20 times. It
    appears each time within a second or two, with no reboot.
+
+## Bluetooth: turning it off while the controller still talks (B-T23)
+
+Turning Bluetooth off with AirPods connected must never panic, however much the controller sends during the off.
+Before B-T23 a packet that arrived while the stack was being torn down ended in *bt assert list.c:53*.
+
+1. **Build** `build-sim-bt` with the stack, as in B-T17 above, and start it with *Settings → Bluetooth* off.
+2. **Run the toggles** with the fake controller sending an event every tick through each off:
+
+   ```sh
+   echo "toggle 100 chatter" > build-sim-bt/simdisk/.quaver/bt-stack-test.txt
+   ```
+
+   Each cycle turns Bluetooth on as the setting does, connects fake AirPods (AAP on) every other time, turns it off,
+   and leaves it off 15 s. Scroll a list meanwhile (Home, up and down).
+3. **Expected:** a `toggle N connected|idle: … ok` line per cycle in `/.quaver/bt-stack-test.out`, `== toggle 100
+   chatter: 0 of 100 failed`, and no panic. `pool LEFT` on a line means a thread didn't end (see `log.txt`).
+4. **On the player:** turn Bluetooth off with AirPods connected and in the ears, then scroll right away: no panic,
+   and *Settings → Bluetooth* back to *Off* within a second or two.

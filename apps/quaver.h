@@ -1697,6 +1697,10 @@ void quaver_bt_fake_headset_stats(struct quaver_bt_fake_stats *s);
  * Command Status "Unknown HCI Command"; 2, never; 0, normally again.
  * The hook's "odd <hex opcode> unknown|silent|off" */
 void quaver_bt_fake_odd(uint16_t opcode, int how);
+/* B-T23: the fake controller sends an event every tick while on, whatever
+ * the host does (as a real one may at off); how many it has sent */
+void quaver_bt_fake_chatter(bool on);
+unsigned long quaver_bt_fake_chatter_sent(void);
 /* B-T16: the headphones' maker: 0 another (no AAP), 1 Apple (a Device
  * ID with Apple's vendor, AAP on PSM 0x1001), 2 Apple but the channel
  * refused, 3 no Device ID record at all; ear: each pod 0 in the ear, 1 out, 2 in the case, sent as

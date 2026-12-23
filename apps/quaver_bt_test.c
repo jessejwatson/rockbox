@@ -22,6 +22,10 @@
  * [<sound>]" connects fake AirPods (both buds in) and plays <sound>; "ear
  * <p> <s>" puts their buds in (0) or out (1); "key play|pause|stop|next|
  * prev" is their button (AVRCP, as the stack hands it on); "disconnect".
+ * B-T23: "toggle <n> [<sound>]" turns Bluetooth on and off n times as
+ * the setting's toggle does (quaver_bt_power()), connected to fake
+ * AirPods (AAP on) every other time, idle the others, then leaves it off
+ * 15 s (a panic after the off showed some seconds later): a line each.
  * Its own thread, not a tick task: a tick runs in interrupt context, where
  * files can't be read and the stack's on and off, which block, can't run.
  * SIMULATOR && QUAVER_BLUETOOTH only.
@@ -335,6 +339,66 @@ static int aap_test(int fd, const char *sound)
     return aap_fails;
 }
 
+/* --- B-T23: the toggle's on and off, then 15 s off ---------------------- */
+
+static bool power_is_on(void)  { return quaver_bt_power_state() == QUAVER_BT_ON; }
+static bool power_is_off(void) { return quaver_bt_power_state() == QUAVER_BT_OFF; }
+
+static bool chatty;     /* "toggle <n> chatter": B-T23's late events */
+
+static int toggles(int fd, int n, const char *sound)
+{
+    int failed = 0;
+    for (int i = 0; i < n; i++)
+    {
+        bool conn = !(i % 2);
+        long t0 = current_tick;
+        quaver_bt_power(true);
+        bool on = wait_for(power_is_on, 20 * HZ);
+        long t_on = current_tick - t0;
+        bool linked = false, aap = false;
+        if (on && conn)
+        {
+            struct quaver_bt_fake_stats s;
+            quaver_bt_fake_headset_stats(&s);
+            aap_reqs_before = s.aap_notify_reqs;
+            quaver_bt_fake_apple(1);
+            quaver_bt_fake_headset(true);
+            quaver_bt_fake_ear(0, 0);
+            quaver_bt_a2dp_connect(headphones);
+            linked = wait_for(hs_open, 8 * HZ);
+            aap = wait_for(aap_asked, 5 * HZ);
+            if (sound && *sound)
+                quaver_sounds_play_file(sound);
+            sleep(2 * HZ);
+        }
+        else
+            sleep(HZ);
+        long t1 = current_tick;
+        if (chatty)
+            quaver_bt_fake_chatter(true);
+        quaver_bt_power(false);
+        bool off = wait_for(power_is_off, 20 * HZ);
+        long t_off = current_tick - t1;
+        quaver_bt_fake_chatter(false);
+        quaver_bt_fake_headset(false);
+        quaver_bt_fake_apple(0);
+        if (sound && *sound)
+            audio_stop();
+        sleep(15 * HZ);             /* off: whatever fires late, fires */
+        bool pool = qbt_heap_is_open();
+        bool ok = on && off && !pool && (!conn || (linked && aap));
+        if (!ok)
+            failed++;
+        fdprintf(fd, "toggle %d %s: on %d (%ld ms), link %d, aap %d, off %d "
+                 "(%ld ms), pool %s: %s\n", i + 1, conn ? "connected" : "idle",
+                 on, t_on * 1000 / HZ, linked, aap, off, t_off * 1000 / HZ,
+                 pool ? "LEFT" : "0", ok ? "ok" : "FAIL");
+        fsync(fd);
+    }
+    return failed;
+}
+
 static int cycles(int fd, int n, const char *sound)
 {
     int failed = 0;
@@ -426,6 +490,25 @@ static void run(const char *cmd)
             return;
         int r = step(fd, cmd);
         fdprintf(fd, "== %s: %d\n", cmd, r);
+        close(fd);
+        return;
+    }
+    if (!strncmp(cmd, "toggle ", 7))
+    {
+        char *end;
+        int n = strtol(cmd + 7, &end, 10);
+        while (*end == ' ')
+            end++;
+        int fd = open(OUT_FILE, O_WRONLY | O_CREAT | O_APPEND, 0666);
+        if (fd < 0)
+            return;
+        chatty = !strncmp(end, "chatter", 7);
+        if (chatty)
+            end += strlen("chatter") + (end[7] == ' ');
+        int failed = toggles(fd, n, end);
+        fdprintf(fd, "== %s: %d of %d failed (%ld s)\n", cmd, failed, n,
+                 (current_tick - start) / HZ);
+        quaver_bt_stack_report(fd);
         close(fd);
         return;
     }

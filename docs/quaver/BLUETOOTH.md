@@ -496,6 +496,16 @@ the simulator with `QUAVER_BT_SIM_STACK` (Bluedroid on the fake controller, the 
   N ms`. Nothing is left running or allocated. The screen shows turning on or off meanwhile.
   - *Timings (sim, B-T21):* shutdown with headphones connected was 7.6 s (6.5 s in the disable) and ~10 s on the
     player (3 s more in the manager); now 1.15 s, the same as with Bluetooth off (0.85 s) or on and idle (1.16 s).
+  - *The controller quiet before the host goes (B-T23):* after the disable, `qbt_hci_quiet()` closes the transport
+    (its RX thread ended, waiting out a packet being handed on, and the controller powered down) before
+    `esp_bluedroid_deinit()`; the driver is detached after deinit, as ESP-IDF requires. Before, our RX thread handed
+    on whatever the controller still sent (connected AirPods talk until the end) after deinit had freed the HCI
+    layer's receive queue: `bt assert list.c:53` (`hci_upstream_data_handler()`), a PANIC a few seconds after the
+    toggle, while the off ran. The sim's `toggle <n> chatter` test reproduces it without the fix, every time.
+  - *Threads that don't end (B-T23):* a Bluedroid task that misses osi's 1 s join at off keeps running on queues
+    Bluedroid then frees; the port keeps its slot and the pool (nothing goes back to Rockbox), `log.txt` says
+    `quaver: off: thread <name> didn't end`, and Bluetooth won't come on again until it has ended. A task's slot is
+    claimed before anything can block, so two tasks never share one.
 - **USB, shutdown, low battery:** all go through `system_flush()` in `apps/misc.c`, which calls
   `quaver_bt_suspend()`: off there and then, on the caller's thread (a turn on in progress is cancelled), the setting
   kept. `system_restore()` (after USB) calls `quaver_bt_resume()`, on again if it's set. Rockbox has no event for

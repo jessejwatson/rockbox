@@ -70,6 +70,10 @@ static volatile bool hs_on;
  * "Unknown HCI Command" (1), or never (2) */
 static volatile uint16_t odd_op;
 static volatile int odd_how;
+/* B-T23: an event every tick whatever the host does, as a real controller
+ * goes on sending (Number Of Completed Packets, a late disconnect) */
+static volatile bool chatter;
+static volatile unsigned long chatter_sent;
 #define CHANS 6
 static struct hs {
     bool link;
@@ -749,6 +753,18 @@ void quaver_bt_fake_odd(uint16_t opcode, int how)
     odd_how = how;
 }
 
+void quaver_bt_fake_chatter(bool on)
+{
+    chatter = on;
+    if (on && f.thread)
+        semaphore_release(&f.ready);
+}
+
+unsigned long quaver_bt_fake_chatter_sent(void)
+{
+    return chatter_sent;
+}
+
 void quaver_bt_fake_headset(bool on)
 {
     hs_on = on;
@@ -820,6 +836,19 @@ static void fake_thread(void)
         mutex_unlock(&f.lock);
         if (ended)
             page_end(timed_out, 0x04);  /* wakes this thread for it */
+        if (chatter)
+        {
+            /* Number Of Completed Packets, no handles: nothing to do.
+             * One each pass, the next a tick later: through the stack's
+             * disable and deinit, as AirPods' traffic goes on (B-T23's
+             * PANIC: a packet handled after deinit freed the receive
+             * queue). Gentler (only while the ring was half empty) never
+             * hit that window in the sim */
+            static const uint8_t nocp[] = { BT_H4_EVENT, 0x13, 1, 0 };
+            queue_event(nocp, sizeof nocp);
+            chatter_sent++;
+            wait = 1;
+        }
         semaphore_wait(&f.ready, wait);
         for (;;)
         {
