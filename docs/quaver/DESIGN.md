@@ -4146,8 +4146,10 @@ the path is a static buffer, and the folder is read only from the UI thread (Hom
 ## Player: the briefing log (BSA-T04)
 
 The player records what the user does with the Daily Briefing's chapters and with the after-briefing playlist, so the
-companion can learn from it (BSA-T05 reads the file). The user allowed learning **only** from those two. Nothing else
-that plays is looked at or written, and stock's `/.rockbox/playback.log` is neither read nor changed.
+companion can learn from it (BSA-T05 reads the file). The user allowed learning **only** from those two, and (BSA-T17,
+the user's later decision) from leaving the after-briefing pick for other music and the first music chosen right after
+the briefing. Nothing else from the day is looked at or written, and stock's `/.rockbox/playback.log` is neither read
+nor changed.
 
 **The contract, as fixed by Michael for the companion's reader (BSA-T05), word for word, with the time amended as
 he decided:**
@@ -4172,6 +4174,21 @@ he decided:**
 >
 > The ts is when the line is written. Cap at ~64 KiB by dropping the oldest half; after a cut, rewrite the header line.
 
+**BSA-T17's additions, as Michael fixed them for the companion (Kevin builds the reader against exactly this):**
+
+> - track lines get a new reason "left": an after-briefing track that finished because something NOT from
+>   /.quaver/briefing-next.m3u8 started within 3 s (today that's "stop"). "skip" (the next is from the list), "end" and
+>   "stop" (nothing started) are unchanged.
+> - New kind: `chose<TAB><unix ts><TAB><absolute card path><TAB><played ms><TAB><length ms><TAB><end|skip|stop>`
+>   The first music track the user starts within 2 minutes after the briefing episode stops or ends, or after they
+>   leave the after-briefing playlist ("left"). At most ONE chose line per briefing (per episode file). Written when
+>   that track finishes, with how long it played. Only music: not /Podcasts, not the Daily Briefing, not Sounds or
+>   Mixes, not Bible, not the after-briefing playlist's own tracks.
+> - ts is local wall-clock seconds, as now. Same cap, header and no-allocation rules.
+
+So the `track` reasons are now `<end|skip|left|stop>`, and a reader that knows only version 1's kinds skips `chose`
+lines (the header stays `# quaver briefing log 1`: lines are only added).
+
 **The ts:** local wall-clock seconds, the same as the core play log (`/.rockbox/playback.log`). The player has no time
 zone: its clock holds local time, and the ts is `mktime()` of it, i.e. the local date and time counted as if they were
 UTC. The companion converts it as it does the play log's: `scrobble.Time(ts, false, now)` shifts it by the computer's
@@ -4193,6 +4210,7 @@ zone offset. (Michael's first text said UTC; changed to this because the player 
 | --- | --- | --- |
 | `chapter` | `<ts>` `<episode file name>` `<chapter index>` `<listened ms>` `<chapter length ms>` `<reason>` | A chapter of an episode in `/Podcasts/Daily Briefing/` is left |
 | `track` | `<ts>` `<card path>` `<played ms>` `<length ms>` `<reason>` | A track of the after-briefing playlist (`/.quaver/briefing-next.m3u8`) is left, in that session |
+| `chose` | `<ts>` `<card path>` `<played ms>` `<length ms>` `<end\|skip\|stop>` | The first music chosen right after the briefing (BSA-T17) finishes |
 | `clothing` | `<ts>` `<YYYY-MM-DD>` `<too-warm\|right\|too-cold>` | The clothing question's answer (BSA-T07), written through `quaver_briefing_log_clothing(date, answer)` |
 
 Examples:
@@ -4201,6 +4219,8 @@ Examples:
 chapter	1797974867	2026-12-17 Daily Briefing.mp3	0	3073	6699	skip
 chapter	1797974884	2026-12-17 Daily Briefing.mp3	0	6699	6699	end
 track	1797975474	/Music/Aurora Lane/First Light (2015)/01-01 Dawn.mp3	3096	199534	skip
+track	1797985259	/Music/Marlow Fields/Paper Boats (2008)/01-01 Riverbend.mp3	27442	199534	left
+chose	1797985275	/Music/Aurora Lane/First Light (2015)/01-01 Dawn.mp3	9940	199534	stop
 ```
 
 **Chapters:**
@@ -4226,13 +4246,33 @@ track	1797975474	/Music/Aurora Lane/First Light (2015)/01-01 Dawn.mp3	3096	19953
 - **The reason:**
   - `end`: it played out (on to the next track, or the list's end).
   - `skip`: the next track started within 3 s and is one of the list's too (Next, Prev, a pick in the playlist).
-  - `stop`: anything else (stopped, something else started, switched off).
+  - `left` (BSA-T17): the next track started within 3 s and isn't one of the list's: the user chose something else
+    (an album, Shuffle All, a podcast, a sound). The Daily Briefing starting again isn't leaving, so that stays `stop`.
+  - `stop`: anything else (stopped with nothing started, switched off).
 - **The session** runs from the briefing's end, when the list starts, until any of these:
   - something not in the list plays;
   - the playlist changes (replaced, even with the current track kept, or added to);
   - playback stops.
   After that, those tracks are ordinary music again and write nothing. The track playing as the session ends still
   gets its line when it's left.
+
+**Chose (BSA-T17):**
+- **The window:** 2 minutes, from the briefing episode finishing (played out, stopped, Next at its last chapter or
+  something else started), or from a `track` line becoming `left`. The window remembers which briefing it's for: the
+  episode's file name, or for `left` the briefing that last finished.
+- **The track:** the first music track that starts in the window. Starting it may have closed the list (the album
+  picked that made the `left`), and then that track is the one. Music here means not the briefing, not one of the
+  list's tracks, and not under `/Podcasts/`, `/Sounds/` (Mixes play Sounds' files) or `/Bible/` (B1-T67's layout). A
+  podcast or a sound in the window doesn't close it: music started after it, still in the window, is the one chosen.
+  A track that starts after the window writes nothing.
+- **One per briefing:** once a track is chosen for an episode file, nothing more is chosen for it, however often it's
+  played again, until the player restarts. The next track of the chosen album, or a second choice, writes nothing.
+- **Played ms** is counted as a track's, and the line is written when the chosen track finishes. The reason:
+  - `end`: it played out;
+  - `skip`: another track started within 3 s (Next, or a new pick);
+  - `stop`: anything else.
+- **What else is noticed:** nothing. Before the window, after it, and once the one chosen track has its line, what
+  plays isn't looked at.
 
 **The cap:** at most 64 KiB. Before a line would take the file past that, the older half is dropped, from the next
 line's start, and the header is written again. Readers see the newest lines.

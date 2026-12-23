@@ -17,6 +17,7 @@
  * "# quaver briefing log 1".
  *   chapter <ts> <episode file> <index> <listened ms> <length ms> <reason>
  *   track   <ts> <card path> <played ms> <length ms> <reason>
+ *   chose   <ts> <card path> <played ms> <length ms> <end|skip|stop>
  *   clothing <ts> <YYYY-MM-DD> <too-warm|right|too-cold>: BSA-T07's
  *            question, through quaver_briefing_log_clothing()
  *
@@ -35,7 +36,18 @@
  * played out, else "stop"; when the next track starts within 3 s and is
  * one of the list's too, it was a skip (Next, Prev, a pick in the
  * playlist): the line just written gets "skip" in place of its "stop"
- * (as long, so it's overwritten where it is).
+ * (as long, so it's overwritten where it is). When what starts within
+ * 3 s isn't one of the list's (nor the briefing again), the user left the
+ * pick for something else: "left" (BSA-T17), also four letters.
+ *
+ * Chose (BSA-T17, the user allowed this one too): the first music track
+ * the user starts within 2 minutes of the briefing episode finishing (any
+ * reason), or of leaving the list ("left"). Music: not the briefing, not
+ * the list's, not /Podcasts, Sounds (and so Mixes) or /Bible. One per
+ * briefing (its episode file), since boot. Written as that track
+ * finishes, with how long it played: "end" played out, "skip" when another
+ * track starts within 3 s (patched as above), else "stop". Nothing else
+ * from the day is looked at.
  *
  * The file is capped at 64 KiB: past that, the older half goes (from a
  * line's start). Nothing is allocated (an allocation while music plays
@@ -74,6 +86,8 @@
 #define SEEK_WAIT   (3 * HZ)    /* elapsed catching up with a seek */
 #define SEEK_GRACE  (2 * HZ)    /* a seek this recent made the change */
 #define SKIP_GRACE  (3 * HZ)    /* the next track this soon: a skip */
+#define CHOSE_WINDOW (120 * HZ) /* BSA-T17: music started this soon */
+#define BIBLE_DIR   "/Bible/"   /* B1-T67's card layout */
 
 static struct mutex log_mtx;
 static bool log_ready;
@@ -81,6 +95,7 @@ static char out[MAX_PATH + 128];        /* the line being written */
 static char copy_buf[512];              /* the cap's copy */
 static long patch_at = -1;              /* the last track line's reason */
 static long patch_tick;
+static bool patch_chose;                /* it's a chose line's (BSA-T17) */
 
 /* --- the file ----------------------------------------------------------- */
 
@@ -216,6 +231,29 @@ static void write_track(const char *path, unsigned long played,
          * letters, and "skip" takes their place */
         patch_at = at < 0 || strcmp(why, "stop") ? -1 : at + len - 5;
         patch_tick = current_tick;
+        patch_chose = false;
+    }
+    mutex_unlock(&log_mtx);
+}
+
+/* BSA-T17: the music chosen after the briefing (see the header) */
+static void write_chose(const char *path, unsigned long played,
+                        unsigned long length, const char *why)
+{
+    static char p[MAX_PATH];
+    const char *card = quaver_path_unvolumed(path);
+    log_init();
+    mutex_lock(&log_mtx);
+    int len = snprintf(out, sizeof out, "chose\t%ld\t%s\t%lu\t%lu\t%s\n",
+                       now_ts(), field(card ? card : path, p, sizeof p),
+                       played < length || !length ? played : length,
+                       length, why);
+    if (len > 0 && len < (int)sizeof out)
+    {
+        long at = append(len);
+        patch_at = at < 0 || strcmp(why, "stop") ? -1 : at + len - 5;
+        patch_tick = current_tick;
+        patch_chose = true;
     }
     mutex_unlock(&log_mtx);
 }
@@ -244,8 +282,9 @@ bool quaver_briefing_log_clothing(const char *date, const char *answer)
     return ok;
 }
 
-/* the last track line was a skip: its "stop" becomes "skip" */
-static void patch_skip(void)
+/* the last track or chose line wasn't a stop: its "stop" becomes word
+ * ("skip", or BSA-T17's "left"), four letters too */
+static void patch_reason(const char *word)
 {
     log_init();
     mutex_lock(&log_mtx);
@@ -255,7 +294,7 @@ static void patch_skip(void)
         if (fd >= 0)
         {
             if (lseek(fd, patch_at, SEEK_SET) == patch_at)
-                write(fd, "skip", 4);
+                write(fd, word, 4);
             close(fd);
         }
         patch_at = -1;
@@ -283,6 +322,20 @@ struct trk {
     unsigned long played, last;
 };
 static struct trk trk, trk_prev;
+
+/* BSA-T17: the window for a chose line (audio thread), the briefing it's
+ * for (its episode file), the one a chose line was taken for, and the
+ * chosen track (its played time counted by the UI thread's tick) */
+static struct {
+    bool open;
+    long tick;
+    char ep[MAX_PATH];
+} win;
+static char last_ep[MAX_PATH];          /* the briefing last finished */
+static char chose_for[MAX_PATH];
+static bool chose_taken;
+static struct trk cho;
+static bool cho_fresh;                  /* not ticked yet */
 
 static long seek_tick, ff_tick, next_tick;
 static unsigned long seek_to;
@@ -386,16 +439,86 @@ static void trk_tick(const struct mp3entry *id3, bool playing, bool ff)
     trk.last = e;
 }
 
-/* audio thread: a track starts. Within 3 s of a listed track's line, and
- * listed too: that was a skip */
+static void cho_tick(const struct mp3entry *id3, bool playing, bool ff)
+{
+    unsigned long e = id3->elapsed;
+    if (cho_fresh)
+    {
+        cho_fresh = false;
+        cho.last = e;
+        return;
+    }
+    long d = (long)(e - cho.last);
+    if (playing && !ff && d > 0 && d <= STEP_MAX)
+        cho.played += d;
+    cho.last = e;
+}
+
+/* BSA-T17: music, as a chose line counts it */
+static bool is_music(const char *path)
+{
+    const char *card = quaver_path_unvolumed(path);
+    if (!card)
+        card = path;
+    return !quaver_is_briefing(path) && !quaver_briefing_next_listed(path) &&
+           !quaver_is_episode(path) && !quaver_is_sound(path) &&
+           strncasecmp(card, BIBLE_DIR, sizeof BIBLE_DIR - 1);
+}
+
+/* BSA-T17: the 2 minutes for briefing ep (its file name) start */
+static void window_open(const char *ep)
+{
+    if (chose_taken && !strcmp(chose_for, ep))
+        return;                 /* this briefing has had its one */
+    strmemccpy(win.ep, ep, sizeof win.ep);
+    win.tick = current_tick;
+    win.open = true;
+}
+
+static const char *file_name(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    return slash ? slash + 1 : path;
+}
+
+/* audio thread: a track starts. Within 3 s of a listed track's "stop"
+ * line: listed too, a skip; anything else, "left" (BSA-T17), and the
+ * window for a chose line opens. Within 3 s of a chose line's: a skip.
+ * Then, in the window, the first music track is the one chosen. */
 static void track_change(unsigned short id, void *data)
 {
     (void)id;
     struct track_event *ev = data;
-    if (patch_at >= 0 && ev->id3 &&
-        TIME_BEFORE(current_tick, patch_tick + SKIP_GRACE) &&
-        quaver_briefing_next_listed(ev->id3->path))
-        patch_skip();
+    if (!ev->id3)
+        return;
+    const char *path = ev->id3->path;
+    if (patch_at >= 0 && TIME_BEFORE(current_tick, patch_tick + SKIP_GRACE))
+    {
+        if (patch_chose || quaver_briefing_next_listed(path))
+            patch_reason("skip");
+        else if (!quaver_is_briefing(path))   /* it again isn't leaving */
+        {
+            patch_reason("left");
+            window_open(last_ep);
+        }
+    }
+    if (!win.open)
+        return;
+    if (!TIME_BEFORE(current_tick, win.tick + CHOSE_WINDOW))
+    {
+        win.open = false;       /* too late */
+        return;
+    }
+    if (!path[0] || !is_music(path))
+        return;                 /* the window stays open for music */
+    win.open = false;
+    strmemccpy(chose_for, win.ep, sizeof chose_for);
+    chose_taken = true;
+    cho.on = false;
+    strmemccpy(cho.path, path, sizeof cho.path);
+    cho.played = 0;
+    cho_fresh = true;
+    cho.on = true;
 }
 
 void quaver_briefing_log_tick(void)
@@ -418,6 +541,8 @@ void quaver_briefing_log_tick(void)
         ep_tick(id3, playing, ff);
     else if (quaver_briefing_next_listed(id3->path))
         trk_tick(id3, playing, ff);
+    else if (cho.on && !strcmp(id3->path, cho.path))
+        cho_tick(id3, playing, ff);
 }
 
 /* audio thread: any track finishing (stop, skip, the end, power off) */
@@ -438,6 +563,17 @@ void quaver_briefing_log_finish(const struct track_event *ev)
         next_set = false;
         write_chapter(path, ep.ch, ep.heard, ep.ch_len,
                       ended ? "end" : next ? "skip" : "stop");
+        /* BSA-T17: what's chosen next may be logged */
+        strmemccpy(last_ep, file_name(path), sizeof last_ep);
+        window_open(last_ep);
+    }
+    else if (cho.on && !strcmp(path, cho.path))
+    {
+        long d = (long)(e - cho.last);
+        if (!cho_fresh && d > 0 && d <= STEP_MAX)
+            cho.played += d;
+        cho.on = false;
+        write_chose(path, cho.played, ev->id3->length, ended ? "end" : "stop");
     }
     else
     {

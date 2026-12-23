@@ -74,14 +74,28 @@ Build the simulator first ([BUILDING.md](BUILDING.md#4-simulator)). In it:
      lines, and the playlist's first song plays.
    - **Next on the first song**: `track /Music/… <played> <length> skip`. Fast-forward the second to near its end and let
      it play out: `track … end`.
-   - **Pause the third, then Music → *Shuffle All***: the session ends, even though the song plays on. Next: `track … stop`
-     for it. Shuffle's songs, even ones that were on the list, write nothing.
+   - **Pause the third, then Music → *Shuffle All***: the session ends, even though the song plays on. Next: `track … left`
+     for it (BSA-T17: what started isn't the list's), and the shuffle's next song is the one chosen: a `chose` line when
+     it's left (item 9). Shuffle's other songs, even ones that were on the list, write nothing.
    - **Another show's episode with chapters** (a copy of the briefing's `.mp3` and `.chapters` in `/Podcasts/Other Show/`):
      skipping its chapters writes nothing.
    - **Something else started during the briefing**: `chapter … stop` for the chapter playing. **Switching off** (closing
      the simulator's window, or `pkill -TERM rockboxui`, which shuts it down cleanly) during the briefing does the same.
    - **The cap**: fill the file to just under 64 KiB (old lines), then play. It drops to about 32 KiB, starting with the
      header and then a whole line, and keeps the newest lines.
+
+9. **Leaving the pick, and the music chosen after the briefing (BSA-T17).** As item 8, with a 6 s briefing (any audio file
+   in `simdisk/Podcasts/Daily Briefing/`) and a list whose first track is short (an 8 s `.wav` in `simdisk/Music/`)
+   then two songs. The chosen track is remembered until the simulator restarts, so restart it between the steps. Hold
+   POWER on Now Playing to stop.
+   - **The list, then an album:** let the briefing and the short track play out, then within 2 minutes choose an album
+     (Music → Artists → an artist → an album → its first song) while a list song plays. You get `track … left` for the
+     list song and, when you stop the album's song, one `chose /Music/… <played> <length> stop`. Choosing another song
+     of the album then writes nothing.
+   - **The reasons as before:** the short track `track … end`, Next on the first song `track … skip`, stop on the next
+     `track … stop` (the briefing starting again after that stop isn't `left`).
+   - **Not music, or too late:** without a list, let the briefing play out, then play a podcast episode and a sound, and
+     stop each: no line. Wait until 2 minutes after the briefing's end, then Music → *Shuffle All* and stop: no line.
 
 ## Bluetooth: pause and play from the headphones, on any screen (B-T17)
 
