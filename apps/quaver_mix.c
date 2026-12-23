@@ -631,11 +631,11 @@ static bool is_layer0(const char *path)
                        quaver_path_unvolumed(layer0));
 }
 
-/* In the audio thread: a track that isn't layer 0's file ends the mix */
-static void track_change(unsigned short id, void *data)
+/* In the audio thread: a track that isn't layer 0's file ends the mix
+ * (PLAYBACK_EVENT_TRACK_CHANGE, from quaver.c's one handler, B-T19; nothing
+ * until a mix plays) */
+void quaver_mix_track_change(const struct track_event *ev)
 {
-    const struct track_event *ev = data;
-    (void)id;
     if (on && ev && ev->id3 && !is_layer0(ev->id3->path))
     {
         on = false;
@@ -652,7 +652,6 @@ static void start_thread(void)
     queue_init(&q, true);
     create_thread(thread, stack, sizeof(stack), 0, "quaver mix"
                   IF_PRIO(, PRIORITY_PLAYBACK) IF_COP(, CPU));
-    add_event(PLAYBACK_EVENT_TRACK_CHANGE, track_change);
     started = true;
 }
 

@@ -117,25 +117,15 @@ static volatile bool absvol_on;     /* the UI thread's view of both */
 static int absvol_sent = -1;        /* 0-127 last sent or heard, -1 none */
 static volatile unsigned track_serial;  /* bumped on each track change */
 
-static void track_changed(unsigned short id, void *data)
+/* PLAYBACK_EVENT_TRACK_CHANGE, from quaver.c's one handler (B-T19):
+ * counted with no headphones bound too (B-T16) */
+void quaver_bt_avrcp_track_change(void)
 {
-    (void)id; (void)data;
     track_serial++;
-}
-
-static void subscribe(void)
-{
-    static bool subscribed;
-    if (!subscribed)
-    {
-        add_event(PLAYBACK_EVENT_TRACK_CHANGE, track_changed);
-        subscribed = true;
-    }
 }
 
 void quaver_bt_avrcp_bind(const struct quaver_bt_avrcp_ops *o)
 {
-    subscribe();
     ops = o;
     if (!o)                             /* the link went: back to software */
         quaver_bt_avrcp_absvol_peer(false);
@@ -392,7 +382,6 @@ void quaver_bt_avrcp_poll(void)
 {
     static int last_status = -1;
     static unsigned last_serial;
-    subscribe();            /* B-T16: counted with no headphones bound too */
     int st = play_state();
     bool status = st != last_status, track = track_serial != last_serial;
     last_status = st;

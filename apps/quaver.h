@@ -716,6 +716,8 @@ int quaver_podcasts_screen(void);
 /* a podcast episode's path: under /Podcasts/ (B1-T52: its own speed) */
 bool quaver_is_episode(const char *path);
 void quaver_podcasts_init(void);   /* quaver_init(): the position saves */
+/* B-T19: quaver.c's playback event handlers call these */
+void quaver_podcasts_track_finish(const struct track_event *ev);
 void quaver_podcasts_tick(void);   /* each action update: 30 s, pause */
 void quaver_podcasts_prune(void);  /* boot, after USB: gone episodes */
 /* an episode's saved position to go on from, ms (0: none, or played) */
@@ -850,6 +852,8 @@ const char *quaver_sound_name(const char *file, char *buf, size_t size);
  * all off, then each other sound on the card on by name */
 bool quaver_sounds_kids_remove(const char *name);
 void quaver_sounds_init(void);
+void quaver_sounds_track_change(const struct track_event *ev); /* B-T19 */
+void quaver_mix_track_change(const struct track_event *ev);    /* B-T19 */
 void quaver_sounds_tick(void);
 /* SM-T01: play a file in /Sounds by name, as OK on it in the list does
  * (its loop, the timer); a mix's first layer */
@@ -1162,6 +1166,7 @@ void quaver_bt_avrcp_absvol_peer(bool supported);
 void quaver_bt_avrcp_absvol(int v);
 void quaver_bt_avrcp_now(struct quaver_bt_now *out);
 void quaver_bt_avrcp_poll(void);
+void quaver_bt_avrcp_track_change(void); /* B-T19: quaver.c's handler */
 /* A2DP (any thread): the stream to the headphones started or stopped;
  * a route change for the UI thread (enum quaver_bt_a2dp_ev) */
 void quaver_bt_avrcp_streaming(bool on);
