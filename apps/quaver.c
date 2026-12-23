@@ -980,6 +980,9 @@ void quaver_init(void)
     quaver_volume_init();   /* B1-T75: the last kind's volume (after Sounds') */
     /* the USB status block: there, and no old sync shown (UTL-T13) */
     quaver_usb_status_reset();
+#ifdef SIMULATOR
+    quaver_usb_test_init(); /* B-T22: the USB connect's test */
+#endif
     quaver_battery_check(); /* DB-T09 */
 #ifdef QUAVER_BLUETOOTH
     quaver_bt_init();       /* B-T04: Bluetooth's sink, its stub encoder */

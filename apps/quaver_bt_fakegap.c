@@ -27,6 +27,7 @@
 #include "thread.h"
 #include "settings.h"
 #include "string-extra.h"
+#include "usb.h"
 #include "quaver.h"
 
 #if defined(QUAVER_BLUETOOTH) && defined(SIMULATOR) && defined(QUAVER_BT_SIM_STACK)
@@ -226,6 +227,8 @@ static void thread(void)
         queue_wait_w_tmo(&queue, &qev, HZ / 10);
         if (qev.id == 1)
             break;
+        if (qev.id == SYS_USB_CONNECTED)    /* B-T22: as the manager's */
+            usb_acknowledge(SYS_USB_CONNECTED_ACK, qev.data);
         for (;;)
         {
             struct quaver_bt_gap_event ev;
@@ -279,6 +282,7 @@ void quaver_bt_gap_stop(void)
     queue_post(&queue, 1, 0);
     thread_wait(thread_id);
     thread_id = 0;
+    quaver_usb_ack_left(&queue);        /* B-T22 */
     queue_delete(&queue);
     connectable = false;
 }

@@ -215,6 +215,19 @@ static void connect_as(int fd, int mode, const char *sound)
     sleep(2 * HZ);
 }
 
+/* B-T22: the fake headphones connected (A2DP open) for the USB test
+ * (apps/quaver_usb.c), with Bluetooth on through its setting; true once
+ * they are */
+bool quaver_bt_test_headset(void)
+{
+    if (hs_open())
+        return true;
+    quaver_bt_fake_headset(true);
+    quaver_bt_fake_ear(0, 0);
+    quaver_bt_a2dp_connect(headphones);
+    return wait_for(hs_open, 8 * HZ);
+}
+
 static void disconnect(void)
 {
     quaver_bt_a2dp_disconnect(headphones);

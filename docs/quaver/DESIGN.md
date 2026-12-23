@@ -1796,6 +1796,52 @@ and after).
 | Ejected | ![](screenshots/usb-screen/orbit-light-7-ejected.png) | ![](screenshots/usb-screen/orbit-dark-7-ejected.png) |  |
 | Error | ![](screenshots/usb-screen/orbit-light-6-error.png) | ![](screenshots/usb-screen/orbit-dark-6-error.png) | ![](screenshots/usb-screen/orbit-dark-red-6-error.png) |
 
+### The connect: every thread acknowledges (B-T22)
+
+The computer gets the card only once every thread whose queue is in USB's broadcast list (`queue_init(&q, true)`)
+has acknowledged `SYS_USB_CONNECTED` (`firmware/usb.c`). On the player that wait has no time limit, and pulling the
+cable out and back in doesn't clear it: a thread that never acks keeps the card from the computer until a reboot.
+The UI's ack comes last, after `system_flush()` (`apps/misc.c`: Kids Mode's time, then Bluetooth's suspend) and
+`quaver_usb_screen_enter()`.
+
+**The bug.** The beta's Mac was slow to see the player, and sometimes didn't until a reboot. Three Quaver threads
+put their queues in the list and never acked:
+
+- **The mix thread** (`apps/quaver_mix.c`, SM-T01). It starts with the first mix and runs until the player is off,
+  so once any mix had played, no USB connect completed.
+- **Bluetooth's device manager** (`apps/quaver_bt_devices.c`, B-T07), whenever Bluetooth was on. Its suspend then
+  stopped the thread and deleted the queue, but USB had already counted it.
+- **The simulator's GAP stand-in** (`apps/quaver_bt_fakegap.c`), the same.
+
+Neither the mix nor Bluetooth is on the stable branch, which is why only the beta had it.
+
+**The fix.**
+
+- **The mix thread** ends the mix and closes its layers' files, then acks and waits for the disconnect
+  (`usb_wait_for_disconnect()`), as Rockbox's own threads do. Its files are closed before the card is the computer's.
+- **The device manager and the GAP stand-in** ack at once. Bluetooth's suspend stops them before the UI's own ack,
+  so they touch no file once the computer has the card.
+- **A queue being deleted** answers any connect still in it (`quaver_usb_ack_left()`, `apps/quaver_usb.c`), for a
+  connect that arrives just behind the stop.
+
+**Bluetooth's off stays before the UI's ack.** Bluedroid's disable flushes its config to the card
+(`btc_config_shut_down()` → `lib/bluedroid/port/nvs.c`), so it must finish while the card is still the player's. B-T21
+made it fast: links close before A2DP, and any left are dropped before the disable, waiting at most 1 s.
+
+**Measured** in the simulator with `/.quaver/usb-test.txt` (TESTING.md), 20 plugs each. *Every ack* is from the plug
+to the sim's "All threads have acknowledged the connect":
+
+| | Stable | Beta before | Beta after (with B-T21) |
+|---|---|---|---|
+| Bluetooth off | 20 of 20, 22 ms | 20 of 20, 23 ms | 20 of 20, 25 ms |
+| A mix playing | (no mixes) | **0 of 20** | 20 of 20, 36 ms (the first 367 ms: playback stops) |
+| Bluetooth on, idle | (no Bluetooth) | **0 of 20**; the UI's ack after 265 ms | 20 of 20, 294 ms |
+| Bluetooth on, headphones connected | (no Bluetooth) | **0 of 20**; the UI's ack after 5.07 s | 20 of 20, 319 ms |
+
+The sim gives up on missing acks after 5 s, at the next plug; the player never does. That's why the sim still
+reached its USB screen while the player didn't. With Bluetooth on, the few hundred ms left is its off, before the
+UI's ack.
+
 ## Battery care (DB-T09)
 
 `apps/quaver_battery.c`. *Settings → Behaviour → Battery Care → Charge Limit* (`battery care`: off, 60, 70, 80, 90;
