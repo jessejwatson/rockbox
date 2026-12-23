@@ -93,7 +93,7 @@ func TestLearnedLists(t *testing.T) {
 	v := plain(m.View())
 	for _, want := range []string{
 		"What Quaver has learned",
-		"learns only from the Daily Briefing and the music played after it",
+		"learns only from the Daily Briefing, the music played after it and the first music you choose after it",
 		"News", "stories from ABC News", "liked  listened to 7 of 8 stories from ABC News",
 		"stories from theguardian.com",
 		"crypto stories", "skipped  skipped 9 of 10 crypto stories",

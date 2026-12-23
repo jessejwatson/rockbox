@@ -87,7 +87,10 @@ type Report struct {
 //   - a kind no learner reads stays in the log for the one that will;
 //   - preferences.json from a newer companion: nothing is changed;
 //   - the save fails: the log is kept, to learn from again next time.
-func Run(mount string, now time.Time) (Report, error) {
+//
+// library, if given, is what the sync knows of the card's songs, for the
+// learners' lookups (BSA-T18: a chosen song's genre).
+func Run(mount string, now time.Time, library ...Lookup) (Report, error) {
 	var r Report
 	names, fns, kinds := registered()
 	if len(fns) == 0 {
@@ -96,6 +99,9 @@ func Run(mount string, now time.Time) (Report, error) {
 	log, err := ReadLog(mount)
 	if err != nil {
 		return r, fmt.Errorf("briefing log: %w", err)
+	}
+	if len(library) > 0 {
+		log.Library = library[0]
 	}
 	r.Entries, r.Skipped = log.Len(), log.Skipped
 	p, recovered, err := Load(mount)

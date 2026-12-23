@@ -136,6 +136,41 @@ func pickTags(p after.Pick, c after.Candidates) []learn.TrackTags {
 	return out
 }
 
+// learnLibrary is what this sync knows of the card's songs, by path from
+// the card's root, for the music learner (BSA-T18): a song chosen after the
+// briefing isn't in the pick's tags, and state.json has no genre. Its
+// tags are the ones afterCandidates gives the after pick (the server's
+// album artist, else the song's artist), so the keys learned are the keys
+// ranked. Nil with no state.
+func (s *Session) learnLibrary() learn.Lookup {
+	if s.State == nil {
+		return nil
+	}
+	var byPath map[string]learn.TrackTags
+	return func(path string) (learn.TrackTags, bool) {
+		if byPath == nil {
+			byPath = make(map[string]learn.TrackTags, len(s.State.Songs))
+			for id, st := range s.State.Songs {
+				if st.Path == "" {
+					continue
+				}
+				t := learn.TrackTags{Path: "/" + strings.TrimLeft(st.Path, "/"), Artist: st.Artist, Album: st.Album}
+				if s.Plan != nil {
+					if it, ok := s.Plan.Wanted[id]; ok {
+						t.Genre = it.Song.Genre
+						if it.Song.AlbumArtist != "" {
+							t.Artist = it.Song.AlbumArtist
+						}
+					}
+				}
+				byPath[t.Path] = t
+			}
+		}
+		t, ok := byPath[path]
+		return t, ok
+	}
+}
+
 // afterCandidates are the songs, episodes and playlists on the card now,
 // with what the server says of each song (from this sync's plan).
 func (s *Session) afterCandidates() after.Candidates {

@@ -1861,10 +1861,12 @@ after:
 
 #### What Quaver has learned
 
-Quaver learns what you like from two things only: the Daily Briefing, and
-the music it plays straight after it. Nothing else you listen to is used: not
-your other music, podcasts or audiobooks, and not your play history. The player
-notes what you skipped and what you heard to the end. At each sync the
+Quaver learns what you like from three things only: the Daily Briefing, the
+music it plays straight after it, and the first music you choose yourself
+right after the briefing. Nothing else you listen to is used: not your other
+music, podcasts or audiobooks, and not your play history. The player notes
+what you skipped, what you heard to the end, and when you left the music it
+picked for something else. At each sync the
 companion learns from those notes, then empties them. What it learns is kept
 on the card, in `/.quaver/preferences.json`, so every computer you sync with
 uses the same.
@@ -1880,7 +1882,12 @@ on or off. The screen is in three groups:
   what chance counts as rain. Each is what was learned from your answers to
   the player's question, or else the default.
 - **After-the-briefing music:** the artists, albums and genres played after
-  the briefing that you let play (liked) or skip (skipped).
+  the briefing that you let play (liked) or skip (skipped). Leaving the music
+  Quaver picked for something else counts like a skip: strongly in its first
+  minute, a little after that. The first music you choose yourself right
+  after the briefing counts as liked, once it plays 30 seconds or to its end.
+  For example, "left 3 of 4 after-briefing picks by Big Thief" or "chosen
+  after the briefing twice".
 
 The screen shows the most liked and most skipped few of each group, and
 everything you've set yourself. `quaver briefing learned` lists them all.

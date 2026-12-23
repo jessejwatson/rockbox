@@ -174,5 +174,5 @@ func showLearned(w io.Writer, p *learn.Preferences, mount string, view learn.Vie
 			fmt.Fprintln(w)
 		}
 	}
-	fmt.Fprintln(w, "\nLearned only from the Daily Briefing and the music played after it. Change a line in quaver → Daily Briefing → What Quaver has learned.")
+	fmt.Fprintln(w, "\nLearned only from the Daily Briefing, the music played after it and the first music you choose after it. Change a line in quaver → Daily Briefing → What Quaver has learned.")
 }
