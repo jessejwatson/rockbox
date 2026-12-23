@@ -35,6 +35,11 @@ const void *qbt_timer_stack(size_t *size);    /* NULL while stopped */
 
 /* hci.c: attach Bluedroid to firmware/export/bt_hci.h's transport */
 int  qbt_hci_attach(void);
+/* B-T23: the transport closed (its RX thread ended, the controller off)
+ * once the stack is disabled, before esp_bluedroid_deinit(): a packet the
+ * controller still sends must never reach a host being torn down. The
+ * driver itself is detached after deinit (ESP-IDF refuses before) */
+void qbt_hci_quiet(void);
 void qbt_hci_detach(void);
 
 /* log.c: also into this file on the card, if set (NULL: off) */

@@ -231,6 +231,10 @@ void quaver_bt_stack_off(void)
         drop_links();
         esp_bluedroid_disable();
     }
+    /* B-T23: the controller quiet before the host goes: a packet it sent
+     * during deinit (AirPods talk until the end) reached a freed receive
+     * queue, an assert: a PANIC on the player */
+    qbt_hci_quiet();
     if (esp_bluedroid_get_status() == ESP_BLUEDROID_STATUS_INITIALIZED)
         esp_bluedroid_deinit();
     qbt_stack_release();        /* its threads are gone: no one's using it */

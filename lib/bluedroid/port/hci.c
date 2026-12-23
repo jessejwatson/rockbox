@@ -11,6 +11,7 @@
 #include "qbt_port.h"
 
 static const esp_bluedroid_hci_driver_callbacks_t *host;
+static bool open;               /* the transport, between attach and quiet */
 
 static void on_recv(const uint8_t *h4, size_t len)
 {
@@ -31,12 +32,13 @@ static const struct bt_hci_ops transport_ops = {
 
 static void drv_send(uint8_t *data, uint16_t len)
 {
-    bt_hci_send(data, len);
+    if (open)                   /* after quiet: nowhere to go */
+        bt_hci_send(data, len);
 }
 
 static bool drv_can_send(void)
 {
-    return bt_hci_can_send();
+    return open && bt_hci_can_send();
 }
 
 static esp_err_t drv_register(const esp_bluedroid_hci_driver_callbacks_t *cb)
@@ -61,17 +63,28 @@ int qbt_hci_attach(void)
     int ret = bt_hci_open(&transport_ops);
     if (ret < 0)
         return ret;
+    open = true;
     if (esp_bluedroid_attach_hci_driver(&driver_ops) != ESP_OK)
     {
-        bt_hci_close();
+        qbt_hci_quiet();
         return BT_ERR_STATE;
     }
     return 0;
 }
 
+/* B-T23: bt_hci_close() ends the RX thread (waiting for a recv in
+ * progress) before it returns, so nothing is delivered after this */
+void qbt_hci_quiet(void)
+{
+    if (!open)
+        return;
+    open = false;
+    bt_hci_close();
+}
+
 void qbt_hci_detach(void)
 {
-    bt_hci_close();
+    qbt_hci_quiet();
     esp_bluedroid_detach_hci_driver();
     host = NULL;
 }
