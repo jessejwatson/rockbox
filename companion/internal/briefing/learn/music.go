@@ -206,9 +206,31 @@ func LearnMusic(tracks []Track, look func(path string) (TrackTags, bool), s Scor
 
 // LearnChose scores the first music chosen after the briefing (BSA-T18)
 // into s: its artist, album and genre go up when it played ChoseMin or to
-// its end ("chosen after the briefing 3 times"). As LearnMusic otherwise.
+// its end ("chosen after the briefing 3 times"). Only the first line of a
+// local day counts (BSA-T20). As LearnMusic otherwise.
 func LearnChose(chose []Chose, look func(path string) (TrackTags, bool), s Scores, now time.Time) error {
 	return learnMusic(nil, chose, look, s, now)
+}
+
+// firstChosePerDay keeps the earliest chose line of each local day (in
+// Zone, whatever zone the log's times were read in), in time order
+// (BSA-T20). The player writes one per briefing, but forgets it wrote one
+// when it restarts, so a reboot can write a second for the same briefing;
+// the later ones are passed over, and still leave the log with the rest.
+// The first counts as it is, a quick skip (nothing) included.
+func firstChosePerDay(chose []Chose) []Chose {
+	cs := slices.Clone(chose)
+	slices.SortStableFunc(cs, func(a, b Chose) int { return a.Time.Compare(b.Time) })
+	seen := map[string]bool{}
+	out := cs[:0]
+	for _, c := range cs {
+		day := c.Time.In(Zone()).Format(time.DateOnly)
+		if !seen[day] {
+			seen[day] = true
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // a music line of either kind, in the order played
@@ -241,7 +263,7 @@ func learnMusic(tracks []Track, chose []Chose, look func(path string) (TrackTags
 		}
 		lines = append(lines, l)
 	}
-	for _, c := range chose {
+	for _, c := range firstChosePerDay(chose) {
 		lines = append(lines, musicLine{at: c.Time, path: c.Path, how: c.How, chose: true, delta: ChoseDelta,
 			counts: c.How == HowEnd || c.Played >= ChoseMin})
 	}

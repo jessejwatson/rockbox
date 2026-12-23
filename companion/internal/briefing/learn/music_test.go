@@ -250,7 +250,7 @@ func TestChosenAfterTheBriefingCountsForIt(t *testing.T) {
 		chose("/Music/NF/S/01.flac", 4*time.Minute, HowEnd, t0),
 		chose("/Music/NF/S/02.flac", ChoseMin, HowStop, t0.Add(24*time.Hour)),       // 30 s, then stopped: counts
 		chose("/Music/BT/D/01.flac", 8*time.Second, HowSkip, t0.Add(48*time.Hour)),  // quick skip: nothing
-		chose("/Music/BT/D/02.flac", 29*time.Second, HowStop, t0.Add(49*time.Hour)), // quick stop: nothing
+		chose("/Music/BT/D/02.flac", 29*time.Second, HowStop, t0.Add(72*time.Hour)), // quick stop: nothing
 	}, tags(lib), s, t0.Add(72*time.Hour))
 	if err != nil {
 		t.Fatal(err)
@@ -323,5 +323,75 @@ func TestChoseOnTheCard(t *testing.T) {
 	})
 	if sc := p.Music["genre:Ambient"]; sc == nil || sc.Value <= 0 || sc.Reason != "chosen after the briefing once" {
 		t.Errorf("the library's genre: %+v (all %v)", sc, p.Music)
+	}
+}
+
+// BSA-T20: only the first chose line of a local day counts. A reboot can
+// make the player write a second for the same briefing; it's passed over.
+func TestChoseCountsOncePerLocalDay(t *testing.T) {
+	syd := inZone(t, "Australia/Sydney")
+	at := func(d, h, mi int) time.Time { return time.Date(2026, 12, d, h, mi, 0, 0, syd) }
+
+	// the same local day: the first counts, the second (after a reboot) not,
+	// though it played longer
+	s := Scores{}
+	if err := LearnChose([]Chose{
+		chose("/Music/BT/D/02.flac", 4*time.Minute, HowEnd, at(3, 7, 40)), // the reboot's: later, listed first
+		chose("/Music/NF/S/01.flac", time.Minute, HowStop, at(3, 7, 10)),
+	}, tags(lib), s, at(3, 9, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.Get("artist:Nils Frahm", at(3, 7, 10)); v != ChoseDelta {
+		t.Errorf("the day's first: %v, want %v", v, ChoseDelta)
+	}
+	if sc, ok := s["artist:Big Thief"]; ok {
+		t.Errorf("the day's second counted: %+v", sc)
+	}
+
+	// a quick skip first: the day counts nothing
+	s = Scores{}
+	LearnChose([]Chose{
+		chose("/Music/BT/D/01.flac", 5*time.Second, HowSkip, at(3, 7, 10)),
+		chose("/Music/NF/S/01.flac", 4*time.Minute, HowEnd, at(3, 7, 20)),
+	}, tags(lib), s, at(3, 9, 0))
+	if len(s) != 0 {
+		t.Errorf("after a quick skip, the day's second counted: %v", s)
+	}
+
+	// different local days count twice: 23:30 and 00:30 in Sydney are one
+	// day in UTC
+	s = Scores{}
+	LearnChose([]Chose{
+		chose("/Music/NF/S/01.flac", 4*time.Minute, HowEnd, at(3, 23, 30)),
+		chose("/Music/NF/S/02.flac", 4*time.Minute, HowEnd, at(4, 0, 30)),
+	}, tags(lib), s, at(4, 1, 0))
+	if at(3, 23, 30).UTC().YearDay() != at(4, 0, 30).UTC().YearDay() {
+		t.Fatal("the test's times should share a UTC day")
+	}
+	if sc := s["album:Spaces"]; sc == nil || sc.Value < 1.9 || sc.Reason != "chosen after the briefing twice" {
+		t.Errorf("two local days: %+v, want about 2, twice", sc)
+	}
+}
+
+// BSA-T20, through Run: the day's second chose line leaves the log too.
+func TestChoseSecondOfTheDayIsConsumed(t *testing.T) {
+	inZone(t, "UTC")
+	music := learners["music"]
+	onlyLearners(t, map[string]Learner{})
+	Register("music", music.fn, music.kinds...)
+	dir := t.TempDir()
+	WriteTrackTags(dir, []TrackTags{lib["/Music/NF/S/01.flac"], lib["/Music/BT/D/01.flac"]})
+	writeLog(t, dir, LogHeader+"\n"+
+		"chose\t"+wall(2026, 12, 23, 7, 10, 0)+"\t/Music/NF/S/01.flac\t95000\t240000\tend\n"+
+		"chose\t"+wall(2026, 12, 23, 7, 40, 0)+"\t/Music/BT/D/01.flac\t95000\t240000\tend\n")
+	if r, err := Run(dir, time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)); err != nil || len(r.Failed) != 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	p, _, _ := Load(dir)
+	if p.Music["artist:Nils Frahm"] == nil || p.Music["artist:Big Thief"] != nil {
+		t.Errorf("scores %v: want the first only", p.Music)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, LogPath)); string(b) != LogHeader+"\n" {
+		t.Errorf("log after: %q; want both chose lines gone", b)
 	}
 }
