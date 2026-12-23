@@ -487,9 +487,15 @@ the simulator with `QUAVER_BT_SIM_STACK` (Bluedroid on the fake controller, the 
   A stack that's BUSY (a database commit holds the memory) is tried again every 5 s, for up to ten minutes, while
   it's still meant to be on. At start, `quaver_bt_init()` turns it on if the setting is on.
 - **Off:** with the sound on Bluetooth, pause it and send it back to the socket (as a disconnect does);
-  `quaver_bt_av_down()`; `quaver_bt_devices_stop()` (no search, not connectable, every link closed and waited for, so
-  Bluedroid's disable takes its no-links path); `quaver_bt_stack_off()` (the stack's threads ended, its memory and the
-  transport closed). Nothing is left running or allocated. The screen shows turning on or off meanwhile.
+  `quaver_bt_devices_stop()` (no search, not connectable, every link's A2DP disconnected and waited for, up to 3 s);
+  then `quaver_bt_av_down()`. That order matters (B-T21): after `av_down()` the disconnect isn't sent, and the
+  manager waited its 3 s for nothing. `quaver_bt_stack_off()` (the stack's threads ended, its memory and the
+  transport closed) drops any ACL link still up before Bluedroid's disable (`lib/bluedroid/port/links.c`): an ACL
+  outlives its last channel by L2CAP's 4 s idle timeout, and a disable with a link up waits 5 s, then up to 1.5 s
+  more. The drop is waited for 1 s at most, and `log.txt` says `quaver: off: N link(s) dropped: gone|still up after
+  N ms`. Nothing is left running or allocated. The screen shows turning on or off meanwhile.
+  - *Timings (sim, B-T21):* shutdown with headphones connected was 7.6 s (6.5 s in the disable) and ~10 s on the
+    player (3 s more in the manager); now 1.15 s, the same as with Bluetooth off (0.85 s) or on and idle (1.16 s).
 - **USB, shutdown, low battery:** all go through `system_flush()` in `apps/misc.c`, which calls
   `quaver_bt_suspend()`: off there and then, on the caller's thread (a turn on in progress is cancelled), the setting
   kept. `system_restore()` (after USB) calls `quaver_bt_resume()`, on again if it's set. Rockbox has no event for

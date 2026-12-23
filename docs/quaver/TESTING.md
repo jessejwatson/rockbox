@@ -130,3 +130,23 @@ the screen that's showing is drawn: never the player over another one.
 
 5. **Disconnect:** `disconnect`. B-T16's `aap` test (`aap /Music/<file>`) must still pass.
 
+
+## Bluetooth: shutdown with headphones connected (B-T21)
+
+Shutting down must take about as long with Bluetooth on as with it off: around a second in the simulator. Before
+B-T21 a connected link held *Shutting down* for ~7 s in the simulator and ~10 s on the player.
+
+1. **Build and connect** as in B-T17 above (steps 1 to 3), with *Settings → Bluetooth* on, and play something.
+2. **Shut down** the simulator from its host: `pkill -TERM rockboxui` (the window's close does the same). Time it
+   from the signal to the process's end:
+
+   ```sh
+   t0=$(date +%s%N); pkill -TERM rockboxui; while pgrep rockboxui >/dev/null; do sleep 0.05; done
+   echo $(( ($(date +%s%N) - t0) / 1000000 )) ms
+   ```
+
+3. **Expected:** about 1 s, as with Bluetooth off, and `/.quaver/bluetooth/log.txt` ends with
+   `quaver: off: 1 link dropped: gone after N ms` (N well under 1000). *still up* there means the link didn't close
+   in the second allowed, and the stack's disable waited for it: the old delay.
+4. **Saved anyway:** start it again: Music's resume card shows the track and position that were playing.
+5. **On the player:** the same with real headphones connected: *Shutting down* for a second or two, not ten.

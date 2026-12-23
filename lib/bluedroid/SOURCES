@@ -171,3 +171,4 @@ port/misc.c
 port/hci.c
 port/smp.c
 port/aap.c
+port/links.c
