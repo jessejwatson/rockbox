@@ -239,11 +239,14 @@ void quaver_bt_stack_off(void)
         esp_bluedroid_deinit();
     qbt_stack_release();        /* its threads are gone: no one's using it */
     qbt_hci_detach();
+    bool ended = qbt_port_stop();
+    if (!ended)                 /* B-T23: in log.txt, for a player's report */
+        esp_log_write(ESP_LOG_ERROR, "quaver", "quaver: off: thread %s "
+                      "didn't end; its memory stays, no on until it does",
+                      qbt_port_unended());
     qbt_log_file(NULL);
-    if (qbt_port_stop())
+    if (ended)
         qbt_heap_close();
-    else
-        logf("bt: a thread didn't end; its memory stays");
     state = QUAVER_BT_STACK_OFF;
 }
 

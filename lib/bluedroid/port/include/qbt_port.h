@@ -29,6 +29,8 @@ bool qbt_port_stop(void);
 /* the threads made for Bluedroid, for the RAM figures */
 struct qbt_task_info { const char *name; size_t stack_size; size_t stack_used; };
 int qbt_port_tasks(struct qbt_task_info *out, int max);
+/* B-T23: a task the last stop couldn't end (its name), or NULL */
+const char *qbt_port_unended(void);
 int qbt_timer_start(void);
 void qbt_timer_stop(void);
 const void *qbt_timer_stack(size_t *size);    /* NULL while stopped */

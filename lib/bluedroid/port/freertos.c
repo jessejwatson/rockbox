@@ -138,11 +138,19 @@ BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char *name,
     if (i == TASKS)
         return pdFAIL;
     struct qbt_task *t = &tasks[i];
+    /* B-T23: claimed before anything that can block (the pool's lock):
+     * two tasks created at once never share a slot, nor one's entry the
+     * other's function and argument */
+    t->used = true;
+    t->id = 0;
     size_t size = stack_bytes < MIN_STACK ? MIN_STACK : stack_bytes;
     size = (size + 7) & ~7;
     void *stack = qbt_malloc(size);
     if (!stack)
+    {
+        t->used = false;
         return pdFAIL;
+    }
     memset(t, 0, sizeof *t);
     t->fn = fn;
     t->arg = arg;
@@ -469,8 +477,43 @@ void vQueueDelete(QueueHandle_t q)
 
 /* --- start and stop ---------------------------------------------------- */
 
+/* B-T23: a task the last stop couldn't end (it missed osi's 1 s join:
+ * Bluedroid freed its queues under it) keeps its slot. Reaped here once
+ * it has ended; while it runs, nothing starts again (its slot wiped under
+ * it, its entry would run the next task's function with its argument) */
+static int reap(void)
+{
+    int running = 0;
+    for (int i = 0; i < TASKS; i++)
+    {
+        if (!tasks[i].used)
+            continue;
+        if (tasks[i].state != eSuspended && tasks[i].state != eDeleted)
+        {
+            running++;
+            continue;
+        }
+        if (tasks[i].id)
+            thread_wait(tasks[i].id);
+        qbt_free(tasks[i].stack);       /* nothing if the pool's gone */
+        tasks[i].used = false;
+    }
+    return running;
+}
+
+const char *qbt_port_unended(void)
+{
+    for (int i = 0; i < TASKS; i++)
+        if (tasks[i].used &&
+            tasks[i].state != eSuspended && tasks[i].state != eDeleted)
+            return tasks[i].name;
+    return NULL;
+}
+
 int qbt_port_start(void)
 {
+    if (reap())
+        return -1;
     memset(tasks, 0, sizeof tasks);
     crit_depth = 0;
     return qbt_timer_start();
