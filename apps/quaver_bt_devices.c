@@ -983,6 +983,18 @@ static const char thread_name[] = "bt devices";
 static struct quaver_bt_gap_event ring[EV_RING];
 static int ring_head, ring_count;
 
+/* B-T23: the thread woken, if it still runs. The check and the post with
+ * interrupts off, as devices_stop() clears thread_id: a post from the UI
+ * (unlock_wake()) or the stack's task (an event) never reaches the queue
+ * once it's being deleted */
+static void wake(void)
+{
+    int old = disable_irq_save();
+    if (thread_id)
+        queue_post(&queue, Q_WAKE, 0);
+    restore_irq(old);
+}
+
 void quaver_bt_devices_event(const struct quaver_bt_gap_event *ev)
 {
     int old = disable_irq_save();
@@ -1005,8 +1017,7 @@ void quaver_bt_devices_event(const struct quaver_bt_gap_event *ev)
     ring[(ring_head + ring_count) % EV_RING] = *ev;
     ring_count++;
     restore_irq(old);
-    if (thread_id)
-        queue_post(&queue, Q_WAKE, 0);
+    wake();
 }
 
 static bool ring_take(struct quaver_bt_gap_event *ev)
@@ -1098,8 +1109,7 @@ static void lock(void)
 static void unlock_wake(void)
 {
     mutex_unlock(&mtx);
-    if (thread_id)
-        queue_post(&queue, Q_WAKE, 0);
+    wake();
 }
 
 int quaver_bt_devices_start(void)
@@ -1132,7 +1142,9 @@ void quaver_bt_devices_stop(void)
     {
         queue_post(&queue, Q_STOP, 0);
         thread_wait(thread_id);
+        int old = disable_irq_save();   /* B-T23: see wake() */
         thread_id = 0;
+        restore_irq(old);
         quaver_usb_ack_left(&queue);    /* B-T22: a connect behind the stop */
         queue_delete(&queue);
     }
