@@ -839,13 +839,14 @@ static void fake_thread(void)
         if (chatter)
         {
             /* Number Of Completed Packets, no handles: nothing to do.
-             * Every tick, and never crowding out an answer */
+             * One each pass, the next a tick later: through the stack's
+             * disable and deinit, as AirPods' traffic goes on (B-T23's
+             * PANIC: a packet handled after deinit freed the receive
+             * queue). Gentler (only while the ring was half empty) never
+             * hit that window in the sim */
             static const uint8_t nocp[] = { BT_H4_EVENT, 0x13, 1, 0 };
-            if (f.count < EVENTS / 2)
-            {
-                queue_event(nocp, sizeof nocp);
-                chatter_sent++;
-            }
+            queue_event(nocp, sizeof nocp);
+            chatter_sent++;
             wait = 1;
         }
         semaphore_wait(&f.ready, wait);
